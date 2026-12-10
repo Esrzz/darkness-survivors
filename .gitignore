@@ -3,6 +3,3 @@ dist
 .wrangler
 *.local
 .dev.vars
-
-# instrucciones locales de Claude: no se suben
-CLAUDE.md
