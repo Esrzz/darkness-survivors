@@ -6,8 +6,12 @@ que va creciendo de a poco (primero con armas). Viene de _Into the darkness_, de
 ## Estado
 - Pantalla de acceso (`LoginScreen`): **Iniciar sesión con Discord** (la sesión del Worker de Gaming Zone) o nombre de
   perfil + contraseña. Si la cuenta de Discord no tiene contraseña, se pide crearla (`PasswordModal`); se cambia desde
-  Configuración (la tuerca del encabezado).
+  Configuración → Cuenta.
 - Fondo animado (`AuroraBackground`: aurora + catedral) y pantalla inicial con el botón Jugar y un «Invitar amigo» que todavía no hace nada (`StartScreen`).
+- Configuración (`SettingsModal`, la tuerca del encabezado), rescatada de _Into the darkness_: Video, Jugabilidad (zoom,
+  sonido, tamaño de la interfaz), Atajos (movimiento), Cuenta (contraseña) y Otros. Se guarda en este navegador
+  (`localStorage['ds-settings']`, `settingsStore.ts`) y **todavía no se aplica a nada**: cuando haya juego, su bucle lee
+  `getSettings()`.
 - La partida todavía no existe: `App.tsx` muestra una pantalla provisoria.
 
 ## Cómo funciona el login
