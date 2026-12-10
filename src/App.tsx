@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import AuroraBackground from './components/AuroraBackground'
 import Header from './components/Header'
+import GameScreen from './components/GameScreen'
 import LoginScreen from './components/LoginScreen'
 import PasswordModal from './components/PasswordModal'
 import SettingsModal from './components/SettingsModal'
@@ -81,15 +82,11 @@ export default function App() {
         <LoginScreen members={members} error={loginError} onToken={takeToken} />
       ) : (
         <>
-          <Header name={name} avatar={member?.avatar ?? null} onLogout={logout} onSettings={() => setSettingsOpen(true)} />
+          {!playing && <Header name={name} avatar={member?.avatar ?? null} onLogout={logout} onSettings={() => setSettingsOpen(true)} />}
           {!playing ? (
             <StartScreen onPlay={() => setPlaying(true)} />
           ) : (
-            <main className="stage game-placeholder">
-              <h2>El juego va acá</h2>
-              <p className="muted">Todavía no hay partida: esta pantalla es el lugar donde se va a armar.</p>
-              <button type="button" className="btn" onClick={() => setPlaying(false)}>Volver</button>
-            </main>
+            <GameScreen name={name} avatar={member?.avatar ?? null} onExit={() => setPlaying(false)} />
           )}
           {settingsOpen && (
             <SettingsModal
