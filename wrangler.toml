@@ -1,0 +1,9 @@
+# Darkness Survivors: un Worker que solo sirve el juego (la carpeta dist/ que arma `npm run build`).
+# Publicar: npm run worker:deploy (arma el juego y lo sube). La primera vez crea el Worker.
+name = "darkness-survivors"
+compatibility_date = "2024-11-01"
+
+[assets]
+directory = "./dist"
+# cualquier ruta que no sea un archivo devuelve index.html
+not_found_handling = "single-page-application"
