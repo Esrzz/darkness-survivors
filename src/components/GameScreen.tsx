@@ -172,7 +172,7 @@ export default function GameScreen({ color, name, avatar, onExit }: Props) {
       </div>
       <div ref={identityRef} className="game-identity">
         <div className="game-player-identity">
-          <Avatar name={name} src={avatar} size={18} />
+          <Avatar name={name} src={avatar} size={9} />
           <span>{name}</span>
         </div>
       </div>
