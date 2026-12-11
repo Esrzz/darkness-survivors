@@ -71,6 +71,34 @@ const ease = (t: number) => 1 - (1 - t) * (1 - t)
 const SWORD_LENGTH = 64
 const toRadians = (degrees: number) => (degrees * Math.PI) / 180
 
+/** Estela de la punta: una media luna que nace fina, engrosa hasta la espada y se recoge cuando el barrido termina. */
+function drawTrail(ctx: CanvasRenderingContext2D, head: number, t: number) {
+  const catchUp = Math.max(0, (t - 0.45) / 0.55)
+  const start = Math.max(toRadians(SLASH.from), head - toRadians(95))
+  const tail = start + (head - start) * catchUp
+  if (head - tail < 0.02) return
+  const outer = SLASH.radius - 1
+  const steps = 18
+  const point = (i: number, thickness: number): [number, number] => {
+    const k = i / steps
+    const a = tail + (head - tail) * k
+    const r = outer - thickness * k * k
+    return [Math.cos(a) * r, Math.sin(a) * r]
+  }
+  const crescent = (thickness: number, color: string) => {
+    const gradient = ctx.createLinearGradient(...point(0, 0), ...point(steps, 0))
+    gradient.addColorStop(0, `rgba(${color}, 0)`)
+    gradient.addColorStop(1, `rgba(${color}, 0.9)`)
+    ctx.fillStyle = gradient
+    ctx.beginPath()
+    for (let i = 0; i <= steps; i++) ctx.lineTo(...point(i, 0))
+    for (let i = steps; i >= 0; i--) ctx.lineTo(...point(i, thickness))
+    ctx.fill()
+  }
+  crescent(15, '92, 104, 140') // filo azul acero
+  crescent(6, '255, 255, 255') // brillo
+}
+
 /** La espada barre el abanico dejando una estela y se desvanece. */
 function drawSlash(ctx: CanvasRenderingContext2D, x: number, y: number, weapon: Weapon, since: number, sword: HTMLImageElement) {
   if (since >= SLASH.time) return
@@ -81,11 +109,7 @@ function drawSlash(ctx: CanvasRenderingContext2D, x: number, y: number, weapon: 
   ctx.translate(x + SLASH.originX * weapon.facing, y + SLASH.originY)
   ctx.scale(weapon.facing, 1)
   ctx.globalAlpha = fade
-  ctx.fillStyle = 'rgba(110, 116, 140, 0.3)'
-  ctx.beginPath()
-  ctx.arc(0, 0, SLASH.radius, toRadians(SLASH.from), angle)
-  ctx.arc(0, 0, SLASH.radius * 0.55, angle, toRadians(SLASH.from), true)
-  ctx.fill()
+  drawTrail(ctx, angle, t)
   if (sword.complete && sword.naturalWidth) {
     const height = (SWORD_LENGTH * sword.naturalHeight) / sword.naturalWidth
     ctx.rotate(angle)
