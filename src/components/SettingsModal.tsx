@@ -18,6 +18,7 @@ interface Props {
   onClose: () => void
   /** Si se pasa, la pestaña Cuenta ofrece cambiar la contraseña del perfil. */
   onPassword?: () => void
+  onColor: () => void
 }
 
 function Toggle({ on, label, disabled, onChange }: { on: boolean; label: string; disabled?: boolean; onChange: () => void }) {
@@ -27,7 +28,7 @@ function Toggle({ on, label, disabled, onChange }: { on: boolean; label: string;
 }
 
 /** Configuraciones: video, jugabilidad, atajos de teclado y cuenta. Todo se guarda solo al cambiarlo; por ahora no se aplica a nada. */
-export default function SettingsModal({ onClose, onPassword }: Props) {
+export default function SettingsModal({ onClose, onPassword, onColor }: Props) {
   const [tab, setTab] = useState<Tab>('video')
   const settings = useSettings()
   const fs = useFullscreen()
@@ -291,6 +292,14 @@ export default function SettingsModal({ onClose, onPassword }: Props) {
                   </div>
                 </div>
               )}
+              <div className="st-row">
+                <div className="st-label">
+                  <span>Color</span>
+                </div>
+                <div>
+                  <button type="button" className="btn ghost" onClick={onColor}>Cambiar color</button>
+                </div>
+              </div>
               <p className="st-hint">Tu configuración se guarda en este navegador.</p>
             </>
           )}

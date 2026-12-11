@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import AuroraBackground from './components/AuroraBackground'
+import ColorModal from './components/ColorModal'
 import Header from './components/Header'
 import GameScreen from './components/GameScreen'
 import LoginScreen from './components/LoginScreen'
@@ -7,6 +8,7 @@ import PasswordModal from './components/PasswordModal'
 import SettingsModal from './components/SettingsModal'
 import StartScreen from './components/StartScreen'
 import { checkSession, consumeLoginFragment, LOGIN_ERRORS, readToken, sessionFromToken, storeToken } from './lib/auth'
+import { readColor, storeColor } from './lib/color'
 import { useMembers } from './lib/members'
 import { pwHasPassword } from './lib/password'
 
@@ -19,6 +21,10 @@ export default function App() {
   // Contraseña del perfil: se crea tras el primer ingreso con Discord y se puede cambiar desde el encabezado
   const [pwModal, setPwModal] = useState<'create' | 'change' | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  // Color de la capa y la bufanda: se elige la primera vez y se cambia desde Configuración → Cuenta
+  const [chosen, setChosen] = useState<{ id: string; color: string } | null>(null)
+  const [colorOpen, setColorOpen] = useState(false)
+  const color = !session ? null : chosen?.id === session.id ? chosen.color : readColor(session.id)
 
   // Al volver de Discord
   useEffect(() => {
@@ -66,6 +72,7 @@ export default function App() {
     setToken(null)
     setPwModal(null)
     setSettingsOpen(false)
+    setColorOpen(false)
     setPlaying(false)
   }
 
@@ -86,15 +93,30 @@ export default function App() {
           {!playing ? (
             <StartScreen onPlay={() => setPlaying(true)} />
           ) : (
-            <GameScreen name={name} avatar={member?.avatar ?? null} onExit={() => setPlaying(false)} />
+            <GameScreen color={color ?? 'rojo'} name={name} avatar={member?.avatar ?? null} onExit={() => setPlaying(false)} />
           )}
           {settingsOpen && (
             <SettingsModal
               onClose={() => setSettingsOpen(false)}
+              onColor={() => {
+                setSettingsOpen(false)
+                setColorOpen(true)
+              }}
               onPassword={() => {
                 setSettingsOpen(false)
                 setPwModal('change')
               }}
+            />
+          )}
+          {!pwModal && (!color || colorOpen) && (
+            <ColorModal
+              current={color}
+              onConfirm={(id) => {
+                storeColor(session.id, id)
+                setChosen({ id: session.id, color: id })
+                setColorOpen(false)
+              }}
+              onCancel={color ? () => setColorOpen(false) : undefined}
             />
           )}
           {pwModal && token && (

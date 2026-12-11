@@ -277,3 +277,11 @@ img { -webkit-user-drag: none; }
   .game-field { height: 100dvh; }
   .game-hud { top: 58px; }
 }
+
+/* ---------- Elegir color ---------- */
+.color-modal { width: min(340px, 100%); align-items: center; }
+.color-preview { width: 117px; height: 162px; }
+.color-options { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.color-option { width: 34px; height: 34px; padding: 0; border: 1px solid var(--line); cursor: pointer; }
+.color-option[aria-checked='true'] { outline: 2px solid var(--ember); outline-offset: 2px; }
+.color-option:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }

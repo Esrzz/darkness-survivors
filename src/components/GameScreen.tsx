@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import Avatar from './Avatar'
 import { createGame, MAX_HEALTH, resizeGame, step, type Game } from '../game/engine'
 import { createSprites, draw } from '../game/render'
+import { loadPlayerSheet } from '../game/sprite'
 
 interface Props {
   name: string
+  color: string
   avatar: string | null
   onExit: () => void
 }
@@ -12,7 +14,7 @@ interface Props {
 const MOVE_KEYS = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright']
 const MAX_DT = 0.05
 
-export default function GameScreen({ name, avatar, onExit }: Props) {
+export default function GameScreen({ color, name, avatar, onExit }: Props) {
   const fieldRef = useRef<HTMLElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const healthRef = useRef<HTMLDivElement>(null)
@@ -39,7 +41,13 @@ export default function GameScreen({ name, avatar, onExit }: Props) {
     const redraw = () => {
       dirty = true
     }
-    let sprites = createSprites(dpr, redraw)
+    let sprites = createSprites(dpr)
+    let disposed = false
+    loadPlayerSheet(color).then((sheet) => {
+      if (disposed) return
+      sprites.player = sheet
+      redraw()
+    })
     let shownHealth = -1
     let shownX = NaN
     let shownY = NaN
@@ -51,7 +59,7 @@ export default function GameScreen({ name, avatar, onExit }: Props) {
     const fit = () => {
       const r = field.getBoundingClientRect()
       dpr = window.devicePixelRatio || 1
-      if (sprites.dpr !== dpr) sprites = createSprites(dpr, redraw)
+      if (sprites.dpr !== dpr) sprites = { ...createSprites(dpr), player: sprites.player }
       canvas.width = Math.max(1, Math.round(r.width * dpr))
       canvas.height = Math.max(1, Math.round(r.height * dpr))
       resizeGame(game, r.width, r.height)
@@ -135,6 +143,7 @@ export default function GameScreen({ name, avatar, onExit }: Props) {
     frame = requestAnimationFrame(tick)
 
     return () => {
+      disposed = true
       cancelAnimationFrame(frame)
       observer.disconnect()
       window.removeEventListener('keydown', onKeyDown)
@@ -143,7 +152,7 @@ export default function GameScreen({ name, avatar, onExit }: Props) {
       document.removeEventListener('visibilitychange', onVisibility)
       gameRef.current = null
     }
-  }, [])
+  }, [color])
 
   const moveTo = (event: React.PointerEvent<HTMLCanvasElement>) => {
     const game = gameRef.current
