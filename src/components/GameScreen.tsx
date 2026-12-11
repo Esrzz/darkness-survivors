@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { createGame, MAX_HEALTH, resizeGame, step, type Game } from '../game/engine'
+import { createGame, MAX_HEALTH, resizeGame, step, xpForNext, type Game } from '../game/engine'
 import { createSprites, draw } from '../game/render'
 import { loadPlayerSheet } from '../game/sprite'
 
@@ -16,6 +16,7 @@ export default function GameScreen({ color, name, onExit }: Props) {
   const fieldRef = useRef<HTMLElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const healthRef = useRef<HTMLDivElement>(null)
+  const xpRef = useRef<HTMLDivElement>(null)
   const identityRef = useRef<HTMLDivElement>(null)
   const gameRef = useRef<Game | null>(null)
   const pausedRef = useRef(false)
@@ -28,8 +29,9 @@ export default function GameScreen({ color, name, onExit }: Props) {
     const field = fieldRef.current
     const canvas = canvasRef.current
     const healthFill = healthRef.current
+    const xpFill = xpRef.current
     const identity = identityRef.current
-    if (!field || !canvas || !healthFill || !identity) return
+    if (!field || !canvas || !healthFill || !xpFill || !identity) return
     const ctx = canvas.getContext('2d', { alpha: false })
     if (!ctx) return
 
@@ -47,6 +49,7 @@ export default function GameScreen({ color, name, onExit }: Props) {
       redraw()
     })
     let shownHealth = -1
+    let shownXp = -1
     let shownX = NaN
     let shownY = NaN
 
@@ -135,6 +138,11 @@ export default function GameScreen({ color, name, onExit }: Props) {
           shownHealth = p.health
           healthFill.style.width = `${(p.health / MAX_HEALTH) * 100}%`
         }
+        const xpShare = p.xp / xpForNext(p.level)
+        if (xpShare !== shownXp) {
+          shownXp = xpShare
+          xpFill.style.width = `${xpShare * 100}%`
+        }
       }
       frame = requestAnimationFrame(tick)
     }
@@ -167,6 +175,9 @@ export default function GameScreen({ color, name, onExit }: Props) {
         <div className="game-health-track">
           <div ref={healthRef} className="game-health-fill" style={{ width: '100%' }} />
         </div>
+      </div>
+      <div className="game-xp-track" aria-label="Experiencia del jugador">
+        <div ref={xpRef} className="game-xp-fill" style={{ width: '0%' }} />
       </div>
       <div ref={identityRef} className="game-identity">
         <div className="game-player-identity">

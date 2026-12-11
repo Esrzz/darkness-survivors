@@ -29,6 +29,13 @@ export const SLASH = {
   to: 55,
 }
 
+/** Lo que mejora el tajo por nivel: ataca más seguido y, cada 3 niveles, pega un punto más fuerte. */
+const SLASH_MIN_INTERVAL = 0.35
+export function slashStats(level: number): { interval: number; damage: number } {
+  const n = Math.max(0, level - 1)
+  return { interval: Math.max(SLASH_MIN_INTERVAL, SLASH.interval * 0.92 ** n), damage: SLASH.damage + Math.floor(n / 3) }
+}
+
 export const createWeapon = (id: WeaponId): Weapon => ({ id, level: 1, cooldown: 0, firedAt: -Infinity, facing: 1 })
 
 /** ¿El tajo alcanza un círculo de radio `r`? `forward` y `down` se miden desde el centro del abanico. */

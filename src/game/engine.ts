@@ -1,6 +1,6 @@
 // Simulación del juego: sin React ni DOM, solo datos y reglas. El tiempo del juego (`clock`) solo avanza dentro de
 // `step`, así que pausar (no llamar a `step`) congela también los cooldowns.
-import { createWeapon, SLASH, slashHits, type Weapon } from './weapons'
+import { createWeapon, SLASH, slashHits, slashStats, type Weapon } from './weapons'
 
 export const PLAYER_SPEED = 230
 export const PLAYER_RADIUS = 18
@@ -18,6 +18,20 @@ export const ENEMY_CONTACT = PLAYER_RADIUS + ENEMY_RADIUS
 export const SPAWN_INTERVAL = 1.5
 export const SPAWN_MARGIN = 24
 
+/** Gemas de experiencia: la mata suelta una, el jugador la atrae al acercarse y la recoge al tocarla */
+export const GEM_VALUE = 1
+export const GEM_MAGNET = 90
+export const GEM_SPEED = 340
+export const GEM_PICKUP = PLAYER_RADIUS
+/** Experiencia que hace falta para pasar del nivel `level` al siguiente */
+export const xpForNext = (level: number) => 3 + 2 * level
+
+export interface Gem {
+  x: number
+  y: number
+  value: number
+}
+
 export interface Enemy {
   x: number
   y: number
@@ -30,6 +44,9 @@ export interface Player {
   x: number
   y: number
   health: number
+  /** Experiencia hacia el próximo nivel */
+  xp: number
+  level: number
   facing: 1 | -1
   /** Si caminó en el último paso (para animarlo) */
   moving: boolean
@@ -42,6 +59,7 @@ export interface Game {
   clock: number
   player: Player
   enemies: Enemy[]
+  gems: Gem[]
   /** Destino de un clic (movimiento con el mouse); las teclas lo cancelan */
   target: { x: number; y: number } | null
   spawnTimer: number
@@ -54,8 +72,9 @@ export function createGame(width: number, height: number, rng: () => number = Ma
     width,
     height,
     clock: 0,
-    player: { x: width / 2, y: height / 2, health: MAX_HEALTH, facing: 1, moving: false, weapons: [createWeapon('tajo')] },
+    player: { x: width / 2, y: height / 2, health: MAX_HEALTH, xp: 0, level: 1, facing: 1, moving: false, weapons: [createWeapon('tajo')] },
     enemies: [],
+    gems: [],
     target: null,
     spawnTimer: SPAWN_INTERVAL,
     over: false,
@@ -85,7 +104,8 @@ function spawnEnemy(game: Game): void {
 
 function fire(game: Game, weapon: Weapon): void {
   const p = game.player
-  weapon.cooldown += SLASH.interval
+  const stats = slashStats(weapon.level)
+  weapon.cooldown += stats.interval
   weapon.firedAt = game.clock
   weapon.facing = p.facing
   const x = p.x + SLASH.originX * p.facing
@@ -94,10 +114,21 @@ function fire(game: Game, weapon: Weapon): void {
   let kept = 0
   for (let i = 0; i < enemies.length; i++) {
     const enemy = enemies[i]
-    if (slashHits((enemy.x - x) * p.facing, enemy.y - y, ENEMY_RADIUS)) enemy.hp -= SLASH.damage
+    if (slashHits((enemy.x - x) * p.facing, enemy.y - y, ENEMY_RADIUS)) enemy.hp -= stats.damage
     if (enemy.hp > 0) enemies[kept++] = enemy
+    else game.gems.push({ x: enemy.x, y: enemy.y, value: GEM_VALUE })
   }
   enemies.length = kept
+}
+
+/** Suma experiencia; cada nivel que se completa mejora todas las armas. */
+function gainXp(p: Player, amount: number): void {
+  p.xp += amount
+  while (p.xp >= xpForNext(p.level)) {
+    p.xp -= xpForNext(p.level)
+    p.level++
+    for (const weapon of p.weapons) weapon.level++
+  }
 }
 
 /** Avanza la partida `dt` segundos. `dx`/`dy` es la dirección pedida con el teclado (−1, 0 o 1). */
@@ -154,6 +185,27 @@ export function step(game: Game, dx: number, dy: number, dt: number): void {
     weapon.cooldown -= dt
     if (weapon.cooldown <= 0) fire(game, weapon)
   }
+
+  // Gemas: se acercan solas cuando el jugador está cerca y dan experiencia al tocarlo
+  const gems = game.gems
+  let keptGems = 0
+  for (let i = 0; i < gems.length; i++) {
+    const gem = gems[i]
+    const gx = p.x - gem.x
+    const gy = p.y - gem.y
+    const distance = Math.hypot(gx, gy)
+    if (distance <= GEM_PICKUP) {
+      gainXp(p, gem.value)
+      continue
+    }
+    if (distance <= GEM_MAGNET) {
+      const move = Math.min(distance, GEM_SPEED * dt)
+      gem.x += (gx / distance) * move
+      gem.y += (gy / distance) * move
+    }
+    gems[keptGems++] = gem
+  }
+  gems.length = keptGems
 
   if (p.health <= 0) {
     game.over = true

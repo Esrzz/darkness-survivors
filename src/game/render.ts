@@ -20,6 +20,7 @@ const WALK_FPS = 12
 export interface Sprites {
   dpr: number
   enemy: HTMLCanvasElement
+  gem: HTMLCanvasElement
   /** Hoja del jugador ya teñida; null mientras carga */
   player: HTMLCanvasElement | null
   sword: HTMLImageElement
@@ -62,9 +63,33 @@ export function createSprites(dpr: number): Sprites {
     ctx.roundRect(PAD + 2, PAD + 2, 23, 23, [11.5, 11.5, 9.34, 9.34])
     ctx.fill()
   })
+  // Gema: rombo azul violáceo con una cara más clara
+  const gem = makeSprite(14 + PAD * 2, dpr, (ctx) => {
+    const c = PAD + 7
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.3)'
+    ctx.shadowBlur = 3 * dpr
+    ctx.shadowOffsetY = 1 * dpr
+    ctx.fillStyle = '#3d4a8a'
+    ctx.beginPath()
+    ctx.moveTo(c, c - 7)
+    ctx.lineTo(c + 5, c)
+    ctx.lineTo(c, c + 7)
+    ctx.lineTo(c - 5, c)
+    ctx.closePath()
+    ctx.fill()
+    ctx.shadowColor = 'transparent'
+    ctx.fillStyle = '#8fa0e0'
+    ctx.beginPath()
+    ctx.moveTo(c, c - 5)
+    ctx.lineTo(c + 3, c - 1)
+    ctx.lineTo(c, c + 1)
+    ctx.lineTo(c - 3, c - 1)
+    ctx.closePath()
+    ctx.fill()
+  })
   const sword = new Image()
   sword.src = '/game/sword.png'
-  return { dpr, enemy, player: null, sword }
+  return { dpr, enemy, gem, player: null, sword }
 }
 
 const ease = (t: number) => 1 - (1 - t) * (1 - t)
@@ -124,6 +149,11 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
   ctx.fillStyle = BACKGROUND
   ctx.fillRect(0, 0, game.width, game.height)
+
+  // Gemas de experiencia, por debajo de los enemigos
+  const gems = game.gems
+  const gw = sprites.gem.width / dpr
+  for (let i = 0; i < gems.length; i++) ctx.drawImage(sprites.gem, gems[i].x - gw / 2, gems[i].y - gw / 2, gw, gw)
 
   // Enemigos: cuerpos y después sus barras de vida
   const enemies = game.enemies
