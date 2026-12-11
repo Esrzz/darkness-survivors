@@ -7,7 +7,7 @@ import { ENEMY_HP, MAX_HEALTH, SWING_TIME, type Game } from './engine'
 const BACKGROUND = '#f4f1e9'
 const PAD = 8 // margen para que entre la sombra dentro del sprite
 
-// Sprite del jugador (public/game/player*.png, mirando a la derecha; cuerpo, espada y mano en capas del mismo tamaño). Medidas en pantalla; el origen es el centro
+// Sprite del jugador (public/game/player*.png, mirando a la derecha; cuerpo, espada y mano en capas del mismo tamaño; player.png trae una fila de cuadros: quieto y después la caminata). Medidas en pantalla; el origen es el centro
 // de colisión: PLAYER_AXIS es el eje del cuerpo (la espada sobresale hacia adelante) y PLAYER_FEET los pies.
 const PLAYER_WIDTH = 48
 const PLAYER_HEIGHT = 72
@@ -16,6 +16,10 @@ const PLAYER_FEET = 28
 // Muñeca: punto sobre el que gira la espada, medido desde la esquina superior izquierda del sprite
 const WRIST_X = 16
 const WRIST_Y = 44.3
+// Cuánto baja (o sube) el cuerpo en cada cuadro de la caminata para que el pie de apoyo quede en el suelo;
+// la espada y la mano lo siguen
+const WALK_BOB = [1.34, -0.34, -1.12, -1.12, -1.12, 0.22, 1.79, 1.79]
+const WALK_FPS = 14
 
 export interface Sprites {
   dpr: number
@@ -111,7 +115,7 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   ctx.fillStyle = '#731a20'
   for (let i = 0; i < enemies.length; i++) ctx.fillRect(enemies[i].x - 16, enemies[i].y - 21.5, (32 * Math.max(0, enemies[i].hp)) / ENEMY_HP, 2)
 
-  // Jugador: barra de vida y sprite (rebota al caminar; al golpear da un tajo y se inclina hacia adelante)
+  // Jugador: barra de vida y sprite (camina cuadro a cuadro; al golpear da un tajo y se inclina hacia adelante)
   const p = game.player
   const barY = p.y + PLAYER_FEET - PLAYER_HEIGHT - 8
   ctx.fillStyle = '#47372d'
@@ -131,15 +135,19 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   if ([body, sword, hand].some((image) => !image.complete || !image.naturalWidth)) return
   const since = game.clock - p.swungAt
   const progress = swingProgress(since)
-  const bob = p.moving ? Math.abs(Math.sin(game.clock * 12)) * 3 : 0
+  const step = p.moving ? Math.floor(game.clock * WALK_FPS) % WALK_BOB.length : -1
+  const bob = step < 0 ? 0 : WALK_BOB[step]
+  const frameWidth = body.naturalWidth / (WALK_BOB.length + 1)
   ctx.save()
   ctx.translate(p.x, p.y + PLAYER_FEET)
   ctx.scale(p.facing, 1)
-  ctx.translate(6 * progress, -bob)
+  ctx.translate(6 * progress, 0)
   ctx.rotate(0.1 * progress)
   ctx.imageSmoothingQuality = 'high'
   ctx.translate(-PLAYER_AXIS, -PLAYER_HEIGHT) // desde acá, la esquina superior izquierda del sprite
-  ctx.drawImage(body, 0, 0, PLAYER_WIDTH, PLAYER_HEIGHT)
+  // el cuadro del cuerpo ya viene desplazado en vertical; la espada y la mano se desplazan igual
+  ctx.drawImage(body, (step + 1) * frameWidth, 0, frameWidth, body.naturalHeight, 0, 0, PLAYER_WIDTH, PLAYER_HEIGHT)
+  ctx.translate(0, bob)
   ctx.save()
   ctx.translate(WRIST_X, WRIST_Y)
   ctx.rotate((swordAngle(since) * Math.PI) / 180)
