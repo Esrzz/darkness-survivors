@@ -1,5 +1,6 @@
-import { ENEMY_HP, MAX_HEALTH, SWING_TIME, type Game } from './engine'
+import { ENEMY_HP, MAX_HEALTH, type Game } from './engine'
 import { FRAME_HEIGHT, FRAME_WIDTH, WALK_FRAMES } from './sprite'
+import { SLASH, type Weapon } from './weapons'
 
 // Dibujo del juego en un <canvas>. El cuerpo de cada enemigo se pre-dibuja una vez en un canvas
 // fuera de pantalla (con sus degradados y sombras) y cada cuadro solo se copia con drawImage: es lo que permite
@@ -21,6 +22,7 @@ export interface Sprites {
   enemy: HTMLCanvasElement
   /** Hoja del jugador ya teñida; null mientras carga */
   player: HTMLCanvasElement | null
+  sword: HTMLImageElement
 }
 
 function makeSprite(size: number, dpr: number, paint: (ctx: CanvasRenderingContext2D) => void): HTMLCanvasElement {
@@ -60,18 +62,37 @@ export function createSprites(dpr: number): Sprites {
     ctx.roundRect(PAD + 2, PAD + 2, 23, 23, [11.5, 11.5, 9.34, 9.34])
     ctx.fill()
   })
-  return { dpr, enemy, player: null }
+  const sword = new Image()
+  sword.src = '/game/sword.png'
+  return { dpr, enemy, player: null, sword }
 }
 
 const ease = (t: number) => 1 - (1 - t) * (1 - t)
-const LUNGE_TIME = 0.13
+const SWORD_LENGTH = 64
+const toRadians = (degrees: number) => (degrees * Math.PI) / 180
 
-/** 0 = en reposo, 1 = golpe completo (sube rápido, se mantiene y vuelve) */
-function swingProgress(since: number): number {
-  if (since < LUNGE_TIME) return ease(since / LUNGE_TIME)
-  if (since < SWING_TIME) return 1
-  if (since < SWING_TIME + LUNGE_TIME) return 1 - ease((since - SWING_TIME) / LUNGE_TIME)
-  return 0
+/** La espada barre el abanico dejando una estela y se desvanece. */
+function drawSlash(ctx: CanvasRenderingContext2D, x: number, y: number, weapon: Weapon, since: number, sword: HTMLImageElement) {
+  if (since >= SLASH.time) return
+  const t = since / SLASH.time
+  const angle = toRadians(SLASH.from + (SLASH.to - SLASH.from) * ease(Math.min(1, t / 0.7)))
+  const fade = t < 0.7 ? 1 : (1 - t) / 0.3
+  ctx.save()
+  ctx.translate(x + SLASH.originX * weapon.facing, y + SLASH.originY)
+  ctx.scale(weapon.facing, 1)
+  ctx.globalAlpha = fade
+  ctx.fillStyle = 'rgba(110, 116, 140, 0.3)'
+  ctx.beginPath()
+  ctx.arc(0, 0, SLASH.radius, toRadians(SLASH.from), angle)
+  ctx.arc(0, 0, SLASH.radius * 0.55, angle, toRadians(SLASH.from), true)
+  ctx.fill()
+  if (sword.complete && sword.naturalWidth) {
+    const height = (SWORD_LENGTH * sword.naturalHeight) / sword.naturalWidth
+    ctx.rotate(angle)
+    ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(sword, SLASH.radius - SWORD_LENGTH, -height / 2, SWORD_LENGTH, height)
+  }
+  ctx.restore()
 }
 
 export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites): void {
@@ -93,7 +114,7 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   ctx.fillStyle = '#731a20'
   for (let i = 0; i < enemies.length; i++) ctx.fillRect(enemies[i].x - 16, enemies[i].y - 21.5, (32 * Math.max(0, enemies[i].hp)) / ENEMY_HP, 2)
 
-  // Jugador: barra de vida y sprite (camina cuadro a cuadro; al golpear se inclina hacia adelante)
+  // Jugador: barra de vida y sprite (solo camina; las armas se dibujan aparte)
   const p = game.player
   const barY = p.y + PLAYER_FEET - PLAYER_HEIGHT - 8
   ctx.fillStyle = '#47372d'
@@ -110,14 +131,13 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   }
 
   if (!sprites.player) return
-  const progress = swingProgress(game.clock - p.swungAt)
   const frame = p.moving ? 1 + (Math.floor(game.clock * WALK_FPS) % WALK_FRAMES) : 0
   ctx.save()
   ctx.translate(p.x, p.y + PLAYER_FEET)
   ctx.scale(p.facing, 1)
-  ctx.translate(8 * progress, 0)
-  ctx.rotate(0.18 * progress)
   ctx.imageSmoothingQuality = 'high'
   ctx.drawImage(sprites.player, frame * FRAME_WIDTH, 0, FRAME_WIDTH, FRAME_HEIGHT, -PLAYER_AXIS, -PLAYER_HEIGHT, PLAYER_WIDTH, PLAYER_HEIGHT)
   ctx.restore()
+
+  for (const weapon of p.weapons) drawSlash(ctx, p.x, p.y, weapon, game.clock - weapon.firedAt, sprites.sword)
 }

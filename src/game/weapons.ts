@@ -1,0 +1,42 @@
+// Armas del jugador. Cada una ataca sola cuando se cumple su tiempo de recarga; para agregar otra: su id acá, sus
+// datos, su golpe en `fire` y su dibujo en render.ts.
+
+export type WeaponId = 'tajo'
+
+export interface Weapon {
+  id: WeaponId
+  level: number
+  /** Segundos de juego que faltan para el próximo ataque */
+  cooldown: number
+  /** Reloj del juego en el último ataque; -Infinity si todavía no atacó */
+  firedAt: number
+  /** Hacia dónde salió el último ataque */
+  facing: 1 | -1
+}
+
+/** Tajo al frente: la espada barre un abanico delante del jugador y golpea a todo lo que alcanza. */
+export const SLASH = {
+  interval: 0.85,
+  damage: 1,
+  /** Lo que dura el barrido en pantalla */
+  time: 0.22,
+  /** Centro del abanico, respecto del jugador (hacia adelante y en vertical) */
+  originX: 6,
+  originY: -6,
+  radius: 84,
+  /** Grados: negativo hacia arriba, positivo hacia abajo */
+  from: -75,
+  to: 55,
+}
+
+export const createWeapon = (id: WeaponId): Weapon => ({ id, level: 1, cooldown: 0, firedAt: -Infinity, facing: 1 })
+
+/** ¿El tajo alcanza un círculo de radio `r`? `forward` y `down` se miden desde el centro del abanico. */
+export function slashHits(forward: number, down: number, r: number): boolean {
+  const distance = Math.hypot(forward, down)
+  if (distance <= r) return true
+  if (distance > SLASH.radius + r) return false
+  const angle = (Math.atan2(down, forward) * 180) / Math.PI
+  const slack = (Math.asin(r / distance) * 180) / Math.PI
+  return angle >= SLASH.from - slack && angle <= SLASH.to + slack
+}
