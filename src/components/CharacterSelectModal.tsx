@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { CHARACTERS, FRAME_HEIGHT, FRAME_WIDTH, PREVIEW_WIDTH, loadPlayerSheet } from '../game/sprite'
+import { CHARACTERS, FRAME_HEIGHT, FRAME_WIDTH, PREVIEW_WIDTH, defaultColorOf, loadPlayerSheet } from '../game/sprite'
 import ColorStepper from './ColorStepper'
 
 interface Props {
@@ -9,7 +9,7 @@ interface Props {
   onCancel: () => void
 }
 
-function Portrait({ character, color, size }: { character: string; color: string; size: 'card' | 'selected' }) {
+function Portrait({ character, color, size }: { character: string; color: string; size: 'card' | 'focus' }) {
   const canvas = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => {
@@ -25,7 +25,7 @@ function Portrait({ character, color, size }: { character: string; color: string
     return () => { cancelled = true }
   }, [character, color])
 
-  return <canvas ref={canvas} className={`character-portrait ${size}`} width={PREVIEW_WIDTH} height={FRAME_HEIGHT} aria-hidden="true" />
+  return <canvas ref={canvas} className={`character-portrait character-portrait-${size}`} width={PREVIEW_WIDTH} height={FRAME_HEIGHT} aria-hidden="true" />
 }
 
 export default function CharacterSelectModal({ currentCharacter, currentColor, onConfirm, onCancel }: Props) {
@@ -62,7 +62,8 @@ export default function CharacterSelectModal({ currentCharacter, currentColor, o
               autoFocus={character.id === characterId}
               onClick={() => setCharacterId(character.id)}
             >
-              <Portrait character={character.id} color={colorId} size="card" />
+              {/* Las tarjetas siempre muestran el personaje con su color por defecto, aunque se cambie el color */}
+              <Portrait character={character.id} color={defaultColorOf(character.id)} size="card" />
               <span className="character-card-name">{character.name}</span>
               {character.id === characterId && <span className="character-card-check" aria-hidden="true">✓</span>}
             </button>
@@ -70,7 +71,7 @@ export default function CharacterSelectModal({ currentCharacter, currentColor, o
         </div>
 
         <div className="character-focus">
-          <Portrait character={selected.id} color={colorId} size="selected" />
+          <Portrait character={selected.id} color={colorId} size="focus" />
           <h3>{selected.name}</h3>
           <p>Color</p>
           <ColorStepper color={colorId} onChange={setColorId} />

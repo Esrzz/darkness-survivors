@@ -307,8 +307,9 @@ img { -webkit-user-drag: none; }
 }
 .character-card:hover, .character-card.selected { color: var(--text); border-color: var(--blood-hi); background: #241315; box-shadow: inset 0 0 16px #8f1d2222; }
 .character-portrait { display: block; object-fit: contain; image-rendering: auto; }
-.character-portrait.card { width: 62px; height: 84px; }
-.character-portrait.selected { width: 95px; height: 130px; }
+/* Ojo: no llamar `.card` a estas clases, choca con el panel de piedra `.card, .modal` y aplasta el dibujo */
+.character-portrait-card { width: 62px; height: 84px; }
+.character-portrait-focus { width: 95px; height: 130px; }
 .character-card-name { font: 15px var(--serif); letter-spacing: 0.1em; }
 .character-card-check { position: absolute; top: 5px; right: 8px; color: var(--ember); }
 .character-focus { display: flex; flex-direction: column; align-items: center; gap: 4px; padding-top: 2px; }

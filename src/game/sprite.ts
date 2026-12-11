@@ -8,12 +8,19 @@ export const FRAME_WIDTH = 1000 / FRAME_COLUMNS
 export const FRAME_HEIGHT = 124
 export const PREVIEW_WIDTH = Math.ceil(FRAME_WIDTH)
 
+// `defaultColor` es el color con el que se muestra cada personaje en las tarjetas del selector y el que usa una cuenta
+// que todavía no eligió. Los atlas no tienen una fila azul: el violeta es lo más cercano para Luna.
 export const CHARACTERS = [
-  { id: 'kirian', name: 'Kirian', atlas: '/game/player-cartoon.png' },
-  { id: 'luna', name: 'Luna', atlas: '/game/luna-cartoon.png' },
+  { id: 'kirian', name: 'Kirian', atlas: '/game/player-cartoon.png', defaultColor: 'rojo' },
+  { id: 'luna', name: 'Luna', atlas: '/game/luna-cartoon.png', defaultColor: 'violeta' },
 ] as const
 
 export type CharacterId = (typeof CHARACTERS)[number]['id']
+
+/** Color por defecto del personaje (el primero de la lista si el id no existe). */
+export function defaultColorOf(characterId: string): string {
+  return (CHARACTERS.find((item) => item.id === characterId) ?? CHARACTERS[0]).defaultColor
+}
 
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {

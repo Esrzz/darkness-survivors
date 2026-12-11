@@ -9,6 +9,7 @@ import PasswordModal from './components/PasswordModal'
 import SettingsModal from './components/SettingsModal'
 import StartScreen from './components/StartScreen'
 import { checkSession, consumeLoginFragment, LOGIN_ERRORS, readToken, sessionFromToken, storeToken } from './lib/auth'
+import { defaultColorOf } from './game/sprite'
 import { DEFAULT_CHARACTER, readCharacter, storeCharacter } from './lib/character'
 import { readColor, storeColor } from './lib/color'
 import { useMembers } from './lib/members'
@@ -35,6 +36,8 @@ export default function App() {
     : chosenCharacter?.id === session.id
       ? chosenCharacter.character
       : (readCharacter(session.id) ?? DEFAULT_CHARACTER)
+  // Si la cuenta todavía no eligió color, se usa el del personaje por defecto
+  const activeColor = color ?? defaultColorOf(character)
 
   // Al volver de Discord
   useEffect(() => {
@@ -104,7 +107,7 @@ export default function App() {
           {!playing ? (
             <StartScreen onPlay={() => setCharacterSelectOpen(true)} />
           ) : (
-            <GameScreen character={character} color={color ?? 'dorado'} name={name} onExit={() => setPlaying(false)} />
+            <GameScreen character={character} color={activeColor} name={name} onExit={() => setPlaying(false)} />
           )}
           {settingsOpen && (
             <SettingsModal
@@ -122,7 +125,7 @@ export default function App() {
           {characterSelectOpen && (
             <CharacterSelectModal
               currentCharacter={character}
-              currentColor={color ?? 'dorado'}
+              currentColor={activeColor}
               onCancel={() => setCharacterSelectOpen(false)}
               onConfirm={(characterId, colorId) => {
                 storeCharacter(session.id, characterId)
@@ -136,7 +139,7 @@ export default function App() {
           )}
           {!pwModal && colorOpen && (
             <ColorModal
-              current={color}
+              current={activeColor}
               character={character}
               onConfirm={(id) => {
                 storeColor(session.id, id)
