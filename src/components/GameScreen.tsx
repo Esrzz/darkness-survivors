@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createGame, MAX_HEALTH, resizeGame, step, xpForNext, type Game } from '../game/engine'
 import { createSprites, draw } from '../game/render'
 import { loadPlayerSheet } from '../game/sprite'
+import { applyChoice, type Choice } from '../game/upgrades'
 
 interface Props {
   name: string
@@ -22,6 +23,7 @@ export default function GameScreen({ color, name, onExit }: Props) {
   const pausedRef = useRef(false)
   const [paused, setPaused] = useState(false)
   const [over, setOver] = useState(false)
+  const [choices, setChoices] = useState<Choice[] | null>(null)
 
   // Todo el juego vive en este efecto: el bucle corre fuera de React y dibuja directo en el canvas.
   // React solo se entera cuando cambia algo de la interfaz (pausa, fin de la partida).
@@ -71,7 +73,7 @@ export default function GameScreen({ color, name, onExit }: Props) {
     observer.observe(field)
 
     const pause = () => {
-      if (game.over || pausedRef.current) return
+      if (game.over || game.choices || pausedRef.current) return
       pausedRef.current = true
       keys.clear()
       game.target = null
@@ -79,6 +81,16 @@ export default function GameScreen({ color, name, onExit }: Props) {
     }
 
     const onKeyDown = (event: KeyboardEvent) => {
+      // Eligiendo mejora: el juego está quieto; las teclas 1, 2 y 3 eligen la opción de esa posición
+      if (game.choices) {
+        const index = Number(event.key) - 1
+        if (Number.isInteger(index) && index >= 0 && index < game.choices.length) {
+          applyChoice(game, index)
+          setChoices(game.choices)
+        }
+        event.preventDefault()
+        return
+      }
       if (event.key === 'Escape') {
         event.preventDefault()
         pause()
@@ -107,6 +119,7 @@ export default function GameScreen({ color, name, onExit }: Props) {
     window.addEventListener('blur', onBlur)
     document.addEventListener('visibilitychange', onVisibility)
 
+    let shownChoices: Choice[] | null = null
     let frame = 0
     let last = performance.now()
     const tick = (now: number) => {
@@ -123,6 +136,15 @@ export default function GameScreen({ color, name, onExit }: Props) {
           keys.clear()
           setOver(true)
         }
+      }
+
+      if (game.choices !== shownChoices) {
+        shownChoices = game.choices
+        if (shownChoices) {
+          keys.clear()
+          game.target = null
+        }
+        setChoices(shownChoices)
       }
 
       if (dirty) {
@@ -162,9 +184,16 @@ export default function GameScreen({ color, name, onExit }: Props) {
     }
   }, [color])
 
+  const pick = (index: number) => {
+    const game = gameRef.current
+    if (!game?.choices) return
+    applyChoice(game, index)
+    setChoices(game.choices)
+  }
+
   const moveTo = (event: React.PointerEvent<HTMLCanvasElement>) => {
     const game = gameRef.current
-    if (!game || game.over || pausedRef.current) return
+    if (!game || game.over || game.choices || pausedRef.current) return
     const rect = event.currentTarget.getBoundingClientRect()
     game.target = { x: event.clientX - rect.left + game.camera.x, y: event.clientY - rect.top + game.camera.y }
   }
@@ -202,6 +231,18 @@ export default function GameScreen({ color, name, onExit }: Props) {
             >
               Seguir jugando
             </button>
+          </div>
+        </div>
+      )}
+      {choices && (
+        <div className="modal-backdrop game-pause-backdrop" role="presentation">
+          <div key={choices.map((c) => c.id).join()} className="modal game-choice-modal" role="dialog" aria-modal="true">
+            {choices.map((choice, index) => (
+              <button key={choice.id} type="button" className="btn game-choice" autoFocus={index === 0} onClick={() => pick(index)}>
+                <strong>{choice.name}</strong>
+                <span>Nivel {choice.level}</span>
+              </button>
+            ))}
           </div>
         </div>
       )}

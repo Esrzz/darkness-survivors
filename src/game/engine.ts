@@ -1,6 +1,7 @@
 // Simulación del juego: sin React ni DOM, solo datos y reglas. El tiempo del juego (`clock`) solo avanza dentro de
 // `step`, así que pausar (no llamar a `step`) congela también los cooldowns.
-import { createWeapon, SLASH, slashHits, slashStats, type Weapon } from './weapons'
+import { offerChoices, passiveBonus, type Choice, type Passive } from './upgrades'
+import { createWeapon, DAGGER, daggerStats, SLASH, slashHits, slashStats, type Weapon } from './weapons'
 
 export const PLAYER_SPEED = 230
 export const PLAYER_RADIUS = 18
@@ -38,6 +39,22 @@ export interface Gem {
   value: number
 }
 
+/** Daga en vuelo */
+export interface Projectile {
+  x: number
+  y: number
+  vx: number
+  vy: number
+  angle: number
+  damage: number
+  /** A cuántos enemigos más puede atravesar */
+  pierce: number
+  /** Segundos de vuelo que le quedan */
+  life: number
+  /** Ya golpeados: no los golpea dos veces */
+  hit: Enemy[]
+}
+
 export interface Enemy {
   x: number
   y: number
@@ -57,6 +74,7 @@ export interface Player {
   /** Si caminó en el último paso (para animarlo) */
   moving: boolean
   weapons: Weapon[]
+  passives: Passive[]
 }
 
 export interface Game {
@@ -72,6 +90,11 @@ export interface Game {
   player: Player
   enemies: Enemy[]
   gems: Gem[]
+  projectiles: Projectile[]
+  /** Niveles subidos que todavía no eligieron mejora */
+  pendingLevels: number
+  /** Opciones en pantalla: mientras haya, el juego queda quieto hasta que se elija una */
+  choices: Choice[] | null
   /** Destino de un clic (movimiento con el mouse); las teclas lo cancelan */
   target: { x: number; y: number } | null
   spawnTimer: number
@@ -89,9 +112,12 @@ export function createGame(width: number, height: number, rng: () => number = Ma
     worldHeight,
     camera: { x: 0, y: 0 },
     clock: 0,
-    player: { x: worldWidth / 2, y: worldHeight / 2, health: MAX_HEALTH, xp: 0, level: 1, facing: 1, moving: false, weapons: [createWeapon('tajo')] },
+    player: { x: worldWidth / 2, y: worldHeight / 2, health: MAX_HEALTH, xp: 0, level: 1, facing: 1, moving: false, weapons: [createWeapon('tajo')], passives: [] },
     enemies: [],
     gems: [],
+    projectiles: [],
+    pendingLevels: 0,
+    choices: null,
     target: null,
     spawnTimer: SPAWN_INTERVAL,
     over: false,
@@ -139,38 +165,109 @@ function spawnEnemy(game: Game): void {
   }
 }
 
-function fire(game: Game, weapon: Weapon): void {
-  const p = game.player
-  const stats = slashStats(weapon.level)
-  weapon.cooldown += stats.interval
-  weapon.firedAt = game.clock
-  weapon.facing = p.facing
-  const x = p.x + SLASH.originX * p.facing
-  const y = p.y + SLASH.originY
+/** Saca de la partida a los enemigos sin vida y suelta sus gemas. */
+function reap(game: Game): void {
   const enemies = game.enemies
   let kept = 0
   for (let i = 0; i < enemies.length; i++) {
     const enemy = enemies[i]
-    if (slashHits((enemy.x - x) * p.facing, enemy.y - y, ENEMY_RADIUS)) enemy.hp -= stats.damage
     if (enemy.hp > 0) enemies[kept++] = enemy
     else game.gems.push({ x: enemy.x, y: enemy.y, value: GEM_VALUE })
   }
   enemies.length = kept
 }
 
-/** Suma experiencia; cada nivel que se completa mejora todas las armas. */
-function gainXp(p: Player, amount: number): void {
+/** Dispara el arma. Devuelve false si no tenía a quién apuntar (y entonces queda lista para cuando aparezca alguien). */
+function fire(game: Game, weapon: Weapon, bonus: { damage: number; cooldown: number }): boolean {
+  const p = game.player
+  if (weapon.id === 'daga') return fireDagger(game, weapon, bonus)
+  const stats = slashStats(weapon.level)
+  weapon.cooldown += stats.interval * bonus.cooldown
+  weapon.firedAt = game.clock
+  weapon.facing = p.facing
+  const x = p.x + SLASH.originX * p.facing
+  const y = p.y + SLASH.originY
+  const damage = stats.damage * bonus.damage
+  for (const enemy of game.enemies) {
+    if (slashHits((enemy.x - x) * p.facing, enemy.y - y, ENEMY_RADIUS)) enemy.hp -= damage
+  }
+  reap(game)
+  return true
+}
+
+/** La daga sale hacia el enemigo más cercano que esté a tiro; si salen varias, en abanico. */
+function fireDagger(game: Game, weapon: Weapon, bonus: { damage: number; cooldown: number }): boolean {
+  const p = game.player
+  let target: Enemy | null = null
+  let best = DAGGER.range * DAGGER.range
+  for (const enemy of game.enemies) {
+    const d = (enemy.x - p.x) ** 2 + (enemy.y - p.y) ** 2
+    if (d < best) {
+      best = d
+      target = enemy
+    }
+  }
+  if (!target) return false
+  const stats = daggerStats(weapon.level)
+  weapon.cooldown += stats.interval * bonus.cooldown
+  weapon.firedAt = game.clock
+  const base = Math.atan2(target.y - p.y, target.x - p.x)
+  for (let i = 0; i < stats.count; i++) {
+    const angle = base + (i - (stats.count - 1) / 2) * DAGGER.spread
+    game.projectiles.push({
+      x: p.x,
+      y: p.y + SLASH.originY,
+      vx: Math.cos(angle) * DAGGER.speed,
+      vy: Math.sin(angle) * DAGGER.speed,
+      angle,
+      damage: stats.damage * bonus.damage,
+      pierce: stats.pierce,
+      life: DAGGER.life,
+      hit: [],
+    })
+  }
+  return true
+}
+
+/** Mueve las dagas y golpea a los enemigos que tocan. */
+function moveProjectiles(game: Game, dt: number): void {
+  const list = game.projectiles
+  let kept = 0
+  for (let i = 0; i < list.length; i++) {
+    const d = list[i]
+    d.x += d.vx * dt
+    d.y += d.vy * dt
+    d.life -= dt
+    let alive = d.life > 0
+    for (const enemy of game.enemies) {
+      if (!alive) break
+      if (enemy.hp <= 0 || d.hit.includes(enemy)) continue
+      if (Math.hypot(enemy.x - d.x, enemy.y - d.y) <= ENEMY_RADIUS + DAGGER.radius) {
+        enemy.hp -= d.damage
+        d.hit.push(enemy)
+        if (--d.pierce <= 0) alive = false
+      }
+    }
+    if (alive) list[kept++] = d
+  }
+  list.length = kept
+  reap(game)
+}
+
+/** Suma experiencia; cada nivel completado deja una mejora por elegir. */
+function gainXp(game: Game, amount: number): void {
+  const p = game.player
   p.xp += amount
   while (p.xp >= xpForNext(p.level)) {
     p.xp -= xpForNext(p.level)
     p.level++
-    for (const weapon of p.weapons) weapon.level++
+    game.pendingLevels++
   }
 }
 
 /** Avanza la partida `dt` segundos. `dx`/`dy` es la dirección pedida con el teclado (−1, 0 o 1). */
 export function step(game: Game, dx: number, dy: number, dt: number): void {
-  if (game.over) return
+  if (game.over || game.choices) return
   game.clock += dt
   const p = game.player
 
@@ -224,10 +321,12 @@ export function step(game: Game, dx: number, dy: number, dt: number): void {
   enemies.length = alive
 
   // Armas: atacan solas, haya o no enemigos a tiro
+  const bonus = passiveBonus(p.passives)
   for (const weapon of p.weapons) {
     weapon.cooldown -= dt
-    if (weapon.cooldown <= 0) fire(game, weapon)
+    if (weapon.cooldown <= 0 && !fire(game, weapon, bonus)) weapon.cooldown = 0
   }
+  moveProjectiles(game, dt)
 
   // Gemas: se acercan solas cuando el jugador está cerca y dan experiencia al tocarlo
   const gems = game.gems
@@ -238,7 +337,7 @@ export function step(game: Game, dx: number, dy: number, dt: number): void {
     const gy = p.y - gem.y
     const distance = Math.hypot(gx, gy)
     if (distance <= GEM_PICKUP) {
-      gainXp(p, gem.value)
+      gainXp(game, gem.value)
       continue
     }
     if (distance <= GEM_MAGNET) {
@@ -249,6 +348,8 @@ export function step(game: Game, dx: number, dy: number, dt: number): void {
     gems[keptGems++] = gem
   }
   gems.length = keptGems
+
+  offerChoices(game)
 
   if (p.health <= 0) {
     game.over = true

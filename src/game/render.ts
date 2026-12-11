@@ -23,6 +23,7 @@ export interface Sprites {
   dpr: number
   enemy: HTMLCanvasElement
   gem: HTMLCanvasElement
+  dagger: HTMLImageElement
   /** Hoja del jugador ya teñida; null mientras carga */
   player: HTMLCanvasElement | null
   sword: HTMLImageElement
@@ -91,11 +92,14 @@ export function createSprites(dpr: number): Sprites {
   })
   const sword = new Image()
   sword.src = '/game/sword.png'
-  return { dpr, enemy, gem, player: null, sword }
+  const dagger = new Image()
+  dagger.src = '/game/dagger.png'
+  return { dpr, enemy, gem, dagger, player: null, sword }
 }
 
 const ease = (t: number) => 1 - (1 - t) * (1 - t)
 const SWORD_LENGTH = 64
+const DAGGER_LENGTH = 44
 const toRadians = (degrees: number) => (degrees * Math.PI) / 180
 
 /** Estela de la punta: una media luna que nace fina, engrosa hasta la espada y se recoge cuando el barrido termina. */
@@ -185,6 +189,20 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   ctx.fillStyle = '#731a20'
   for (let i = 0; i < enemies.length; i++) ctx.fillRect(enemies[i].x - 16, enemies[i].y - 21.5, (32 * Math.max(0, enemies[i].hp)) / ENEMY_HP, 2)
 
+  // Dagas en vuelo, giradas hacia donde van
+  const dagger = sprites.dagger
+  if (dagger.complete && dagger.naturalWidth) {
+    const dh = (DAGGER_LENGTH * dagger.naturalHeight) / dagger.naturalWidth
+    for (const d of game.projectiles) {
+      ctx.save()
+      ctx.translate(d.x, d.y)
+      ctx.rotate(d.angle)
+      ctx.imageSmoothingQuality = 'high'
+      ctx.drawImage(dagger, -DAGGER_LENGTH / 2, -dh / 2, DAGGER_LENGTH, dh)
+      ctx.restore()
+    }
+  }
+
   // Jugador: barra de vida y sprite (solo camina; las armas se dibujan aparte)
   const p = game.player
   const barY = p.y + PLAYER_FEET - PLAYER_HEIGHT - 8
@@ -210,5 +228,5 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   ctx.drawImage(sprites.player, frame * FRAME_WIDTH, 0, FRAME_WIDTH, FRAME_HEIGHT, -PLAYER_AXIS, -PLAYER_HEIGHT, PLAYER_WIDTH, PLAYER_HEIGHT)
   ctx.restore()
 
-  for (const weapon of p.weapons) drawSlash(ctx, p.x, p.y, weapon, game.clock - weapon.firedAt, sprites.sword)
+  for (const weapon of p.weapons) if (weapon.id === 'tajo') drawSlash(ctx, p.x, p.y, weapon, game.clock - weapon.firedAt, sprites.sword)
 }

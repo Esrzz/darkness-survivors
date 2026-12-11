@@ -274,6 +274,9 @@ img { -webkit-user-drag: none; }
 .game-player-identity span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .game-pause-backdrop { z-index: 12; }
 .game-pause-modal { width: min(360px, 100%); }
+.game-choice-modal { width: min(360px, 100%); }
+.game-choice { flex-direction: column; gap: 2px; padding: 12px 20px; }
+.game-choice span { font-size: 13px; color: var(--muted); letter-spacing: 0.06em; }
 @media (max-width: 600px) {
   .game-field { height: 100dvh; }
   .game-hud { top: 58px; }
