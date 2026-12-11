@@ -93,7 +93,7 @@ export function createSprites(dpr: number): Sprites {
 
 const ease = (t: number) => 1 - (1 - t) * (1 - t)
 const SWORD_LENGTH = 64
-const DAGGER_LENGTH = 30
+const DAGGER_LENGTH = 38
 const toRadians = (degrees: number) => (degrees * Math.PI) / 180
 
 /** Estela de la punta: una media luna que nace fina, engrosa hasta la espada y se recoge cuando el barrido termina. */

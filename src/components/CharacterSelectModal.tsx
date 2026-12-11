@@ -62,7 +62,6 @@ export default function CharacterSelectModal({ currentCharacter, currentColor, o
               autoFocus={character.id === characterId}
               onClick={() => setCharacterId(character.id)}
             >
-              {/* Las tarjetas siempre muestran el personaje con su color por defecto, aunque se cambie el color */}
               <Portrait character={character.id} color={defaultColorOf(character.id)} size="card" />
               <span className="character-card-name">{character.name}</span>
               {character.id === characterId && <span className="character-card-check" aria-hidden="true">✓</span>}
@@ -71,7 +70,8 @@ export default function CharacterSelectModal({ currentCharacter, currentColor, o
         </div>
 
         <div className="character-focus">
-          <Portrait character={selected.id} color={colorId} size="focus" />
+          {/* El personaje se ve siempre con su color por defecto; el color elegido se aplica recién en la partida */}
+          <Portrait character={selected.id} color={defaultColorOf(selected.id)} size="focus" />
           <h3>{selected.name}</h3>
           <p>Color</p>
           <ColorStepper color={colorId} onChange={setColorId} />
