@@ -19,17 +19,17 @@ const PLAYER_AXIS = 34
 const PLAYER_FEET = 28
 const WALK_FPS = 12
 
-// Zombie: public/game/zombie.png es una fila de 4 cuadros de 132x180 mirando a la derecha. En pantalla se dibuja a
+// Zombie: public/game/zombie.png es una fila de 11 cuadros de 132x180 mirando a la derecha. En pantalla se dibuja a
 // un tercio (44x60); el origen es el centro de colisión del enemigo y ZOMBIE_FEET los pies.
-const ZOMBIE_FRAMES = 4
+const ZOMBIE_FRAMES = 11
 const ZOMBIE_FRAME_WIDTH = 132
 const ZOMBIE_FRAME_HEIGHT = 180
 const ZOMBIE_WIDTH = 44
 const ZOMBIE_HEIGHT = 60
 const ZOMBIE_FEET = 20
-const ZOMBIE_FPS = 5
-/** Altura de la barra de vida de un enemigo, arriba de su cabeza */
-const ENEMY_BAR_Y = -ZOMBIE_HEIGHT + ZOMBIE_FEET - 8
+const ZOMBIE_FPS = 9
+/** Altura de la barra de vida de un enemigo, arriba de su cabeza (el dibujo deja unos 6 px libres arriba del cuadro) */
+const ENEMY_BAR_Y = -ZOMBIE_HEIGHT + ZOMBIE_FEET - 2
 
 export interface Sprites {
   dpr: number
