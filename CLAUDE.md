@@ -5,7 +5,6 @@ sirve `dist/` (ver `wrangler.toml`). Login con Gaming Zone (ver `README.md`).
 
 ## Reglas
 - Preguntar antes de decidir estilo o funcionalidad; lo técnico interno se decide y se avisa.
-- Mantenerlo chico: animaciones básicas, pocos sonidos, crecer de a poco (primero con armas).
 - Hay 3 agentes trabajando en este repo. Para no pisarse: `git pull --rebase` **antes de empezar a trabajar** y otra
   vez antes de subir.
 - Commits directo a `main`, sin ramas. Autor `Misundev <misundev@users.noreply.github.com>`.

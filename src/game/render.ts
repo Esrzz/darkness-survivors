@@ -2,8 +2,8 @@ import { ENEMY_HP, MAX_HEALTH, type Game } from './engine'
 import { FRAME_HEIGHT, FRAME_WIDTH, WALK_FRAMES } from './sprite'
 import { SLASH, type Weapon } from './weapons'
 
-// Dibujo del juego en un <canvas>. El cuerpo de cada enemigo se pre-dibuja una vez en un canvas
-// fuera de pantalla (con sus degradados y sombras) y cada cuadro solo se copia con drawImage: es lo que permite
+// Dibujo del juego en un <canvas>. Los sprites se preparan una sola vez (las gemas se pre-dibujan en un canvas
+// fuera de pantalla, los enemigos vienen de una hoja) y cada cuadro solo se copia con drawImage: es lo que permite
 // cientos de enemigos a la frecuencia del monitor.
 
 const BACKGROUND = '#f4f1e9'
@@ -19,9 +19,22 @@ const PLAYER_AXIS = 34
 const PLAYER_FEET = 28
 const WALK_FPS = 12
 
+// Zombie: public/game/zombie.png es una fila de 11 cuadros de 132x180 mirando a la derecha. En pantalla se dibuja a
+// un tercio (44x60); el origen es el centro de colisión del enemigo y ZOMBIE_FEET los pies.
+const ZOMBIE_FRAMES = 11
+const ZOMBIE_FRAME_WIDTH = 132
+const ZOMBIE_FRAME_HEIGHT = 180
+const ZOMBIE_WIDTH = 44
+const ZOMBIE_HEIGHT = 60
+const ZOMBIE_FEET = 20
+const ZOMBIE_FPS = 9
+/** Altura de la barra de vida de un enemigo, arriba de su cabeza (el dibujo deja unos 6 px libres arriba del cuadro) */
+const ENEMY_BAR_Y = -ZOMBIE_HEIGHT + ZOMBIE_FEET - 2
+
 export interface Sprites {
   dpr: number
-  enemy: HTMLCanvasElement
+  /** Hoja del zombie */
+  zombie: HTMLImageElement
   gem: HTMLCanvasElement
   dagger: HTMLImageElement
   /** Hoja del jugador ya teñida; null mientras carga */
@@ -39,33 +52,9 @@ function makeSprite(size: number, dpr: number, paint: (ctx: CanvasRenderingConte
   return canvas
 }
 
-function radial(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, fx: number, fy: number, a: string, b: string, stop: number) {
-  // radial-gradient(circle at fx fy, a, b stop): el radio llega a la esquina más lejana
-  const cx = x + size * fx
-  const cy = y + size * fy
-  const radius = Math.hypot(Math.max(cx - x, x + size - cx), Math.max(cy - y, y + size - cy))
-  const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius)
-  g.addColorStop(0, a)
-  g.addColorStop(stop, b)
-  g.addColorStop(1, b)
-  return g
-}
-
 export function createSprites(dpr: number): Sprites {
-  const enemy = makeSprite(27 + PAD * 2, dpr, (ctx) => {
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.33)'
-    ctx.shadowBlur = 4 * dpr
-    ctx.shadowOffsetY = 2 * dpr
-    ctx.fillStyle = '#30251f'
-    ctx.beginPath()
-    ctx.roundRect(PAD, PAD, 27, 27, [13.5, 13.5, 11.34, 11.34])
-    ctx.fill()
-    ctx.shadowColor = 'transparent'
-    ctx.fillStyle = radial(ctx, PAD + 2, PAD + 2, 23, 0.35, 0.3, '#877e70', '#403a35', 0.7)
-    ctx.beginPath()
-    ctx.roundRect(PAD + 2, PAD + 2, 23, 23, [11.5, 11.5, 9.34, 9.34])
-    ctx.fill()
-  })
+  const zombie = new Image()
+  zombie.src = '/game/zombie.png'
   // Gema: rombo azul violáceo con una cara más clara
   const gem = makeSprite(14 + PAD * 2, dpr, (ctx) => {
     const c = PAD + 7
@@ -92,9 +81,13 @@ export function createSprites(dpr: number): Sprites {
   })
   const sword = new Image()
   sword.src = '/game/sword.png'
+<<<<<<< HEAD
   const dagger = new Image()
   dagger.src = '/game/dagger.png'
   return { dpr, enemy, gem, dagger, player: null, sword }
+=======
+  return { dpr, zombie, gem, player: null, sword }
+>>>>>>> 3845842cdf8e2e53b73b9ee5d29e81ac8d893f10
 }
 
 const ease = (t: number) => 1 - (1 - t) * (1 - t)
@@ -178,16 +171,28 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
 
   // Enemigos: cuerpos y después sus barras de vida
   const enemies = game.enemies
-  const ew = sprites.enemy.width / dpr
-  for (let i = 0; i < enemies.length; i++) {
-    ctx.drawImage(sprites.enemy, enemies[i].x - ew / 2, enemies[i].y - ew / 2, ew, ew)
+  if (sprites.zombie.complete && sprites.zombie.naturalWidth) {
+    ctx.save()
+    ctx.imageSmoothingQuality = 'high'
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i]
+      const frame = Math.floor(game.clock * ZOMBIE_FPS + e.phase * ZOMBIE_FRAMES) % ZOMBIE_FRAMES
+      // La hoja mira a la derecha: si el jugador está a la izquierda se espeja
+      const facing = game.player.x < e.x ? -1 : 1
+      ctx.save()
+      ctx.translate(e.x, e.y + ZOMBIE_FEET)
+      ctx.scale(facing, 1)
+      ctx.drawImage(sprites.zombie, frame * ZOMBIE_FRAME_WIDTH, 0, ZOMBIE_FRAME_WIDTH, ZOMBIE_FRAME_HEIGHT, -ZOMBIE_WIDTH / 2, -ZOMBIE_HEIGHT, ZOMBIE_WIDTH, ZOMBIE_HEIGHT)
+      ctx.restore()
+    }
+    ctx.restore()
   }
   ctx.fillStyle = '#453a33'
-  for (let i = 0; i < enemies.length; i++) ctx.fillRect(enemies[i].x - 17, enemies[i].y - 22.5, 34, 4)
+  for (let i = 0; i < enemies.length; i++) ctx.fillRect(enemies[i].x - 17, enemies[i].y + ENEMY_BAR_Y, 34, 4)
   ctx.fillStyle = '#c9c1b4'
-  for (let i = 0; i < enemies.length; i++) ctx.fillRect(enemies[i].x - 16, enemies[i].y - 21.5, 32, 2)
+  for (let i = 0; i < enemies.length; i++) ctx.fillRect(enemies[i].x - 16, enemies[i].y + ENEMY_BAR_Y + 1, 32, 2)
   ctx.fillStyle = '#731a20'
-  for (let i = 0; i < enemies.length; i++) ctx.fillRect(enemies[i].x - 16, enemies[i].y - 21.5, (32 * Math.max(0, enemies[i].hp)) / ENEMY_HP, 2)
+  for (let i = 0; i < enemies.length; i++) ctx.fillRect(enemies[i].x - 16, enemies[i].y + ENEMY_BAR_Y + 1, (32 * Math.max(0, enemies[i].hp)) / ENEMY_HP, 2)
 
   // Dagas en vuelo, giradas hacia donde van
   const dagger = sprites.dagger
