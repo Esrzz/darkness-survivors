@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import Avatar from './Avatar'
 import { createGame, MAX_HEALTH, resizeGame, step, type Game } from '../game/engine'
 import { createSprites, draw } from '../game/render'
 import { loadPlayerSheet } from '../game/sprite'
@@ -7,14 +6,13 @@ import { loadPlayerSheet } from '../game/sprite'
 interface Props {
   name: string
   color: string
-  avatar: string | null
   onExit: () => void
 }
 
 const MOVE_KEYS = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright']
 const MAX_DT = 0.05
 
-export default function GameScreen({ color, name, avatar, onExit }: Props) {
+export default function GameScreen({ color, name, onExit }: Props) {
   const fieldRef = useRef<HTMLElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const healthRef = useRef<HTMLDivElement>(null)
@@ -172,7 +170,6 @@ export default function GameScreen({ color, name, avatar, onExit }: Props) {
       </div>
       <div ref={identityRef} className="game-identity">
         <div className="game-player-identity">
-          <Avatar name={name} src={avatar} size={9} />
           <span>{name}</span>
         </div>
       </div>

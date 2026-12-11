@@ -93,7 +93,7 @@ export default function App() {
           {!playing ? (
             <StartScreen onPlay={() => setPlaying(true)} />
           ) : (
-            <GameScreen color={color ?? 'rojo'} name={name} avatar={member?.avatar ?? null} onExit={() => setPlaying(false)} />
+            <GameScreen color={color ?? 'rojo'} name={name} onExit={() => setPlaying(false)} />
           )}
           {settingsOpen && (
             <SettingsModal
