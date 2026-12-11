@@ -129,10 +129,12 @@ export default function GameScreen({ color, name, onExit }: Props) {
         dirty = false
         draw(ctx, game, sprites)
         const p = game.player
-        if (p.x !== shownX || p.y !== shownY) {
-          shownX = p.x
-          shownY = p.y
-          identity.style.transform = `translate3d(${p.x}px, ${p.y}px, 0)`
+        const screenX = p.x - game.camera.x
+        const screenY = p.y - game.camera.y
+        if (screenX !== shownX || screenY !== shownY) {
+          shownX = screenX
+          shownY = screenY
+          identity.style.transform = `translate3d(${screenX}px, ${screenY}px, 0)`
         }
         if (p.health !== shownHealth) {
           shownHealth = p.health
@@ -164,7 +166,7 @@ export default function GameScreen({ color, name, onExit }: Props) {
     const game = gameRef.current
     if (!game || game.over || pausedRef.current) return
     const rect = event.currentTarget.getBoundingClientRect()
-    game.target = { x: event.clientX - rect.left, y: event.clientY - rect.top }
+    game.target = { x: event.clientX - rect.left + game.camera.x, y: event.clientY - rect.top + game.camera.y }
   }
 
   return (

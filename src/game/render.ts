@@ -7,6 +7,8 @@ import { SLASH, type Weapon } from './weapons'
 // cientos de enemigos a la frecuencia del monitor.
 
 const BACKGROUND = '#f4f1e9'
+const GRID = 128 // separación de las líneas del suelo, para que se note que la cámara se mueve
+const GRID_COLOR = 'rgba(52, 44, 38, 0.07)'
 const PAD = 8 // margen para que entre la sombra dentro del sprite
 
 // Medidas del jugador en pantalla; el origen es el centro de colisión: PLAYER_AXIS es el eje del cuerpo (la capa
@@ -144,11 +146,26 @@ function drawSlash(ctx: CanvasRenderingContext2D, x: number, y: number, weapon: 
   ctx.restore()
 }
 
+/** Líneas tenues del suelo, solo las que caen dentro de la pantalla. */
+function drawGrid(ctx: CanvasRenderingContext2D, game: Game, x: number, y: number) {
+  ctx.fillStyle = GRID_COLOR
+  const right = x + game.width
+  const bottom = y + game.height
+  for (let gx = Math.ceil(x / GRID) * GRID; gx < right; gx += GRID) ctx.fillRect(gx - 0.5, y, 1, game.height)
+  for (let gy = Math.ceil(y / GRID) * GRID; gy < bottom; gy += GRID) ctx.fillRect(x, gy - 0.5, game.width, 1)
+}
+
 export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites): void {
   const { dpr } = sprites
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
   ctx.fillStyle = BACKGROUND
   ctx.fillRect(0, 0, game.width, game.height)
+
+  // Todo lo que sigue se dibuja en coordenadas del mapa; la cámara se redondea a píxeles de pantalla para que no tiemble
+  const camX = Math.round(game.camera.x * dpr) / dpr
+  const camY = Math.round(game.camera.y * dpr) / dpr
+  ctx.translate(-camX, -camY)
+  drawGrid(ctx, game, camX, camY)
 
   // Gemas de experiencia, por debajo de los enemigos
   const gems = game.gems

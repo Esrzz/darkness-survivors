@@ -16,7 +16,13 @@ export const ENEMY_RADIUS = 13
 export const ENEMY_HIT_INTERVAL = 0.85
 export const ENEMY_CONTACT = PLAYER_RADIUS + ENEMY_RADIUS
 export const SPAWN_INTERVAL = 1.5
-export const SPAWN_MARGIN = 24
+/** Los enemigos aparecen justo afuera de lo que se ve, a esta distancia del borde de la pantalla */
+export const SPAWN_MARGIN = 40
+/** Un enemigo que queda más lejos que esto del jugador (más allá de la pantalla) desaparece */
+const DESPAWN_EXTRA = 300
+
+/** El mapa mide esto veces el tamaño de la pantalla al empezar la partida, a lo ancho y a lo alto */
+export const WORLD_SCALE = 10
 
 /** Gemas de experiencia: la mata suelta una, el jugador la atrae al acercarse y la recoge al tocarla */
 export const GEM_VALUE = 1
@@ -54,8 +60,14 @@ export interface Player {
 }
 
 export interface Game {
+  /** Tamaño de lo que se ve en pantalla */
   width: number
   height: number
+  /** Tamaño del mapa */
+  worldWidth: number
+  worldHeight: number
+  /** Esquina superior izquierda de lo que se ve, en coordenadas del mapa */
+  camera: { x: number; y: number }
   clock: number
   player: Player
   enemies: Enemy[]
@@ -68,11 +80,16 @@ export interface Game {
 }
 
 export function createGame(width: number, height: number, rng: () => number = Math.random): Game {
-  return {
+  const worldWidth = width * WORLD_SCALE
+  const worldHeight = height * WORLD_SCALE
+  const game: Game = {
     width,
     height,
+    worldWidth,
+    worldHeight,
+    camera: { x: 0, y: 0 },
     clock: 0,
-    player: { x: width / 2, y: height / 2, health: MAX_HEALTH, xp: 0, level: 1, facing: 1, moving: false, weapons: [createWeapon('tajo')] },
+    player: { x: worldWidth / 2, y: worldHeight / 2, health: MAX_HEALTH, xp: 0, level: 1, facing: 1, moving: false, weapons: [createWeapon('tajo')] },
     enemies: [],
     gems: [],
     target: null,
@@ -80,26 +97,46 @@ export function createGame(width: number, height: number, rng: () => number = Ma
     over: false,
     rng,
   }
+  updateCamera(game)
+  return game
 }
 
+/** Cambia el tamaño de lo que se ve; el mapa no cambia. */
 export function resizeGame(game: Game, width: number, height: number): void {
   game.width = width
   game.height = height
   clampPlayer(game)
+  updateCamera(game)
 }
 
 function clampPlayer(game: Game): void {
   const p = game.player
-  p.x = Math.max(PLAYER_RADIUS, Math.min(game.width - PLAYER_RADIUS, p.x))
-  p.y = Math.max(PLAYER_TOP, Math.min(game.height - PLAYER_BOTTOM, p.y))
+  p.x = Math.max(PLAYER_RADIUS, Math.min(game.worldWidth - PLAYER_RADIUS, p.x))
+  p.y = Math.max(PLAYER_TOP, Math.min(game.worldHeight - PLAYER_BOTTOM, p.y))
 }
 
+/** La cámara sigue al jugador y solo se descentra al llegar a un límite del mapa. */
+function updateCamera(game: Game): void {
+  const p = game.player
+  const maxX = Math.max(0, game.worldWidth - game.width)
+  const maxY = Math.max(0, game.worldHeight - game.height)
+  game.camera.x = Math.max(0, Math.min(maxX, p.x - game.width / 2))
+  game.camera.y = Math.max(0, Math.min(maxY, p.y - game.height / 2))
+}
+
+/** Un enemigo aparece en un borde de la pantalla, por afuera, y camina hacia el jugador. Se descartan los bordes que caen fuera del mapa. */
 function spawnEnemy(game: Game): void {
-  const edge = Math.floor(game.rng() * 4)
   const m = SPAWN_MARGIN
-  const x = edge < 2 ? (edge === 0 ? m : game.width - m) : m + game.rng() * (game.width - m * 2)
-  const y = edge >= 2 ? (edge === 2 ? m : game.height - m) : m + game.rng() * (game.height - m * 2)
-  game.enemies.push({ x, y, hp: ENEMY_HP, hitCooldown: 0 })
+  const { x: cx, y: cy } = game.camera
+  const first = Math.floor(game.rng() * 4)
+  for (let i = 0; i < 4; i++) {
+    const edge = (first + i) % 4
+    const x = edge < 2 ? (edge === 0 ? cx - m : cx + game.width + m) : cx + game.rng() * game.width
+    const y = edge >= 2 ? (edge === 2 ? cy - m : cy + game.height + m) : cy + game.rng() * game.height
+    if (x < 0 || y < 0 || x > game.worldWidth || y > game.worldHeight) continue
+    game.enemies.push({ x, y, hp: ENEMY_HP, hitCooldown: 0 })
+    return
+  }
 }
 
 function fire(game: Game, weapon: Weapon): void {
@@ -155,6 +192,7 @@ export function step(game: Game, dx: number, dy: number, dt: number): void {
     if (Math.abs(dx) > 0.1) p.facing = dx > 0 ? 1 : -1
   }
   clampPlayer(game)
+  updateCamera(game)
 
   // Aparición de enemigos
   game.spawnTimer -= dt
@@ -165,12 +203,16 @@ export function step(game: Game, dx: number, dy: number, dt: number): void {
 
   // Enemigos: persiguen y, al tocar, golpean con su propio cooldown (no depende del ataque del jugador)
   const enemies = game.enemies
+  const despawn = Math.hypot(game.width, game.height) + DESPAWN_EXTRA
+  let alive = 0
   for (let i = 0; i < enemies.length; i++) {
     const e = enemies[i]
     if (e.hitCooldown > 0) e.hitCooldown -= dt
     const ex = p.x - e.x
     const ey = p.y - e.y
     const distance = Math.hypot(ex, ey) || 1
+    if (distance > despawn) continue
+    enemies[alive++] = e
     if (distance > ENEMY_CONTACT) {
       e.x += (ex / distance) * ENEMY_SPEED * dt
       e.y += (ey / distance) * ENEMY_SPEED * dt
@@ -179,6 +221,7 @@ export function step(game: Game, dx: number, dy: number, dt: number): void {
       e.hitCooldown = ENEMY_HIT_INTERVAL
     }
   }
+  enemies.length = alive
 
   // Armas: atacan solas, haya o no enemigos a tiro
   for (const weapon of p.weapons) {
