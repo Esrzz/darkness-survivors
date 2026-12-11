@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import AuroraBackground from './components/AuroraBackground'
+import CharacterSelectModal from './components/CharacterSelectModal'
 import ColorModal from './components/ColorModal'
 import Header from './components/Header'
 import GameScreen from './components/GameScreen'
@@ -18,6 +19,8 @@ export default function App() {
   const session = sessionFromToken(token)
   const { members } = useMembers()
   const [playing, setPlaying] = useState(false)
+  const [characterSelectOpen, setCharacterSelectOpen] = useState(false)
+  const [selectedCharacter, setSelectedCharacter] = useState('kirian')
   // Contraseña del perfil: se crea tras el primer ingreso con Discord y se puede cambiar desde el encabezado
   const [pwModal, setPwModal] = useState<'create' | 'change' | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -73,6 +76,8 @@ export default function App() {
     setPwModal(null)
     setSettingsOpen(false)
     setColorOpen(false)
+    setCharacterSelectOpen(false)
+    setSelectedCharacter('kirian')
     setPlaying(false)
   }
 
@@ -91,9 +96,9 @@ export default function App() {
         <>
           {!playing && <Header name={name} avatar={member?.avatar ?? null} onLogout={logout} onSettings={() => setSettingsOpen(true)} />}
           {!playing ? (
-            <StartScreen onPlay={() => setPlaying(true)} />
+            <StartScreen onPlay={() => setCharacterSelectOpen(true)} />
           ) : (
-            <GameScreen color={color ?? 'rojo'} name={name} onExit={() => setPlaying(false)} />
+            <GameScreen character={selectedCharacter} color={color ?? 'dorado'} name={name} onExit={() => setPlaying(false)} />
           )}
           {settingsOpen && (
             <SettingsModal
@@ -108,15 +113,30 @@ export default function App() {
               }}
             />
           )}
-          {!pwModal && (!color || colorOpen) && (
+          {characterSelectOpen && (
+            <CharacterSelectModal
+              currentCharacter={selectedCharacter}
+              currentColor={color ?? 'dorado'}
+              onCancel={() => setCharacterSelectOpen(false)}
+              onConfirm={(characterId, colorId) => {
+                setSelectedCharacter(characterId)
+                storeColor(session.id, colorId)
+                setChosen({ id: session.id, color: colorId })
+                setCharacterSelectOpen(false)
+                setPlaying(true)
+              }}
+            />
+          )}
+          {!pwModal && colorOpen && (
             <ColorModal
               current={color}
+              character={selectedCharacter}
               onConfirm={(id) => {
                 storeColor(session.id, id)
                 setChosen({ id: session.id, color: id })
                 setColorOpen(false)
               }}
-              onCancel={color ? () => setColorOpen(false) : undefined}
+              onCancel={() => setColorOpen(false)}
             />
           )}
           {pwModal && token && (

@@ -55,7 +55,10 @@ export interface Projectile {
   hit: Enemy[]
 }
 
+export type EnemyKind = 'zombie' | 'ghost'
+
 export interface Enemy {
+  kind: EnemyKind
   x: number
   y: number
   hp: number
@@ -162,7 +165,8 @@ function spawnEnemy(game: Game): void {
     const x = edge < 2 ? (edge === 0 ? cx - m : cx + game.width + m) : cx + game.rng() * game.width
     const y = edge >= 2 ? (edge === 2 ? cy - m : cy + game.height + m) : cy + game.rng() * game.height
     if (x < 0 || y < 0 || x > game.worldWidth || y > game.worldHeight) continue
-    game.enemies.push({ x, y, hp: ENEMY_HP, hitCooldown: 0, phase: game.rng() })
+    const kind: EnemyKind = game.rng() < 0.35 ? 'ghost' : 'zombie'
+    game.enemies.push({ kind, x, y, hp: ENEMY_HP, hitCooldown: 0, phase: game.rng() })
     return
   }
 }

@@ -19,22 +19,22 @@ const PLAYER_AXIS = 34
 const PLAYER_FEET = 28
 const WALK_FPS = 12
 
-// Zombie: public/game/zombie.png es una fila de 11 cuadros de 132x180 mirando a la derecha. En pantalla se dibuja a
-// un tercio (44x60); el origen es el centro de colisión del enemigo y ZOMBIE_FEET los pies.
-const ZOMBIE_FRAMES = 11
-const ZOMBIE_FRAME_WIDTH = 132
-const ZOMBIE_FRAME_HEIGHT = 180
-const ZOMBIE_WIDTH = 44
-const ZOMBIE_HEIGHT = 60
-const ZOMBIE_FEET = 20
-const ZOMBIE_FPS = 9
+// Both enemy sheets contain 11 frames in one row, facing right. Their source cells are 132x173.
+const ENEMY_FRAMES = 11
+const ENEMY_FRAME_WIDTH = 132
+const ENEMY_FRAME_HEIGHT = 173
+const ENEMY_WIDTH = 44
+const ENEMY_HEIGHT = 60
+const ENEMY_FEET = 20
+const ENEMY_FPS = 9
 /** Altura de la barra de vida de un enemigo, arriba de su cabeza (el dibujo deja unos 6 px libres arriba del cuadro) */
-const ENEMY_BAR_Y = -ZOMBIE_HEIGHT + ZOMBIE_FEET - 2
+const ENEMY_BAR_Y = -ENEMY_HEIGHT + ENEMY_FEET - 2
 
 export interface Sprites {
   dpr: number
-  /** Hoja del zombie */
+  /** Enemy animation sheets */
   zombie: HTMLImageElement
+  ghost: HTMLImageElement
   gem: HTMLCanvasElement
   dagger: HTMLImageElement
   /** Hoja del jugador ya teñida; null mientras carga */
@@ -54,7 +54,9 @@ function makeSprite(size: number, dpr: number, paint: (ctx: CanvasRenderingConte
 
 export function createSprites(dpr: number): Sprites {
   const zombie = new Image()
-  zombie.src = '/game/zombie.png'
+  zombie.src = '/game/zombie-cartoon.png'
+  const ghost = new Image()
+  ghost.src = '/game/ghost.png'
   // Gema: rombo azul violáceo con una cara más clara
   const gem = makeSprite(14 + PAD * 2, dpr, (ctx) => {
     const c = PAD + 7
@@ -82,13 +84,13 @@ export function createSprites(dpr: number): Sprites {
   const sword = new Image()
   sword.src = '/game/sword.png'
   const dagger = new Image()
-  dagger.src = '/game/dagger.png'
-  return { dpr, zombie, gem, dagger, player: null, sword }
+  dagger.src = '/game/dagger-cartoon.png'
+  return { dpr, zombie, ghost, gem, dagger, player: null, sword }
 }
 
 const ease = (t: number) => 1 - (1 - t) * (1 - t)
 const SWORD_LENGTH = 64
-const DAGGER_LENGTH = 44
+const DAGGER_LENGTH = 30
 const toRadians = (degrees: number) => (degrees * Math.PI) / 180
 
 /** Estela de la punta: una media luna que nace fina, engrosa hasta la espada y se recoge cuando el barrido termina. */
@@ -167,22 +169,22 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
 
   // Enemigos: cuerpos y después sus barras de vida
   const enemies = game.enemies
-  if (sprites.zombie.complete && sprites.zombie.naturalWidth) {
+  ctx.save()
+  ctx.imageSmoothingQuality = 'high'
+  for (let i = 0; i < enemies.length; i++) {
+    const e = enemies[i]
+    const sheet = e.kind === 'ghost' ? sprites.ghost : sprites.zombie
+    if (!sheet.complete || !sheet.naturalWidth) continue
+    const frame = Math.floor(game.clock * ENEMY_FPS + e.phase * ENEMY_FRAMES) % ENEMY_FRAMES
+    // Both sheets face right; mirror them when the player is to their left.
+    const facing = game.player.x < e.x ? -1 : 1
     ctx.save()
-    ctx.imageSmoothingQuality = 'high'
-    for (let i = 0; i < enemies.length; i++) {
-      const e = enemies[i]
-      const frame = Math.floor(game.clock * ZOMBIE_FPS + e.phase * ZOMBIE_FRAMES) % ZOMBIE_FRAMES
-      // La hoja mira a la derecha: si el jugador está a la izquierda se espeja
-      const facing = game.player.x < e.x ? -1 : 1
-      ctx.save()
-      ctx.translate(e.x, e.y + ZOMBIE_FEET)
-      ctx.scale(facing, 1)
-      ctx.drawImage(sprites.zombie, frame * ZOMBIE_FRAME_WIDTH, 0, ZOMBIE_FRAME_WIDTH, ZOMBIE_FRAME_HEIGHT, -ZOMBIE_WIDTH / 2, -ZOMBIE_HEIGHT, ZOMBIE_WIDTH, ZOMBIE_HEIGHT)
-      ctx.restore()
-    }
+    ctx.translate(e.x, e.y + ENEMY_FEET)
+    ctx.scale(facing, 1)
+    ctx.drawImage(sheet, frame * ENEMY_FRAME_WIDTH, 0, ENEMY_FRAME_WIDTH, ENEMY_FRAME_HEIGHT, -ENEMY_WIDTH / 2, -ENEMY_HEIGHT, ENEMY_WIDTH, ENEMY_HEIGHT)
     ctx.restore()
   }
+  ctx.restore()
   ctx.fillStyle = '#453a33'
   for (let i = 0; i < enemies.length; i++) ctx.fillRect(enemies[i].x - 17, enemies[i].y + ENEMY_BAR_Y, 34, 4)
   ctx.fillStyle = '#c9c1b4'
@@ -207,17 +209,17 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   // Jugador: barra de vida y sprite (solo camina; las armas se dibujan aparte)
   const p = game.player
   const barY = p.y + PLAYER_FEET - PLAYER_HEIGHT - 8
-  ctx.fillStyle = '#47372d'
-  ctx.fillRect(p.x - 24, barY, 48, 6)
+  ctx.fillStyle = '#263b2a'
+  ctx.fillRect(p.x - 26, barY, 52, 7)
   ctx.fillStyle = '#c9c1b4'
-  ctx.fillRect(p.x - 23, barY + 1, 46, 4)
-  const fill = (46 * p.health) / MAX_HEALTH
+  ctx.fillRect(p.x - 25, barY + 1, 50, 5)
+  const fill = (50 * p.health) / MAX_HEALTH
   if (fill > 0) {
-    const g = ctx.createLinearGradient(p.x - 23, 0, p.x - 23 + fill, 0)
-    g.addColorStop(0, '#651116')
-    g.addColorStop(1, '#b3262d')
+    const g = ctx.createLinearGradient(p.x - 25, 0, p.x - 25 + fill, 0)
+    g.addColorStop(0, '#218447')
+    g.addColorStop(1, '#57c76f')
     ctx.fillStyle = g
-    ctx.fillRect(p.x - 23, barY + 1, fill, 4)
+    ctx.fillRect(p.x - 25, barY + 1, fill, 5)
   }
 
   if (!sprites.player) return

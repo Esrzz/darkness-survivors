@@ -6,6 +6,7 @@ import { applyChoice, type Choice } from '../game/upgrades'
 
 interface Props {
   name: string
+  character: string
   color: string
   onExit: () => void
 }
@@ -13,7 +14,7 @@ interface Props {
 const MOVE_KEYS = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright']
 const MAX_DT = 0.05
 
-export default function GameScreen({ color, name, onExit }: Props) {
+export default function GameScreen({ character, color, name, onExit }: Props) {
   const fieldRef = useRef<HTMLElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const healthRef = useRef<HTMLDivElement>(null)
@@ -45,7 +46,7 @@ export default function GameScreen({ color, name, onExit }: Props) {
     }
     let sprites = createSprites(dpr)
     let disposed = false
-    loadPlayerSheet(color).then((sheet) => {
+    loadPlayerSheet(character, color).then((sheet) => {
       if (disposed) return
       sprites.player = sheet
       redraw()
@@ -182,7 +183,7 @@ export default function GameScreen({ color, name, onExit }: Props) {
       document.removeEventListener('visibilitychange', onVisibility)
       gameRef.current = null
     }
-  }, [color])
+  }, [character, color])
 
   const pick = (index: number) => {
     const game = gameRef.current

@@ -1,32 +1,31 @@
-/**
- * Color dominante del perfil: tiñe la capa y la bufanda del personaje. Se guarda en este navegador, por cuenta
- * (no hay servidor propio).
- */
+/** Colors and row order in the cartoon player atlas. */
 export interface PlayerColor {
   id: string
   label: string
-  /** Muestra en la interfaz */
   swatch: string
-  /** Tono (0–360), saturación y brillo con que se tiñe; null = el rojo original del dibujo */
-  tint: { h: number; s: number; v: number } | null
+  row: number
 }
 
 export const COLORS: PlayerColor[] = [
-  { id: 'rojo', label: 'Rojo', swatch: '#9c2a30', tint: null },
-  { id: 'azul', label: 'Azul', swatch: '#2e5a9c', tint: { h: 215, s: 0.7, v: 1.05 } },
-  { id: 'verde', label: 'Verde', swatch: '#37804a', tint: { h: 132, s: 0.6, v: 0.9 } },
-  { id: 'violeta', label: 'Violeta', swatch: '#6d3f9c', tint: { h: 272, s: 0.6, v: 1 } },
-  { id: 'dorado', label: 'Dorado', swatch: '#c0922b', tint: { h: 41, s: 0.78, v: 1.25 } },
-  { id: 'gris', label: 'Gris', swatch: '#77777f', tint: { h: 240, s: 0.06, v: 0.9 } },
+  { id: 'dorado', label: 'Dorado', swatch: '#e8b52e', row: 0 },
+  { id: 'naranja', label: 'Naranja', swatch: '#d96427', row: 1 },
+  { id: 'rojo', label: 'Rojo', swatch: '#b9323b', row: 2 },
+  { id: 'violeta', label: 'Violeta', swatch: '#692783', row: 3 },
+  { id: 'rosa', label: 'Rosa', swatch: '#b33f69', row: 4 },
+  { id: 'plateado', label: 'Plateado', swatch: '#b7bec9', row: 5 },
+  { id: 'negro', label: 'Negro', swatch: '#25272b', row: 6 },
+  { id: 'verde', label: 'Verde', swatch: '#286043', row: 7 },
 ]
 
+const LEGACY_COLORS: Record<string, string> = { azul: 'violeta', gris: 'plateado' }
 const key = (accountId: string) => `ds-color:${accountId}`
 
-/** Color elegido por la cuenta, o null si todavía no eligió. */
+/** Selected profile color, or null when the player has not chosen one yet. */
 export function readColor(accountId: string): string | null {
   try {
-    const id = localStorage.getItem(key(accountId))
-    return COLORS.some((c) => c.id === id) ? id : null
+    const saved = localStorage.getItem(key(accountId))
+    const id = saved ? (LEGACY_COLORS[saved] ?? saved) : null
+    return COLORS.some((color) => color.id === id) ? id : null
   } catch {
     return null
   }
@@ -36,6 +35,6 @@ export function storeColor(accountId: string, colorId: string) {
   try {
     localStorage.setItem(key(accountId), colorId)
   } catch {
-    /* sin almacenamiento: la elección dura hasta cerrar la pestaña */
+    /* The selection lasts for this tab when storage is unavailable. */
   }
 }
