@@ -81,13 +81,9 @@ export function createSprites(dpr: number): Sprites {
   })
   const sword = new Image()
   sword.src = '/game/sword.png'
-<<<<<<< HEAD
   const dagger = new Image()
   dagger.src = '/game/dagger.png'
-  return { dpr, enemy, gem, dagger, player: null, sword }
-=======
-  return { dpr, zombie, gem, player: null, sword }
->>>>>>> 3845842cdf8e2e53b73b9ee5d29e81ac8d893f10
+  return { dpr, zombie, gem, dagger, player: null, sword }
 }
 
 const ease = (t: number) => 1 - (1 - t) * (1 - t)
