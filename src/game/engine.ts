@@ -3,6 +3,9 @@
 
 export const PLAYER_SPEED = 230
 export const PLAYER_RADIUS = 18
+/** Cuánto sobresale el dibujo por arriba y por abajo del centro: no puede salirse del campo */
+const PLAYER_TOP = 52
+const PLAYER_BOTTOM = 28
 export const MAX_HEALTH = 100
 export const PLAYER_ATTACK_INTERVAL = 0.85
 export const PLAYER_ATTACK_RANGE = 88
@@ -29,6 +32,8 @@ export interface Player {
   y: number
   health: number
   facing: 1 | -1
+  /** Si caminó en el último paso (para animarlo) */
+  moving: boolean
   /** Segundos de juego que faltan para el próximo golpe del jugador */
   attackCooldown: number
   /** Reloj del juego en el último golpe; -Infinity si todavía no golpeó */
@@ -53,7 +58,7 @@ export function createGame(width: number, height: number, rng: () => number = Ma
     width,
     height,
     clock: 0,
-    player: { x: width / 2, y: height / 2, health: MAX_HEALTH, facing: 1, attackCooldown: 0, swungAt: -Infinity },
+    player: { x: width / 2, y: height / 2, health: MAX_HEALTH, facing: 1, moving: false, attackCooldown: 0, swungAt: -Infinity },
     enemies: [],
     target: null,
     spawnTimer: SPAWN_INTERVAL,
@@ -71,7 +76,7 @@ export function resizeGame(game: Game, width: number, height: number): void {
 function clampPlayer(game: Game): void {
   const p = game.player
   p.x = Math.max(PLAYER_RADIUS, Math.min(game.width - PLAYER_RADIUS, p.x))
-  p.y = Math.max(PLAYER_RADIUS, Math.min(game.height - PLAYER_RADIUS, p.y))
+  p.y = Math.max(PLAYER_TOP, Math.min(game.height - PLAYER_BOTTOM, p.y))
 }
 
 function spawnEnemy(game: Game): void {
@@ -98,7 +103,8 @@ export function step(game: Game, dx: number, dy: number, dt: number): void {
       dy = 0
     }
   }
-  if (dx || dy) {
+  p.moving = dx !== 0 || dy !== 0
+  if (p.moving) {
     const length = Math.hypot(dx, dy)
     p.x += (dx / length) * PLAYER_SPEED * dt
     p.y += (dy / length) * PLAYER_SPEED * dt

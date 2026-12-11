@@ -35,8 +35,11 @@ export default function GameScreen({ name, avatar, onExit }: Props) {
 
     const keys = new Set<string>()
     let dpr = window.devicePixelRatio || 1
-    let sprites = createSprites(dpr)
     let dirty = true
+    const redraw = () => {
+      dirty = true
+    }
+    let sprites = createSprites(dpr, redraw)
     let shownHealth = -1
     let shownX = NaN
     let shownY = NaN
@@ -48,7 +51,7 @@ export default function GameScreen({ name, avatar, onExit }: Props) {
     const fit = () => {
       const r = field.getBoundingClientRect()
       dpr = window.devicePixelRatio || 1
-      if (sprites.dpr !== dpr) sprites = createSprites(dpr)
+      if (sprites.dpr !== dpr) sprites = createSprites(dpr, redraw)
       canvas.width = Math.max(1, Math.round(r.width * dpr))
       canvas.height = Math.max(1, Math.round(r.height * dpr))
       resizeGame(game, r.width, r.height)

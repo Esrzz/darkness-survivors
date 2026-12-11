@@ -1,16 +1,23 @@
 import { ENEMY_HP, MAX_HEALTH, SWING_TIME, type Game } from './engine'
 
-// Dibujo del juego en un <canvas>. El cuerpo de cada enemigo y del jugador se pre-dibuja una vez en un canvas
+// Dibujo del juego en un <canvas>. El cuerpo de cada enemigo se pre-dibuja una vez en un canvas
 // fuera de pantalla (con sus degradados y sombras) y cada cuadro solo se copia con drawImage: es lo que permite
 // cientos de enemigos a la frecuencia del monitor.
 
 const BACKGROUND = '#f4f1e9'
 const PAD = 8 // margen para que entre la sombra dentro del sprite
 
+// Sprite del jugador (public/game/player.png, mirando a la derecha). Medidas en pantalla; el origen es el centro
+// de colisión: PLAYER_AXIS es el eje del cuerpo (la espada sobresale hacia adelante) y PLAYER_FEET los pies.
+const PLAYER_WIDTH = 48
+const PLAYER_HEIGHT = 72
+const PLAYER_AXIS = 22
+const PLAYER_FEET = 28
+
 export interface Sprites {
   dpr: number
   enemy: HTMLCanvasElement
-  player: HTMLCanvasElement
+  player: HTMLImageElement
 }
 
 function makeSprite(size: number, dpr: number, paint: (ctx: CanvasRenderingContext2D) => void): HTMLCanvasElement {
@@ -35,7 +42,7 @@ function radial(ctx: CanvasRenderingContext2D, x: number, y: number, size: numbe
   return g
 }
 
-export function createSprites(dpr: number): Sprites {
+export function createSprites(dpr: number, onLoad: () => void): Sprites {
   const enemy = makeSprite(27 + PAD * 2, dpr, (ctx) => {
     ctx.shadowColor = 'rgba(0, 0, 0, 0.33)'
     ctx.shadowBlur = 4 * dpr
@@ -50,30 +57,16 @@ export function createSprites(dpr: number): Sprites {
     ctx.roundRect(PAD + 2, PAD + 2, 23, 23, [11.5, 11.5, 9.34, 9.34])
     ctx.fill()
   })
-  const player = makeSprite(36 + PAD * 2, dpr, (ctx) => {
-    const c = PAD + 18
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.4)'
-    ctx.shadowBlur = 5 * dpr
-    ctx.shadowOffsetY = 2 * dpr
-    ctx.fillStyle = '#281e1a'
-    ctx.beginPath()
-    ctx.arc(c, c, 18, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.shadowColor = 'transparent'
-    ctx.fillStyle = radial(ctx, PAD + 3, PAD + 3, 30, 0.35, 0.28, '#d08b65', '#78332c', 0.68)
-    ctx.beginPath()
-    ctx.arc(c, c, 15, 0, Math.PI * 2)
-    ctx.fill()
-  })
+  const player = new Image()
+  player.onload = onLoad
+  player.src = '/game/player.png'
   return { dpr, enemy, player }
 }
 
 const ease = (t: number) => 1 - (1 - t) * (1 - t)
-const SWORD_REST = -20
-const SWORD_SWUNG = 65
 const SWORD_MOVE = 0.13
 
-/** 0 = espada en reposo, 1 = golpe completo (sube rápido, se mantiene y vuelve) */
+/** 0 = en reposo, 1 = golpe completo (sube rápido, se mantiene y vuelve) */
 function swingProgress(since: number): number {
   if (since < SWORD_MOVE) return ease(since / SWORD_MOVE)
   if (since < SWING_TIME) return 1
@@ -100,35 +93,31 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   ctx.fillStyle = '#731a20'
   for (let i = 0; i < enemies.length; i++) ctx.fillRect(enemies[i].x - 16, enemies[i].y - 21.5, (32 * Math.max(0, enemies[i].hp)) / ENEMY_HP, 2)
 
-  // Jugador: barra de vida, cuerpo y espada
+  // Jugador: barra de vida y sprite (rebota al caminar; al golpear se inclina hacia adelante)
   const p = game.player
+  const barY = p.y + PLAYER_FEET - PLAYER_HEIGHT - 8
   ctx.fillStyle = '#47372d'
-  ctx.fillRect(p.x - 24, p.y - 18, 48, 6)
+  ctx.fillRect(p.x - 24, barY, 48, 6)
   ctx.fillStyle = '#c9c1b4'
-  ctx.fillRect(p.x - 23, p.y - 17, 46, 4)
+  ctx.fillRect(p.x - 23, barY + 1, 46, 4)
   const fill = (46 * p.health) / MAX_HEALTH
   if (fill > 0) {
     const g = ctx.createLinearGradient(p.x - 23, 0, p.x - 23 + fill, 0)
     g.addColorStop(0, '#651116')
     g.addColorStop(1, '#b3262d')
     ctx.fillStyle = g
-    ctx.fillRect(p.x - 23, p.y - 17, fill, 4)
+    ctx.fillRect(p.x - 23, barY + 1, fill, 4)
   }
 
-  const pw = sprites.player.width / dpr
+  if (!sprites.player.complete || !sprites.player.naturalWidth) return
   const progress = swingProgress(game.clock - p.swungAt)
+  const bob = p.moving ? Math.abs(Math.sin(game.clock * 12)) * 3 : 0
   ctx.save()
-  ctx.translate(p.x, p.y)
+  ctx.translate(p.x, p.y + PLAYER_FEET)
   ctx.scale(p.facing, 1)
-  ctx.drawImage(sprites.player, -pw / 2, -pw / 2, pw, pw)
-  ctx.translate(11, -3)
-  ctx.rotate(((SWORD_REST + (SWORD_SWUNG - SWORD_REST) * progress) * Math.PI) / 180)
-  ctx.translate(7 * progress, 0)
-  ctx.fillStyle = '#594536'
-  ctx.fillRect(-2, -2, 30, 4)
-  ctx.fillStyle = '#7d211f'
-  ctx.fillRect(-1, -1, 7, 2)
-  ctx.fillStyle = '#c9c5ba'
-  ctx.fillRect(6, -1, 21, 2)
+  ctx.translate(8 * progress, -bob)
+  ctx.rotate(0.18 * progress)
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(sprites.player, -PLAYER_AXIS, -PLAYER_HEIGHT, PLAYER_WIDTH, PLAYER_HEIGHT)
   ctx.restore()
 }
