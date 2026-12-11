@@ -7,17 +7,20 @@ import { ENEMY_HP, MAX_HEALTH, SWING_TIME, type Game } from './engine'
 const BACKGROUND = '#f4f1e9'
 const PAD = 8 // margen para que entre la sombra dentro del sprite
 
-// Sprite del jugador (public/game/player.png, mirando a la derecha). Medidas en pantalla; el origen es el centro
+// Sprite del jugador (public/game/player*.png, mirando a la derecha; cuerpo, espada y mano en capas del mismo tamaño). Medidas en pantalla; el origen es el centro
 // de colisión: PLAYER_AXIS es el eje del cuerpo (la espada sobresale hacia adelante) y PLAYER_FEET los pies.
 const PLAYER_WIDTH = 48
 const PLAYER_HEIGHT = 72
 const PLAYER_AXIS = 22
 const PLAYER_FEET = 28
+// Muñeca: punto sobre el que gira la espada, medido desde la esquina superior izquierda del sprite
+const WRIST_X = 16
+const WRIST_Y = 44.3
 
 export interface Sprites {
   dpr: number
   enemy: HTMLCanvasElement
-  player: HTMLImageElement
+  player: { body: HTMLImageElement; sword: HTMLImageElement; hand: HTMLImageElement }
 }
 
 function makeSprite(size: number, dpr: number, paint: (ctx: CanvasRenderingContext2D) => void): HTMLCanvasElement {
@@ -57,9 +60,13 @@ export function createSprites(dpr: number, onLoad: () => void): Sprites {
     ctx.roundRect(PAD + 2, PAD + 2, 23, 23, [11.5, 11.5, 9.34, 9.34])
     ctx.fill()
   })
-  const player = new Image()
-  player.onload = onLoad
-  player.src = '/game/player.png'
+  const load = (name: string) => {
+    const image = new Image()
+    image.onload = onLoad
+    image.src = `/game/${name}.png`
+    return image
+  }
+  const player = { body: load('player'), sword: load('player-sword'), hand: load('player-hand') }
   return { dpr, enemy, player }
 }
 
@@ -71,6 +78,17 @@ function swingProgress(since: number): number {
   if (since < SWORD_MOVE) return ease(since / SWORD_MOVE)
   if (since < SWING_TIME) return 1
   if (since < SWING_TIME + SWORD_MOVE) return 1 - ease((since - SWING_TIME) / SWORD_MOVE)
+  return 0
+}
+
+/** Giro de la espada en grados (positivo = hacia abajo): la levanta, corta y vuelve al reposo */
+function swordAngle(since: number): number {
+  const raised = -90
+  const cut = 35
+  if (since < 0.05) return raised * ease(since / 0.05)
+  if (since < 0.15) return raised + (cut - raised) * ease((since - 0.05) / 0.1)
+  if (since < SWING_TIME) return cut
+  if (since < SWING_TIME + SWORD_MOVE) return cut * (1 - ease((since - SWING_TIME) / SWORD_MOVE))
   return 0
 }
 
@@ -93,7 +111,7 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   ctx.fillStyle = '#731a20'
   for (let i = 0; i < enemies.length; i++) ctx.fillRect(enemies[i].x - 16, enemies[i].y - 21.5, (32 * Math.max(0, enemies[i].hp)) / ENEMY_HP, 2)
 
-  // Jugador: barra de vida y sprite (rebota al caminar; al golpear se inclina hacia adelante)
+  // Jugador: barra de vida y sprite (rebota al caminar; al golpear da un tajo y se inclina hacia adelante)
   const p = game.player
   const barY = p.y + PLAYER_FEET - PLAYER_HEIGHT - 8
   ctx.fillStyle = '#47372d'
@@ -109,15 +127,24 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
     ctx.fillRect(p.x - 23, barY + 1, fill, 4)
   }
 
-  if (!sprites.player.complete || !sprites.player.naturalWidth) return
-  const progress = swingProgress(game.clock - p.swungAt)
+  const { body, sword, hand } = sprites.player
+  if ([body, sword, hand].some((image) => !image.complete || !image.naturalWidth)) return
+  const since = game.clock - p.swungAt
+  const progress = swingProgress(since)
   const bob = p.moving ? Math.abs(Math.sin(game.clock * 12)) * 3 : 0
   ctx.save()
   ctx.translate(p.x, p.y + PLAYER_FEET)
   ctx.scale(p.facing, 1)
-  ctx.translate(8 * progress, -bob)
-  ctx.rotate(0.18 * progress)
+  ctx.translate(6 * progress, -bob)
+  ctx.rotate(0.1 * progress)
   ctx.imageSmoothingQuality = 'high'
-  ctx.drawImage(sprites.player, -PLAYER_AXIS, -PLAYER_HEIGHT, PLAYER_WIDTH, PLAYER_HEIGHT)
+  ctx.translate(-PLAYER_AXIS, -PLAYER_HEIGHT) // desde acá, la esquina superior izquierda del sprite
+  ctx.drawImage(body, 0, 0, PLAYER_WIDTH, PLAYER_HEIGHT)
+  ctx.save()
+  ctx.translate(WRIST_X, WRIST_Y)
+  ctx.rotate((swordAngle(since) * Math.PI) / 180)
+  ctx.drawImage(sword, -WRIST_X, -WRIST_Y, PLAYER_WIDTH, PLAYER_HEIGHT)
+  ctx.restore()
+  ctx.drawImage(hand, 0, 0, PLAYER_WIDTH, PLAYER_HEIGHT)
   ctx.restore()
 }
