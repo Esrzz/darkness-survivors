@@ -9,6 +9,7 @@ import PasswordModal from './components/PasswordModal'
 import SettingsModal from './components/SettingsModal'
 import StartScreen from './components/StartScreen'
 import { checkSession, consumeLoginFragment, LOGIN_ERRORS, readToken, sessionFromToken, storeToken } from './lib/auth'
+import { DEFAULT_CHARACTER, readCharacter, storeCharacter } from './lib/character'
 import { readColor, storeColor } from './lib/color'
 import { useMembers } from './lib/members'
 import { pwHasPassword } from './lib/password'
@@ -20,14 +21,20 @@ export default function App() {
   const { members } = useMembers()
   const [playing, setPlaying] = useState(false)
   const [characterSelectOpen, setCharacterSelectOpen] = useState(false)
-  const [selectedCharacter, setSelectedCharacter] = useState('kirian')
   // Contraseña del perfil: se crea tras el primer ingreso con Discord y se puede cambiar desde el encabezado
   const [pwModal, setPwModal] = useState<'create' | 'change' | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
-  // Color de la capa y la bufanda: se elige la primera vez y se cambia desde Configuración → Cuenta
+  // Personaje y color: se eligen al darle a Jugar y se guardan por cuenta en este navegador; el color también se
+  // cambia desde Configuración → Cuenta
   const [chosen, setChosen] = useState<{ id: string; color: string } | null>(null)
+  const [chosenCharacter, setChosenCharacter] = useState<{ id: string; character: string } | null>(null)
   const [colorOpen, setColorOpen] = useState(false)
   const color = !session ? null : chosen?.id === session.id ? chosen.color : readColor(session.id)
+  const character = !session
+    ? DEFAULT_CHARACTER
+    : chosenCharacter?.id === session.id
+      ? chosenCharacter.character
+      : (readCharacter(session.id) ?? DEFAULT_CHARACTER)
 
   // Al volver de Discord
   useEffect(() => {
@@ -77,7 +84,6 @@ export default function App() {
     setSettingsOpen(false)
     setColorOpen(false)
     setCharacterSelectOpen(false)
-    setSelectedCharacter('kirian')
     setPlaying(false)
   }
 
@@ -98,7 +104,7 @@ export default function App() {
           {!playing ? (
             <StartScreen onPlay={() => setCharacterSelectOpen(true)} />
           ) : (
-            <GameScreen character={selectedCharacter} color={color ?? 'dorado'} name={name} onExit={() => setPlaying(false)} />
+            <GameScreen character={character} color={color ?? 'dorado'} name={name} onExit={() => setPlaying(false)} />
           )}
           {settingsOpen && (
             <SettingsModal
@@ -115,11 +121,12 @@ export default function App() {
           )}
           {characterSelectOpen && (
             <CharacterSelectModal
-              currentCharacter={selectedCharacter}
+              currentCharacter={character}
               currentColor={color ?? 'dorado'}
               onCancel={() => setCharacterSelectOpen(false)}
               onConfirm={(characterId, colorId) => {
-                setSelectedCharacter(characterId)
+                storeCharacter(session.id, characterId)
+                setChosenCharacter({ id: session.id, character: characterId })
                 storeColor(session.id, colorId)
                 setChosen({ id: session.id, color: colorId })
                 setCharacterSelectOpen(false)
@@ -130,7 +137,7 @@ export default function App() {
           {!pwModal && colorOpen && (
             <ColorModal
               current={color}
-              character={selectedCharacter}
+              character={character}
               onConfirm={(id) => {
                 storeColor(session.id, id)
                 setChosen({ id: session.id, color: id })

@@ -1,4 +1,4 @@
-/** Colors and row order in the cartoon player atlas. */
+/** Colores del perfil y el orden de sus filas en el atlas del personaje. */
 export interface PlayerColor {
   id: string
   label: string
@@ -20,7 +20,7 @@ export const COLORS: PlayerColor[] = [
 const LEGACY_COLORS: Record<string, string> = { azul: 'violeta', gris: 'plateado' }
 const key = (accountId: string) => `ds-color:${accountId}`
 
-/** Selected profile color, or null when the player has not chosen one yet. */
+/** Color elegido por la cuenta, o null si todavía no eligió. */
 export function readColor(accountId: string): string | null {
   try {
     const saved = localStorage.getItem(key(accountId))
@@ -35,6 +35,6 @@ export function storeColor(accountId: string, colorId: string) {
   try {
     localStorage.setItem(key(accountId), colorId)
   } catch {
-    /* The selection lasts for this tab when storage is unavailable. */
+    /* Sin almacenamiento: la elección dura hasta cerrar la pestaña */
   }
 }

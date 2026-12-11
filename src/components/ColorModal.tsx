@@ -10,7 +10,7 @@ interface Props {
   onCancel?: () => void
 }
 
-/** Change the selected character's pre-painted color variant. */
+/** Cambia la variante de color (ya pintada) del personaje elegido. */
 export default function ColorModal({ current, character, onConfirm, onCancel }: Props) {
   const [color, setColor] = useState(current ?? COLORS[0].id)
   const preview = useRef<HTMLCanvasElement>(null)

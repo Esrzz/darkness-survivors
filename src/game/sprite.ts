@@ -1,6 +1,6 @@
 import { COLORS } from '../lib/color'
 
-// Cartoon atlas: 11 frames per row (idle + 10 walk frames), 8 pre-colored rows.
+// Atlas de cada personaje: 8 filas, una por color (ya pintadas), con 11 cuadros por fila (quieto + 10 de caminata).
 export const WALK_FRAMES = 10
 export const FRAME_COLUMNS = WALK_FRAMES + 1
 export const COLOR_ROWS = 8
@@ -24,7 +24,7 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   })
 }
 
-/** Extract the already-colored row selected by the profile into a single-row canvas. */
+/** Extrae del atlas la fila del color elegido en el perfil y la deja en un canvas de una sola fila. */
 export async function loadPlayerSheet(characterId: string, colorId: string): Promise<HTMLCanvasElement> {
   const character = CHARACTERS.find((item) => item.id === characterId) ?? CHARACTERS[0]
   const atlas = await loadImage(character.atlas)

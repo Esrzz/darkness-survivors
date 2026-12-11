@@ -1,4 +1,4 @@
-import { ENEMY_HP, MAX_HEALTH, type Game } from './engine'
+import { ENEMY_HP, MAX_HEALTH, type EnemyKind, type Game } from './engine'
 import { FRAME_HEIGHT, FRAME_WIDTH, WALK_FRAMES } from './sprite'
 import { SLASH, type Weapon } from './weapons'
 
@@ -19,20 +19,23 @@ const PLAYER_AXIS = 34
 const PLAYER_FEET = 28
 const WALK_FPS = 12
 
-// Both enemy sheets contain 11 frames in one row, facing right. Their source cells are 132x173.
+// Las hojas de los enemigos son una fila de 11 cuadros mirando a la derecha. Cada tipo tiene el tamaño de su cuadro en
+// la hoja (frameWidth × frameHeight) y el tamaño con que se dibuja en pantalla (width × height, con el mismo aspecto
+// que el cuadro). El dibujo visible mide unos 72 px de alto, igual que el del jugador. `feet` es la línea de los pies
+// del cuadro respecto del centro de colisión: el dibujo deja unos 2-4 px libres abajo, así que sus pies quedan a +28,
+// igual que PLAYER_FEET.
 const ENEMY_FRAMES = 11
-const ENEMY_FRAME_WIDTH = 132
-const ENEMY_FRAME_HEIGHT = 173
-const ENEMY_WIDTH = 44
-const ENEMY_HEIGHT = 60
-const ENEMY_FEET = 20
+const ENEMY_LOOKS: Record<EnemyKind, { frameWidth: number; frameHeight: number; width: number; height: number; feet: number }> = {
+  zombie: { frameWidth: 256, frameHeight: 352, width: 60, height: 82, feet: 30 },
+  ghost: { frameWidth: 132, frameHeight: 173, width: 59, height: 77, feet: 32 },
+}
 const ENEMY_FPS = 9
-/** Altura de la barra de vida de un enemigo, arriba de su cabeza (el dibujo deja unos 6 px libres arriba del cuadro) */
-const ENEMY_BAR_Y = -ENEMY_HEIGHT + ENEMY_FEET - 2
+/** Altura de la barra de vida de un enemigo, arriba de su cabeza (que queda a unos 44 px sobre el centro de colisión) */
+const ENEMY_BAR_Y = -49
 
 export interface Sprites {
   dpr: number
-  /** Enemy animation sheets */
+  /** Hojas de animación de los enemigos */
   zombie: HTMLImageElement
   ghost: HTMLImageElement
   gem: HTMLCanvasElement
@@ -175,13 +178,14 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
     const e = enemies[i]
     const sheet = e.kind === 'ghost' ? sprites.ghost : sprites.zombie
     if (!sheet.complete || !sheet.naturalWidth) continue
+    const look = ENEMY_LOOKS[e.kind]
     const frame = Math.floor(game.clock * ENEMY_FPS + e.phase * ENEMY_FRAMES) % ENEMY_FRAMES
-    // Both sheets face right; mirror them when the player is to their left.
+    // Las dos hojas miran a la derecha: si el jugador está a la izquierda se espejan
     const facing = game.player.x < e.x ? -1 : 1
     ctx.save()
-    ctx.translate(e.x, e.y + ENEMY_FEET)
+    ctx.translate(e.x, e.y + look.feet)
     ctx.scale(facing, 1)
-    ctx.drawImage(sheet, frame * ENEMY_FRAME_WIDTH, 0, ENEMY_FRAME_WIDTH, ENEMY_FRAME_HEIGHT, -ENEMY_WIDTH / 2, -ENEMY_HEIGHT, ENEMY_WIDTH, ENEMY_HEIGHT)
+    ctx.drawImage(sheet, frame * look.frameWidth, 0, look.frameWidth, look.frameHeight, -look.width / 2, -look.height, look.width, look.height)
     ctx.restore()
   }
   ctx.restore()

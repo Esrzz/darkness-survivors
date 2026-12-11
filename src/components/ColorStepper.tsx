@@ -5,7 +5,7 @@ interface Props {
   onChange: (colorId: string) => void
 }
 
-/** Previous/next color control shared by character selection and settings. */
+/** Control de color anterior/siguiente, compartido por la elección de personaje y Configuración. */
 export default function ColorStepper({ color, onChange }: Props) {
   const index = Math.max(0, COLORS.findIndex((item) => item.id === color))
   const selected = COLORS[index]

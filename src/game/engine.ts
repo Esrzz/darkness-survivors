@@ -13,7 +13,8 @@ export const MAX_HEALTH = 100
 export const ENEMY_SPEED = 54
 export const ENEMY_HP = 3
 export const ENEMY_DAMAGE = 4
-export const ENEMY_RADIUS = 13
+/** Radio de colisión: igual que el del jugador, porque ahora el dibujo de los enemigos mide lo mismo */
+export const ENEMY_RADIUS = 18
 export const ENEMY_HIT_INTERVAL = 0.85
 export const ENEMY_CONTACT = PLAYER_RADIUS + ENEMY_RADIUS
 export const SPAWN_INTERVAL = 1.5
