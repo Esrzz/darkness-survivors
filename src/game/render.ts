@@ -1,4 +1,4 @@
-import { ENEMY_HP, maxHealth, type EnemyKind, type Game } from './engine'
+import { maxHealth, type EnemyKind, type Game } from './engine'
 import { FRAME_HEIGHT, FRAME_WIDTH, WALK_FRAMES } from './sprite'
 import { LEVEL_FLASH_TIME, RAYO, SLASH, type Strike, type WeaponId } from './weapons'
 
@@ -291,7 +291,7 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   ctx.fillStyle = '#c9c1b4'
   for (let i = 0; i < enemies.length; i++) ctx.fillRect(enemies[i].x - 16, enemies[i].y + ENEMY_BAR_Y + 1, 32, 2)
   ctx.fillStyle = '#731a20'
-  for (let i = 0; i < enemies.length; i++) ctx.fillRect(enemies[i].x - 16, enemies[i].y + ENEMY_BAR_Y + 1, (32 * Math.max(0, enemies[i].hp)) / ENEMY_HP, 2)
+  for (let i = 0; i < enemies.length; i++) ctx.fillRect(enemies[i].x - 16, enemies[i].y + ENEMY_BAR_Y + 1, (32 * Math.max(0, enemies[i].hp)) / enemies[i].maxHp, 2)
 
   // Dagas en vuelo, giradas hacia donde van
   const dagger = sprites.dagger

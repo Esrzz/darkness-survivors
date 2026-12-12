@@ -264,6 +264,7 @@ img { -webkit-user-drag: none; }
   overflow: hidden; background: #f4f1e9; cursor: crosshair; touch-action: none;
 }
 .game-hud { position: absolute; z-index: 3; top: 16px; left: 50%; display: flex; align-items: center; gap: 10px; transform: translateX(-50%); color: #342c26; font: 12px var(--serif); }
+.game-timer { position: absolute; z-index: 3; top: 40px; left: 50%; transform: translateX(-50%); color: #342c26; font: 700 18px var(--serif); letter-spacing: 0.06em; text-shadow: 0 1px 0 #f4f1e9; pointer-events: none; font-variant-numeric: tabular-nums; }
 .game-health-track { width: min(220px, 42vw); height: 12px; overflow: hidden; border: 1px solid #344b37; background: #c9c1b4; }
 .game-xp-track { position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; height: 8px; overflow: hidden; border-top: 1px solid #2d3a6b; background: #c9c1b4; pointer-events: none; }
 .game-xp-fill { display: block; height: 100%; background: linear-gradient(90deg, #3d4a8a, #8fa0e0); transition: width 120ms linear; }
@@ -295,6 +296,7 @@ img { -webkit-user-drag: none; }
 @media (max-width: 600px) {
   .game-field { height: 100dvh; }
   .game-hud { top: 58px; }
+  .game-timer { top: 82px; }
   .game-slots { --slot: 30px; top: 84px; left: 8px; }
 }
 

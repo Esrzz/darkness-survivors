@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { createGame, maxHealth, resizeGame, step, xpForNext, type Game } from '../game/engine'
+import { createGame, devAdvance, devLevelUp, maxHealth, resizeGame, step, xpForNext, type Game } from '../game/engine'
 import { createSprites, draw } from '../game/render'
 import { loadPlayerSheet } from '../game/sprite'
 import { applyChoice, type Choice } from '../game/upgrades'
@@ -20,6 +20,7 @@ export default function GameScreen({ character, color, name, onExit }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const healthRef = useRef<HTMLDivElement>(null)
   const xpRef = useRef<HTMLDivElement>(null)
+  const timerRef = useRef<HTMLDivElement>(null)
   const identityRef = useRef<HTMLDivElement>(null)
   const gameRef = useRef<Game | null>(null)
   const pausedRef = useRef(false)
@@ -36,7 +37,8 @@ export default function GameScreen({ character, color, name, onExit }: Props) {
     const healthFill = healthRef.current
     const xpFill = xpRef.current
     const identity = identityRef.current
-    if (!field || !canvas || !healthFill || !xpFill || !identity) return
+    const timerLabel = timerRef.current
+    if (!field || !canvas || !healthFill || !xpFill || !identity || !timerLabel) return
     const ctx = canvas.getContext('2d', { alpha: false })
     if (!ctx) return
 
@@ -55,6 +57,7 @@ export default function GameScreen({ character, color, name, onExit }: Props) {
     })
     let shownHealth = -1
     let shownXp = -1
+    let shownSeconds = -1
     let shownX = NaN
     let shownY = NaN
 
@@ -98,6 +101,15 @@ export default function GameScreen({ character, color, name, onExit }: Props) {
       if (event.key === 'Escape') {
         event.preventDefault()
         pause()
+        return
+      }
+      // Teclas de desarrollo: 0 sube un nivel; 9 adelanta la partida 1 minuto (más dificultad)
+      if (event.key === '0' || event.key === '9') {
+        event.preventDefault()
+        if (pausedRef.current || game.over) return
+        if (event.key === '0') devLevelUp(game)
+        else devAdvance(game, 60)
+        dirty = true
         return
       }
       const key = event.key.toLowerCase()
@@ -169,6 +181,11 @@ export default function GameScreen({ character, color, name, onExit }: Props) {
           shownHealth = healthShare
           healthFill.style.width = `${healthShare * 100}%`
         }
+        const seconds = Math.floor(game.clock)
+        if (seconds !== shownSeconds) {
+          shownSeconds = seconds
+          timerLabel.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+        }
         const xpShare = p.xp / xpForNext(p.level)
         if (xpShare !== shownXp) {
           shownXp = xpShare
@@ -214,6 +231,7 @@ export default function GameScreen({ character, color, name, onExit }: Props) {
           <div ref={healthRef} className="game-health-fill" style={{ width: '100%' }} />
         </div>
       </div>
+      <div ref={timerRef} className="game-timer" aria-label="Tiempo de partida">0:00</div>
       <GameSlots weapons={slots.weapons} passives={slots.passives} />
       <div className="game-xp-track" aria-label="Experiencia del jugador">
         <div ref={xpRef} className="game-xp-fill" style={{ width: '0%' }} />

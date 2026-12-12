@@ -20,6 +20,14 @@ export const ENEMY_RADIUS = 18
 export const ENEMY_HIT_INTERVAL = 0.85
 export const ENEMY_CONTACT = PLAYER_RADIUS + ENEMY_RADIUS
 export const SPAWN_INTERVAL = 1.5
+/** Dificultad por tiempo de partida: +1 de vida a los enemigos cada 3 minutos y +10 % de frecuencia de aparición cada 2 */
+const HP_STEP_SECONDS = 180
+const SPAWN_STEP_SECONDS = 120
+const SPAWN_RATE_PER_STEP = 1.1
+/** Vida con que aparece un enemigo a los `clock` segundos de partida */
+export const enemyHp = (clock: number): number => ENEMY_HP + Math.floor(clock / HP_STEP_SECONDS)
+/** Segundos entre apariciones a los `clock` segundos de partida */
+export const spawnInterval = (clock: number): number => SPAWN_INTERVAL / SPAWN_RATE_PER_STEP ** Math.floor(clock / SPAWN_STEP_SECONDS)
 /** Los enemigos aparecen justo afuera de lo que se ve, a esta distancia del borde de la pantalla */
 export const SPAWN_MARGIN = 40
 /** Un enemigo que queda más lejos que esto del jugador (más allá de la pantalla) desaparece */
@@ -65,6 +73,8 @@ export interface Enemy {
   x: number
   y: number
   hp: number
+  /** Vida con la que apareció (para la barra) */
+  maxHp: number
   /** Segundos de juego que faltan para que este enemigo pueda volver a golpear */
   hitCooldown: number
   /** Entre 0 y 1: desfasa su animación para que no caminen todos al mismo paso */
@@ -178,7 +188,8 @@ function spawnEnemy(game: Game): void {
     const y = edge >= 2 ? (edge === 2 ? cy - m : cy + game.height + m) : cy + game.rng() * game.height
     if (x < 0 || y < 0 || x > game.worldWidth || y > game.worldHeight) continue
     const kind: EnemyKind = game.rng() < 0.35 ? 'ghost' : 'zombie'
-    game.enemies.push({ kind, x, y, hp: ENEMY_HP, hitCooldown: 0, phase: game.rng() })
+    const hp = enemyHp(game.clock)
+    game.enemies.push({ kind, x, y, hp, maxHp: hp, hitCooldown: 0, phase: game.rng() })
     return
   }
 }
@@ -337,6 +348,18 @@ function gainXp(game: Game, amount: number): void {
   }
 }
 
+/** Herramienta de desarrollo: sube un nivel al instante (y ofrece la mejora). */
+export function devLevelUp(game: Game): void {
+  if (game.over || game.choices) return
+  gainXp(game, xpForNext(game.player.level) - game.player.xp)
+  offerChoices(game)
+}
+
+/** Herramienta de desarrollo: adelanta el reloj de la partida (y con él la dificultad). */
+export function devAdvance(game: Game, seconds: number): void {
+  if (!game.over) game.clock += seconds
+}
+
 /** Avanza la partida `dt` segundos. `dx`/`dy` es la dirección pedida con el teclado (−1, 0 o 1). */
 export function step(game: Game, dx: number, dy: number, dt: number): void {
   if (game.over || game.choices) return
@@ -369,7 +392,7 @@ export function step(game: Game, dx: number, dy: number, dt: number): void {
   // Aparición de enemigos
   game.spawnTimer -= dt
   if (game.spawnTimer <= 0) {
-    game.spawnTimer += SPAWN_INTERVAL
+    game.spawnTimer += spawnInterval(game.clock)
     spawnEnemy(game)
   }
 
