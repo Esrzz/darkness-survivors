@@ -1,0 +1,54 @@
+import type { Player } from '../game/engine'
+import { MAX_PASSIVES, MAX_WEAPONS, PASSIVES, WEAPONS } from '../game/upgrades'
+import type { WeaponId } from '../game/weapons'
+import type { PassiveId } from '../game/upgrades'
+
+export interface Slot {
+  id: string
+  level: number
+}
+
+export interface Slots {
+  weapons: Slot[]
+  passives: Slot[]
+}
+
+/** Foto de lo que tiene el jugador ahora, para que React sepa qué dibujar en los casilleros. */
+export const slotsOf = (player: Player): Slots => ({
+  weapons: player.weapons.map((w) => ({ id: w.id, level: w.level })),
+  passives: player.passives.map((x) => ({ id: x.id, level: x.level })),
+})
+
+interface RowItem {
+  name: string
+  icon: string
+  level: number
+  maxLevel: number
+}
+
+function Row({ label, total, items }: { label: string; total: number; items: RowItem[] }) {
+  return (
+    <div className="game-slot-row" role="list" aria-label={label}>
+      {Array.from({ length: total }, (_, index) => {
+        const item = items[index]
+        if (!item) return <div key={index} className="game-slot empty" role="listitem" />
+        return (
+          <div key={index} className={`game-slot${item.level >= item.maxLevel ? ' maxed' : ''}`} role="listitem">
+            <img src={item.icon} alt={item.name} draggable={false} />
+            <span className="game-slot-level">{item.level}</span>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+/** Casilleros del HUD como en Vampire Survivors: una fila para las armas y otra para las pasivas, con su icono y su nivel. */
+export default function GameSlots({ weapons, passives }: Slots) {
+  return (
+    <div className="game-slots">
+      <Row label="Armas" total={MAX_WEAPONS} items={weapons.map((w) => ({ ...WEAPONS[w.id as WeaponId], level: w.level }))} />
+      <Row label="Pasivas" total={MAX_PASSIVES} items={passives.map((x) => ({ ...PASSIVES[x.id as PassiveId], level: x.level }))} />
+    </div>
+  )
+}

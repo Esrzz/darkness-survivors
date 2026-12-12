@@ -1,4 +1,4 @@
-import { ENEMY_HP, MAX_HEALTH, type EnemyKind, type Game } from './engine'
+import { ENEMY_HP, maxHealth, type EnemyKind, type Game } from './engine'
 import { FRAME_HEIGHT, FRAME_WIDTH, WALK_FRAMES } from './sprite'
 import { LEVEL_FLASH_TIME, SLASH, type Weapon, type WeaponId } from './weapons'
 
@@ -265,7 +265,7 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   ctx.fillRect(p.x - 26, barY, 52, 7)
   ctx.fillStyle = '#c9c1b4'
   ctx.fillRect(p.x - 25, barY + 1, 50, 5)
-  const fill = (50 * p.health) / MAX_HEALTH
+  const fill = (50 * p.health) / maxHealth(p)
   if (fill > 0) {
     const g = ctx.createLinearGradient(p.x - 25, 0, p.x - 25 + fill, 0)
     g.addColorStop(0, '#218447')

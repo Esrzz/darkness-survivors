@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { createGame, MAX_HEALTH, resizeGame, step, xpForNext, type Game } from '../game/engine'
+import { createGame, maxHealth, resizeGame, step, xpForNext, type Game } from '../game/engine'
 import { createSprites, draw } from '../game/render'
 import { loadPlayerSheet } from '../game/sprite'
 import { applyChoice, type Choice } from '../game/upgrades'
+import GameSlots, { slotsOf, type Slots } from './GameSlots'
 
 interface Props {
   name: string
@@ -25,6 +26,7 @@ export default function GameScreen({ character, color, name, onExit }: Props) {
   const [paused, setPaused] = useState(false)
   const [over, setOver] = useState(false)
   const [choices, setChoices] = useState<Choice[] | null>(null)
+  const [slots, setSlots] = useState<Slots>({ weapons: [], passives: [] })
 
   // Todo el juego vive en este efecto: el bucle corre fuera de React y dibuja directo en el canvas.
   // React solo se entera cuando cambia algo de la interfaz (pausa, fin de la partida).
@@ -59,6 +61,7 @@ export default function GameScreen({ character, color, name, onExit }: Props) {
     const rect = field.getBoundingClientRect()
     const game = createGame(rect.width || window.innerWidth, rect.height || window.innerHeight)
     gameRef.current = game
+    setSlots(slotsOf(game.player))
 
     const fit = () => {
       const r = field.getBoundingClientRect()
@@ -146,6 +149,8 @@ export default function GameScreen({ character, color, name, onExit }: Props) {
           game.target = null
         }
         setChoices(shownChoices)
+        // Elegir una mejora cambia lo que tiene el jugador: se actualizan los casilleros
+        setSlots(slotsOf(game.player))
       }
 
       if (dirty) {
@@ -159,9 +164,10 @@ export default function GameScreen({ character, color, name, onExit }: Props) {
           shownY = screenY
           identity.style.transform = `translate3d(${screenX}px, ${screenY}px, 0)`
         }
-        if (p.health !== shownHealth) {
-          shownHealth = p.health
-          healthFill.style.width = `${(p.health / MAX_HEALTH) * 100}%`
+        const healthShare = p.health / maxHealth(p)
+        if (healthShare !== shownHealth) {
+          shownHealth = healthShare
+          healthFill.style.width = `${healthShare * 100}%`
         }
         const xpShare = p.xp / xpForNext(p.level)
         if (xpShare !== shownXp) {
@@ -208,6 +214,7 @@ export default function GameScreen({ character, color, name, onExit }: Props) {
           <div ref={healthRef} className="game-health-fill" style={{ width: '100%' }} />
         </div>
       </div>
+      <GameSlots weapons={slots.weapons} passives={slots.passives} />
       <div className="game-xp-track" aria-label="Experiencia del jugador">
         <div ref={xpRef} className="game-xp-fill" style={{ width: '0%' }} />
       </div>

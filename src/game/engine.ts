@@ -3,11 +3,13 @@
 import { offerChoices, passiveBonus, type Choice, type Passive } from './upgrades'
 import { createWeapon, DAGGER, daggerStats, LEVEL_FLASH_TIME, SLASH, slashHits, slashStats, type LevelFlash, type Weapon } from './weapons'
 
+/** Velocidad base del jugador (la pasiva Botas la multiplica) */
 export const PLAYER_SPEED = 230
 export const PLAYER_RADIUS = 18
 /** Cuánto sobresale el dibujo por arriba y por abajo del centro: no puede salirse del campo */
 const PLAYER_TOP = 52
 const PLAYER_BOTTOM = 28
+/** Vida máxima base (la pasiva Corazón la aumenta: usar `maxHealth(player)` para la real) */
 export const MAX_HEALTH = 100
 
 export const ENEMY_SPEED = 54
@@ -28,6 +30,7 @@ export const WORLD_SCALE = 10
 
 /** Gemas de experiencia: la mata suelta una, el jugador la atrae al acercarse y la recoge al tocarla */
 export const GEM_VALUE = 1
+/** Radio base con que se atraen las gemas (la pasiva Imán lo multiplica) */
 export const GEM_MAGNET = 90
 export const GEM_SPEED = 340
 export const GEM_PICKUP = PLAYER_RADIUS
@@ -82,6 +85,9 @@ export interface Player {
   weapons: Weapon[]
   passives: Passive[]
 }
+
+/** Vida máxima del jugador: la base más lo que suma el Corazón. */
+export const maxHealth = (player: Player): number => MAX_HEALTH + passiveBonus(player.passives).health
 
 export interface Game {
   /** Tamaño de lo que se ve en pantalla */
@@ -280,6 +286,7 @@ export function step(game: Game, dx: number, dy: number, dt: number): void {
   if (game.over || game.choices) return
   game.clock += dt
   const p = game.player
+  const bonus = passiveBonus(p.passives)
   // Los destellos ya terminados se descartan (están ordenados, así que alcanza con mirar el primero)
   while (game.flashes.length && game.clock - game.flashes[0].at >= LEVEL_FLASH_TIME) game.flashes.shift()
 
@@ -296,8 +303,8 @@ export function step(game: Game, dx: number, dy: number, dt: number): void {
   p.moving = dx !== 0 || dy !== 0
   if (p.moving) {
     const length = Math.hypot(dx, dy)
-    p.x += (dx / length) * PLAYER_SPEED * dt
-    p.y += (dy / length) * PLAYER_SPEED * dt
+    p.x += (dx / length) * PLAYER_SPEED * bonus.speed * dt
+    p.y += (dy / length) * PLAYER_SPEED * bonus.speed * dt
     if (Math.abs(dx) > 0.1) p.facing = dx > 0 ? 1 : -1
   }
   clampPlayer(game)
@@ -333,7 +340,6 @@ export function step(game: Game, dx: number, dy: number, dt: number): void {
   enemies.length = alive
 
   // Armas: atacan solas, haya o no enemigos a tiro
-  const bonus = passiveBonus(p.passives)
   for (const weapon of p.weapons) {
     weapon.cooldown -= dt
     if (weapon.cooldown <= 0 && !fire(game, weapon, bonus)) weapon.cooldown = 0
@@ -352,7 +358,7 @@ export function step(game: Game, dx: number, dy: number, dt: number): void {
       gainXp(game, gem.value)
       continue
     }
-    if (distance <= GEM_MAGNET) {
+    if (distance <= GEM_MAGNET * bonus.magnet) {
       const move = Math.min(distance, GEM_SPEED * dt)
       gem.x += (gx / distance) * move
       gem.y += (gy / distance) * move

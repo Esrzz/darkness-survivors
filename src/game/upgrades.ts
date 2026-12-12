@@ -3,7 +3,7 @@
 import type { Game } from './engine'
 import { createWeapon, daggerStats, slashStats, type WeaponId } from './weapons'
 
-export type PassiveId = 'reloj' | 'guantelete'
+export type PassiveId = 'reloj' | 'guantelete' | 'botas' | 'iman' | 'corazon'
 
 export interface Passive {
   id: PassiveId
@@ -16,19 +16,26 @@ export const MAX_PASSIVES = 8
 /** Cuántas opciones se ofrecen al subir de nivel (salen menos si no alcanzan) */
 export const CHOICES_PER_LEVEL = 3
 
-export const WEAPONS: Record<WeaponId, { name: string; maxLevel: number }> = {
-  tajo: { name: 'Tajo', maxLevel: 8 },
-  daga: { name: 'Daga', maxLevel: 8 },
+// `icon` es el dibujo del casillero en el HUD (cuadrado, en public/game/icons/): para cambiarlo basta con reemplazar el archivo.
+export const WEAPONS: Record<WeaponId, { name: string; maxLevel: number; icon: string }> = {
+  tajo: { name: 'Tajo', maxLevel: 8, icon: '/game/icons/tajo.png' },
+  daga: { name: 'Daga', maxLevel: 8, icon: '/game/icons/daga.png' },
 }
 
-export const PASSIVES: Record<PassiveId, { name: string; maxLevel: number }> = {
-  reloj: { name: 'Reloj de arena', maxLevel: 5 },
-  guantelete: { name: 'Guantelete de hierro', maxLevel: 5 },
+export const PASSIVES: Record<PassiveId, { name: string; maxLevel: number; icon: string }> = {
+  reloj: { name: 'Reloj de arena', maxLevel: 5, icon: '/game/icons/reloj.png' },
+  guantelete: { name: 'Guantelete de hierro', maxLevel: 5, icon: '/game/icons/guantelete.png' },
+  botas: { name: 'Botas', maxLevel: 5, icon: '/game/icons/botas.png' },
+  iman: { name: 'Imán', maxLevel: 5, icon: '/game/icons/iman.png' },
+  corazon: { name: 'Corazón', maxLevel: 5, icon: '/game/icons/corazon.png' },
 }
 
 /** Qué da cada nivel de pasiva */
 const COOLDOWN_PER_LEVEL = 0.1 // Reloj de arena: cada nivel acorta la espera entre ataques un 10 %
 const DAMAGE_PER_LEVEL = 0.2 // Guantelete de hierro: cada nivel suma un 20 % de daño
+const SPEED_PER_LEVEL = 0.08 // Botas: cada nivel suma un 8 % de velocidad de movimiento
+const MAGNET_PER_LEVEL = 0.3 // Imán: cada nivel suma un 30 % de radio para atraer gemas
+const HEALTH_PER_LEVEL = 20 // Corazón: cada nivel suma 20 puntos de vida máxima (y te cura esa cantidad al elegirlo)
 
 export interface Choice {
   kind: 'weapon' | 'passive'
@@ -42,6 +49,8 @@ export interface Choice {
 
 const COOLDOWN_PERCENT = Math.round(COOLDOWN_PER_LEVEL * 100)
 const DAMAGE_PERCENT = Math.round(DAMAGE_PER_LEVEL * 100)
+const SPEED_PERCENT = Math.round(SPEED_PER_LEVEL * 100)
+const MAGNET_PERCENT = Math.round(MAGNET_PER_LEVEL * 100)
 
 /** Texto de cada mejora al elegirla por primera vez */
 const INTRO: Record<WeaponId | PassiveId, string> = {
@@ -49,6 +58,9 @@ const INTRO: Record<WeaponId | PassiveId, string> = {
   daga: 'Lanza una daga que apunta sola al enemigo más cercano y atraviesa a quien golpea.',
   reloj: `Tus armas atacan un ${COOLDOWN_PERCENT} % más seguido.`,
   guantelete: `Tus armas pegan un ${DAMAGE_PERCENT} % más fuerte.`,
+  botas: `Tu velocidad de movimiento sube un ${SPEED_PERCENT} %.`,
+  iman: `Atrae las gemas desde un ${MAGNET_PERCENT} % más lejos.`,
+  corazon: `Suma ${HEALTH_PER_LEVEL} puntos de vida máxima y te cura esa cantidad.`,
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
@@ -81,18 +93,27 @@ function upgradeText(id: WeaponId | PassiveId, level: number): string {
     return parts.join(' ')
   }
   if (id === 'reloj') return `Un ${COOLDOWN_PERCENT} % menos de espera entre ataques (en total, ${COOLDOWN_PERCENT * level} %).`
-  return `Un ${DAMAGE_PERCENT} % más de daño (en total, ${DAMAGE_PERCENT * level} %).`
+  if (id === 'guantelete') return `Un ${DAMAGE_PERCENT} % más de daño (en total, ${DAMAGE_PERCENT * level} %).`
+  if (id === 'botas') return `Un ${SPEED_PERCENT} % más de velocidad (en total, ${SPEED_PERCENT * level} %).`
+  if (id === 'iman') return `Un ${MAGNET_PERCENT} % más de alcance para atraer gemas (en total, ${MAGNET_PERCENT * level} %).`
+  return `Otros ${HEALTH_PER_LEVEL} puntos de vida máxima, y te cura esa cantidad (en total, ${HEALTH_PER_LEVEL * level}).`
 }
 
 const describe = (id: WeaponId | PassiveId, level: number) => (level <= 1 ? INTRO[id] : upgradeText(id, level))
 
 const passiveLevel = (passives: Passive[], id: PassiveId) => passives.find((p) => p.id === id)?.level ?? 0
 
-/** Multiplicadores que las pasivas le dan a todas las armas. */
-export function passiveBonus(passives: Passive[]): { damage: number; cooldown: number } {
+/**
+ * Lo que dan las pasivas: `damage` y `cooldown` son multiplicadores de todas las armas; `speed` y `magnet`, del movimiento
+ * del jugador y del radio con que atrae gemas; `health` son puntos que se suman a la vida máxima.
+ */
+export function passiveBonus(passives: Passive[]): { damage: number; cooldown: number; speed: number; magnet: number; health: number } {
   return {
     damage: 1 + DAMAGE_PER_LEVEL * passiveLevel(passives, 'guantelete'),
     cooldown: Math.max(0.2, 1 - COOLDOWN_PER_LEVEL * passiveLevel(passives, 'reloj')),
+    speed: 1 + SPEED_PER_LEVEL * passiveLevel(passives, 'botas'),
+    magnet: 1 + MAGNET_PER_LEVEL * passiveLevel(passives, 'iman'),
+    health: HEALTH_PER_LEVEL * passiveLevel(passives, 'corazon'),
   }
 }
 
@@ -147,6 +168,8 @@ export function applyChoice(game: Game, index: number): void {
     const owned = p.passives.find((x) => x.id === choice.id)
     if (owned) owned.level = choice.level
     else p.passives.push({ id: choice.id as PassiveId, level: 1 })
+    // Corazón: además de subir el máximo, cura lo que sumó (si no, la barra quedaría más vacía que antes)
+    if (choice.id === 'corazon') p.health += HEALTH_PER_LEVEL
   }
   game.choices = null
   game.pendingLevels--
