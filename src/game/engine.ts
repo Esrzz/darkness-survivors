@@ -1,7 +1,7 @@
 // Simulación del juego: sin React ni DOM, solo datos y reglas. El tiempo del juego (`clock`) solo avanza dentro de
 // `step`, así que pausar (no llamar a `step`) congela también los cooldowns.
 import { offerChoices, passiveBonus, type Choice, type Passive } from './upgrades'
-import { createWeapon, DAGGER, daggerStats, LEVEL_FLASH_TIME, RAYO_DELAY, RAYO_TIME, rayoStats, SLASH, slashHits, slashStats, type LevelFlash, type Strike, type Weapon } from './weapons'
+import { createWeapon, DAGGER, daggerStats, LEVEL_FLASH_TIME, RAYO_DELAY, RAYO_TIME, rayoStats, SLASH, slashHits, slashStats, SWING_DELAY, type LevelFlash, type Strike, type Weapon } from './weapons'
 
 /** Velocidad base del jugador (la pasiva Botas la multiplica) */
 export const PLAYER_SPEED = 230
@@ -195,27 +195,45 @@ function reap(game: Game): void {
   enemies.length = kept
 }
 
+/** Lo que las pasivas le dan a las armas (ver `passiveBonus`) */
+type Bonus = { damage: number; cooldown: number; extra: number }
+
 /** Dispara el arma. Devuelve false si no tenía a quién apuntar (y entonces queda lista para cuando aparezca alguien). */
-function fire(game: Game, weapon: Weapon, bonus: { damage: number; cooldown: number }): boolean {
+function fire(game: Game, weapon: Weapon, bonus: Bonus): boolean {
   const p = game.player
   if (weapon.id === 'daga') return fireDagger(game, weapon, bonus)
   if (weapon.id === 'rayo') return fireRayo(game, weapon, bonus)
   const stats = slashStats(weapon.level)
   weapon.cooldown += stats.interval * bonus.cooldown
   weapon.firedAt = game.clock
-  weapon.facing = p.facing
-  const x = p.x + SLASH.originX * p.facing
-  const y = p.y + SLASH.originY
-  const damage = stats.damage * bonus.damage
-  for (const enemy of game.enemies) {
-    if (slashHits((enemy.x - x) * p.facing, enemy.y - y, ENEMY_RADIUS)) enemy.hp -= damage
+  // Un golpe al frente; con el Lente partido, un golpe más por nivel en cadena rápida, alternando atrás y adelante
+  for (let i = 0; i <= bonus.extra; i++) {
+    weapon.swings.push({ at: game.clock + i * SWING_DELAY, facing: i % 2 === 0 ? p.facing : (-p.facing as 1 | -1), damage: stats.damage * bonus.damage, done: false })
   }
-  reap(game)
   return true
 }
 
+/** Da los golpes de espada que ya les toca y descarta los que terminaron de dibujarse. */
+function updateSwings(game: Game): void {
+  const p = game.player
+  for (const weapon of p.weapons) {
+    if (weapon.id !== 'tajo') continue
+    for (const swing of weapon.swings) {
+      if (swing.done || game.clock < swing.at) continue
+      swing.done = true
+      const x = p.x + SLASH.originX * swing.facing
+      const y = p.y + SLASH.originY
+      for (const enemy of game.enemies) {
+        if (slashHits((enemy.x - x) * swing.facing, enemy.y - y, ENEMY_RADIUS)) enemy.hp -= swing.damage
+      }
+      reap(game)
+    }
+    weapon.swings = weapon.swings.filter((swing) => !swing.done || game.clock - swing.at < SLASH.time)
+  }
+}
+
 /** La daga sale hacia el enemigo más cercano que esté a tiro; si salen varias, en abanico. */
-function fireDagger(game: Game, weapon: Weapon, bonus: { damage: number; cooldown: number }): boolean {
+function fireDagger(game: Game, weapon: Weapon, bonus: Bonus): boolean {
   const p = game.player
   let target: Enemy | null = null
   let best = DAGGER.range * DAGGER.range
@@ -231,8 +249,9 @@ function fireDagger(game: Game, weapon: Weapon, bonus: { damage: number; cooldow
   weapon.cooldown += stats.interval * bonus.cooldown
   weapon.firedAt = game.clock
   const base = Math.atan2(target.y - p.y, target.x - p.x)
-  for (let i = 0; i < stats.count; i++) {
-    const angle = base + (i - (stats.count - 1) / 2) * DAGGER.spread
+  const count = stats.count + 2 * bonus.extra // el Lente suma una daga a cada costado por nivel
+  for (let i = 0; i < count; i++) {
+    const angle = base + (i - (count - 1) / 2) * DAGGER.spread
     game.projectiles.push({
       x: p.x,
       y: p.y + SLASH.originY,
@@ -248,14 +267,14 @@ function fireDagger(game: Game, weapon: Weapon, bonus: { damage: number; cooldow
 }
 
 /** El rayo elige al azar entre los enemigos que se ven en pantalla (distintos entre sí) y cae sobre ellos. */
-function fireRayo(game: Game, weapon: Weapon, bonus: { damage: number; cooldown: number }): boolean {
+function fireRayo(game: Game, weapon: Weapon, bonus: Bonus): boolean {
   const { x: left, y: top } = game.camera
   const visible = game.enemies.filter((e) => e.hp > 0 && e.x >= left && e.x <= left + game.width && e.y >= top && e.y <= top + game.height)
   if (!visible.length) return false
   const stats = rayoStats(weapon.level)
   weapon.cooldown += stats.interval * bonus.cooldown
   weapon.firedAt = game.clock
-  for (let i = 0; i < stats.count && visible.length; i++) {
+  for (let i = 0; i < stats.count + bonus.extra && visible.length; i++) {
     const [target] = visible.splice(Math.floor(game.rng() * visible.length), 1)
     game.strikes.push({ x: target.x, y: target.y, at: game.clock, damage: stats.damage * bonus.damage, radius: stats.radius, hit: false })
   }
@@ -381,6 +400,7 @@ export function step(game: Game, dx: number, dy: number, dt: number): void {
     weapon.cooldown -= dt
     if (weapon.cooldown <= 0 && !fire(game, weapon, bonus)) weapon.cooldown = 0
   }
+  updateSwings(game)
   moveProjectiles(game, dt)
   updateStrikes(game)
   if (bonus.regen > 0) p.health = Math.min(maxHealth(p), p.health + bonus.regen * dt)

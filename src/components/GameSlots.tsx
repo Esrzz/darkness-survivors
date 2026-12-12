@@ -36,6 +36,11 @@ function Row({ label, total, items }: { label: string; total: number; items: Row
           <div key={index} className={`game-slot${item.level >= item.maxLevel ? ' maxed' : ''}`} role="listitem">
             <img src={item.icon} alt={item.name} draggable={false} />
             <span className="game-slot-level">{item.level}</span>
+            <span className="game-slot-pips" aria-hidden="true">
+              {Array.from({ length: item.maxLevel }, (_, pip) => (
+                <i key={pip} className={pip < item.level ? 'on' : undefined} />
+              ))}
+            </span>
           </div>
         )
       })}

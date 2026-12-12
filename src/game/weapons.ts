@@ -10,9 +10,22 @@ export interface Weapon {
   cooldown: number
   /** Reloj del juego en el último ataque; -Infinity si todavía no atacó */
   firedAt: number
-  /** Hacia dónde salió el último ataque */
-  facing: 1 | -1
+  /** Golpes del tajo ya lanzados o en cadena que todavía no terminaron de dibujarse (solo el tajo los usa) */
+  swings: Swing[]
 }
+
+/** Un golpe de espada: hacia qué lado, cuándo cae y con cuánto daño. Con el Lente partido, un tajo es una cadena de golpes. */
+export interface Swing {
+  /** Reloj del juego en que el golpe se da */
+  at: number
+  facing: 1 | -1
+  damage: number
+  /** Ya dañó a los enemigos (sigue dibujándose hasta terminar el barrido) */
+  done: boolean
+}
+
+/** Segundos entre un golpe y el siguiente de la cadena */
+export const SWING_DELAY = 0.12
 
 /** Tajo al frente: la espada barre un abanico delante del jugador y golpea a todo lo que alcanza. */
 export const SLASH = {
@@ -115,7 +128,7 @@ export interface LevelFlash {
   at: number
 }
 
-export const createWeapon = (id: WeaponId): Weapon => ({ id, level: 1, cooldown: 0, firedAt: -Infinity, facing: 1 })
+export const createWeapon = (id: WeaponId): Weapon => ({ id, level: 1, cooldown: 0, firedAt: -Infinity, swings: [] })
 
 /** ¿El tajo alcanza un círculo de radio `r`? `forward` y `down` se miden desde el centro del abanico. */
 export function slashHits(forward: number, down: number, r: number): boolean {

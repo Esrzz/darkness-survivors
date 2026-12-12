@@ -3,7 +3,7 @@
 import type { Game } from './engine'
 import { createWeapon, daggerStats, rayoStats, slashStats, type WeaponId } from './weapons'
 
-export type PassiveId = 'reloj' | 'guantelete' | 'botas' | 'iman' | 'corazon'
+export type PassiveId = 'reloj' | 'guantelete' | 'botas' | 'iman' | 'corazon' | 'lente'
 
 export interface Passive {
   id: PassiveId
@@ -29,6 +29,7 @@ export const PASSIVES: Record<PassiveId, { name: string; maxLevel: number; icon:
   botas: { name: 'Botas', maxLevel: 5, icon: '/game/icons/botas.png' },
   iman: { name: 'Imán', maxLevel: 5, icon: '/game/icons/iman.png' },
   corazon: { name: 'Corazón', maxLevel: 5, icon: '/game/icons/corazon.png' },
+  lente: { name: 'Lente partido', maxLevel: 4, icon: '/game/icons/lente.png' },
 }
 
 /** Qué da cada nivel de pasiva */
@@ -63,6 +64,7 @@ const INTRO: Record<WeaponId | PassiveId, string> = {
   guantelete: `Tus armas pegan un ${DAMAGE_PERCENT} % más fuerte.`,
   botas: `Tu velocidad de movimiento sube un ${SPEED_PERCENT} %.`,
   iman: `Atrae las gemas desde un ${MAGNET_PERCENT} % más lejos.`,
+  lente: 'Tus armas lanzan más proyectiles: el Tajo da un golpe más en cadena, la Daga 2 dagas más y el Rayo 1 rayo más.',
   corazon: `Suma ${HEALTH_PER_LEVEL} puntos de vida máxima y te cura esa cantidad.`,
 }
 
@@ -106,6 +108,7 @@ function upgradeText(id: WeaponId | PassiveId, level: number): string {
   if (id === 'guantelete') return `Un ${DAMAGE_PERCENT} % más de daño (en total, ${DAMAGE_PERCENT * level} %).`
   if (id === 'botas') return `Un ${SPEED_PERCENT} % más de velocidad (en total, ${SPEED_PERCENT * level} %).`
   if (id === 'iman') return `Un ${MAGNET_PERCENT} % más de alcance para atraer gemas (en total, ${MAGNET_PERCENT * level} %).`
+  if (id === 'lente') return `Otro proyectil extra en tus armas: un golpe más del Tajo, 2 dagas más y 1 rayo más (en total, ${level} ${level === 1 ? 'extra' : 'extras'}).`
   const regen = level % 2 === 0 ? ` Regenera ${REGEN_PER_STEP} puntos de vida por segundo más (en total, ${REGEN_PER_STEP * (level / 2)}).` : ''
   return `Otros ${HEALTH_PER_LEVEL} puntos de vida máxima, y te cura esa cantidad (en total, ${HEALTH_PER_LEVEL * level}).${regen}`
 }
@@ -116,15 +119,16 @@ const passiveLevel = (passives: Passive[], id: PassiveId) => passives.find((p) =
 
 /**
  * Lo que dan las pasivas: `damage` y `cooldown` son multiplicadores de todas las armas; `speed` y `magnet`, del movimiento
- * del jugador y del radio con que atrae gemas; `health` son puntos que se suman a la vida máxima y `regen` los que se recuperan por segundo.
+ * del jugador y del radio con que atrae gemas; `health` son puntos que se suman a la vida máxima y `regen` los que se recuperan por segundo y `extra` los proyectiles que el Lente suma a cada arma.
  */
-export function passiveBonus(passives: Passive[]): { damage: number; cooldown: number; speed: number; magnet: number; health: number; regen: number } {
+export function passiveBonus(passives: Passive[]): { damage: number; cooldown: number; speed: number; magnet: number; health: number; regen: number; extra: number } {
   return {
     damage: 1 + DAMAGE_PER_LEVEL * passiveLevel(passives, 'guantelete'),
     cooldown: Math.max(0.2, 1 - COOLDOWN_PER_LEVEL * passiveLevel(passives, 'reloj')),
     speed: 1 + SPEED_PER_LEVEL * passiveLevel(passives, 'botas'),
     magnet: 1 + MAGNET_PER_LEVEL * passiveLevel(passives, 'iman'),
     health: HEALTH_PER_LEVEL * passiveLevel(passives, 'corazon'),
+    extra: passiveLevel(passives, 'lente'),
     regen: REGEN_PER_STEP * Math.floor(passiveLevel(passives, 'corazon') / 2),
   }
 }

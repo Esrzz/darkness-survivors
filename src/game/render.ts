@@ -1,6 +1,6 @@
 import { ENEMY_HP, maxHealth, type EnemyKind, type Game } from './engine'
 import { FRAME_HEIGHT, FRAME_WIDTH, WALK_FRAMES } from './sprite'
-import { LEVEL_FLASH_TIME, RAYO, SLASH, type Strike, type Weapon, type WeaponId } from './weapons'
+import { LEVEL_FLASH_TIME, RAYO, SLASH, type Strike, type WeaponId } from './weapons'
 
 // Dibujo del juego en un <canvas>. Los sprites se preparan una sola vez (las gemas se pre-dibujan en un canvas
 // fuera de pantalla, los enemigos vienen de una hoja) y cada cuadro solo se copia con drawImage: es lo que permite
@@ -152,14 +152,14 @@ function drawTrail(ctx: CanvasRenderingContext2D, head: number, t: number) {
 }
 
 /** La espada barre el abanico dejando una estela y se desvanece. */
-function drawSlash(ctx: CanvasRenderingContext2D, x: number, y: number, weapon: Weapon, since: number, sword: HTMLImageElement) {
+function drawSlash(ctx: CanvasRenderingContext2D, x: number, y: number, facing: 1 | -1, since: number, sword: HTMLImageElement) {
   if (since >= SLASH.time) return
   const t = since / SLASH.time
   const angle = toRadians(SLASH.from + (SLASH.to - SLASH.from) * ease(Math.min(1, t / 0.7)))
   const fade = t < 0.7 ? 1 : (1 - t) / 0.3
   ctx.save()
-  ctx.translate(x + SLASH.originX * weapon.facing, y + SLASH.originY)
-  ctx.scale(weapon.facing, 1)
+  ctx.translate(x + SLASH.originX * facing, y + SLASH.originY)
+  ctx.scale(facing, 1)
   ctx.globalAlpha = fade
   drawTrail(ctx, angle, t)
   if (sword.complete && sword.naturalWidth) {
@@ -332,7 +332,9 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   ctx.drawImage(sprites.player, frame * FRAME_WIDTH, 0, FRAME_WIDTH, FRAME_HEIGHT, -PLAYER_AXIS, -PLAYER_HEIGHT, PLAYER_WIDTH, PLAYER_HEIGHT)
   ctx.restore()
 
-  for (const weapon of p.weapons) if (weapon.id === 'tajo') drawSlash(ctx, p.x, p.y, weapon, game.clock - weapon.firedAt, sprites.sword)
+  for (const weapon of p.weapons) {
+    if (weapon.id === 'tajo') for (const swing of weapon.swings) drawSlash(ctx, p.x, p.y, swing.facing, game.clock - swing.at, sprites.sword)
+  }
   if (sprites.rayo.complete && sprites.rayo.naturalWidth) for (const strike of game.strikes) drawStrike(ctx, strike, game.clock, sprites.rayo)
   for (const flash of game.flashes) drawLevelFlash(ctx, p.x, p.y, flash.weapon, game.clock - flash.at, sprites)
 }
