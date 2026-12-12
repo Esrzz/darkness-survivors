@@ -36,10 +36,10 @@ export function slashStats(level: number): { interval: number; damage: number } 
   return { interval: Math.max(SLASH_MIN_INTERVAL, SLASH.interval * 0.92 ** n), damage: SLASH.damage + Math.floor(n / 3) }
 }
 
-/** Daga arrojadiza: apunta sola al enemigo más cercano, sale despacio y atraviesa a quien golpea. */
+/** Daga arrojadiza: apunta sola al enemigo más cercano y atraviesa enemigos hasta gastar todo su daño. */
 export const DAGGER = {
-  interval: 1.8,
-  damage: 2,
+  interval: 1,
+  damage: 1,
   speed: 480,
   /** Solo dispara si hay un enemigo a esta distancia o menos */
   range: 560,
@@ -50,14 +50,16 @@ export const DAGGER = {
   spread: 0.14,
 }
 
-/** Lo que mejora la daga por nivel: dispara más seguido, pega más fuerte, sale una daga más y atraviesa a más enemigos. */
-export function daggerStats(level: number): { interval: number; damage: number; count: number; pierce: number } {
+/**
+ * Lo que mejora la daga por nivel: dispara más seguido, pega más fuerte cada 3 niveles y, cada 2, suma dos dagas (una a
+ * cada costado). La del medio sigue apuntando al blanco; las de los costados salen en abanico y pegan a lo que encuentren.
+ */
+export function daggerStats(level: number): { interval: number; damage: number; count: number } {
   const n = Math.max(0, level - 1)
   return {
     interval: Math.max(0.6, DAGGER.interval * 0.93 ** n),
     damage: DAGGER.damage + Math.floor(n / 3),
-    count: 1 + Math.floor(n / 2),
-    pierce: 1 + Math.floor(n / 3),
+    count: 1 + 2 * Math.floor(n / 2),
   }
 }
 
@@ -67,9 +69,11 @@ export function daggerStats(level: number): { interval: number; damage: number; 
  */
 export const RAYO = {
   interval: 2,
-  damage: 3,
+  damage: 2,
   /** Radio del daño en área en el primer nivel (más el de cada enemigo al medir el golpe) */
   radius: 34,
+  /** Cuánto crece el radio cada 3 niveles */
+  radiusStep: 8,
   frames: 11,
   fps: 22,
   hitFrame: 4,
@@ -79,14 +83,14 @@ export const RAYO_TIME = RAYO.frames / RAYO.fps
 /** Segundos entre que se elige el blanco y el golpe */
 export const RAYO_DELAY = RAYO.hitFrame / RAYO.fps
 
-/** Lo que mejora el rayo por nivel: cae más seguido, cae un rayo más cada 2 niveles, pega más fuerte cada 3 y su golpe abarca más. */
+/** Lo que mejora el rayo por nivel: cae más seguido, cae un rayo más cada 2 niveles y, cada 3, pega más fuerte y su golpe abarca más. */
 export function rayoStats(level: number): { interval: number; damage: number; count: number; radius: number } {
   const n = Math.max(0, level - 1)
   return {
     interval: Math.max(0.8, RAYO.interval * 0.92 ** n),
     damage: RAYO.damage + Math.floor(n / 3),
     count: 1 + Math.floor(n / 2),
-    radius: RAYO.radius + 3 * n,
+    radius: RAYO.radius + RAYO.radiusStep * Math.floor(n / 3),
   }
 }
 

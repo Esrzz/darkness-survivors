@@ -50,9 +50,8 @@ export interface Projectile {
   vx: number
   vy: number
   angle: number
+  /** Daño que le queda: cada golpe gasta lo que le saca al enemigo y, al agotarse, la daga desaparece */
   damage: number
-  /** A cuántos enemigos más puede atravesar */
-  pierce: number
   /** Segundos de vuelo que le quedan */
   life: number
   /** Ya golpeados: no los golpea dos veces */
@@ -241,7 +240,6 @@ function fireDagger(game: Game, weapon: Weapon, bonus: { damage: number; cooldow
       vy: Math.sin(angle) * DAGGER.speed,
       angle,
       damage: stats.damage * bonus.damage,
-      pierce: stats.pierce,
       life: DAGGER.life,
       hit: [],
     })
@@ -295,9 +293,12 @@ function moveProjectiles(game: Game, dt: number): void {
       if (!alive) break
       if (enemy.hp <= 0 || d.hit.includes(enemy)) continue
       if (Math.hypot(enemy.x - d.x, enemy.y - d.y) <= ENEMY_RADIUS + DAGGER.radius) {
-        enemy.hp -= d.damage
+        // Atraviesa mientras le quede daño: a cada enemigo le saca como mucho lo que le queda de vida
+        const dealt = Math.min(d.damage, enemy.hp)
+        enemy.hp -= dealt
+        d.damage -= dealt
         d.hit.push(enemy)
-        if (--d.pierce <= 0) alive = false
+        if (d.damage <= 1e-9) alive = false
       }
     }
     if (alive) list[kept++] = d
@@ -382,6 +383,7 @@ export function step(game: Game, dx: number, dy: number, dt: number): void {
   }
   moveProjectiles(game, dt)
   updateStrikes(game)
+  if (bonus.regen > 0) p.health = Math.min(maxHealth(p), p.health + bonus.regen * dt)
 
   // Gemas: se acercan solas cuando el jugador está cerca y dan experiencia al tocarlo
   const gems = game.gems

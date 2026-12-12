@@ -37,6 +37,7 @@ const DAMAGE_PER_LEVEL = 0.2 // Guantelete de hierro: cada nivel suma un 20 % de
 const SPEED_PER_LEVEL = 0.08 // Botas: cada nivel suma un 8 % de velocidad de movimiento
 const MAGNET_PER_LEVEL = 0.3 // Imán: cada nivel suma un 30 % de radio para atraer gemas
 const HEALTH_PER_LEVEL = 20 // Corazón: cada nivel suma 20 puntos de vida máxima (y te cura esa cantidad al elegirlo)
+const REGEN_PER_STEP = 2 // Corazón: cada 2 niveles suma 2 puntos de vida regenerados por segundo
 
 export interface Choice {
   kind: 'weapon' | 'passive'
@@ -56,7 +57,7 @@ const MAGNET_PERCENT = Math.round(MAGNET_PER_LEVEL * 100)
 /** Texto de cada mejora al elegirla por primera vez */
 const INTRO: Record<WeaponId | PassiveId, string> = {
   tajo: 'Un tajo de espada barre el frente y golpea a todo lo que alcanza.',
-  daga: 'Lanza una daga que apunta sola al enemigo más cercano y atraviesa a quien golpea.',
+  daga: 'Lanza una daga que apunta sola al enemigo más cercano y atraviesa enemigos hasta gastar todo su daño.',
   rayo: 'Un rayo cae del cielo sobre enemigos al azar de la pantalla y daña a todo lo que hay alrededor.',
   reloj: `Tus armas atacan un ${COOLDOWN_PERCENT} % más seguido.`,
   guantelete: `Tus armas pegan un ${DAMAGE_PERCENT} % más fuerte.`,
@@ -68,7 +69,6 @@ const INTRO: Record<WeaponId | PassiveId, string> = {
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 /** Cuánto más seguido ataca (en %) cuando la espera entre ataques pasa de `before` a `after` segundos */
 const fasterBy = (before: number, after: number) => Math.round((1 - after / before) * 100)
-const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
 /** Lo que suma subir `id` al nivel `level` (2 o más). Los números salen de las mismas reglas que usa el juego. */
 function upgradeText(id: WeaponId | PassiveId, level: number): string {
@@ -87,11 +87,8 @@ function upgradeText(id: WeaponId | PassiveId, level: number): string {
     const parts: string[] = []
     const faster = fasterBy(before.interval, after.interval)
     if (faster > 0) parts.push(`Dispara un ${faster} % más seguido.`)
-    if (after.count > before.count) parts.push(`Sale ${plural(after.count - before.count, 'daga', 'dagas')} más.`)
-    const stronger: string[] = []
-    if (after.damage > before.damage) stronger.push(`pega ${plural(after.damage - before.damage, 'punto', 'puntos')} más fuerte`)
-    if (after.pierce > before.pierce) stronger.push(`atraviesa a ${plural(after.pierce - before.pierce, 'enemigo', 'enemigos')} más`)
-    if (stronger.length) parts.push(`${capital(stronger.join(' y '))}.`)
+    if (after.count > before.count) parts.push(`Salen ${plural(after.count - before.count, 'daga', 'dagas')} más, una a cada costado.`)
+    if (after.damage > before.damage) parts.push(`Pega ${plural(after.damage - before.damage, 'punto', 'puntos')} más fuerte.`)
     return parts.join(' ')
   }
   if (id === 'rayo') {
@@ -102,14 +99,15 @@ function upgradeText(id: WeaponId | PassiveId, level: number): string {
     if (faster > 0) parts.push(`Cae un ${faster} % más seguido.`)
     if (after.count > before.count) parts.push(`Cae ${plural(after.count - before.count, 'rayo', 'rayos')} más a la vez.`)
     if (after.damage > before.damage) parts.push(`Pega ${plural(after.damage - before.damage, 'punto', 'puntos')} más fuerte.`)
-    parts.push('Su golpe abarca más área.')
+    if (after.radius > before.radius) parts.push('Su golpe abarca más área.')
     return parts.join(' ')
   }
   if (id === 'reloj') return `Un ${COOLDOWN_PERCENT} % menos de espera entre ataques (en total, ${COOLDOWN_PERCENT * level} %).`
   if (id === 'guantelete') return `Un ${DAMAGE_PERCENT} % más de daño (en total, ${DAMAGE_PERCENT * level} %).`
   if (id === 'botas') return `Un ${SPEED_PERCENT} % más de velocidad (en total, ${SPEED_PERCENT * level} %).`
   if (id === 'iman') return `Un ${MAGNET_PERCENT} % más de alcance para atraer gemas (en total, ${MAGNET_PERCENT * level} %).`
-  return `Otros ${HEALTH_PER_LEVEL} puntos de vida máxima, y te cura esa cantidad (en total, ${HEALTH_PER_LEVEL * level}).`
+  const regen = level % 2 === 0 ? ` Regenera ${REGEN_PER_STEP} puntos de vida por segundo más (en total, ${REGEN_PER_STEP * (level / 2)}).` : ''
+  return `Otros ${HEALTH_PER_LEVEL} puntos de vida máxima, y te cura esa cantidad (en total, ${HEALTH_PER_LEVEL * level}).${regen}`
 }
 
 const describe = (id: WeaponId | PassiveId, level: number) => (level <= 1 ? INTRO[id] : upgradeText(id, level))
@@ -118,15 +116,16 @@ const passiveLevel = (passives: Passive[], id: PassiveId) => passives.find((p) =
 
 /**
  * Lo que dan las pasivas: `damage` y `cooldown` son multiplicadores de todas las armas; `speed` y `magnet`, del movimiento
- * del jugador y del radio con que atrae gemas; `health` son puntos que se suman a la vida máxima.
+ * del jugador y del radio con que atrae gemas; `health` son puntos que se suman a la vida máxima y `regen` los que se recuperan por segundo.
  */
-export function passiveBonus(passives: Passive[]): { damage: number; cooldown: number; speed: number; magnet: number; health: number } {
+export function passiveBonus(passives: Passive[]): { damage: number; cooldown: number; speed: number; magnet: number; health: number; regen: number } {
   return {
     damage: 1 + DAMAGE_PER_LEVEL * passiveLevel(passives, 'guantelete'),
     cooldown: Math.max(0.2, 1 - COOLDOWN_PER_LEVEL * passiveLevel(passives, 'reloj')),
     speed: 1 + SPEED_PER_LEVEL * passiveLevel(passives, 'botas'),
     magnet: 1 + MAGNET_PER_LEVEL * passiveLevel(passives, 'iman'),
     health: HEALTH_PER_LEVEL * passiveLevel(passives, 'corazon'),
+    regen: REGEN_PER_STEP * Math.floor(passiveLevel(passives, 'corazon') / 2),
   }
 }
 
