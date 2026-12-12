@@ -265,9 +265,12 @@ export default function GameScreen({ character, color, name, onExit }: Props) {
           <div key={choices.map((c) => c.id).join()} className="modal game-choice-modal" role="dialog" aria-modal="true">
             {choices.map((choice, index) => (
               <button key={choice.id} type="button" className="btn game-choice" autoFocus={index === 0} onClick={() => pick(index)}>
-                <strong>{choice.name}</strong>
-                <span>Nivel {choice.level}</span>
-                <small className="game-choice-text">{choice.description}</small>
+                <img className="game-choice-icon" src={choice.icon} alt="" draggable={false} />
+                <div className="game-choice-body">
+                  <strong>{choice.name}</strong>
+                  <span>Nivel {choice.level}</span>
+                  <small className="game-choice-text">{choice.description}</small>
+                </div>
               </button>
             ))}
           </div>

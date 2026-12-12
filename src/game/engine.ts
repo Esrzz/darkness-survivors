@@ -20,9 +20,9 @@ export const ENEMY_RADIUS = 18
 export const ENEMY_HIT_INTERVAL = 0.85
 export const ENEMY_CONTACT = PLAYER_RADIUS + ENEMY_RADIUS
 export const SPAWN_INTERVAL = 1.5
-/** Dificultad por tiempo de partida: +1 de vida a los enemigos cada 3 minutos y +10 % de frecuencia de aparición cada 2 */
-const HP_STEP_SECONDS = 180
-const SPAWN_STEP_SECONDS = 120
+/** Dificultad por tiempo de partida: +1 de vida a los enemigos cada minuto y +10 % de frecuencia de aparición cada 40 s (el triple de rápido que la escala original, de 3 min y 2 min) */
+const HP_STEP_SECONDS = 60
+const SPAWN_STEP_SECONDS = 40
 const SPAWN_RATE_PER_STEP = 1.1
 /** Vida con que aparece un enemigo a los `clock` segundos de partida */
 export const enemyHp = (clock: number): number => ENEMY_HP + Math.floor(clock / HP_STEP_SECONDS)

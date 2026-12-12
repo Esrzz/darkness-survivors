@@ -44,6 +44,8 @@ export interface Choice {
   kind: 'weapon' | 'passive'
   id: WeaponId | PassiveId
   name: string
+  /** Dibujo de la opción (el mismo del casillero) */
+  icon: string
   /** Nivel que tendrá al elegirla (1 si es nueva) */
   level: number
   /** Qué hace: si es nueva, lo que hace en general; si ya se tiene, lo que suma este nivel */
@@ -141,14 +143,14 @@ export function buildChoices(game: Game): Choice[] {
     const owned = weapons.find((w) => w.id === id)
     if (owned ? owned.level < WEAPONS[id].maxLevel : weapons.length < MAX_WEAPONS) {
       const level = (owned?.level ?? 0) + 1
-      pool.push({ kind: 'weapon', id, name: WEAPONS[id].name, level, description: describe(id, level) })
+      pool.push({ kind: 'weapon', id, name: WEAPONS[id].name, icon: WEAPONS[id].icon, level, description: describe(id, level) })
     }
   }
   for (const id of Object.keys(PASSIVES) as PassiveId[]) {
     const owned = passives.find((p) => p.id === id)
     if (owned ? owned.level < PASSIVES[id].maxLevel : passives.length < MAX_PASSIVES) {
       const level = (owned?.level ?? 0) + 1
-      pool.push({ kind: 'passive', id, name: PASSIVES[id].name, level, description: describe(id, level) })
+      pool.push({ kind: 'passive', id, name: PASSIVES[id].name, icon: PASSIVES[id].icon, level, description: describe(id, level) })
     }
   }
   for (let i = pool.length - 1; i > 0; i--) {

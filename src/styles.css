@@ -289,14 +289,17 @@ img { -webkit-user-drag: none; }
 .game-slot.maxed .game-slot-level { color: #ffd77a; }
 .game-pause-backdrop { z-index: 12; }
 .game-pause-modal { width: min(360px, 100%); }
-.game-choice-modal { width: min(360px, 100%); }
-.game-choice { flex-direction: column; gap: 2px; padding: 12px 20px; }
+.game-choice-modal { width: min(440px, 100%); }
+/* Opción de mejora: el icono a la izquierda y a su derecha el nombre, el nivel y la descripción */
+.game-choice { display: grid; grid-template-columns: 64px 1fr; align-items: center; column-gap: 16px; padding: 12px 18px; text-align: left; }
+.game-choice-icon { width: 64px; height: 64px; object-fit: contain; user-select: none; }
+.game-choice-body { display: flex; flex-direction: column; gap: 2px; }
 .game-choice span { font-size: 13px; color: var(--muted); letter-spacing: 0.06em; }
-.game-choice .game-choice-text { max-width: 290px; margin-top: 6px; font: 15.5px/1.35 var(--body); letter-spacing: 0; text-transform: none; text-align: center; color: var(--text); opacity: 0.85; }
+.game-choice .game-choice-text { margin-top: 6px; font: 15.5px/1.35 var(--body); letter-spacing: 0; text-transform: none; text-align: left; color: var(--text); opacity: 0.85; }
 @media (max-width: 600px) {
   .game-field { height: 100dvh; }
   .game-hud { top: 58px; }
-  .game-timer { top: 82px; }
+  .game-timer { top: 56px; left: auto; right: 10px; transform: none; }
   .game-slots { --slot: 30px; top: 84px; left: 8px; }
 }
 
