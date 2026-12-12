@@ -1,7 +1,7 @@
 // Mejoras que se eligen al subir de nivel: armas (nuevas o subir una que ya se tiene) y pasivas.
 // Para agregar otra arma o pasiva: su entrada en WEAPONS / PASSIVES y el efecto donde se usa.
 import type { Game } from './engine'
-import { createWeapon, type WeaponId } from './weapons'
+import { createWeapon, daggerStats, slashStats, type WeaponId } from './weapons'
 
 export type PassiveId = 'reloj' | 'guantelete'
 
@@ -36,7 +36,55 @@ export interface Choice {
   name: string
   /** Nivel que tendrá al elegirla (1 si es nueva) */
   level: number
+  /** Qué hace: si es nueva, lo que hace en general; si ya se tiene, lo que suma este nivel */
+  description: string
 }
+
+const COOLDOWN_PERCENT = Math.round(COOLDOWN_PER_LEVEL * 100)
+const DAMAGE_PERCENT = Math.round(DAMAGE_PER_LEVEL * 100)
+
+/** Texto de cada mejora al elegirla por primera vez */
+const INTRO: Record<WeaponId | PassiveId, string> = {
+  tajo: 'Un tajo de espada barre el frente y golpea a todo lo que alcanza.',
+  daga: 'Lanza una daga que apunta sola al enemigo más cercano y atraviesa a quien golpea.',
+  reloj: `Tus armas atacan un ${COOLDOWN_PERCENT} % más seguido.`,
+  guantelete: `Tus armas pegan un ${DAMAGE_PERCENT} % más fuerte.`,
+}
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+/** Cuánto más seguido ataca (en %) cuando la espera entre ataques pasa de `before` a `after` segundos */
+const fasterBy = (before: number, after: number) => Math.round((1 - after / before) * 100)
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
+
+/** Lo que suma subir `id` al nivel `level` (2 o más). Los números salen de las mismas reglas que usa el juego. */
+function upgradeText(id: WeaponId | PassiveId, level: number): string {
+  if (id === 'tajo') {
+    const before = slashStats(level - 1)
+    const after = slashStats(level)
+    const parts: string[] = []
+    const faster = fasterBy(before.interval, after.interval)
+    if (faster > 0) parts.push(`Ataca un ${faster} % más seguido.`)
+    if (after.damage > before.damage) parts.push(`Pega ${plural(after.damage - before.damage, 'punto', 'puntos')} más fuerte.`)
+    return parts.join(' ')
+  }
+  if (id === 'daga') {
+    const before = daggerStats(level - 1)
+    const after = daggerStats(level)
+    const parts: string[] = []
+    const faster = fasterBy(before.interval, after.interval)
+    if (faster > 0) parts.push(`Dispara un ${faster} % más seguido.`)
+    if (after.count > before.count) parts.push(`Sale ${plural(after.count - before.count, 'daga', 'dagas')} más.`)
+    const stronger: string[] = []
+    if (after.damage > before.damage) stronger.push(`pega ${plural(after.damage - before.damage, 'punto', 'puntos')} más fuerte`)
+    if (after.pierce > before.pierce) stronger.push(`atraviesa a ${plural(after.pierce - before.pierce, 'enemigo', 'enemigos')} más`)
+    if (stronger.length) parts.push(`${capital(stronger.join(' y '))}.`)
+    return parts.join(' ')
+  }
+  if (id === 'reloj') return `Un ${COOLDOWN_PERCENT} % menos de espera entre ataques (en total, ${COOLDOWN_PERCENT * level} %).`
+  return `Un ${DAMAGE_PERCENT} % más de daño (en total, ${DAMAGE_PERCENT * level} %).`
+}
+
+const describe = (id: WeaponId | PassiveId, level: number) => (level <= 1 ? INTRO[id] : upgradeText(id, level))
 
 const passiveLevel = (passives: Passive[], id: PassiveId) => passives.find((p) => p.id === id)?.level ?? 0
 
@@ -55,13 +103,15 @@ export function buildChoices(game: Game): Choice[] {
   for (const id of Object.keys(WEAPONS) as WeaponId[]) {
     const owned = weapons.find((w) => w.id === id)
     if (owned ? owned.level < WEAPONS[id].maxLevel : weapons.length < MAX_WEAPONS) {
-      pool.push({ kind: 'weapon', id, name: WEAPONS[id].name, level: (owned?.level ?? 0) + 1 })
+      const level = (owned?.level ?? 0) + 1
+      pool.push({ kind: 'weapon', id, name: WEAPONS[id].name, level, description: describe(id, level) })
     }
   }
   for (const id of Object.keys(PASSIVES) as PassiveId[]) {
     const owned = passives.find((p) => p.id === id)
     if (owned ? owned.level < PASSIVES[id].maxLevel : passives.length < MAX_PASSIVES) {
-      pool.push({ kind: 'passive', id, name: PASSIVES[id].name, level: (owned?.level ?? 0) + 1 })
+      const level = (owned?.level ?? 0) + 1
+      pool.push({ kind: 'passive', id, name: PASSIVES[id].name, level, description: describe(id, level) })
     }
   }
   for (let i = pool.length - 1; i > 0; i--) {
@@ -91,6 +141,8 @@ export function applyChoice(game: Game, index: number): void {
     const owned = p.weapons.find((w) => w.id === choice.id)
     if (owned) owned.level = choice.level
     else p.weapons.push(createWeapon(choice.id as WeaponId))
+    // Destello: el anillo de luz y el arma que sube sobre el jugador (se dibuja en render.ts)
+    game.flashes.push({ weapon: choice.id as WeaponId, at: game.clock })
   } else {
     const owned = p.passives.find((x) => x.id === choice.id)
     if (owned) owned.level = choice.level

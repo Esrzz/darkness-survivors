@@ -61,6 +61,15 @@ export function daggerStats(level: number): { interval: number; damage: number; 
   }
 }
 
+/** Destello al mejorar un arma: lo que dura en pantalla, en segundos de juego */
+export const LEVEL_FLASH_TIME = 0.9
+
+export interface LevelFlash {
+  weapon: WeaponId
+  /** Reloj del juego cuando se eligió la mejora */
+  at: number
+}
+
 export const createWeapon = (id: WeaponId): Weapon => ({ id, level: 1, cooldown: 0, firedAt: -Infinity, facing: 1 })
 
 /** ¿El tajo alcanza un círculo de radio `r`? `forward` y `down` se miden desde el centro del abanico. */

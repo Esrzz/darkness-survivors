@@ -242,6 +242,7 @@ export default function GameScreen({ character, color, name, onExit }: Props) {
               <button key={choice.id} type="button" className="btn game-choice" autoFocus={index === 0} onClick={() => pick(index)}>
                 <strong>{choice.name}</strong>
                 <span>Nivel {choice.level}</span>
+                <small className="game-choice-text">{choice.description}</small>
               </button>
             ))}
           </div>

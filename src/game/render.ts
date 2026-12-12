@@ -1,6 +1,6 @@
 import { ENEMY_HP, MAX_HEALTH, type EnemyKind, type Game } from './engine'
 import { FRAME_HEIGHT, FRAME_WIDTH, WALK_FRAMES } from './sprite'
-import { SLASH, type Weapon } from './weapons'
+import { LEVEL_FLASH_TIME, SLASH, type Weapon, type WeaponId } from './weapons'
 
 // Dibujo del juego en un <canvas>. Los sprites se preparan una sola vez (las gemas se pre-dibujan en un canvas
 // fuera de pantalla, los enemigos vienen de una hoja) y cada cuadro solo se copia con drawImage: es lo que permite
@@ -144,6 +144,54 @@ function drawSlash(ctx: CanvasRenderingContext2D, x: number, y: number, weapon: 
   ctx.restore()
 }
 
+/**
+ * Destello al mejorar un arma: un anillo de luz que se abre desde los pies del jugador y el arma que sube sobre su
+ * cabeza, apuntando hacia arriba, brillando y apagándose. `since` son los segundos desde que se eligió la mejora.
+ */
+function drawLevelFlash(ctx: CanvasRenderingContext2D, x: number, y: number, weapon: WeaponId, since: number, sprites: Sprites) {
+  const t = since / LEVEL_FLASH_TIME
+  if (t < 0 || t >= 1) return
+  ctx.save()
+  ctx.translate(x, y)
+
+  // Anillo en el suelo: una elipse aplastada que se abre rápido y se apaga; detrás de él, otro más tenue
+  ctx.save()
+  ctx.translate(0, PLAYER_FEET - 4)
+  ctx.scale(1, 0.38)
+  for (const [delay, strength] of [[0, 1], [0.12, 0.55]]) {
+    const k = Math.min(1, Math.max(0, t - delay) / 0.75)
+    if (k <= 0 || k >= 1) continue
+    ctx.lineWidth = 6 * (1 - k) + 1
+    ctx.strokeStyle = `rgba(255, 226, 150, ${(1 - k) * strength})`
+    ctx.beginPath()
+    ctx.arc(0, 0, 14 + 66 * ease(k), 0, Math.PI * 2)
+    ctx.stroke()
+  }
+  ctx.restore()
+
+  // Arma que sube: aparece rápido, se queda y se apaga al final
+  const image = weapon === 'daga' ? sprites.dagger : sprites.sword
+  if (image.complete && image.naturalWidth) {
+    const length = weapon === 'daga' ? 46 : 56
+    const height = (length * image.naturalHeight) / image.naturalWidth
+    const alpha = Math.min(1, t / 0.15) * Math.min(1, (1 - t) / 0.35)
+    // Arranca justo arriba de la barra de vida (la cabeza está a PLAYER_HEIGHT - PLAYER_FEET sobre el centro) y sube
+    ctx.translate(0, -(PLAYER_HEIGHT - PLAYER_FEET) - 18 - length / 2 - 22 * ease(Math.min(1, t / 0.6)))
+    ctx.rotate(-Math.PI / 2)
+    ctx.imageSmoothingQuality = 'high'
+    ctx.globalAlpha = alpha
+    ctx.shadowColor = 'rgba(255, 226, 150, 1)'
+    ctx.shadowBlur = 18
+    ctx.drawImage(image, -length / 2, -height / 2, length, height)
+    // Segunda pasada que suma luz sobre el dibujo: es lo que lo hace "brillar"
+    ctx.shadowBlur = 0
+    ctx.globalAlpha = alpha * 0.55
+    ctx.globalCompositeOperation = 'lighter'
+    ctx.drawImage(image, -length / 2, -height / 2, length, height)
+  }
+  ctx.restore()
+}
+
 /** Líneas tenues del suelo, solo las que caen dentro de la pantalla. */
 function drawGrid(ctx: CanvasRenderingContext2D, game: Game, x: number, y: number) {
   ctx.fillStyle = GRID_COLOR
@@ -236,4 +284,5 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   ctx.restore()
 
   for (const weapon of p.weapons) if (weapon.id === 'tajo') drawSlash(ctx, p.x, p.y, weapon, game.clock - weapon.firedAt, sprites.sword)
+  for (const flash of game.flashes) drawLevelFlash(ctx, p.x, p.y, flash.weapon, game.clock - flash.at, sprites)
 }

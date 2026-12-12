@@ -1,7 +1,7 @@
 // Simulación del juego: sin React ni DOM, solo datos y reglas. El tiempo del juego (`clock`) solo avanza dentro de
 // `step`, así que pausar (no llamar a `step`) congela también los cooldowns.
 import { offerChoices, passiveBonus, type Choice, type Passive } from './upgrades'
-import { createWeapon, DAGGER, daggerStats, SLASH, slashHits, slashStats, type Weapon } from './weapons'
+import { createWeapon, DAGGER, daggerStats, LEVEL_FLASH_TIME, SLASH, slashHits, slashStats, type LevelFlash, type Weapon } from './weapons'
 
 export const PLAYER_SPEED = 230
 export const PLAYER_RADIUS = 18
@@ -97,6 +97,8 @@ export interface Game {
   enemies: Enemy[]
   gems: Gem[]
   projectiles: Projectile[]
+  /** Destellos de armas recién mejoradas, del más viejo al más nuevo */
+  flashes: LevelFlash[]
   /** Niveles subidos que todavía no eligieron mejora */
   pendingLevels: number
   /** Opciones en pantalla: mientras haya, el juego queda quieto hasta que se elija una */
@@ -122,6 +124,7 @@ export function createGame(width: number, height: number, rng: () => number = Ma
     enemies: [],
     gems: [],
     projectiles: [],
+    flashes: [],
     pendingLevels: 0,
     choices: null,
     target: null,
@@ -277,6 +280,8 @@ export function step(game: Game, dx: number, dy: number, dt: number): void {
   if (game.over || game.choices) return
   game.clock += dt
   const p = game.player
+  // Los destellos ya terminados se descartan (están ordenados, así que alcanza con mirar el primero)
+  while (game.flashes.length && game.clock - game.flashes[0].at >= LEVEL_FLASH_TIME) game.flashes.shift()
 
   // Movimiento del jugador: teclado, o si no hay teclas, hacia el último clic
   if (!dx && !dy && game.target) {
