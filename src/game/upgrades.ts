@@ -1,7 +1,7 @@
 // Mejoras que se eligen al subir de nivel: armas (nuevas o subir una que ya se tiene) y pasivas.
 // Para agregar otra arma o pasiva: su entrada en WEAPONS / PASSIVES y el efecto donde se usa.
 import type { Game } from './engine'
-import { createWeapon, daggerStats, rayoStats, slashStats, type WeaponId } from './weapons'
+import { createWeapon, arcoStats, rayoStats, slashStats, type WeaponId } from './weapons'
 
 export type PassiveId = 'reloj' | 'guantelete' | 'botas' | 'iman' | 'corazon' | 'lente'
 
@@ -19,7 +19,7 @@ export const CHOICES_PER_LEVEL = 3
 // `icon` es el dibujo del casillero en el HUD (cuadrado, en public/game/icons/): para cambiarlo basta con reemplazar el archivo.
 export const WEAPONS: Record<WeaponId, { name: string; maxLevel: number; icon: string }> = {
   tajo: { name: 'Tajo', maxLevel: 8, icon: '/game/icons/tajo.png' },
-  daga: { name: 'Daga', maxLevel: 8, icon: '/game/icons/daga.png' },
+  arco: { name: 'Arco', maxLevel: 8, icon: '/game/icons/arco.png' },
   rayo: { name: 'Rayo', maxLevel: 8, icon: '/game/icons/rayo.png' },
 }
 
@@ -58,13 +58,13 @@ const MAGNET_PERCENT = Math.round(MAGNET_PER_LEVEL * 100)
 /** Texto de cada mejora al elegirla por primera vez */
 const INTRO: Record<WeaponId | PassiveId, string> = {
   tajo: 'Un tajo de espada barre el frente y golpea a todo lo que alcanza.',
-  daga: 'Lanza una daga que apunta sola al enemigo más cercano y atraviesa enemigos hasta gastar todo su daño.',
+  arco: 'Dispara una flecha que apunta sola al enemigo más cercano y atraviesa enemigos hasta gastar todo su daño.',
   rayo: 'Un rayo cae del cielo sobre enemigos al azar de la pantalla y daña a todo lo que hay alrededor.',
   reloj: `Tus armas atacan un ${COOLDOWN_PERCENT} % más seguido.`,
   guantelete: `Tus armas pegan un ${DAMAGE_PERCENT} % más fuerte.`,
   botas: `Tu velocidad de movimiento sube un ${SPEED_PERCENT} %.`,
   iman: `Atrae las gemas desde un ${MAGNET_PERCENT} % más lejos.`,
-  lente: 'Tus armas lanzan más proyectiles: el Tajo da un golpe más en cadena, la Daga 2 dagas más y el Rayo 1 rayo más.',
+  lente: 'Tus armas lanzan más proyectiles: el Tajo da un golpe más en cadena, el Arco 2 flechas más y el Rayo 1 rayo más.',
   corazon: `Suma ${HEALTH_PER_LEVEL} puntos de vida máxima y te cura esa cantidad.`,
 }
 
@@ -83,13 +83,13 @@ function upgradeText(id: WeaponId | PassiveId, level: number): string {
     if (after.damage > before.damage) parts.push(`Pega ${plural(after.damage - before.damage, 'punto', 'puntos')} más fuerte.`)
     return parts.join(' ')
   }
-  if (id === 'daga') {
-    const before = daggerStats(level - 1)
-    const after = daggerStats(level)
+  if (id === 'arco') {
+    const before = arcoStats(level - 1)
+    const after = arcoStats(level)
     const parts: string[] = []
     const faster = fasterBy(before.interval, after.interval)
     if (faster > 0) parts.push(`Dispara un ${faster} % más seguido.`)
-    if (after.count > before.count) parts.push(`Salen ${plural(after.count - before.count, 'daga', 'dagas')} más, una a cada costado.`)
+    if (after.count > before.count) parts.push(`Salen ${plural(after.count - before.count, 'flecha', 'flechas')} más, una a cada costado.`)
     if (after.damage > before.damage) parts.push(`Pega ${plural(after.damage - before.damage, 'punto', 'puntos')} más fuerte.`)
     return parts.join(' ')
   }
@@ -108,7 +108,7 @@ function upgradeText(id: WeaponId | PassiveId, level: number): string {
   if (id === 'guantelete') return `Un ${DAMAGE_PERCENT} % más de daño (en total, ${DAMAGE_PERCENT * level} %).`
   if (id === 'botas') return `Un ${SPEED_PERCENT} % más de velocidad (en total, ${SPEED_PERCENT * level} %).`
   if (id === 'iman') return `Un ${MAGNET_PERCENT} % más de alcance para atraer gemas (en total, ${MAGNET_PERCENT * level} %).`
-  if (id === 'lente') return `Otro proyectil extra en tus armas: un golpe más del Tajo, 2 dagas más y 1 rayo más (en total, ${level} ${level === 1 ? 'extra' : 'extras'}).`
+  if (id === 'lente') return `Otro proyectil extra en tus armas: un golpe más del Tajo, 2 flechas más y 1 rayo más (en total, ${level} ${level === 1 ? 'extra' : 'extras'}).`
   const regen = level % 2 === 0 ? ` Regenera ${REGEN_PER_STEP} puntos de vida por segundo más (en total, ${REGEN_PER_STEP * (level / 2)}).` : ''
   return `Otros ${HEALTH_PER_LEVEL} puntos de vida máxima, y te cura esa cantidad (en total, ${HEALTH_PER_LEVEL * level}).${regen}`
 }

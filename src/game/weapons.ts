@@ -1,7 +1,7 @@
 // Armas del jugador. Cada una ataca sola cuando se cumple su tiempo de recarga; para agregar otra: su id acá, sus
 // datos, su golpe en `fire` y su dibujo en render.ts.
 
-export type WeaponId = 'tajo' | 'daga' | 'rayo'
+export type WeaponId = 'tajo' | 'arco' | 'rayo'
 
 export interface Weapon {
   id: WeaponId
@@ -49,8 +49,8 @@ export function slashStats(level: number): { interval: number; damage: number } 
   return { interval: Math.max(SLASH_MIN_INTERVAL, SLASH.interval * 0.92 ** n), damage: SLASH.damage + Math.floor(n / 3) }
 }
 
-/** Daga arrojadiza: apunta sola al enemigo más cercano y atraviesa enemigos hasta gastar todo su daño. */
-export const DAGGER = {
+/** Arco: apunta sola al enemigo más cercano y atraviesa enemigos hasta gastar todo su daño. */
+export const ARCO = {
   interval: 1,
   damage: 1,
   speed: 480,
@@ -59,19 +59,19 @@ export const DAGGER = {
   /** Segundos que vuela antes de desaparecer */
   life: 1.4,
   radius: 8,
-  /** Separación entre dagas cuando salen varias juntas (radianes) */
+  /** Separación entre flechas cuando salen varias juntas (radianes) */
   spread: 0.14,
 }
 
 /**
- * Lo que mejora la daga por nivel: dispara más seguido, pega más fuerte cada 3 niveles y, cada 2, suma dos dagas (una a
+ * Lo que mejora el arco por nivel: dispara más seguido, pega más fuerte cada 3 niveles y, cada 2, suma dos flechas (una a
  * cada costado). La del medio sigue apuntando al blanco; las de los costados salen en abanico y pegan a lo que encuentren.
  */
-export function daggerStats(level: number): { interval: number; damage: number; count: number } {
+export function arcoStats(level: number): { interval: number; damage: number; count: number } {
   const n = Math.max(0, level - 1)
   return {
-    interval: Math.max(0.6, DAGGER.interval * 0.93 ** n),
-    damage: DAGGER.damage + Math.floor(n / 3),
+    interval: Math.max(0.6, ARCO.interval * 0.93 ** n),
+    damage: ARCO.damage + Math.floor(n / 3),
     count: 1 + 2 * Math.floor(n / 2),
   }
 }

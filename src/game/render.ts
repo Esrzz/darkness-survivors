@@ -39,7 +39,8 @@ export interface Sprites {
   zombie: HTMLImageElement
   ghost: HTMLImageElement
   gem: HTMLCanvasElement
-  dagger: HTMLImageElement
+  /** La flecha del arco, horizontal y con la punta a la derecha */
+  arrow: HTMLImageElement
   /** Hoja del rayo: 11 cuadros en fila */
   rayo: HTMLImageElement
   /** Hoja del jugador ya teñida; null mientras carga */
@@ -88,11 +89,11 @@ export function createSprites(dpr: number): Sprites {
   })
   const sword = new Image()
   sword.src = '/game/sword.png'
-  const dagger = new Image()
-  dagger.src = '/game/dagger-cartoon.png'
+  const arrow = new Image()
+  arrow.src = '/game/arrow.png'
   const rayo = new Image()
   rayo.src = '/game/rayo.png'
-  return { dpr, zombie, ghost, gem, dagger, rayo, player: null, sword }
+  return { dpr, zombie, ghost, gem, arrow, rayo, player: null, sword }
 }
 
 // Hoja del rayo: cada cuadro mide RAYO_FRAME_WIDTH × RAYO_FRAME_HEIGHT; el punto donde cae está en RAYO_GROUND (línea del
@@ -120,7 +121,7 @@ function drawStrike(ctx: CanvasRenderingContext2D, strike: Strike, clock: number
   )
 }
 const SWORD_LENGTH = 64
-const DAGGER_LENGTH = 38
+const ARROW_LENGTH = 62
 const toRadians = (degrees: number) => (degrees * Math.PI) / 180
 
 /** Estela de la punta: una media luna que nace fina, engrosa hasta la espada y se recoge cuando el barrido termina. */
@@ -219,9 +220,9 @@ function drawLevelFlash(ctx: CanvasRenderingContext2D, x: number, y: number, wea
     ctx.restore()
     return
   }
-  const image = weapon === 'daga' ? sprites.dagger : sprites.sword
+  const image = weapon === 'arco' ? sprites.arrow : sprites.sword
   if (image.complete && image.naturalWidth) {
-    const length = weapon === 'daga' ? 46 : 56
+    const length = weapon === 'arco' ? 62 : 56
     const height = (length * image.naturalHeight) / image.naturalWidth
     const alpha = Math.min(1, t / 0.15) * Math.min(1, (1 - t) / 0.35)
     // Arranca justo arriba de la barra de vida (la cabeza está a PLAYER_HEIGHT - PLAYER_FEET sobre el centro) y sube
@@ -293,16 +294,16 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   ctx.fillStyle = '#731a20'
   for (let i = 0; i < enemies.length; i++) ctx.fillRect(enemies[i].x - 16, enemies[i].y + ENEMY_BAR_Y + 1, (32 * Math.max(0, enemies[i].hp)) / enemies[i].maxHp, 2)
 
-  // Dagas en vuelo, giradas hacia donde van
-  const dagger = sprites.dagger
-  if (dagger.complete && dagger.naturalWidth) {
-    const dh = (DAGGER_LENGTH * dagger.naturalHeight) / dagger.naturalWidth
+  // Flechas en vuelo, giradas hacia donde van
+  const arrow = sprites.arrow
+  if (arrow.complete && arrow.naturalWidth) {
+    const dh = (ARROW_LENGTH * arrow.naturalHeight) / arrow.naturalWidth
     for (const d of game.projectiles) {
       ctx.save()
       ctx.translate(d.x, d.y)
       ctx.rotate(d.angle)
       ctx.imageSmoothingQuality = 'high'
-      ctx.drawImage(dagger, -DAGGER_LENGTH / 2, -dh / 2, DAGGER_LENGTH, dh)
+      ctx.drawImage(arrow, -ARROW_LENGTH / 2, -dh / 2, ARROW_LENGTH, dh)
       ctx.restore()
     }
   }

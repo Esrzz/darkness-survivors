@@ -1,7 +1,7 @@
 // Simulación del juego: sin React ni DOM, solo datos y reglas. El tiempo del juego (`clock`) solo avanza dentro de
 // `step`, así que pausar (no llamar a `step`) congela también los cooldowns.
 import { offerChoices, passiveBonus, type Choice, type Passive } from './upgrades'
-import { createWeapon, DAGGER, daggerStats, LEVEL_FLASH_TIME, RAYO_DELAY, RAYO_TIME, rayoStats, SLASH, slashHits, slashStats, SWING_DELAY, type LevelFlash, type Strike, type Weapon } from './weapons'
+import { createWeapon, ARCO, arcoStats, LEVEL_FLASH_TIME, RAYO_DELAY, RAYO_TIME, rayoStats, SLASH, slashHits, slashStats, SWING_DELAY, type LevelFlash, type Strike, type Weapon } from './weapons'
 
 /** Velocidad base del jugador (la pasiva Botas la multiplica) */
 export const PLAYER_SPEED = 230
@@ -51,14 +51,14 @@ export interface Gem {
   value: number
 }
 
-/** Daga en vuelo */
+/** Flecha en vuelo */
 export interface Projectile {
   x: number
   y: number
   vx: number
   vy: number
   angle: number
-  /** Daño que le queda: cada golpe gasta lo que le saca al enemigo y, al agotarse, la daga desaparece */
+  /** Daño que le queda: cada golpe gasta lo que le saca al enemigo y, al agotarse, la flecha desaparece */
   damage: number
   /** Segundos de vuelo que le quedan */
   life: number
@@ -212,7 +212,7 @@ type Bonus = { damage: number; cooldown: number; extra: number }
 /** Dispara el arma. Devuelve false si no tenía a quién apuntar (y entonces queda lista para cuando aparezca alguien). */
 function fire(game: Game, weapon: Weapon, bonus: Bonus): boolean {
   const p = game.player
-  if (weapon.id === 'daga') return fireDagger(game, weapon, bonus)
+  if (weapon.id === 'arco') return fireArco(game, weapon, bonus)
   if (weapon.id === 'rayo') return fireRayo(game, weapon, bonus)
   const stats = slashStats(weapon.level)
   weapon.cooldown += stats.interval * bonus.cooldown
@@ -243,11 +243,11 @@ function updateSwings(game: Game): void {
   }
 }
 
-/** La daga sale hacia el enemigo más cercano que esté a tiro; si salen varias, en abanico. */
-function fireDagger(game: Game, weapon: Weapon, bonus: Bonus): boolean {
+/** La flecha sale hacia el enemigo más cercano que esté a tiro; si salen varias, en abanico. */
+function fireArco(game: Game, weapon: Weapon, bonus: Bonus): boolean {
   const p = game.player
   let target: Enemy | null = null
-  let best = DAGGER.range * DAGGER.range
+  let best = ARCO.range * ARCO.range
   for (const enemy of game.enemies) {
     const d = (enemy.x - p.x) ** 2 + (enemy.y - p.y) ** 2
     if (d < best) {
@@ -256,21 +256,21 @@ function fireDagger(game: Game, weapon: Weapon, bonus: Bonus): boolean {
     }
   }
   if (!target) return false
-  const stats = daggerStats(weapon.level)
+  const stats = arcoStats(weapon.level)
   weapon.cooldown += stats.interval * bonus.cooldown
   weapon.firedAt = game.clock
   const base = Math.atan2(target.y - p.y, target.x - p.x)
-  const count = stats.count + 2 * bonus.extra // el Lente suma una daga a cada costado por nivel
+  const count = stats.count + 2 * bonus.extra // el Lente suma una flecha a cada costado por nivel
   for (let i = 0; i < count; i++) {
-    const angle = base + (i - (count - 1) / 2) * DAGGER.spread
+    const angle = base + (i - (count - 1) / 2) * ARCO.spread
     game.projectiles.push({
       x: p.x,
       y: p.y + SLASH.originY,
-      vx: Math.cos(angle) * DAGGER.speed,
-      vy: Math.sin(angle) * DAGGER.speed,
+      vx: Math.cos(angle) * ARCO.speed,
+      vy: Math.sin(angle) * ARCO.speed,
       angle,
       damage: stats.damage * bonus.damage,
-      life: DAGGER.life,
+      life: ARCO.life,
       hit: [],
     })
   }
@@ -309,7 +309,7 @@ function updateStrikes(game: Game): void {
   list.length = kept
 }
 
-/** Mueve las dagas y golpea a los enemigos que tocan. */
+/** Mueve las flechas y golpea a los enemigos que tocan. */
 function moveProjectiles(game: Game, dt: number): void {
   const list = game.projectiles
   let kept = 0
@@ -322,7 +322,7 @@ function moveProjectiles(game: Game, dt: number): void {
     for (const enemy of game.enemies) {
       if (!alive) break
       if (enemy.hp <= 0 || d.hit.includes(enemy)) continue
-      if (Math.hypot(enemy.x - d.x, enemy.y - d.y) <= ENEMY_RADIUS + DAGGER.radius) {
+      if (Math.hypot(enemy.x - d.x, enemy.y - d.y) <= ENEMY_RADIUS + ARCO.radius) {
         // Atraviesa mientras le quede daño: a cada enemigo le saca como mucho lo que le queda de vida
         const dealt = Math.min(d.damage, enemy.hp)
         enemy.hp -= dealt
