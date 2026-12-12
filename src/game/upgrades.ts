@@ -1,7 +1,7 @@
 // Mejoras que se eligen al subir de nivel: armas (nuevas o subir una que ya se tiene) y pasivas.
 // Para agregar otra arma o pasiva: su entrada en WEAPONS / PASSIVES y el efecto donde se usa.
 import type { Game } from './engine'
-import { createWeapon, daggerStats, slashStats, type WeaponId } from './weapons'
+import { createWeapon, daggerStats, rayoStats, slashStats, type WeaponId } from './weapons'
 
 export type PassiveId = 'reloj' | 'guantelete' | 'botas' | 'iman' | 'corazon'
 
@@ -20,6 +20,7 @@ export const CHOICES_PER_LEVEL = 3
 export const WEAPONS: Record<WeaponId, { name: string; maxLevel: number; icon: string }> = {
   tajo: { name: 'Tajo', maxLevel: 8, icon: '/game/icons/tajo.png' },
   daga: { name: 'Daga', maxLevel: 8, icon: '/game/icons/daga.png' },
+  rayo: { name: 'Rayo', maxLevel: 8, icon: '/game/icons/rayo.png' },
 }
 
 export const PASSIVES: Record<PassiveId, { name: string; maxLevel: number; icon: string }> = {
@@ -56,6 +57,7 @@ const MAGNET_PERCENT = Math.round(MAGNET_PER_LEVEL * 100)
 const INTRO: Record<WeaponId | PassiveId, string> = {
   tajo: 'Un tajo de espada barre el frente y golpea a todo lo que alcanza.',
   daga: 'Lanza una daga que apunta sola al enemigo más cercano y atraviesa a quien golpea.',
+  rayo: 'Un rayo cae del cielo sobre enemigos al azar de la pantalla y daña a todo lo que hay alrededor.',
   reloj: `Tus armas atacan un ${COOLDOWN_PERCENT} % más seguido.`,
   guantelete: `Tus armas pegan un ${DAMAGE_PERCENT} % más fuerte.`,
   botas: `Tu velocidad de movimiento sube un ${SPEED_PERCENT} %.`,
@@ -90,6 +92,17 @@ function upgradeText(id: WeaponId | PassiveId, level: number): string {
     if (after.damage > before.damage) stronger.push(`pega ${plural(after.damage - before.damage, 'punto', 'puntos')} más fuerte`)
     if (after.pierce > before.pierce) stronger.push(`atraviesa a ${plural(after.pierce - before.pierce, 'enemigo', 'enemigos')} más`)
     if (stronger.length) parts.push(`${capital(stronger.join(' y '))}.`)
+    return parts.join(' ')
+  }
+  if (id === 'rayo') {
+    const before = rayoStats(level - 1)
+    const after = rayoStats(level)
+    const parts: string[] = []
+    const faster = fasterBy(before.interval, after.interval)
+    if (faster > 0) parts.push(`Cae un ${faster} % más seguido.`)
+    if (after.count > before.count) parts.push(`Cae ${plural(after.count - before.count, 'rayo', 'rayos')} más a la vez.`)
+    if (after.damage > before.damage) parts.push(`Pega ${plural(after.damage - before.damage, 'punto', 'puntos')} más fuerte.`)
+    parts.push('Su golpe abarca más área.')
     return parts.join(' ')
   }
   if (id === 'reloj') return `Un ${COOLDOWN_PERCENT} % menos de espera entre ataques (en total, ${COOLDOWN_PERCENT * level} %).`

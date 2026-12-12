@@ -1,7 +1,7 @@
 // Armas del jugador. Cada una ataca sola cuando se cumple su tiempo de recarga; para agregar otra: su id acá, sus
 // datos, su golpe en `fire` y su dibujo en render.ts.
 
-export type WeaponId = 'tajo' | 'daga'
+export type WeaponId = 'tajo' | 'daga' | 'rayo'
 
 export interface Weapon {
   id: WeaponId
@@ -59,6 +59,47 @@ export function daggerStats(level: number): { interval: number; damage: number; 
     count: 1 + Math.floor(n / 2),
     pierce: 1 + Math.floor(n / 3),
   }
+}
+
+/**
+ * Rayo: cae del cielo sobre enemigos al azar de los que se ven en pantalla y daña en área donde toca el suelo.
+ * La animación es la hoja de 11 cuadros (`frames`) a `fps`; el daño se aplica cuando el rayo llega al suelo (`hitFrame`).
+ */
+export const RAYO = {
+  interval: 2,
+  damage: 3,
+  /** Radio del daño en área en el primer nivel (más el de cada enemigo al medir el golpe) */
+  radius: 34,
+  frames: 11,
+  fps: 22,
+  hitFrame: 4,
+}
+/** Lo que dura el rayo en pantalla, en segundos de juego */
+export const RAYO_TIME = RAYO.frames / RAYO.fps
+/** Segundos entre que se elige el blanco y el golpe */
+export const RAYO_DELAY = RAYO.hitFrame / RAYO.fps
+
+/** Lo que mejora el rayo por nivel: cae más seguido, cae un rayo más cada 2 niveles, pega más fuerte cada 3 y su golpe abarca más. */
+export function rayoStats(level: number): { interval: number; damage: number; count: number; radius: number } {
+  const n = Math.max(0, level - 1)
+  return {
+    interval: Math.max(0.8, RAYO.interval * 0.92 ** n),
+    damage: RAYO.damage + Math.floor(n / 3),
+    count: 1 + Math.floor(n / 2),
+    radius: RAYO.radius + 3 * n,
+  }
+}
+
+/** Un rayo en camino: ya tiene su blanco y su daño; golpea en `at + RAYO_DELAY` */
+export interface Strike {
+  x: number
+  y: number
+  /** Reloj del juego cuando cayó */
+  at: number
+  damage: number
+  radius: number
+  /** Ya golpeó (el dibujo sigue hasta terminar la animación) */
+  hit: boolean
 }
 
 /** Destello al mejorar un arma: lo que dura en pantalla, en segundos de juego */

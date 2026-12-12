@@ -1,6 +1,6 @@
 import { ENEMY_HP, maxHealth, type EnemyKind, type Game } from './engine'
 import { FRAME_HEIGHT, FRAME_WIDTH, WALK_FRAMES } from './sprite'
-import { LEVEL_FLASH_TIME, SLASH, type Weapon, type WeaponId } from './weapons'
+import { LEVEL_FLASH_TIME, RAYO, SLASH, type Strike, type Weapon, type WeaponId } from './weapons'
 
 // Dibujo del juego en un <canvas>. Los sprites se preparan una sola vez (las gemas se pre-dibujan en un canvas
 // fuera de pantalla, los enemigos vienen de una hoja) y cada cuadro solo se copia con drawImage: es lo que permite
@@ -40,6 +40,8 @@ export interface Sprites {
   ghost: HTMLImageElement
   gem: HTMLCanvasElement
   dagger: HTMLImageElement
+  /** Hoja del rayo: 11 cuadros en fila */
+  rayo: HTMLImageElement
   /** Hoja del jugador ya teñida; null mientras carga */
   player: HTMLCanvasElement | null
   sword: HTMLImageElement
@@ -88,10 +90,35 @@ export function createSprites(dpr: number): Sprites {
   sword.src = '/game/sword.png'
   const dagger = new Image()
   dagger.src = '/game/dagger-cartoon.png'
-  return { dpr, zombie, ghost, gem, dagger, player: null, sword }
+  const rayo = new Image()
+  rayo.src = '/game/rayo.png'
+  return { dpr, zombie, ghost, gem, dagger, rayo, player: null, sword }
 }
 
+// Hoja del rayo: cada cuadro mide RAYO_FRAME_WIDTH × RAYO_FRAME_HEIGHT; el punto donde cae está en RAYO_GROUND (línea del
+// suelo dentro del cuadro) y el rayo se dibuja a la escala que hace que el golpe cubra el radio del daño.
+const RAYO_FRAME_WIDTH = 120
+const RAYO_FRAME_HEIGHT = 380
+const RAYO_GROUND = 358
+/** Radio de daño al que corresponde el dibujo a escala 1 (el estallido del cuadro más ancho mide unos 100 px) */
+const RAYO_SCALE_RADIUS = 48
+/** Los pies de un enemigo quedan unos 24 px debajo de su centro de colisión: ahí cae el rayo */
+const RAYO_FEET = 24
+
 const ease = (t: number) => 1 - (1 - t) * (1 - t)
+
+/** Rayo cayendo: el cuadro sale del tiempo transcurrido, y el dibujo se ancla al punto de impacto en el suelo. */
+function drawStrike(ctx: CanvasRenderingContext2D, strike: Strike, clock: number, sheet: HTMLImageElement) {
+  const frame = Math.min(RAYO.frames - 1, Math.floor((clock - strike.at) * RAYO.fps))
+  if (frame < 0) return
+  const scale = strike.radius / RAYO_SCALE_RADIUS
+  ctx.drawImage(
+    sheet,
+    frame * RAYO_FRAME_WIDTH, 0, RAYO_FRAME_WIDTH, RAYO_FRAME_HEIGHT,
+    strike.x - (RAYO_FRAME_WIDTH * scale) / 2, strike.y + RAYO_FEET - RAYO_GROUND * scale,
+    RAYO_FRAME_WIDTH * scale, RAYO_FRAME_HEIGHT * scale,
+  )
+}
 const SWORD_LENGTH = 64
 const DAGGER_LENGTH = 38
 const toRadians = (degrees: number) => (degrees * Math.PI) / 180
@@ -170,6 +197,28 @@ function drawLevelFlash(ctx: CanvasRenderingContext2D, x: number, y: number, wea
   ctx.restore()
 
   // Arma que sube: aparece rápido, se queda y se apaga al final
+  if (weapon === 'rayo') {
+    // El rayo no es un objeto que gire: sube el cuadro de más fuerza (mitad de abajo), parado
+    const sheet = sprites.rayo
+    if (sheet.complete && sheet.naturalWidth) {
+      const height = 76
+      const width = (RAYO_FRAME_WIDTH * height) / (RAYO_FRAME_HEIGHT - 150)
+      const alpha = Math.min(1, t / 0.15) * Math.min(1, (1 - t) / 0.35)
+      ctx.translate(0, -(PLAYER_HEIGHT - PLAYER_FEET) - 18 - height / 2 - 22 * ease(Math.min(1, t / 0.6)))
+      ctx.imageSmoothingQuality = 'high'
+      ctx.globalAlpha = alpha
+      ctx.shadowColor = 'rgba(255, 226, 150, 1)'
+      ctx.shadowBlur = 18
+      const source = [5 * RAYO_FRAME_WIDTH, 150, RAYO_FRAME_WIDTH, RAYO_FRAME_HEIGHT - 150] as const
+      ctx.drawImage(sheet, ...source, -width / 2, -height / 2, width, height)
+      ctx.shadowBlur = 0
+      ctx.globalAlpha = alpha * 0.55
+      ctx.globalCompositeOperation = 'lighter'
+      ctx.drawImage(sheet, ...source, -width / 2, -height / 2, width, height)
+    }
+    ctx.restore()
+    return
+  }
   const image = weapon === 'daga' ? sprites.dagger : sprites.sword
   if (image.complete && image.naturalWidth) {
     const length = weapon === 'daga' ? 46 : 56
@@ -284,5 +333,6 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   ctx.restore()
 
   for (const weapon of p.weapons) if (weapon.id === 'tajo') drawSlash(ctx, p.x, p.y, weapon, game.clock - weapon.firedAt, sprites.sword)
+  if (sprites.rayo.complete && sprites.rayo.naturalWidth) for (const strike of game.strikes) drawStrike(ctx, strike, game.clock, sprites.rayo)
   for (const flash of game.flashes) drawLevelFlash(ctx, p.x, p.y, flash.weapon, game.clock - flash.at, sprites)
 }

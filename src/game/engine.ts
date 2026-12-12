@@ -1,7 +1,7 @@
 // Simulación del juego: sin React ni DOM, solo datos y reglas. El tiempo del juego (`clock`) solo avanza dentro de
 // `step`, así que pausar (no llamar a `step`) congela también los cooldowns.
 import { offerChoices, passiveBonus, type Choice, type Passive } from './upgrades'
-import { createWeapon, DAGGER, daggerStats, LEVEL_FLASH_TIME, SLASH, slashHits, slashStats, type LevelFlash, type Weapon } from './weapons'
+import { createWeapon, DAGGER, daggerStats, LEVEL_FLASH_TIME, RAYO_DELAY, RAYO_TIME, rayoStats, SLASH, slashHits, slashStats, type LevelFlash, type Strike, type Weapon } from './weapons'
 
 /** Velocidad base del jugador (la pasiva Botas la multiplica) */
 export const PLAYER_SPEED = 230
@@ -103,6 +103,8 @@ export interface Game {
   enemies: Enemy[]
   gems: Gem[]
   projectiles: Projectile[]
+  /** Rayos cayendo o recién caídos, del más viejo al más nuevo */
+  strikes: Strike[]
   /** Destellos de armas recién mejoradas, del más viejo al más nuevo */
   flashes: LevelFlash[]
   /** Niveles subidos que todavía no eligieron mejora */
@@ -130,6 +132,7 @@ export function createGame(width: number, height: number, rng: () => number = Ma
     enemies: [],
     gems: [],
     projectiles: [],
+    strikes: [],
     flashes: [],
     pendingLevels: 0,
     choices: null,
@@ -197,6 +200,7 @@ function reap(game: Game): void {
 function fire(game: Game, weapon: Weapon, bonus: { damage: number; cooldown: number }): boolean {
   const p = game.player
   if (weapon.id === 'daga') return fireDagger(game, weapon, bonus)
+  if (weapon.id === 'rayo') return fireRayo(game, weapon, bonus)
   const stats = slashStats(weapon.level)
   weapon.cooldown += stats.interval * bonus.cooldown
   weapon.firedAt = game.clock
@@ -243,6 +247,38 @@ function fireDagger(game: Game, weapon: Weapon, bonus: { damage: number; cooldow
     })
   }
   return true
+}
+
+/** El rayo elige al azar entre los enemigos que se ven en pantalla (distintos entre sí) y cae sobre ellos. */
+function fireRayo(game: Game, weapon: Weapon, bonus: { damage: number; cooldown: number }): boolean {
+  const { x: left, y: top } = game.camera
+  const visible = game.enemies.filter((e) => e.hp > 0 && e.x >= left && e.x <= left + game.width && e.y >= top && e.y <= top + game.height)
+  if (!visible.length) return false
+  const stats = rayoStats(weapon.level)
+  weapon.cooldown += stats.interval * bonus.cooldown
+  weapon.firedAt = game.clock
+  for (let i = 0; i < stats.count && visible.length; i++) {
+    const [target] = visible.splice(Math.floor(game.rng() * visible.length), 1)
+    game.strikes.push({ x: target.x, y: target.y, at: game.clock, damage: stats.damage * bonus.damage, radius: stats.radius, hit: false })
+  }
+  return true
+}
+
+/** Hace caer los rayos: al llegar al suelo dañan a todo lo que esté dentro de su radio; después se descartan. */
+function updateStrikes(game: Game): void {
+  const list = game.strikes
+  let kept = 0
+  for (const s of list) {
+    if (!s.hit && game.clock - s.at >= RAYO_DELAY) {
+      s.hit = true
+      for (const enemy of game.enemies) {
+        if (Math.hypot(enemy.x - s.x, enemy.y - s.y) <= s.radius + ENEMY_RADIUS) enemy.hp -= s.damage
+      }
+      reap(game)
+    }
+    if (game.clock - s.at < RAYO_TIME) list[kept++] = s
+  }
+  list.length = kept
 }
 
 /** Mueve las dagas y golpea a los enemigos que tocan. */
@@ -345,6 +381,7 @@ export function step(game: Game, dx: number, dy: number, dt: number): void {
     if (weapon.cooldown <= 0 && !fire(game, weapon, bonus)) weapon.cooldown = 0
   }
   moveProjectiles(game, dt)
+  updateStrikes(game)
 
   // Gemas: se acercan solas cuando el jugador está cerca y dan experiencia al tocarlo
   const gems = game.gems
