@@ -12,7 +12,11 @@ const PLAYER_BOTTOM = 28
 /** Vida máxima base (la pasiva Corazón la aumenta: usar `maxHealth(player)` para la real) */
 export const MAX_HEALTH = 100
 
-export const ENEMY_SPEED = 54
+/** Velocidad de los enemigos al empezar (la mitad que la del jugador) y cuánto suma por minuto de partida, sin tope */
+export const ENEMY_SPEED = 110
+const ENEMY_SPEED_PER_MINUTE = 5
+/** Velocidad de los enemigos a los `clock` segundos de partida */
+export const enemySpeed = (clock: number): number => ENEMY_SPEED + (ENEMY_SPEED_PER_MINUTE * clock) / 60
 export const ENEMY_HP = 3
 export const ENEMY_DAMAGE = 4
 /** Radio de colisión: igual que el del jugador, porque ahora el dibujo de los enemigos mide lo mismo */
@@ -399,6 +403,7 @@ export function step(game: Game, dx: number, dy: number, dt: number): void {
   // Enemigos: persiguen y, al tocar, golpean con su propio cooldown (no depende del ataque del jugador)
   const enemies = game.enemies
   const despawn = Math.hypot(game.width, game.height) + DESPAWN_EXTRA
+  const speed = enemySpeed(game.clock)
   let alive = 0
   for (let i = 0; i < enemies.length; i++) {
     const e = enemies[i]
@@ -409,8 +414,8 @@ export function step(game: Game, dx: number, dy: number, dt: number): void {
     if (distance > despawn) continue
     enemies[alive++] = e
     if (distance > ENEMY_CONTACT) {
-      e.x += (ex / distance) * ENEMY_SPEED * dt
-      e.y += (ey / distance) * ENEMY_SPEED * dt
+      e.x += (ex / distance) * speed * dt
+      e.y += (ey / distance) * speed * dt
     } else if (e.hitCooldown <= 0) {
       p.health = Math.max(0, p.health - ENEMY_DAMAGE)
       e.hitCooldown = ENEMY_HIT_INTERVAL
