@@ -34,8 +34,10 @@ que va creciendo de a poco (primero con armas). Viene de _Into the darkness_, de
   pasa los mensajes para conectarse directo entre ellos. Lo que comparten el Worker y el juego está en `shared/room.ts`.
 - `src/net/`: `room.ts` (la conexión con la sala) y `peers.ts` (WebRTC en estrella: el anfitrión con cada invitado, con
   el STUN gratuito de Cloudflare). No hay TURN: si dos redes no se pueden ver directo, no conectan.
-- La partida la corre el navegador del anfitrión; los invitados le mandan teclas, clics y elecciones, y reciben 20 veces
-  por segundo una foto de lo que tienen cerca (`src/game/netsync.ts`).
+- La partida la corre el navegador del anfitrión. Cada invitado se mueve en su propio navegador (sin demora) y le avisa
+  dónde está; también le manda sus elecciones y si abrió un menú. Recibe 20 veces por segundo una foto de lo que tiene
+  cerca y la dibuja unos 100 ms atrasada, interpolando entre fotos para que compañeros y enemigos se muevan parejo
+  (`src/game/netsync.ts`).
 
 ## Cómo funciona el login
 La sesión la firma el Worker de Gaming Zone (`https://gaming-zone-api.gamingzone.workers.dev`). Al volver de Discord

@@ -143,6 +143,8 @@ export interface Projectile {
 export type EnemyKind = 'zombie' | 'ghost' | 'cuervo'
 
 export interface Enemy {
+  /** Único en la partida (en red, para seguir a cada enemigo entre una foto y la siguiente) */
+  id: number
   kind: EnemyKind
   x: number
   y: number
@@ -203,6 +205,8 @@ export interface Player {
   view: View
   /** Dirección pedida con el teclado (−1, 0 o 1) */
   input: { dx: number; dy: number }
+  /** En red: un invitado se mueve en su propio navegador y avisa dónde está; el anfitrión no lo mueve */
+  remote: boolean
   /** Destino de un clic (movimiento con el mouse); las teclas lo cancelan */
   target: { x: number; y: number } | null
   /** Lo que lanzó y sigue en el aire o en el suelo */
@@ -258,6 +262,8 @@ export interface Game {
   dying: Dying[]
   /** Tipos de enemigo que ya aparecieron en esta partida (para el Bestiario) */
   seen: Set<EnemyKind>
+  /** Id del próximo enemigo */
+  nextEnemyId: number
   /** Sube cada vez que cambian las armas o pasivas fuera de la elección de mejora (para refrescar el HUD) */
   revision: number
   /** Sonidos de la partida que escuchan todos (oleadas, nivel, derrota); los de cada jugador van en `player.sounds` */
@@ -287,6 +293,7 @@ function createPlayer(seed: PlayerSeed, x: number, y: number, width: number, hei
     hurtAt: -Infinity,
     view: { x: 0, y: 0, width, height },
     input: { dx: 0, dy: 0 },
+    remote: false,
     target: null,
     projectiles: [],
     kunais: [],
@@ -330,6 +337,7 @@ export function createGame(seeds: PlayerSeed[], width: number, height: number, r
     chests: [],
     dying: [],
     seen: new Set(),
+    nextEnemyId: 1,
     revision: 0,
     sounds: [],
     over: false,
@@ -413,6 +421,9 @@ function clampPlayer(game: Game, p: Player): void {
   p.y = Math.max(PLAYER_TOP, Math.min(game.worldHeight - PLAYER_BOTTOM, p.y))
 }
 
+/** Recentra la cámara de un jugador (en red, el invitado la sigue mientras suaviza el movimiento). */
+export const followCamera = (game: Game, p: Player): void => updateCamera(game, p)
+
 /** La cámara de cada jugador lo sigue y solo se descentra al llegar a un límite del mapa. */
 function updateCamera(game: Game, p: Player): void {
   const v = p.view
@@ -445,7 +456,7 @@ function pickKind(game: Game): EnemyKind {
 
 function addEnemy(game: Game, kind: EnemyKind, x: number, y: number): void {
   const hp = kind === 'cuervo' ? RAVEN_HP + Math.floor(game.clock / RAVEN_HP_STEP_SECONDS) : enemyHp(game.clock)
-  game.enemies.push({ kind, x, y, hp, maxHp: hp, hitCooldown: 0, phase: game.rng(), kx: 0, ky: 0, hurtAt: -Infinity })
+  game.enemies.push({ id: game.nextEnemyId++, kind, x, y, hp, maxHp: hp, hitCooldown: 0, phase: game.rng(), kx: 0, ky: 0, hurtAt: -Infinity })
   game.seen.add(kind)
 }
 
@@ -972,8 +983,22 @@ function nearestAlive(game: Game, x: number, y: number): { player: Player; dista
   return best ? { player: best, distance: bestDistance } : null
 }
 
+/** Velocidad de movimiento de un jugador (personaje y pasivas), en veces la base */
+const speedOf = (p: Player): number => statsOf(p.character).speed * passiveBonus(p.passives).speed
+
+/** En red, el invitado se mueve a sí mismo con esto (las mismas reglas que el anfitrión). */
+export function walk(game: Game, p: Player, dt: number): void {
+  movePlayer(game, p, speedOf(p), dt, true)
+}
+
 /** Mueve a un jugador según su teclado o, si no toca teclas, hacia el último clic. */
-function movePlayer(game: Game, p: Player, speed: number, dt: number): void {
+function movePlayer(game: Game, p: Player, speed: number, dt: number, local = false): void {
+  // Un invitado se mueve en su navegador: acá solo se lo mantiene dentro del mapa
+  if (p.remote && !local) {
+    clampPlayer(game, p)
+    updateCamera(game, p)
+    return
+  }
   let { dx, dy } = p.input
   if (!dx && !dy && p.target) {
     dx = p.target.x - p.x

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { choosing, createGame, devAdvance, devLevelUp, removePlayer, resizeGame, step, xpForNext, type Game, type PlayerSeed } from '../game/engine'
+import { choosing, createGame, devAdvance, devLevelUp, removePlayer, resizeGame, step, walk, xpForNext, type Game, type PlayerSeed } from '../game/engine'
 import type { ActionId, KeyBinds } from '../lib/settings'
 import { getSettings, updateSettings, useSettings } from '../lib/settingsStore'
 import type { HudLayout, HudPart } from '../lib/settings'
@@ -10,7 +10,7 @@ import { COLORS } from '../lib/color'
 import { playMusic, playSound, preloadSounds, type SoundId } from '../lib/audio'
 import { CHARACTERS, loadPlayerSheet, WALK_FRAMES } from '../game/sprite'
 import { applyChoice, type Choice } from '../game/upgrades'
-import { applySnapshot, makeSnapshot, type GuestMessage, type Snapshot } from '../game/netsync'
+import { applySnapshot, makeSnapshot, Smoother, type GuestMessage, type Snapshot } from '../game/netsync'
 import type { NetSession } from './RoomModal'
 import GameSlots, { slotsOf, type Slots } from './GameSlots'
 
@@ -54,9 +54,8 @@ const MINIMAP_KEY = 'ds-minimap'
 const STEP_FRAMES = WALK_FRAMES / 2
 /** El DPS del tablero es el promedio de los últimos tantos segundos */
 const DPS_WINDOW = 10
-/** En red: el anfitrión manda la foto de la partida cada tantos milisegundos; el invitado repite sus teclas cada tanto */
+/** En red: el anfitrión manda la foto de la partida cada tantos milisegundos */
 const SNAPSHOT_EVERY = 50
-const INPUT_EVERY = 250
 
 function readMinimap(): boolean {
   try {
@@ -165,6 +164,8 @@ export default function GameScreen({ accountId, character, color, name, net, men
     const rect = field.getBoundingClientRect()
     const game = createGame(seeds, rect.width || window.innerWidth, rect.height || window.innerHeight, Math.random, accountId)
     gameRef.current = game
+    // En red, el anfitrión no mueve a los invitados: cada uno se mueve en su navegador y avisa dónde está
+    if (net && isHost) for (const p of game.players) p.remote = p.id !== accountId
 
     const fit = () => {
       const r = field.getBoundingClientRect()
@@ -184,13 +185,15 @@ export default function GameScreen({ accountId, character, color, name, net, men
     const menus = new Set<string>()
     /** Anfitrión: sonidos juntados para cada invitado entre una foto y la siguiente */
     const guestSounds = new Map<string, SoundId[]>()
-    /** Invitado: la última foto, cuándo llegó y si la partida está quieta */
-    let lastSnapshotAt = 0
-    let snapshotClock = 0
+    /** Anfitrión: el último aviso de posición de cada invitado (los viejos, desordenados, se descartan) */
+    const lastIn = new Map<string, number>()
+    let snapshotNumber = 0
+    /** Invitado: la última foto, si la partida está quieta y el suavizado entre fotos */
+    let lastSnap = -1
     let netPaused = false
     let netPausedBy: string[] = []
-    let lastInput = ''
-    let lastInputAt = 0
+    let inputNumber = 0
+    const smoother = new Smoother()
     if (net) {
       const hostName = net.state.players.find((p) => p.id === net.state.hostId)?.name ?? 'El anfitrión'
       const hostLeft = () => {
@@ -203,14 +206,11 @@ export default function GameScreen({ accountId, character, color, name, net, men
         onMessage: (from, data) => {
           if (isGuest) {
             const snap = data as Snapshot
-            if (snap?.t !== 's') return
+            if (snap?.t !== 's' || snap.n <= lastSnap) return
+            lastSnap = snap.n
             const wasOver = game.over
-            // El destino del clic es de esta pantalla: la foto no lo trae
-            const target = game.player.target
             applySnapshot(game, snap, accountId)
-            game.player.target = target
-            snapshotClock = snap.clock
-            lastSnapshotAt = performance.now()
+            smoother.onSnapshot(game, performance.now())
             netPaused = snap.paused
             netPausedBy = snap.pausedBy
             for (const id of snap.sounds) playSound(id)
@@ -222,9 +222,16 @@ export default function GameScreen({ accountId, character, color, name, net, men
           const p = game.players.find((q) => q.id === from)
           if (!p) return
           if (msg.t === 'in') {
-            p.input.dx = Math.sign(msg.dx)
-            p.input.dy = Math.sign(msg.dy)
-            p.target = msg.target
+            if (msg.n <= (lastIn.get(from) ?? -1)) return
+            lastIn.set(from, msg.n)
+            if (!p.down && Number.isFinite(msg.x) && Number.isFinite(msg.y)) {
+              p.x = msg.x
+              p.y = msg.y
+              p.moving = !!msg.moving
+              p.facing = msg.facing === -1 ? -1 : 1
+              p.dirX = msg.dirX
+              p.dirY = msg.dirY
+            } else p.moving = false
             if (msg.w > 0 && msg.h > 0 && (msg.w !== p.view.width || msg.h !== p.view.height)) resizeGame(game, p, Math.min(msg.w, 4000), Math.min(msg.h, 4000))
           } else if (msg.t === 'pick') {
             applyChoice(game, p, msg.i)
@@ -392,18 +399,15 @@ export default function GameScreen({ accountId, character, color, name, net, men
           if (game.over) keys.clear()
         }
       } else {
-        // Invitado: manda sus teclas al cambiar y cada tanto (por si se perdió alguna); el reloj avanza entre fotos para animar
-        const input = `${me.input.dx},${me.input.dy},${me.target ? `${Math.round(me.target.x)},${Math.round(me.target.y)}` : ''},${me.view.width},${me.view.height}`
-        if (input !== lastInput || now - lastInputAt > INPUT_EVERY) {
-          lastInput = input
-          lastInputAt = now
-          net!.mesh.broadcast({ t: 'in', dx: me.input.dx, dy: me.input.dy, target: me.target, w: me.view.width, h: me.view.height } satisfies GuestMessage)
-        }
+        // Invitado: se mueve acá mismo (sin esperar al anfitrión) y le avisa dónde está en cada cuadro; lo demás se
+        // suaviza entre las fotos que llegan
+        const running = !netPaused && !game.over
+        if (running && !me.down && !me.choices && lastSnap >= 0) walk(game, me, dt)
+        else me.moving = false
+        net!.mesh.broadcast({ t: 'in', n: ++inputNumber, x: me.x, y: me.y, moving: me.moving, facing: me.facing, dirX: me.dirX, dirY: me.dirY, w: me.view.width, h: me.view.height } satisfies GuestMessage, true)
         pausedBy = netPausedBy
-        if (!netPaused && !game.over && lastSnapshotAt) {
-          game.clock = snapshotClock + Math.min(0.1, (now - lastSnapshotAt) / 1000)
-          dirty = true
-        }
+        smoother.apply(game, now)
+        dirty = true
       }
 
       // Pasos: van con la animación de caminar (un ciclo son 2 pasos), uno cada vez que se completa medio ciclo
@@ -430,7 +434,7 @@ export default function GameScreen({ accountId, character, color, name, net, men
           const stopped = pausedBy.length > 0 || choosing(game)
           for (const p of game.players) {
             if (p === me) continue
-            net.mesh.send(p.id, makeSnapshot(game, p, guestSounds.get(p.id) ?? [], stopped, pausedBy), true)
+            net.mesh.send(p.id, makeSnapshot(game, p, ++snapshotNumber, guestSounds.get(p.id) ?? [], stopped, pausedBy), true)
             guestSounds.set(p.id, [])
           }
         }

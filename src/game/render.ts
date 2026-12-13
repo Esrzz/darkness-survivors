@@ -323,7 +323,8 @@ function drawTrail(ctx: CanvasRenderingContext2D, head: number, t: number, fade:
 
 /** La espada barre el abanico dejando un halo de luz; la espada se va con el barrido y el halo se apaga un poco después. */
 function drawSlash(ctx: CanvasRenderingContext2D, x: number, y: number, facing: 1 | -1, since: number, sword: HTMLImageElement) {
-  if (since >= SLASH.time) return
+  // Un golpe de la cadena que todavía no se dio (o, en red, que se dibuja un instante antes) no se ve
+  if (since < 0 || since >= SLASH.time) return
   const t = since / SWING_TIME // 0..1 mientras barre; más de 1 cuando ya terminó
   const angle = toRadians(SLASH.from + (SLASH.to - SLASH.from) * ease(Math.min(1, t)))
   const linger = Math.max(0, (since - SWING_TIME) / (SLASH.time - SWING_TIME))
@@ -597,7 +598,7 @@ function drawPlayer(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites,
   ctx.fillRect(px - 26, barY, 52, 7)
   ctx.fillStyle = '#c9c1b4'
   ctx.fillRect(px - 25, barY + 1, 50, 5)
-  const fill = p.down ? 50 * p.revive : (50 * p.health) / maxHealth(p)
+  const fill = Math.max(0, Math.min(50, p.down ? 50 * p.revive : (50 * p.health) / maxHealth(p)))
   if (fill > 0) {
     const g = ctx.createLinearGradient(px - 25, 0, px - 25 + fill, 0)
     g.addColorStop(0, p.down ? '#b8862b' : '#218447')
@@ -606,13 +607,18 @@ function drawPlayer(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites,
     ctx.fillRect(px - 25, barY + 1, fill, 5)
   }
   if (named) {
-    ctx.font = `600 13px 'Crimson Pro', Georgia, serif`
+    // Igual que el nombre propio (`.game-player-identity` en styles.css): oscuro con un halo blanco
+    ctx.save()
+    ctx.font = `13px Cinzel, 'Times New Roman', serif`
     ctx.textAlign = 'center'
-    ctx.lineWidth = 3
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.75)'
-    ctx.strokeText(p.name, px, barY - 5)
-    ctx.fillStyle = '#f6ead0'
-    ctx.fillText(p.name, px, barY - 5)
+    ctx.fillStyle = '#241c18'
+    ctx.shadowColor = '#fff'
+    ctx.shadowBlur = 5
+    ctx.fillText(p.name, px, py - 58)
+    ctx.shadowBlur = 2
+    ctx.shadowOffsetY = 1
+    ctx.fillText(p.name, px, py - 58)
+    ctx.restore()
   }
 
   if (!sheet) return
