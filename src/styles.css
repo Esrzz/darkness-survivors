@@ -379,7 +379,7 @@ img { -webkit-user-drag: none; }
 .mode-cards { row-gap: 22px; }
 
 /* Panel de armas y pasivas: más grande y con fondo oscuro parejo para que los íconos se lean sobre el pasto */
-.game-slots { --slot: 46px; top: 30px; left: 12px; padding: 5px; background: rgba(12, 9, 8, 0.78); border: 1px solid #6b5536; box-shadow: 0 2px 10px #0008; transform: scale(var(--hud-scale, 1)); transform-origin: top left; }
+.game-slots { --slot: 46px; top: 30px; left: 12px; padding: 5px; background: rgba(12, 9, 8, 0.78); border: 1px solid #6b5536; box-shadow: 0 2px 10px #0008; }
 .game-slot-row { gap: 4px; }
 .game-slot { border-color: #7a6040; background: rgba(34, 27, 22, 0.95); }
 .game-slot img { width: 90%; height: 90%; }
@@ -394,9 +394,22 @@ img { -webkit-user-drag: none; }
   position: absolute; z-index: 1; top: 0; right: 10px; height: 20px; display: flex; align-items: center; pointer-events: none;
   color: #fff6dc; font: 700 15px var(--serif); letter-spacing: 0.08em; text-shadow: 0 1px 2px #000, 0 0 4px #000; font-variant-numeric: tabular-nums;
 }
-.game-right { position: absolute; z-index: 3; top: 30px; right: 14px; display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
-.game-right .game-timer { position: static; transform: none; }
-.game-minimap { position: static; border-radius: 50%; box-shadow: 0 2px 10px #0009; }
+.game-minimap { position: absolute; z-index: 3; top: 30px; right: 14px; border-radius: 50%; pointer-events: none; box-shadow: 0 2px 10px #0009; }
+/* Reloj de fábrica: centrado debajo del minimapa (o en su lugar si está oculto) */
+.game-timer { top: calc(30px + var(--minimap-size, 140px) + 4px); left: auto; right: 14px; width: var(--minimap-size, 140px); transform: none; text-align: center; font-size: 17px; }
+.game-timer.no-minimap { top: 30px; }
+
+/* ---------- Move anything ---------- */
+.hud-editor { position: absolute; inset: 0; z-index: 20; background: rgba(0, 0, 0, 0.25); }
+.hud-editor-box { position: absolute; border: 2px dashed #e8c76a; background: rgba(232, 199, 106, 0.12); cursor: move; touch-action: none; }
+.hud-editor-box:hover { background: rgba(232, 199, 106, 0.22); }
+.hud-editor-label { position: absolute; left: 0; bottom: 100%; padding: 1px 6px; white-space: nowrap; color: #241c18; background: #e8c76a; font: 600 12px var(--serif); letter-spacing: 0.04em; pointer-events: none; }
+.hud-editor-box.top .hud-editor-label { bottom: auto; top: 100%; }
+.hud-editor-handle { position: absolute; right: -7px; bottom: -7px; width: 14px; height: 14px; background: #e8c76a; border: 2px solid #241c18; cursor: nwse-resize; }
+.hud-editor-bar { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); width: min(560px, 92%); align-items: center; text-align: center; gap: 8px; }
+.hud-editor-bar strong { font: 600 16px var(--serif); letter-spacing: 0.1em; text-transform: uppercase; }
+.hud-editor-bar span { color: var(--muted); font-size: 15px; }
+.hud-editor-actions { display: flex; gap: 10px; }
 .game-minimap.hidden { display: none; }
 .game-fps { top: auto; bottom: 10px; }
 .game-notice {

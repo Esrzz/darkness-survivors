@@ -50,9 +50,9 @@ function Row({ label, kind, total, items }: { label: string; kind: 'weapon' | 'p
 
 /** Casilleros del HUD como en Vampire Survivors: una fila para las armas y otra para las pasivas, con su icono y su nivel.
  * Un arma encontrada en el suelo puede pasar de los 8 casilleros: la de más va en una fila nueva. */
-export default function GameSlots({ weapons, passives }: Slots) {
+export default function GameSlots({ weapons, passives, style }: Slots & { style?: React.CSSProperties }) {
   return (
-    <div className="game-slots">
+    <div className="game-slots" data-hud="armas" style={style}>
       <Row label="Armas" kind="weapon" total={MAX_WEAPONS} items={weapons.map((w) => ({ ...WEAPONS[w.id as WeaponId], level: w.level }))} />
       <Row label="Pasivas" kind="passive" total={MAX_PASSIVES} items={passives.map((x) => ({ ...PASSIVES[x.id as PassiveId], level: x.level }))} />
     </div>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ACTIONS, bindKey, DEFAULT_KEYS, DEFAULT_SETTINGS, VOLUME_STEP, FPS_CAPS, keyLabel, RESERVED_KEYS, UI_PARTS, UI_SCALE_MAX, UI_SCALE_MIN, UI_SCALE_STEP, ZOOM_LABEL, ZOOM_MAX, ZOOM_MIN } from '../lib/settings'
+import { ACTIONS, bindKey, DEFAULT_KEYS, DEFAULT_SETTINGS, VOLUME_STEP, FPS_CAPS, keyLabel, RESERVED_KEYS } from '../lib/settings'
 import type { ActionId, ActionInfo } from '../lib/settings'
 import { resetSettings, updateSettings, useSettings } from '../lib/settingsStore'
 import { useFullscreen } from '../lib/useFullscreen'
@@ -18,7 +18,8 @@ interface Props {
   onClose: () => void
   /** Si se pasa, la pestaña Cuenta ofrece cambiar la contraseña del perfil. */
   onPassword?: () => void
-  onColor: () => void
+  /** Move anything: cierra Configuración y deja mover y agrandar el HUD. Solo durante la partida (si no, no se pasa). */
+  onMoveAnything?: () => void
 }
 
 function Toggle({ on, label, disabled, onChange }: { on: boolean; label: string; disabled?: boolean; onChange: () => void }) {
@@ -28,7 +29,7 @@ function Toggle({ on, label, disabled, onChange }: { on: boolean; label: string;
 }
 
 /** Configuraciones: video, jugabilidad, atajos de teclado y cuenta. Todo se guarda solo al cambiarlo; por ahora no se aplica a nada. */
-export default function SettingsModal({ onClose, onPassword, onColor }: Props) {
+export default function SettingsModal({ onClose, onPassword, onMoveAnything }: Props) {
   const [tab, setTab] = useState<Tab>('video')
   const settings = useSettings()
   const fs = useFullscreen()
@@ -78,7 +79,6 @@ export default function SettingsModal({ onClose, onPassword, onColor }: Props) {
     return acc
   }, {})
   const keysAreDefault = ACTIONS.every((a) => settings.keys[a.id] === DEFAULT_KEYS[a.id])
-  const zoom = settings.gameplay.zoom
 
   return (
     <div className="modal-backdrop" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -150,33 +150,6 @@ export default function SettingsModal({ onClose, onPassword, onColor }: Props) {
           )}
 
           {tab === 'jugabilidad' && (
-            <>
-            <div className="st-row">
-              <div className="st-label">
-                <span>Zoom de la cámara</span>
-                <span className="st-value">{ZOOM_LABEL[zoom] ?? `×${zoom}`}</span>
-              </div>
-              <input
-                type="range"
-                className="st-slider"
-                aria-label="Zoom de la cámara"
-                min={ZOOM_MIN}
-                max={ZOOM_MAX}
-                step={1}
-                value={zoom}
-                onChange={(e) => updateSettings((s) => void (s.gameplay.zoom = Number(e.target.value)))}
-              />
-              <div className="st-scale">
-                <span>Más lejos</span>
-                <button type="button" className="link" disabled={zoom === 3} onClick={() => updateSettings((s) => void (s.gameplay.zoom = 3))}>Volver a Normal</button>
-                <span>Más cerca</span>
-              </div>
-              <p className="st-hint">El zoom es siempre entero para que el pixel art no se deforme.</p>
-            </div>
-            </>
-          )}
-
-          {tab === 'jugabilidad' && (
             <div className="st-row">
               <div className="st-label">
                 <span>Sonido</span>
@@ -209,28 +182,17 @@ export default function SettingsModal({ onClose, onPassword, onColor }: Props) {
           {tab === 'jugabilidad' && (
             <div className="st-row">
               <div className="st-label">
-                <span>Tamaño de la interfaz</span>
-                <button type="button" className="link" disabled={UI_PARTS.every((p) => settings.ui[p.id] === 100)} onClick={() => resetSettings('ui')}>
-                  Todo al 100 %
+                <span>Interfaz</span>
+                <button type="button" className="link" disabled={Object.keys(settings.hud).length === 0} onClick={() => resetSettings('hud')}>
+                  Volver a la de fábrica
                 </button>
               </div>
-              {UI_PARTS.map((p) => (
-                <div key={p.id} className="st-ui-row">
-                  <span>{p.label}</span>
-                  <input
-                    type="range"
-                    className="st-slider"
-                    aria-label={`Tamaño: ${p.label}`}
-                    min={UI_SCALE_MIN}
-                    max={UI_SCALE_MAX}
-                    step={UI_SCALE_STEP}
-                    value={settings.ui[p.id]}
-                    onChange={(e) => updateSettings((s) => void (s.ui[p.id] = Number(e.target.value)))}
-                  />
-                  <span className="st-value">{settings.ui[p.id]} %</span>
-                </div>
-              ))}
-              <p className="st-hint">Cada parte se agranda o achica por separado; se ve el cambio al momento.</p>
+              <div>
+                <button type="button" className="btn ghost" disabled={!onMoveAnything} onClick={onMoveAnything}>Move anything</button>
+              </div>
+              <p className="st-hint">
+                {onMoveAnything ? 'Mové y agrandá cada parte del HUD por separado, sobre la partida.' : 'Se usa durante la partida: Esc abre Configuración.'}
+              </p>
             </div>
           )}
 
@@ -292,14 +254,6 @@ export default function SettingsModal({ onClose, onPassword, onColor }: Props) {
                   </div>
                 </div>
               )}
-              <div className="st-row">
-                <div className="st-label">
-                  <span>Color</span>
-                </div>
-                <div>
-                  <button type="button" className="btn ghost" onClick={onColor}>Cambiar color</button>
-                </div>
-              </div>
               <p className="st-hint">Tu configuración se guarda en este navegador.</p>
             </>
           )}

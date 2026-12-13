@@ -73,7 +73,7 @@ export const SOUNDS: Record<SoundId, SoundDef> = {
   arco: { files: sfx('arco', 4), volume: 0.35, gap: 0.06, voices: 2, pitch: 0.04 },
   kunai: { files: sfx('kunai'), volume: 0.3, gap: 0.07, voices: 2, pitch: 0.08 },
   // La vuelta usa el mismo sonido del lanzamiento, más grave y más bajo
-  'kunai-vuelta': { files: sfx('kunai'), volume: 0.16, gap: 0.12, voices: 2, pitch: 0.05, rate: 0.8 },
+  'kunai-vuelta': { files: sfx('kunai'), volume: 0.1, gap: 0.12, voices: 2, pitch: 0.05, rate: 0.8 },
   rayo: { files: sfx('rayo'), volume: 0.4, gap: 0.1, voices: 2, pitch: 0.06 },
   sigilo: { files: sfx('sigilo'), volume: 0.4, voices: 1 },
   'sigilo-pulso': { files: sfx('sigilo-pulso'), volume: 0.25, gap: 0.2, voices: 1 },
@@ -87,7 +87,7 @@ export const SOUNDS: Record<SoundId, SoundDef> = {
   oleada: { files: sfx('oleada'), volume: 0.6 },
   'jugador-herido': { files: sfx('herido-hombre', 3), volume: 0.5, gap: 1.7, voices: 1 },
   'jugadora-herida': { files: sfx('herida-mujer', 3), volume: 0.5, gap: 1.7, voices: 1 },
-  paso: { files: sfx('paso'), volume: 0.045, gap: 0.2, voices: 1, pitch: 0.08 },
+  paso: { files: sfx('paso'), volume: 0.022, gap: 0.2, voices: 1, pitch: 0.08 },
   derrota: { files: sfx('derrota'), volume: 0.8 },
   gema: { files: sfx('gema', 4), volume: 0.2, gap: 0.04, voices: 3, pitch: 0.06 },
   nivel: { files: sfx('nivel'), volume: 0.7 },
@@ -229,8 +229,9 @@ export function installAudio(): void {
   }
   window.addEventListener('pointerdown', unlock, true)
   window.addEventListener('keydown', unlock, true)
-  document.addEventListener('click', (event) => {
-    if ((event.target as Element | null)?.closest?.('button:not(:disabled)')) playSound('boton-clic')
+  // Al apretar (no al soltar): si no, el clic suena con retraso
+  document.addEventListener('pointerdown', (event) => {
+    if (event.button === 0 && (event.target as Element | null)?.closest?.('button:not(:disabled)')) playSound('boton-clic')
   }, true)
   document.addEventListener('pointerover', (event) => {
     const button = (event.target as Element | null)?.closest?.('button:not(:disabled)')

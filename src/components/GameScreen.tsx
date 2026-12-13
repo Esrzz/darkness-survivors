@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { choosing, createGame, devAdvance, devLevelUp, removePlayer, resizeGame, step, xpForNext, type Game, type PlayerSeed } from '../game/engine'
 import type { ActionId, KeyBinds } from '../lib/settings'
-import { getSettings, useSettings } from '../lib/settingsStore'
+import { getSettings, updateSettings, useSettings } from '../lib/settingsStore'
+import type { HudLayout, HudPart } from '../lib/settings'
+import HudEditor from './HudEditor'
 import { createSprites, draw, drawBigMap, drawMinimap, WALK_FPS } from '../game/render'
 import { COLOR_UNLOCK_LEVEL, discoverEnemies, unlockNextColor } from '../lib/progress'
 import { COLORS } from '../lib/color'
@@ -24,6 +26,9 @@ interface Props {
   /** Esc: abre Configuración (Esc otra vez la cierra, desde la ventana) */
   onSettings: () => void
   onExit: () => void
+  /** Move anything abierto: el HUD se puede mover y agrandar (la partida espera, `menuOpen` también es true) */
+  editingHud: boolean
+  onEditHudDone: () => void
 }
 
 /** Las flechas mueven siempre, además de los atajos de Configuración, salvo que una esté asignada a otra dirección. */
@@ -41,7 +46,7 @@ function moveKeys(binds: KeyBinds): Record<ActionId, string[]> {
 }
 const MAX_DT = 0.05
 /** Diámetro base del minimapa redondo (la escala de Interfaz → Minimapa lo agranda o achica) */
-const MINIMAP_SIZE = 170
+const MINIMAP_SIZE = 140
 /** El minimapa se redibuja cada tantos cuadros: alcanza y ahorra */
 const MINIMAP_EVERY = 3
 const MINIMAP_KEY = 'ds-minimap'
@@ -71,7 +76,7 @@ interface BoardRow {
   down: boolean
 }
 
-export default function GameScreen({ accountId, character, color, name, net, menuOpen, onSettings, onExit }: Props) {
+export default function GameScreen({ accountId, character, color, name, net, menuOpen, onSettings, onExit, editingHud, onEditHudDone }: Props) {
   const fieldRef = useRef<HTMLElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const xpRef = useRef<HTMLDivElement>(null)
@@ -577,7 +582,25 @@ export default function GameScreen({ accountId, character, color, name, net, men
     return () => window.clearTimeout(timer)
   }, [notice])
 
-  const minimapSize = (MINIMAP_SIZE * settings.ui.minimap) / 100
+
+  // Move anything: mientras se edita, el HUD usa el borrador; Listo lo guarda en Configuración
+  const [draftHud, setDraftHud] = useState<HudLayout>({})
+  useEffect(() => {
+    if (editingHud) setDraftHud(getSettings().hud)
+  }, [editingHud])
+  const hud = editingHud ? draftHud : settings.hud
+  // El minimapa se agranda con su tamaño real (no estirando el dibujo), así se ve nítido
+  const minimapSize = Math.round(MINIMAP_SIZE * (hud.minimapa?.scale ?? 1))
+  /** Estilo de una parte movida (su centro en fracción de la pantalla y su escala); sin mover, queda la de fábrica (CSS) */
+  const spot = (part: HudPart): React.CSSProperties | undefined => {
+    const s = hud[part]
+    if (!s) return undefined
+    const style: React.CSSProperties = { left: `${s.x * 100}%`, top: `${s.y * 100}%`, right: 'auto', bottom: 'auto', transform: `translate(-50%, -50%) scale(${s.scale})`, transformOrigin: 'center' }
+    // La barra de experiencia es de lado a lado: al moverla conserva el ancho
+    if (part === 'experiencia') style.width = '100%'
+    if (part === 'minimapa') style.transform = 'translate(-50%, -50%)'
+    return style
+  }
 
   const moveTo = (event: React.PointerEvent<HTMLCanvasElement>) => {
     const game = gameRef.current
@@ -588,29 +611,42 @@ export default function GameScreen({ accountId, character, color, name, net, men
   }
 
   return (
-    <main ref={fieldRef} className="game-field" aria-label="Campo de juego" style={{ '--hud-scale': settings.ui.hud / 100 } as React.CSSProperties}>
+    <main ref={fieldRef} className="game-field" aria-label="Campo de juego" style={{ '--minimap-size': `${minimapSize}px` } as React.CSSProperties}>
       <canvas ref={canvasRef} className="game-canvas" onPointerDown={moveTo} />
-      <div className="game-xp" aria-label="Experiencia del jugador">
+      <div className="game-xp" data-hud="experiencia" style={spot('experiencia')} aria-label="Experiencia del jugador">
         <div className="game-xp-track">
           <div ref={xpRef} className="game-xp-fill" style={{ width: '0%' }} />
         </div>
         <span ref={xpTextRef} className="game-xp-text" />
         <span ref={levelRef} className="game-level" aria-label="Nivel">Nv. 1</span>
       </div>
-      {showFps && <div ref={fpsRef} className="game-fps" />}
-      {/* Columna de la derecha: el minimapa y, debajo, el reloj (si el minimapa se oculta, el reloj sube) */}
-      <div className="game-right">
-        <canvas
-          ref={minimapRef}
-          className={`game-minimap${minimap ? '' : ' hidden'}`}
-          style={{ width: minimapSize, height: minimapSize }}
-          aria-label="Minimapa (V para mostrar u ocultar)"
-        />
-        <div ref={timerRef} className="game-timer" aria-label="Tiempo de partida">0:00</div>
+      {(showFps || editingHud) && <div ref={fpsRef} className="game-fps" data-hud="fps" style={spot('fps')}>FPS</div>}
+      {/* De fábrica, el reloj va debajo del minimapa (si el minimapa se oculta, sube) */}
+      <canvas
+        ref={minimapRef}
+        className={`game-minimap${minimap || editingHud ? '' : ' hidden'}`}
+        data-hud="minimapa"
+        style={{ width: minimapSize, height: minimapSize, ...spot('minimapa') }}
+        aria-label="Minimapa (V para mostrar u ocultar)"
+      />
+      <div ref={timerRef} className={`game-timer${minimap || editingHud ? '' : ' no-minimap'}`} data-hud="reloj" style={spot('reloj')} aria-label="Tiempo de partida">
+        0:00
       </div>
       {notice && <div className="game-notice" role="status">{notice}</div>}
       {netNote && <div className="game-net-note" role="status">{netNote}</div>}
-      <GameSlots weapons={slots.weapons} passives={slots.passives} />
+      <GameSlots weapons={slots.weapons} passives={slots.passives} style={spot('armas')} />
+      {editingHud && (
+        <HudEditor
+          field={fieldRef.current}
+          layout={draftHud}
+          onChange={setDraftHud}
+          onCancel={onEditHudDone}
+          onDone={() => {
+            updateSettings((s) => void (s.hud = draftHud))
+            onEditHudDone()
+          }}
+        />
+      )}
       <div ref={identityRef} className="game-identity">
         <div className="game-player-identity">
           <span>{name}</span>

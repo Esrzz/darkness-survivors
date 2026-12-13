@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import AuroraBackground from './components/AuroraBackground'
 import CharacterSelectModal from './components/CharacterSelectModal'
-import ColorModal from './components/ColorModal'
 import CollectionModal, { type CollectionTab } from './components/CollectionModal'
 import Header from './components/Header'
 import GameScreen from './components/GameScreen'
@@ -33,7 +32,7 @@ export default function App() {
   // cambia desde Configuración → Cuenta
   const [chosen, setChosen] = useState<{ id: string; color: string } | null>(null)
   const [chosenCharacter, setChosenCharacter] = useState<{ id: string; character: string } | null>(null)
-  const [colorOpen, setColorOpen] = useState(false)
+  const [hudEditing, setHudEditing] = useState(false)
   const [collection, setCollection] = useState<CollectionTab | null>(null)
   // Jugar con amigos: la sala abierta y, al comenzar, la partida en red
   const [roomOpen, setRoomOpen] = useState(false)
@@ -99,7 +98,7 @@ export default function App() {
     setToken(null)
     setPwModal(null)
     setSettingsOpen(false)
-    setColorOpen(false)
+    setHudEditing(false)
     setCharacterSelectOpen(false)
     setCollection(null)
     setPlaying(false)
@@ -128,7 +127,9 @@ export default function App() {
               color={activeColor}
               name={name}
               net={net ?? undefined}
-              menuOpen={settingsOpen || colorOpen || pwModal !== null}
+              menuOpen={settingsOpen || hudEditing || pwModal !== null}
+              editingHud={hudEditing}
+              onEditHudDone={() => setHudEditing(false)}
               onSettings={() => setSettingsOpen(true)}
               onExit={() => {
                 net?.mesh.close()
@@ -141,10 +142,14 @@ export default function App() {
           {settingsOpen && (
             <SettingsModal
               onClose={() => setSettingsOpen(false)}
-              onColor={() => {
-                setSettingsOpen(false)
-                setColorOpen(true)
-              }}
+              onMoveAnything={
+                playing
+                  ? () => {
+                      setSettingsOpen(false)
+                      setHudEditing(true)
+                    }
+                  : undefined
+              }
               onPassword={() => {
                 setSettingsOpen(false)
                 setPwModal('change')
@@ -178,19 +183,6 @@ export default function App() {
                 setCharacterSelectOpen(false)
                 setPlaying(true)
               }}
-            />
-          )}
-          {!pwModal && colorOpen && (
-            <ColorModal
-              accountId={session.id}
-              current={activeColor}
-              character={character}
-              onConfirm={(id) => {
-                storeColor(session.id, id)
-                setChosen({ id: session.id, color: id })
-                setColorOpen(false)
-              }}
-              onCancel={() => setColorOpen(false)}
             />
           )}
           {pwModal && token && (

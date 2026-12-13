@@ -34,43 +34,48 @@ export const RESERVED_KEYS = new Set([
 /** Límites de cuadros por segundo; 0 = sin límite (la tasa del monitor). */
 export const FPS_CAPS = [0, 30, 60, 90, 120, 144, 165, 240] as const
 
-/** Zoom de la cámara: cuántos píxeles de pantalla mide cada píxel del juego (siempre entero, para que no se deforme). */
-export const ZOOM_MIN = 2
-export const ZOOM_MAX = 5
-export const ZOOM_LABEL: Record<number, string> = { 2: 'Lejos', 3: 'Normal', 4: 'Cerca', 5: 'Muy cerca' }
 
 export interface Settings {
   keys: KeyBinds
   video: { fpsCap: number; showFps: boolean }
-  /** zoom de la cámara */
-  gameplay: { zoom: number }
   /** Volumen de la música y de los efectos, en % (de a VOLUME_STEP) */
   audio: { music: number; effects: number }
-  /** Escala de cada parte de la interfaz, en % (UI_SCALE_MIN..UI_SCALE_MAX, de a UI_SCALE_STEP) */
-  ui: Record<UiPart, number>
+  /** Dónde está y qué tamaño tiene cada parte del HUD (Move anything); lo que no figura queda en su lugar de fábrica */
+  hud: HudLayout
 }
 
-/** Partes de la interfaz que se pueden agrandar o achicar por separado. */
-export type UiPart = 'hud' | 'minimap'
-export const UI_PARTS: { id: UiPart; label: string }[] = [
-  { id: 'hud', label: 'Barra de vida y experiencia' },
-  { id: 'minimap', label: 'Minimapa' },
+/** Partes del HUD que se pueden mover y agrandar con Move anything. */
+export type HudPart = 'armas' | 'experiencia' | 'minimapa' | 'reloj' | 'fps'
+export const HUD_PARTS: { id: HudPart; label: string }[] = [
+  { id: 'armas', label: 'Armas y pasivas' },
+  { id: 'experiencia', label: 'Experiencia' },
+  { id: 'minimapa', label: 'Minimapa' },
+  { id: 'reloj', label: 'Reloj' },
+  { id: 'fps', label: 'FPS' },
 ]
-export const UI_SCALE_MIN = 60
-export const UI_SCALE_MAX = 150
-export const UI_SCALE_STEP = 5
+/** Lugar de una parte del HUD: su centro, en fracción del ancho y del alto de la pantalla (0 a 1), y su escala. */
+export interface HudSpot {
+  x: number
+  y: number
+  scale: number
+}
+export type HudLayout = Partial<Record<HudPart, HudSpot>>
+export const HUD_SCALE_MIN = 0.5
+export const HUD_SCALE_MAX = 2
 
 export const VOLUME_STEP = 5
 
 export const DEFAULT_SETTINGS: Settings = {
   keys: { ...DEFAULT_KEYS },
   video: { fpsCap: 0, showFps: false },
-  gameplay: { zoom: 3 },
   audio: { music: 60, effects: 80 },
-  ui: { hud: 100, minimap: 100 },
+  hud: {},
 }
 
-export const cloneSettings = (s: Settings): Settings => ({ keys: { ...s.keys }, video: { ...s.video }, gameplay: { ...s.gameplay }, audio: { ...s.audio }, ui: { ...s.ui } })
+export const cloneSettings = (s: Settings): Settings => ({ keys: { ...s.keys }, video: { ...s.video }, audio: { ...s.audio }, hud: cloneHud(s.hud) })
+
+const cloneHud = (hud: HudLayout): HudLayout =>
+  Object.fromEntries(Object.entries(hud).map(([k, v]) => [k, { ...v }])) as HudLayout
 
 const isCode = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z0-9]{1,24}$/.test(v) && !RESERVED_KEYS.has(v)
 
@@ -91,15 +96,16 @@ export function sanitizeSettings(data: unknown): Settings {
   const fps = Number(d.video?.fpsCap)
   if ((FPS_CAPS as readonly number[]).includes(fps)) s.video.fpsCap = fps
   if (typeof d.video?.showFps === 'boolean') s.video.showFps = d.video.showFps
-  const zoom = Number(d.gameplay?.zoom)
-  if (Number.isInteger(zoom) && zoom >= ZOOM_MIN && zoom <= ZOOM_MAX) s.gameplay.zoom = zoom
   for (const k of ['music', 'effects'] as const) {
     const v = Number(d.audio?.[k])
     if (Number.isInteger(v) && v >= 0 && v <= 100 && v % VOLUME_STEP === 0) s.audio[k] = v
   }
-  for (const { id } of UI_PARTS) {
-    const v = Number(d.ui?.[id])
-    if (Number.isInteger(v) && v >= UI_SCALE_MIN && v <= UI_SCALE_MAX && v % UI_SCALE_STEP === 0) s.ui[id] = v
+  for (const { id } of HUD_PARTS) {
+    const v = (d.hud as Record<string, Partial<HudSpot>> | undefined)?.[id]
+    const x = Number(v?.x)
+    const y = Number(v?.y)
+    const scale = Number(v?.scale)
+    if ([x, y, scale].every(Number.isFinite) && x >= 0 && x <= 1 && y >= 0 && y <= 1 && scale >= HUD_SCALE_MIN && scale <= HUD_SCALE_MAX) s.hud[id] = { x, y, scale }
   }
   return s
 }
