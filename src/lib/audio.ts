@@ -55,6 +55,8 @@ interface SoundDef {
   voices?: number
   /** Variación de tono al azar (0.05 = ±5 %): hace que los repetidos no suenen idénticos */
   pitch?: number
+  /** Velocidad (y tono) base: menos de 1 lo hace más grave y largo */
+  rate?: number
   /** Probabilidad de que suene cada vez que se pide (para los que cansan si suenan siempre) */
   chance?: number
 }
@@ -70,7 +72,8 @@ export const SOUNDS: Record<SoundId, SoundDef> = {
   espada: { files: sfx('espada', 2), volume: 0.4, gap: 0.06, voices: 2, pitch: 0.05 },
   arco: { files: sfx('arco', 4), volume: 0.35, gap: 0.06, voices: 2, pitch: 0.04 },
   kunai: { files: sfx('kunai'), volume: 0.3, gap: 0.07, voices: 2, pitch: 0.08 },
-  'kunai-vuelta': { files: sfx('kunai-vuelta'), volume: 0.18, gap: 0.12, voices: 2, pitch: 0.08 },
+  // La vuelta usa el mismo sonido del lanzamiento, más grave y más bajo
+  'kunai-vuelta': { files: sfx('kunai'), volume: 0.16, gap: 0.12, voices: 2, pitch: 0.05, rate: 0.8 },
   rayo: { files: sfx('rayo'), volume: 0.4, gap: 0.1, voices: 2, pitch: 0.06 },
   sigilo: { files: sfx('sigilo'), volume: 0.4, voices: 1 },
   'sigilo-pulso': { files: sfx('sigilo-pulso'), volume: 0.25, gap: 0.2, voices: 1 },
@@ -164,7 +167,7 @@ export function playSound(id: SoundId): void {
   lastPlayed.set(id, now)
   const source = ctx.createBufferSource()
   source.buffer = buffer
-  if (def.pitch) source.playbackRate.value = 1 + (Math.random() * 2 - 1) * def.pitch
+  source.playbackRate.value = (def.rate ?? 1) * (1 + (Math.random() * 2 - 1) * (def.pitch ?? 0))
   const gain = ctx.createGain()
   gain.gain.value = def.volume
   source.connect(gain).connect(effectsGain)

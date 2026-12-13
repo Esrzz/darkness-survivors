@@ -56,8 +56,7 @@ en `src/lib/audio.ts`. Los efectos se recortan para que arranquen al instante, s
 | --- | --- |
 | `sfx/espada-1..2.ogg` | Tajo de la espada |
 | `sfx/arco-1..4.ogg` | Disparo del arco |
-| `sfx/kunai.ogg` | Sale un kunai |
-| `sfx/kunai-vuelta.ogg` | El kunai da la vuelta |
+| `sfx/kunai.ogg` | Sale un kunai (y, más grave, cuando da la vuelta) |
 | `sfx/rayo.ogg` | El rayo toca el suelo |
 | `sfx/sigilo.ogg` | Se lanza el sigilo |
 | `sfx/antorcha.ogg` | Se arroja la antorcha |
