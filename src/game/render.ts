@@ -252,6 +252,22 @@ function drawLevelFlash(ctx: CanvasRenderingContext2D, x: number, y: number, wea
   ctx.restore()
 }
 
+/** Sombra suave en el piso: despega al personaje del suelo. */
+function drawShadow(ctx: CanvasRenderingContext2D, x: number, y: number) {
+  ctx.save()
+  ctx.translate(x, y)
+  ctx.scale(1, 0.38)
+  const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, 24)
+  gradient.addColorStop(0, 'rgba(10, 14, 8, 0.5)')
+  gradient.addColorStop(0.6, 'rgba(10, 14, 8, 0.32)')
+  gradient.addColorStop(1, 'rgba(10, 14, 8, 0)')
+  ctx.fillStyle = gradient
+  ctx.beginPath()
+  ctx.arc(0, 0, 24, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.restore()
+}
+
 export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites): void {
   const { dpr } = sprites
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
@@ -288,12 +304,12 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   ctx.restore()
   // Barras de vida (los cuervos, de un solo golpe, no llevan)
   const bars = enemies.filter((e) => e.maxHp > 1)
-  ctx.fillStyle = '#453a33'
-  for (let i = 0; i < bars.length; i++) ctx.fillRect(bars[i].x - 17, bars[i].y + ENEMY_BAR_Y, 34, 4)
+  ctx.fillStyle = '#1c1412'
+  for (let i = 0; i < bars.length; i++) ctx.fillRect(bars[i].x - 18, bars[i].y + ENEMY_BAR_Y, 36, 6)
   ctx.fillStyle = '#c9c1b4'
-  for (let i = 0; i < bars.length; i++) ctx.fillRect(bars[i].x - 16, bars[i].y + ENEMY_BAR_Y + 1, 32, 2)
-  ctx.fillStyle = '#731a20'
-  for (let i = 0; i < bars.length; i++) ctx.fillRect(bars[i].x - 16, bars[i].y + ENEMY_BAR_Y + 1, (32 * Math.max(0, bars[i].hp)) / bars[i].maxHp, 2)
+  for (let i = 0; i < bars.length; i++) ctx.fillRect(bars[i].x - 17, bars[i].y + ENEMY_BAR_Y + 1, 34, 4)
+  ctx.fillStyle = '#d8323a'
+  for (let i = 0; i < bars.length; i++) ctx.fillRect(bars[i].x - 17, bars[i].y + ENEMY_BAR_Y + 1, (34 * Math.max(0, bars[i].hp)) / bars[i].maxHp, 4)
 
   // Flechas en vuelo, giradas hacia donde van
   const arrow = sprites.arrow
@@ -328,6 +344,7 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   // El personaje y su barra se ajustan a la misma grilla de píxeles que la cámara: si no, tiemblan al caminar en diagonal
   const px = camX + Math.round((p.x - game.camera.x) * dpr) / dpr
   const py = camY + Math.round((p.y - game.camera.y) * dpr) / dpr
+  drawShadow(ctx, px, py + PLAYER_FEET - 2)
   const barY = py + PLAYER_FEET - PLAYER_HEIGHT - 8
   ctx.fillStyle = '#263b2a'
   ctx.fillRect(px - 26, barY, 52, 7)
