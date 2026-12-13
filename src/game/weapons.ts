@@ -106,7 +106,7 @@ export function slashStats(level: number): { interval: number; damage: number } 
 
 /** Arco: apunta sola al enemigo más cercano y atraviesa enemigos hasta gastar todo su daño. */
 export const ARCO = {
-  interval: 1,
+  interval: 1.4,
   damage: 1,
   speed: 1500,
   /** Solo dispara si hay un enemigo a esta distancia o menos */

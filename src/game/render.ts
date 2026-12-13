@@ -130,7 +130,7 @@ function drawStrike(ctx: CanvasRenderingContext2D, strike: Strike, clock: number
   )
 }
 const SWORD_LENGTH = 64
-const ARROW_LENGTH = 62
+const ARROW_LENGTH = 40
 const KUNAI_LENGTH = 42
 const toRadians = (degrees: number) => (degrees * Math.PI) / 180
 
