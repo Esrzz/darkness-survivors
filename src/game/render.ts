@@ -635,3 +635,41 @@ export function drawMinimap(ctx: CanvasRenderingContext2D, game: Game, size: num
   ctx.lineWidth = 2
   ctx.stroke()
 }
+
+/**
+ * Mapa grande (mientras se mantiene Tab): el mundo entero dentro de un lienzo de `width` × `height` píxeles de pantalla,
+ * con los enemigos, los signos de pregunta y el jugador.
+ */
+export function drawBigMap(ctx: CanvasRenderingContext2D, game: Game, width: number, height: number, dpr: number): void {
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+  ctx.clearRect(0, 0, width, height)
+  const scale = Math.min(width / game.worldWidth, height / game.worldHeight)
+  const ox = (width - game.worldWidth * scale) / 2
+  const oy = (height - game.worldHeight * scale) / 2
+  ctx.fillStyle = 'rgba(24, 30, 20, 0.85)'
+  ctx.fillRect(ox, oy, game.worldWidth * scale, game.worldHeight * scale)
+  ctx.strokeStyle = 'rgba(200, 170, 110, 0.8)'
+  ctx.lineWidth = 2
+  ctx.strokeRect(ox, oy, game.worldWidth * scale, game.worldHeight * scale)
+  // Lo que se ve en pantalla
+  ctx.strokeStyle = 'rgba(246, 234, 208, 0.5)'
+  ctx.lineWidth = 1
+  ctx.strokeRect(ox + game.camera.x * scale, oy + game.camera.y * scale, game.width * scale, game.height * scale)
+  ctx.fillStyle = '#e0343c'
+  const enemies = game.enemies
+  for (let i = 0; i < enemies.length; i++) ctx.fillRect(ox + enemies[i].x * scale - 1.5, oy + enemies[i].y * scale - 1.5, 3, 3)
+  ctx.fillStyle = '#ffd36a'
+  ctx.strokeStyle = '#3a2410'
+  for (const chest of game.chests) {
+    ctx.beginPath()
+    ctx.arc(ox + chest.x * scale, oy + chest.y * scale, 4, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.stroke()
+  }
+  ctx.fillStyle = '#ffffff'
+  ctx.strokeStyle = '#000000'
+  ctx.beginPath()
+  ctx.arc(ox + game.player.x * scale, oy + game.player.y * scale, 4.5, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.stroke()
+}

@@ -291,6 +291,17 @@ img { -webkit-user-drag: none; }
 .game-slot.maxed .game-slot-level { color: #ffd77a; }
 .game-pause-backdrop { z-index: 12; }
 .game-pause-modal { width: min(360px, 100%); }
+/* Tablero (mantener Tab): estadísticas arriba, mapa grande en el medio y, en un rincón, salir de la partida */
+.game-board { position: absolute; inset: 0; z-index: 6; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 40px 6vw 48px; background: rgba(8, 10, 8, 0.55); }
+.game-board-stats { border-collapse: collapse; min-width: 320px; background: rgba(20, 16, 12, 0.85); border: 1px solid rgba(200, 170, 110, 0.6); font-size: 15px; color: #f6ead0; }
+.game-board-stats th, .game-board-stats td { padding: 5px 14px; text-align: right; }
+.game-board-stats th:first-child, .game-board-stats td:first-child { text-align: left; }
+.game-board-stats th { font-weight: 600; font-size: 13px; color: rgba(246, 234, 208, 0.7); border-bottom: 1px solid rgba(200, 170, 110, 0.35); }
+.game-board-stats td { font-variant-numeric: tabular-nums; }
+.game-board-stats small { margin-left: 6px; color: rgba(246, 234, 208, 0.6); }
+.game-board-map { flex: 1; width: 100%; min-height: 0; }
+.game-board-exit { position: absolute; right: 10px; bottom: 8px; padding: 2px 6px; font-size: 11px; color: rgba(246, 234, 208, 0.4); background: none; border: 1px solid rgba(246, 234, 208, 0.15); border-radius: 3px; cursor: pointer; }
+.game-board-exit:hover { color: #e0343c; border-color: rgba(224, 52, 60, 0.6); }
 .game-choice-modal { width: min(440px, 100%); }
 /* Opción de mejora: el icono a la izquierda y a su derecha el nombre, el nivel y la descripción */
 .game-choice { display: grid; grid-template-columns: 64px 1fr; align-items: center; column-gap: 16px; padding: 12px 18px; text-align: left; }

@@ -118,7 +118,15 @@ export default function App() {
           {!playing ? (
             <StartScreen onPlay={() => setCharacterSelectOpen(true)} onCollection={setCollection} />
           ) : (
-            <GameScreen accountId={session.id} character={character} color={activeColor} name={name} onExit={() => setPlaying(false)} />
+            <GameScreen
+              accountId={session.id}
+              character={character}
+              color={activeColor}
+              name={name}
+              menuOpen={settingsOpen || colorOpen || pwModal !== null}
+              onSettings={() => setSettingsOpen(true)}
+              onExit={() => setPlaying(false)}
+            />
           )}
           {settingsOpen && (
             <SettingsModal

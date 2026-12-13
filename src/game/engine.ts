@@ -223,6 +223,10 @@ export interface Game {
   dying: Dying[]
   /** Tipos de enemigo que ya aparecieron en esta partida (para el Bestiario) */
   seen: Set<EnemyKind>
+  /** Enemigos muertos en la partida */
+  kills: number
+  /** Daño total hecho en la partida (sin contar lo que sobra al matar: sirve para el DPS) */
+  damageDone: number
   /** Sube cada vez que cambian las armas o pasivas fuera de la elección de mejora (para refrescar el HUD) */
   revision: number
   /** Probabilidad de crítico de este paso (sale del personaje y su nivel) */
@@ -260,6 +264,8 @@ export function createGame(width: number, height: number, rng: () => number = Ma
     chests: [],
     dying: [],
     seen: new Set(),
+    kills: 0,
+    damageDone: 0,
     revision: 0,
     crit: 0,
     sounds: [],
@@ -311,6 +317,7 @@ function openChest(game: Game): void {
 function hurt(game: Game, enemy: Enemy, damage: number, dirX: number, dirY: number, knock: number): number {
   const crit = game.crit > 0 && game.rng() < game.crit
   const dealt = crit ? damage * CRIT_MULTIPLIER : damage
+  if (enemy.hp > 0) game.damageDone += Math.min(dealt, enemy.hp)
   enemy.hp -= dealt
   sound(game, crit ? 'critico' : 'golpe')
   enemy.hurtAt = game.clock
@@ -411,6 +418,7 @@ function reap(game: Game): void {
     const enemy = enemies[i]
     if (enemy.hp > 0) enemies[kept++] = enemy
     else {
+      game.kills++
       game.gems.push({ x: enemy.x, y: enemy.y, value: GEM_VALUE })
       game.dying.push({ kind: enemy.kind, x: enemy.x, y: enemy.y, phase: enemy.phase, at: game.clock })
       if (enemy.kind === 'cuervo') sound(game, 'cuervo-muere')

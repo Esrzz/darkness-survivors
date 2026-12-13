@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { createGame, devAdvance, devLevelUp, resizeGame, step, xpForNext, type Game } from '../game/engine'
 import type { ActionId, KeyBinds } from '../lib/settings'
 import { getSettings, useSettings } from '../lib/settingsStore'
-import { createSprites, draw, drawMinimap } from '../game/render'
+import { createSprites, draw, drawBigMap, drawMinimap } from '../game/render'
 import { COLOR_UNLOCK_LEVEL, discoverEnemies, unlockNextColor } from '../lib/progress'
 import { COLORS } from '../lib/color'
 import { playMusic, playSound, preloadSounds } from '../lib/audio'
-import { loadPlayerSheet } from '../game/sprite'
+import { CHARACTERS, loadPlayerSheet } from '../game/sprite'
 import { applyChoice, type Choice } from '../game/upgrades'
 import GameSlots, { slotsOf, type Slots } from './GameSlots'
 
@@ -15,6 +15,10 @@ interface Props {
   name: string
   character: string
   color: string
+  /** Hay un menú abierto encima (Configuración y lo que se abre desde ahí): la partida espera */
+  menuOpen: boolean
+  /** Esc: abre Configuración (Esc otra vez la cierra, desde la ventana) */
+  onSettings: () => void
   onExit: () => void
 }
 
@@ -39,6 +43,8 @@ const MINIMAP_EVERY = 3
 const MINIMAP_KEY = 'ds-minimap'
 /** Segundos entre un paso y el siguiente al caminar */
 const STEP_EVERY = 0.34
+/** El DPS del tablero es el promedio de los últimos tantos segundos */
+const DPS_WINDOW = 10
 
 function readMinimap(): boolean {
   try {
@@ -48,7 +54,7 @@ function readMinimap(): boolean {
   }
 }
 
-export default function GameScreen({ accountId, character, color, name, onExit }: Props) {
+export default function GameScreen({ accountId, character, color, name, menuOpen, onSettings, onExit }: Props) {
   const fieldRef = useRef<HTMLElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const xpRef = useRef<HTMLDivElement>(null)
@@ -69,6 +75,17 @@ export default function GameScreen({ accountId, character, color, name, onExit }
   const [over, setOver] = useState(false)
   const [choices, setChoices] = useState<Choice[] | null>(null)
   const [slots, setSlots] = useState<Slots>({ weapons: [], passives: [] })
+  const menuRef = useRef(menuOpen)
+  menuRef.current = menuOpen
+  const onSettingsRef = useRef(onSettings)
+  onSettingsRef.current = onSettings
+  // Tablero (mientras se mantiene Tab): mapa grande, muertes y DPS
+  const [board, setBoard] = useState(false)
+  const boardRef = useRef(false)
+  boardRef.current = board
+  const bigMapRef = useRef<HTMLCanvasElement>(null)
+  const killsRef = useRef<HTMLTableCellElement>(null)
+  const dpsRef = useRef<HTMLTableCellElement>(null)
 
   // Todo el juego vive en este efecto: el bucle corre fuera de React y dibuja directo en el canvas.
   // React solo se entera cuando cambia algo de la interfaz (pausa, fin de la partida).
@@ -126,13 +143,13 @@ export default function GameScreen({ accountId, character, color, name, onExit }
     const observer = new ResizeObserver(fit)
     observer.observe(field)
 
-    const pause = () => {
-      if (game.over || game.choices || pausedRef.current) return
-      pausedRef.current = true
-      playSound('pausa')
+    // Esc o perder el foco: se abre Configuración y la partida espera hasta cerrarla
+    const openSettings = () => {
       keys.clear()
       game.target = null
-      setPaused(true)
+      if (game.over || menuRef.current) return
+      playSound('pausa')
+      onSettingsRef.current()
     }
 
     const onKeyDown = (event: KeyboardEvent) => {
@@ -146,9 +163,9 @@ export default function GameScreen({ accountId, character, color, name, onExit }
         event.preventDefault()
         return
       }
-      if (event.key === 'Escape') {
+      if (event.code === 'Escape') {
         event.preventDefault()
-        pause()
+        openSettings()
         return
       }
       // Movimiento (atajos de Configuración); va antes que las demás teclas para que una tecla asignada no haga otra cosa
@@ -171,6 +188,12 @@ export default function GameScreen({ accountId, character, color, name, onExit }
         }
         return
       }
+      // Tab: mientras se mantiene, se ve el tablero
+      if (event.code === 'Tab') {
+        event.preventDefault()
+        if (!event.repeat) setBoard(true)
+        return
+      }
       // Teclas de desarrollo: 0 sube un nivel; 9 adelanta la partida 1 minuto (más dificultad)
       if (event.key === '0' || event.key === '9') {
         event.preventDefault()
@@ -183,11 +206,12 @@ export default function GameScreen({ accountId, character, color, name, onExit }
     }
     const onKeyUp = (event: KeyboardEvent) => {
       keys.delete(event.code)
+      if (event.code === 'Tab') setBoard(false)
     }
     // Al perder el foco se sueltan las teclas (si no, el personaje sigue caminando) y se pausa
     const onBlur = () => {
-      keys.clear()
-      pause()
+      setBoard(false)
+      openSettings()
     }
     const onVisibility = () => {
       if (document.hidden) onBlur()
@@ -205,6 +229,8 @@ export default function GameScreen({ accountId, character, color, name, onExit }
     let fpsSince = last
     // Con límite de cuadros: cuándo toca el próximo
     let due = last
+    let dpsSecond = -1
+    const dpsSamples: number[] = []
     const tick = (now: number) => {
       const cap = getSettings().video.fpsCap
       if (cap) {
@@ -225,7 +251,15 @@ export default function GameScreen({ accountId, character, color, name, onExit }
       last = now
       if (window.devicePixelRatio !== dpr) fit()
 
-      if (!pausedRef.current && !game.over) {
+      // Daño hecho al empezar cada uno de los últimos segundos (para el DPS)
+      const second = Math.floor(game.clock)
+      if (second !== dpsSecond) {
+        dpsSecond = second
+        dpsSamples.push(game.damageDone)
+        if (dpsSamples.length > DPS_WINDOW + 1) dpsSamples.shift()
+      }
+
+      if (!pausedRef.current && !menuRef.current && !game.over) {
         const move = moveKeys(getSettings().keys)
         const held = (a: ActionId) => Number(move[a].some((code) => keys.has(code)))
         const dx = held('right') - held('left')
@@ -281,6 +315,8 @@ export default function GameScreen({ accountId, character, color, name, onExit }
         }
       }
 
+      // Con el tablero abierto se redibuja siempre (aunque la partida esté quieta eligiendo mejora)
+      if (boardRef.current) dirty = true
       if (dirty) {
         dirty = false
         draw(ctx, game, sprites)
@@ -311,6 +347,21 @@ export default function GameScreen({ accountId, character, color, name, onExit }
             drawMinimap(mctx, game, size, dpr)
           }
         }
+        const big = bigMapRef.current
+        if (boardRef.current && big && fpsFrames % MINIMAP_EVERY === 0) {
+          const bctx = big.getContext('2d')
+          const w = big.clientWidth
+          const h = big.clientHeight
+          if (bctx && w && h) {
+            if (big.width !== Math.round(w * dpr)) big.width = Math.round(w * dpr)
+            if (big.height !== Math.round(h * dpr)) big.height = Math.round(h * dpr)
+            drawBigMap(bctx, game, w, h, dpr)
+          }
+          if (killsRef.current) killsRef.current.textContent = String(game.kills)
+          const span = Math.min(game.clock, DPS_WINDOW)
+          const from = dpsSamples.length > DPS_WINDOW ? dpsSamples[0] : 0
+          if (dpsRef.current) dpsRef.current.textContent = (span > 0 ? (game.damageDone - from) / span : 0).toFixed(1).replace('.', ',')
+        }
         const next = xpForNext(p.level)
         const xp = `${Math.floor(p.xp)} / ${next}`
         if (xp !== shownXp) {
@@ -335,6 +386,11 @@ export default function GameScreen({ accountId, character, color, name, onExit }
     }
   }, [accountId, character, color])
 
+  // Al abrir un menú se sueltan las teclas y se cierra el tablero
+  useEffect(() => {
+    if (menuOpen) setBoard(false)
+  }, [menuOpen])
+
   // El aviso de color nuevo se va solo
   useEffect(() => {
     if (!notice) return
@@ -353,7 +409,7 @@ export default function GameScreen({ accountId, character, color, name, onExit }
 
   const moveTo = (event: React.PointerEvent<HTMLCanvasElement>) => {
     const game = gameRef.current
-    if (!game || game.over || game.choices || pausedRef.current) return
+    if (!game || game.over || game.choices || pausedRef.current || menuRef.current) return
     const rect = event.currentTarget.getBoundingClientRect()
     game.target = { x: event.clientX - rect.left + game.camera.x, y: event.clientY - rect.top + game.camera.y }
   }
@@ -386,6 +442,42 @@ export default function GameScreen({ accountId, character, color, name, onExit }
           <span>{name}</span>
         </div>
       </div>
+      {board && (
+        <div className="game-board" aria-label="Tablero (Tab)">
+          <table className="game-board-stats">
+            <thead>
+              <tr>
+                <th>Jugador</th>
+                <th>Kills</th>
+                <th>DPS</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>
+                  {name} <small>{CHARACTERS.find((c) => c.id === character)?.name}</small>
+                </td>
+                <td ref={killsRef}>{gameRef.current?.kills ?? 0}</td>
+                <td ref={dpsRef}>0,0</td>
+              </tr>
+            </tbody>
+          </table>
+          <canvas ref={bigMapRef} className="game-board-map" />
+          {/* Chico, apagado y sin atajo a propósito: salir no tiene que pasar sin querer */}
+          <button
+            type="button"
+            className="game-board-exit"
+            tabIndex={-1}
+            onClick={() => {
+              pausedRef.current = true
+              setPaused(true)
+              setBoard(false)
+            }}
+          >
+            Salir de la partida
+          </button>
+        </div>
+      )}
       {paused && (
         <div className="modal-backdrop game-pause-backdrop" role="presentation">
           <div className="modal game-pause-modal" role="dialog" aria-modal="true" aria-labelledby="game-pause-title">
