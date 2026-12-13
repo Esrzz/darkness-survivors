@@ -84,7 +84,7 @@ export const SOUNDS: Record<SoundId, SoundDef> = {
   oleada: { files: sfx('oleada'), volume: 0.6 },
   'jugador-herido': { files: sfx('herido-hombre', 3), volume: 0.5, gap: 1.7, voices: 1 },
   'jugadora-herida': { files: sfx('herida-mujer', 3), volume: 0.5, gap: 1.7, voices: 1 },
-  paso: { files: sfx('paso'), volume: 0.12, gap: 0.2, voices: 1, pitch: 0.1 },
+  paso: { files: sfx('paso'), volume: 0.045, gap: 0.2, voices: 1, pitch: 0.08 },
   derrota: { files: sfx('derrota'), volume: 0.8 },
   gema: { files: sfx('gema', 4), volume: 0.2, gap: 0.04, voices: 3, pitch: 0.06 },
   nivel: { files: sfx('nivel'), volume: 0.7 },

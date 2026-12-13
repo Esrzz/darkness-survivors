@@ -18,7 +18,7 @@ const PLAYER_WIDTH = 52
 const PLAYER_HEIGHT = 72
 const PLAYER_AXIS = 34
 const PLAYER_FEET = 28
-const WALK_FPS = 12
+export const WALK_FPS = 12
 
 // Las hojas de los enemigos son una fila de 11 cuadros mirando a la derecha. Cada tipo tiene el tamaño de su cuadro en
 // la hoja (frameWidth × frameHeight) y el tamaño con que se dibuja en pantalla (width × height, con el mismo aspecto

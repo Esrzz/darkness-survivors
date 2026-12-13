@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { createGame, devAdvance, devLevelUp, resizeGame, step, xpForNext, type Game } from '../game/engine'
 import type { ActionId, KeyBinds } from '../lib/settings'
 import { getSettings, useSettings } from '../lib/settingsStore'
-import { createSprites, draw, drawBigMap, drawMinimap } from '../game/render'
+import { createSprites, draw, drawBigMap, drawMinimap, WALK_FPS } from '../game/render'
 import { COLOR_UNLOCK_LEVEL, discoverEnemies, unlockNextColor } from '../lib/progress'
 import { COLORS } from '../lib/color'
 import { playMusic, playSound, preloadSounds } from '../lib/audio'
-import { CHARACTERS, loadPlayerSheet } from '../game/sprite'
+import { CHARACTERS, loadPlayerSheet, WALK_FRAMES } from '../game/sprite'
 import { applyChoice, type Choice } from '../game/upgrades'
 import GameSlots, { slotsOf, type Slots } from './GameSlots'
 
@@ -41,8 +41,8 @@ const MINIMAP_SIZE = 170
 /** El minimapa se redibuja cada tantos cuadros: alcanza y ahorra */
 const MINIMAP_EVERY = 3
 const MINIMAP_KEY = 'ds-minimap'
-/** Segundos entre un paso y el siguiente al caminar */
-const STEP_EVERY = 0.34
+/** Cuadros de la animación de caminar por cada paso: el ciclo de 10 cuadros tiene 2 pasos */
+const STEP_FRAMES = WALK_FRAMES / 2
 /** El DPS del tablero es el promedio de los últimos tantos segundos */
 const DPS_WINDOW = 10
 
@@ -118,7 +118,7 @@ export default function GameScreen({ accountId, character, color, name, menuOpen
     let shownRevision = 0
     let shownSeen = 0
     let colorUnlocked = false
-    let stepTimer = 0
+    let lastStep = -1
     preloadSounds()
     playMusic('pradera')
     let shownSeconds = -1
@@ -266,12 +266,10 @@ export default function GameScreen({ accountId, character, color, name, menuOpen
         const dy = held('down') - held('up')
         step(game, dx, dy, dt)
         dirty = true
-        // Pasos: uno cada tanto mientras camina
-        stepTimer = game.player.moving ? stepTimer - dt : 0
-        if (stepTimer <= 0 && game.player.moving) {
-          stepTimer = STEP_EVERY
-          playSound('paso')
-        }
+        // Pasos: van con la animación de caminar (un ciclo son 2 pasos), uno cada vez que se completa medio ciclo
+        const stepIndex = Math.floor((game.clock * WALK_FPS) / STEP_FRAMES)
+        if (game.player.moving && stepIndex !== lastStep) playSound('paso')
+        lastStep = game.player.moving ? stepIndex : -1
         if (game.over) {
           keys.clear()
           setOver(true)
