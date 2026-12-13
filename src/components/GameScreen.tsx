@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createGame, devAdvance, devLevelUp, resizeGame, step, xpForNext, type Game } from '../game/engine'
+import { useSettings } from '../lib/settingsStore'
 import { createSprites, draw } from '../game/render'
 import { loadPlayerSheet } from '../game/sprite'
 import { applyChoice, type Choice } from '../game/upgrades'
@@ -22,6 +23,8 @@ export default function GameScreen({ character, color, name, onExit }: Props) {
   const xpTextRef = useRef<HTMLSpanElement>(null)
   const timerRef = useRef<HTMLDivElement>(null)
   const identityRef = useRef<HTMLDivElement>(null)
+  const fpsRef = useRef<HTMLDivElement>(null)
+  const { showFps } = useSettings().video
   const gameRef = useRef<Game | null>(null)
   const pausedRef = useRef(false)
   const [paused, setPaused] = useState(false)
@@ -137,7 +140,16 @@ export default function GameScreen({ character, color, name, onExit }: Props) {
     let shownChoices: Choice[] | null = null
     let frame = 0
     let last = performance.now()
+    // Cuadros dibujados desde la última vez que se actualizó el contador
+    let fpsFrames = 0
+    let fpsSince = last
     const tick = (now: number) => {
+      fpsFrames++
+      if (now - fpsSince >= 500) {
+        if (fpsRef.current) fpsRef.current.textContent = `${Math.round((fpsFrames * 1000) / (now - fpsSince))} FPS`
+        fpsFrames = 0
+        fpsSince = now
+      }
       const dt = Math.min((now - last) / 1000, MAX_DT)
       last = now
       if (window.devicePixelRatio !== dpr) fit()
@@ -228,6 +240,7 @@ export default function GameScreen({ character, color, name, onExit }: Props) {
         <span ref={xpTextRef} className="game-xp-text" />
       </div>
       <div ref={timerRef} className="game-timer" aria-label="Tiempo de partida">0:00</div>
+      {showFps && <div ref={fpsRef} className="game-fps" />}
       <GameSlots weapons={slots.weapons} passives={slots.passives} />
       <div ref={identityRef} className="game-identity">
         <div className="game-player-identity">

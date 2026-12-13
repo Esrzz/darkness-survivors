@@ -102,13 +102,11 @@ export function slashStats(level: number): { interval: number; damage: number } 
   return { interval: Math.max(SLASH_MIN_INTERVAL, SLASH.interval * 0.92 ** n), damage: SLASH.damage + Math.floor(n / 3) }
 }
 
-/** Arco: apunta sola al enemigo más cercano y atraviesa enemigos hasta gastar todo su daño. */
+/** Arco: apunta sola al enemigo más cercano de los que se ven en pantalla y atraviesa enemigos hasta gastar todo su daño. */
 export const ARCO = {
-  interval: 1.4,
+  interval: 1.8,
   damage: 1,
-  speed: 1500,
-  /** Solo dispara si hay un enemigo a esta distancia o menos */
-  range: 560,
+  speed: 900,
   radius: 8,
   /** Separación entre flechas cuando salen varias juntas (radianes) */
   spread: 0.14,

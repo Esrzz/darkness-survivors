@@ -78,8 +78,6 @@ export interface Projectile {
   angle: number
   /** Daño que le queda: cada golpe gasta lo que le saca al enemigo y, al agotarse, la flecha desaparece */
   damage: number
-  /** Píxeles que vuela como mínimo; después desaparece apenas sale de la pantalla */
-  left: number
   /** Ya golpeados: no los golpea dos veces */
   hit: Enemy[]
 }
@@ -307,10 +305,10 @@ function updateSwings(game: Game): void {
   }
 }
 
-/** La flecha sale hacia el enemigo más cercano que esté a tiro; si salen varias, en abanico. */
+/** La flecha sale hacia el enemigo más cercano de los que se ven; si salen varias, en abanico. */
 function fireArco(game: Game, weapon: Weapon, bonus: Bonus): boolean {
   const p = game.player
-  const target = pickTarget(game, (enemy) => (enemy.x - p.x) ** 2 + (enemy.y - p.y) ** 2 < ARCO.range * ARCO.range)
+  const target = pickVisibleTarget(game)
   if (!target) return false
   const stats = arcoStats(weapon.level)
   weapon.cooldown += stats.interval * bonus.cooldown
@@ -326,7 +324,6 @@ function fireArco(game: Game, weapon: Weapon, bonus: Bonus): boolean {
       vy: Math.sin(angle) * ARCO.speed,
       angle,
       damage: stats.damage * bonus.damage,
-      left: ARCO.range,
       hit: [],
     })
   }
@@ -377,7 +374,7 @@ function incomingDamage(game: Game): Map<Enemy, number> {
 
   for (const d of game.projectiles) {
     let budget = d.damage
-    for (const enemy of along(d.x, d.y, d.angle, Math.max(d.left, Math.hypot(game.width, game.height)), ARCO.radius, d.hit)) {
+    for (const enemy of along(d.x, d.y, d.angle, Math.hypot(game.width, game.height), ARCO.radius, d.hit)) {
       if (budget <= 1e-9) break
       const dealt = Math.min(budget, hpLeft(enemy))
       add(enemy, dealt)
@@ -433,9 +430,13 @@ function pickTarget(game: Game, valid: (enemy: Enemy) => boolean): Enemy | null 
 }
 
 /** El kunai elige el enemigo más cercano de los que se ven y deja en cola los kunais que salen, uno tras otro, hacia él. */
+/** Cuánto puede estar el centro de un enemigo fuera de la pantalla y ya contar como visible (su dibujo ya asoma) */
+const VISIBLE_MARGIN = 20
+
 function pickVisibleTarget(game: Game): Enemy | null {
   const { x: left, y: top } = game.camera
-  return pickTarget(game, (enemy) => enemy.x >= left && enemy.x <= left + game.width && enemy.y >= top && enemy.y <= top + game.height)
+  const m = VISIBLE_MARGIN
+  return pickTarget(game, (enemy) => enemy.x >= left - m && enemy.x <= left + game.width + m && enemy.y >= top - m && enemy.y <= top + game.height + m)
 }
 
 function fireKunai(game: Game, weapon: Weapon, bonus: Bonus): boolean {
@@ -574,8 +575,7 @@ function moveProjectiles(game: Game, dt: number): void {
     }
     d.x += sx
     d.y += sy
-    d.left -= length
-    if (d.damage > 1e-9 && (d.left > 0 || !outOfView(game, d.x, d.y))) list[kept++] = d
+    if (d.damage > 1e-9 && !outOfView(game, d.x, d.y)) list[kept++] = d
   }
   list.length = kept
   reap(game)
