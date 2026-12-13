@@ -93,7 +93,7 @@ export const SIGILO = {
   /** Radio a lo ancho en el primer nivel */
   radius: 58,
   /** Cuánto crece cada 3 niveles */
-  radiusStep: 18,
+  radiusStep: 42,
   /** El círculo se ve en perspectiva: su alto es este tanto de su ancho (también para medir a quién alcanza) */
   squash: 0.65,
   /** Del centro del jugador al centro del círculo, hacia abajo (sus pies) */
