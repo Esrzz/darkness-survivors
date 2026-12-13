@@ -28,7 +28,7 @@ export interface Swing {
 
 /**
  * Kunai: vuela hacia el enemigo más cercano de los que se ven, pasa un largo de kunai del primero que toca, da la vuelta hacia el jugador y
- * sigue de largo hasta perderse. Pega a todo lo que cruza, al ir y al volver. Si salen varios, salen en cola y cada uno
+ * sigue de largo hasta salir de la pantalla. Pega a todo lo que cruza, al ir y al volver. Si salen varios, salen en cola y cada uno
  * elige blanco al salir.
  */
 export const KUNAI = {
@@ -39,8 +39,6 @@ export const KUNAI = {
   delay: 0.1,
   /** Cuánto pasa del primer enemigo que toca antes de volver, en píxeles (un largo de kunai) */
   overshoot: 42,
-  /** Cuánto sigue de largo después de pasar por el jugador, en píxeles */
-  beyond: 650,
   /** Radio de golpe del kunai (más el del enemigo) */
   radius: 10,
 }
@@ -73,7 +71,7 @@ export interface Kunai {
   speed: number
   damage: number
   phase: 'out' | 'back'
-  /** Píxeles que le quedan por recorrer en este tramo */
+  /** Píxeles que le quedan por recorrer en este tramo (de vuelta: hasta el jugador; después sigue hasta salir de la pantalla) */
   left: number
   /** Enemigos ya golpeados en este tramo */
   hit: object[]

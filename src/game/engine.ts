@@ -251,6 +251,12 @@ function spawnWave(game: Game, number: number): void {
   }
 }
 
+/** ¿El punto ya salió de lo que se ve (con un margen)? */
+function outOfView(game: Game, x: number, y: number): boolean {
+  const { x: left, y: top } = game.camera
+  return x < left - SPAWN_MARGIN || x > left + game.width + SPAWN_MARGIN || y < top - SPAWN_MARGIN || y > top + game.height + SPAWN_MARGIN
+}
+
 /** Saca de la partida a los enemigos sin vida y suelta sus gemas. */
 function reap(game: Game): void {
   const enemies = game.enemies
@@ -388,14 +394,14 @@ function incomingDamage(game: Game): Map<Enemy, number> {
         if (enemy.hp > 0 && ahead >= 0 && aside <= ENEMY_RADIUS + KUNAI.radius - PREDICT_SLACK) range = Math.min(range, ahead + KUNAI.overshoot)
       }
     }
-    for (const enemy of along(k.x, k.y, k.angle, range, KUNAI.radius, k.hit)) add(enemy, k.damage)
+    for (const enemy of along(k.x, k.y, k.angle, k.phase === 'out' ? range : Math.max(k.left, Math.hypot(game.width, game.height)), KUNAI.radius, k.hit)) add(enemy, k.damage)
     if (k.phase !== 'out') continue
     // La vuelta: desde donde va a girar, hacia donde está el jugador
     const x = k.x + Math.cos(k.angle) * range
     const y = k.y + Math.sin(k.angle) * range
     const dx = p.x - x
     const dy = p.y + SLASH.originY - y
-    for (const enemy of along(x, y, Math.atan2(dy, dx), Math.hypot(dx, dy) + KUNAI.beyond, KUNAI.radius, [])) add(enemy, k.damage)
+    for (const enemy of along(x, y, Math.atan2(dy, dx), Math.hypot(dx, dy) + Math.hypot(game.width, game.height), KUNAI.radius, [])) add(enemy, k.damage)
   }
   return pending
 }
@@ -495,10 +501,10 @@ function updateKunais(game: Game, dt: number): void {
       const dy = p.y + SLASH.originY - k.y
       k.phase = 'back'
       k.angle = Math.atan2(dy, dx)
-      k.left = Math.hypot(dx, dy) + KUNAI.beyond
+      k.left = Math.hypot(dx, dy)
       k.hit = []
     }
-    if (k.left > 0) game.kunais[kept++] = k
+    if (k.left > 0 || (k.phase === 'back' && !outOfView(game, k.x, k.y))) game.kunais[kept++] = k
   }
   game.kunais.length = kept
   reap(game)
@@ -542,7 +548,6 @@ function updateStrikes(game: Game): void {
  */
 function moveProjectiles(game: Game, dt: number): void {
   const list = game.projectiles
-  const { x: left, y: top } = game.camera
   const reach = ENEMY_RADIUS + ARCO.radius
   let kept = 0
   for (let i = 0; i < list.length; i++) {
@@ -570,8 +575,7 @@ function moveProjectiles(game: Game, dt: number): void {
     d.x += sx
     d.y += sy
     d.left -= length
-    const outside = d.x < left - SPAWN_MARGIN || d.x > left + game.width + SPAWN_MARGIN || d.y < top - SPAWN_MARGIN || d.y > top + game.height + SPAWN_MARGIN
-    if (d.damage > 1e-9 && (d.left > 0 || !outside)) list[kept++] = d
+    if (d.damage > 1e-9 && (d.left > 0 || !outOfView(game, d.x, d.y))) list[kept++] = d
   }
   list.length = kept
   reap(game)
