@@ -142,9 +142,10 @@ export default function SettingsModal({ onClose, onPassword, onMoveAnything }: P
 
               <div className="st-row">
                 <div className="st-label">
-                  <span>Mostrar FPS en pantalla</span>
-                  <Toggle on={settings.video.showFps} label="Mostrar FPS" onChange={() => updateSettings((s) => void (s.video.showFps = !s.video.showFps))} />
+                  <span>Métricas en partida</span>
+                  <Toggle on={settings.video.showFps} label="Métricas en partida" onChange={() => updateSettings((s) => void (s.video.showFps = !s.video.showFps))} />
                 </div>
+                <p className="st-hint">Cuadros por segundo y, jugando en red, la demora (ping) con los demás.</p>
               </div>
             </>
           )}

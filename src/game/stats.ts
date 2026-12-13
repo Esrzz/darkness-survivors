@@ -1,0 +1,28 @@
+// Estadísticas actuales de un jugador para el tablero (Tab): su personaje, lo que ganó por nivel y sus pasivas, con las
+// mismas cuentas que usa la partida (ver `step` en engine.ts).
+import { growthAt, statsOf } from './characters'
+import { CRIT_MULTIPLIER, GEM_MAGNET, maxHealth, PLAYER_SPEED, type Player } from './engine'
+import { passiveBonus } from './upgrades'
+
+const pct = (v: number) => `${Math.round(v * 100)} %`
+const num = (v: number) => v.toLocaleString('es-AR', { maximumFractionDigits: 1 })
+
+/** Filas [nombre, valor] */
+export function playerStats(p: Player): [string, string][] {
+  const character = statsOf(p.character)
+  const growth = growthAt(p.character, p.level)
+  const bonus = passiveBonus(p.passives)
+  return [
+    ['Nivel', String(p.level)],
+    ['Vida', `${Math.ceil(p.health)} / ${maxHealth(p)}`],
+    ['Regeneración', `${num(bonus.regen)} por segundo`],
+    ['Velocidad', `${Math.round(PLAYER_SPEED * character.speed * bonus.speed)}`],
+    ['Velocidad de ataque', pct(character.attackSpeed / bonus.cooldown)],
+    ['Daño', pct(bonus.damage)],
+    ['Crítico', `${num(growth.crit * 100)} % (×${CRIT_MULTIPLIER})`],
+    ['Área', pct(bonus.size * (1 + growth.area))],
+    ['Velocidad de proyectil', pct(bonus.shot * (1 + growth.shot))],
+    ['Proyectiles extra', `+${bonus.extra}`],
+    ['Imán', `${Math.round(GEM_MAGNET * bonus.magnet)} px`],
+  ]
+}

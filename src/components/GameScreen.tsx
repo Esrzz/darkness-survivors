@@ -13,6 +13,7 @@ import { applyChoice, type Choice } from '../game/upgrades'
 import { applySnapshot, decodeSnapshot, encodeSnapshot, makeSnapshot, Smoother, type GuestMessage, type HostMessage, type Snapshot } from '../game/netsync'
 import type { NetSession } from './RoomModal'
 import GameSlots, { slotsOf, type Slots } from './GameSlots'
+import { playerStats } from '../game/stats'
 
 interface Props {
   accountId: string
@@ -117,6 +118,7 @@ export default function GameScreen({ accountId, character, color, name, net, men
   const boardRef = useRef(false)
   boardRef.current = board
   const [boardRows, setBoardRows] = useState<BoardRow[]>([])
+  const [myStats, setMyStats] = useState<[string, string][]>([])
   const bigMapRef = useRef<HTMLCanvasElement>(null)
   /** En red, el invitado avisa cuando abre o cierra un menú (para la pausa compartida) */
   const sendMenuRef = useRef<(open: boolean) => void>(() => undefined)
@@ -205,6 +207,8 @@ export default function GameScreen({ accountId, character, color, name, net, men
     let lastInputAt = 0
     /** Invitado: demora de ida y vuelta con el anfitrión (segundos), cuándo se midió por última vez y gemas recién juntadas */
     let rtt: number | null = null
+    /** Anfitrión: demora con cada invitado (segundos) */
+    const guestRtt = new Map<string, number>()
     let lastPing = 0
     const taken: { x: number; y: number; at: number }[] = []
     const smoother = new Smoother()
@@ -219,6 +223,10 @@ export default function GameScreen({ accountId, character, color, name, net, men
         onChange: () => undefined,
         onMessage: (from, data) => {
           if (isGuest) {
+            if (!(data instanceof ArrayBuffer) && (data as HostMessage)?.t === 'ping') {
+              net.mesh.send(from, { t: 'pong', c: (data as HostMessage).c } satisfies GuestMessage)
+              return
+            }
             if (!(data instanceof ArrayBuffer) && (data as HostMessage)?.t === 'pong') {
               const sample = (performance.now() - (data as HostMessage).c) / 1000
               rtt = rtt === null ? sample : rtt * 0.8 + sample * 0.2
@@ -265,6 +273,10 @@ export default function GameScreen({ accountId, character, color, name, net, men
             else menus.delete(from)
           } else if (msg.t === 'ping') {
             net.mesh.send(from, { t: 'pong', c: msg.c } satisfies HostMessage)
+          } else if (msg.t === 'pong') {
+            const sample = (performance.now() - msg.c) / 1000
+            const before = guestRtt.get(from)
+            guestRtt.set(from, before === undefined ? sample : before * 0.8 + sample * 0.2)
           }
         },
         onClose: (id) => {
@@ -398,7 +410,11 @@ export default function GameScreen({ accountId, character, color, name, net, men
       }
       fpsFrames++
       if (now - fpsSince >= 500) {
-        if (fpsRef.current) fpsRef.current.textContent = `${Math.round((fpsFrames * 1000) / (now - fpsSince))} FPS`
+        if (fpsRef.current) {
+          // Métricas en partida: cuadros por segundo y, en red, la demora (el anfitrión ve la del invitado más lejano)
+          const ping = isGuest ? rtt : guestRtt.size ? Math.max(...guestRtt.values()) : null
+          fpsRef.current.textContent = `${Math.round((fpsFrames * 1000) / (now - fpsSince))} FPS` + (net ? ` · ${ping === null ? '…' : Math.round(ping * 1000)} ms` : '')
+        }
         fpsFrames = 0
         fpsSince = now
       }
@@ -481,6 +497,11 @@ export default function GameScreen({ accountId, character, color, name, net, men
         }
         game.sounds.length = 0
         // Fotos para los invitados
+        // Demora con cada invitado: un ping por segundo (para las métricas en partida)
+        if (net && now - lastPing > PING_EVERY) {
+          lastPing = now
+          net.mesh.broadcast({ t: 'ping', c: now } satisfies HostMessage)
+        }
         // Fotos para los invitados: al ritmo pedido aunque los cuadros no caigan justo (se recupera el atraso, sin acumularlo)
         if (net && now - lastSnapshot >= SNAPSHOT_EVERY - 1) {
           lastSnapshot = Math.max(lastSnapshot + SNAPSHOT_EVERY, now - SNAPSHOT_EVERY)
@@ -591,6 +612,7 @@ export default function GameScreen({ accountId, character, color, name, net, men
             if (big.height !== Math.round(h * dpr)) big.height = Math.round(h * dpr)
             drawBigMap(bctx, game, w, h, dpr)
           }
+          setMyStats(playerStats(game.player))
           const span = Math.min(game.clock, DPS_WINDOW)
           setBoardRows(
             game.players.map((q) => {
@@ -727,6 +749,7 @@ export default function GameScreen({ accountId, character, color, name, net, men
       </div>
       {board && (
         <div className="game-board" aria-label="Tablero (Tab)">
+          <div className="game-board-top">
           <table className="game-board-stats">
             <thead>
               <tr>
@@ -747,6 +770,23 @@ export default function GameScreen({ accountId, character, color, name, net, men
               ))}
             </tbody>
           </table>
+          {/* Estadísticas actuales del personaje propio */}
+          <table className="game-board-stats game-board-me">
+            <thead>
+              <tr>
+                <th colSpan={2}>{CHARACTERS.find((c) => c.id === character)?.name ?? name}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {myStats.map(([label, value]) => (
+                <tr key={label}>
+                  <td>{label}</td>
+                  <td>{value}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          </div>
           <canvas ref={bigMapRef} className="game-board-map" />
           {/* Chico, apagado y sin atajo a propósito: salir no tiene que pasar sin querer */}
           <button

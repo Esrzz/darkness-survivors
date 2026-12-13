@@ -354,11 +354,12 @@ export type GuestMessage =
   | { t: 'pick'; i: number }
   /** Abrió o cerró un menú (cuenta para la pausa compartida) */
   | { t: 'menu'; open: boolean }
-  /** Para medir la demora: el anfitrión lo devuelve tal cual como `pong` */
+  /** Para medir la demora: quien lo recibe lo devuelve tal cual como `pong` (lo usan los dos lados) */
   | { t: 'ping'; c: number }
+  | { t: 'pong'; c: number }
 
 /** Del anfitrión al invitado, aparte de las fotos */
-export type HostMessage = { t: 'pong'; c: number }
+export type HostMessage = { t: 'pong'; c: number } | { t: 'ping'; c: number }
 
 // ---------- Fotos en binario ----------
 // La foto viaja como bytes: un JSON chico con los jugadores y el estado general, y después los enemigos, las gemas y los

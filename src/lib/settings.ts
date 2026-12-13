@@ -51,7 +51,7 @@ export const HUD_PARTS: { id: HudPart; label: string }[] = [
   { id: 'experiencia', label: 'Experiencia' },
   { id: 'minimapa', label: 'Minimapa' },
   { id: 'reloj', label: 'Reloj' },
-  { id: 'fps', label: 'FPS' },
+  { id: 'fps', label: 'Métricas' },
 ]
 /** Lugar de una parte del HUD: su centro, en fracción del ancho y del alto de la pantalla (0 a 1), y su escala. */
 export interface HudSpot {

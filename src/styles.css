@@ -412,7 +412,7 @@ img { -webkit-user-drag: none; }
 .hud-editor-bar span { color: var(--muted); font-size: 15px; }
 .hud-editor-actions { display: flex; gap: 10px; }
 .game-minimap.hidden { display: none; }
-.game-fps { top: auto; bottom: 10px; }
+.game-fps { top: auto; bottom: 10px; right: auto; left: 12px; }
 .game-notice {
   position: absolute; z-index: 5; top: 76px; left: 50%; transform: translateX(-50%); padding: 4px 16px; pointer-events: none;
   background: rgba(14, 11, 12, 0.78); border: 1px solid #8a6a2a;
@@ -490,3 +490,8 @@ img { -webkit-user-drag: none; }
 /* Aviso arriba en la partida en red (pausa compartida, alguien que se fue) */
 .game-net-note { position: absolute; z-index: 5; top: 34px; left: 50%; transform: translateX(-50%); padding: 4px 12px; font-size: 15px; color: #f6ead0; background: rgba(20, 16, 12, 0.85); border: 1px solid rgba(200, 170, 110, 0.6); pointer-events: none; }
 .btn.small { padding: 4px 10px; font-size: 13px; }
+
+/* Tablero (Tab): jugadores y, al lado, las estadísticas del personaje propio */
+.game-board-top { display: flex; align-items: flex-start; gap: 16px; flex-wrap: wrap; justify-content: center; }
+.game-board-me { min-width: 260px; }
+.game-board-me th { text-align: left; }
