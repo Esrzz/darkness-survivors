@@ -39,6 +39,7 @@ async function iceServers(env: Env): Promise<unknown[]> {
       method: 'POST',
       headers: { Authorization: `Bearer ${env.TURN_KEY_API_TOKEN}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ ttl: TURN_TTL }),
+      signal: AbortSignal.timeout(3000),
     })
     if (!res.ok) return STUN
     const data = (await res.json()) as { iceServers?: { urls: string | string[]; username?: string; credential?: string } | { urls: string | string[]; username?: string; credential?: string }[] }

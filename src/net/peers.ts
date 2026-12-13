@@ -13,7 +13,8 @@ const STUN: RTCIceServer[] = [{ urls: 'stun:stun.cloudflare.com:3478' }]
  */
 let iceServers: Promise<RTCIceServer[]> | null = null
 function getIceServers(): Promise<RTCIceServer[]> {
-  iceServers ??= fetch('/api/ice')
+  // Con tope de espera: si el Worker no contesta, no se queda "Conectando…" para siempre
+  iceServers ??= fetch('/api/ice', { signal: AbortSignal.timeout(4000) })
     .then((res) => (res.ok ? (res.json() as Promise<{ iceServers?: RTCIceServer[] }>) : { iceServers: [] }))
     .then((data) => (data.iceServers?.length ? data.iceServers : STUN))
     .catch(() => STUN)
@@ -34,6 +35,10 @@ interface Peer {
   ready: Promise<void>
 }
 
+/** Reintentos del anfitrión cuando una conexión falla, y la espera entre ellos (crece con cada intento) */
+const MAX_RETRIES = 4
+const RETRY_DELAY = 1500
+
 export interface MeshHandlers {
   onChange: () => void
   onMessage: (from: string, msg: unknown) => void
@@ -45,6 +50,9 @@ export class Mesh {
   readonly hostId: string
   private link: RoomLink
   private peers = new Map<string, Peer>()
+  /** Jugadores de la sala (para reintentar con los que siguen) y reintentos hechos con cada uno */
+  private roster: string[] = []
+  private retries = new Map<string, number>()
   handlers: MeshHandlers
 
   constructor(link: RoomLink, myId: string, hostId: string, handlers: MeshHandlers) {
@@ -68,6 +76,7 @@ export class Mesh {
   /** El anfitrión se conecta con los invitados nuevos y corta con los que se fueron. */
   sync(ids: string[]): void {
     if (!this.isHost) return
+    this.roster = ids
     for (const id of ids) if (id !== this.myId && !this.peers.has(id)) void this.call(id)
     for (const id of [...this.peers.keys()]) if (!ids.includes(id)) this.drop(id)
   }
@@ -79,6 +88,10 @@ export class Mesh {
     if (!peer) {
       // Solo el anfitrión llama: un invitado acepta la llamada del anfitrión y nada más
       if (this.isHost || from !== this.hostId || !('sdp' in signal)) return
+      peer = await this.create(from)
+    } else if (!this.isHost && 'sdp' in signal && signal.sdp.type === 'offer' && peer.pc?.remoteDescription) {
+      // El anfitrión volvió a llamar (reintento): se empieza de cero con una conexión nueva
+      this.drop(from)
       peer = await this.create(from)
     }
     await peer.ready
@@ -134,7 +147,17 @@ export class Mesh {
     }
     pc.ondatachannel = (event) => this.attach(id, peer, event.channel)
     pc.onconnectionstatechange = () => {
-      if (pc.connectionState === 'failed' || pc.connectionState === 'closed') this.drop(id)
+      if (pc.connectionState !== 'failed' && pc.connectionState !== 'closed') return
+      if (this.peers.get(id)?.pc !== pc) return
+      this.drop(id)
+      // El anfitrión reintenta unas veces con los que siguen en la sala (una red que tarda o un corte corto)
+      const tries = this.retries.get(id) ?? 0
+      if (this.isHost && pc.connectionState === 'failed' && tries < MAX_RETRIES) {
+        this.retries.set(id, tries + 1)
+        window.setTimeout(() => {
+          if (this.roster.includes(id) && !this.peers.has(id)) void this.call(id)
+        }, RETRY_DELAY * (tries + 1))
+      }
     }
     return peer
   }
@@ -154,6 +177,7 @@ export class Mesh {
       const open = peer.ctrl?.readyState === 'open' && peer.fast?.readyState === 'open'
       if (open !== peer.open) {
         peer.open = open
+        if (open) this.retries.delete(id)
         this.handlers.onChange()
       }
     }
