@@ -304,15 +304,7 @@ function updateSwings(game: Game): void {
 /** La flecha sale hacia el enemigo más cercano que esté a tiro; si salen varias, en abanico. */
 function fireArco(game: Game, weapon: Weapon, bonus: Bonus): boolean {
   const p = game.player
-  let target: Enemy | null = null
-  let best = ARCO.range * ARCO.range
-  for (const enemy of game.enemies) {
-    const d = (enemy.x - p.x) ** 2 + (enemy.y - p.y) ** 2
-    if (d < best) {
-      best = d
-      target = enemy
-    }
-  }
+  const target = pickTarget(game, (enemy) => (enemy.x - p.x) ** 2 + (enemy.y - p.y) ** 2 < ARCO.range * ARCO.range)
   if (!target) return false
   const stats = arcoStats(weapon.level)
   weapon.cooldown += stats.interval * bonus.cooldown
@@ -335,20 +327,72 @@ function fireArco(game: Game, weapon: Weapon, bonus: Bonus): boolean {
   return true
 }
 
-/** El kunai elige el enemigo más cercano de los que se ven y deja en cola los kunais que salen, uno tras otro, hacia él. */
-function fireKunai(game: Game, weapon: Weapon, bonus: Bonus): boolean {
-  const p = game.player
-  const { x: left, y: top } = game.camera
-  let target: Enemy | null = null
-  let best = Infinity
-  for (const enemy of game.enemies) {
-    if (enemy.hp <= 0 || enemy.x < left || enemy.x > left + game.width || enemy.y < top || enemy.y > top + game.height) continue
-    const d = (enemy.x - p.x) ** 2 + (enemy.y - p.y) ** 2
-    if (d < best) {
-      best = d
-      target = enemy
+/**
+ * Cuánto daño ya viene en camino hacia cada enemigo: las flechas y kunais en vuelo (que reparten su daño, en el orden en
+ * que cruzan a los enemigos de su trayectoria, como al pegar de verdad) y los kunais en cola que lo tienen de blanco.
+ */
+function incomingDamage(game: Game): Map<Enemy, number> {
+  const pending = new Map<Enemy, number>()
+  const flying: { x: number; y: number; angle: number; damage: number; range: number; radius: number; hit: object[] }[] = []
+  for (const d of game.projectiles) flying.push({ x: d.x, y: d.y, angle: d.angle, damage: d.damage, range: Math.hypot(d.vx, d.vy) * d.life, radius: ARCO.radius, hit: d.hit })
+  for (const k of game.kunais) flying.push({ x: k.x, y: k.y, angle: k.angle, damage: k.damage, range: k.left, radius: KUNAI.radius, hit: k.hit })
+  for (const f of flying) {
+    const cos = Math.cos(f.angle)
+    const sin = Math.sin(f.angle)
+    const ahead: { enemy: Enemy; along: number }[] = []
+    for (const enemy of game.enemies) {
+      if (enemy.hp <= 0 || f.hit.includes(enemy)) continue
+      const dx = enemy.x - f.x
+      const dy = enemy.y - f.y
+      const along = dx * cos + dy * sin
+      if (along < 0 || along > f.range) continue
+      if (Math.abs(-dx * sin + dy * cos) <= ENEMY_RADIUS + f.radius) ahead.push({ enemy, along })
+    }
+    ahead.sort((a, b) => a.along - b.along)
+    let budget = f.damage
+    for (const { enemy } of ahead) {
+      if (budget <= 1e-9) break
+      const dealt = Math.min(budget, enemy.hp)
+      pending.set(enemy, (pending.get(enemy) ?? 0) + dealt)
+      budget -= dealt
     }
   }
+  for (const weapon of game.player.weapons) {
+    for (const q of weapon.queue) if (game.enemies.includes(q.target as Enemy)) pending.set(q.target as Enemy, (pending.get(q.target as Enemy) ?? 0) + q.damage)
+  }
+  return pending
+}
+
+/**
+ * Blanco de las armas que apuntan: el enemigo más cercano que cumpla `valid`, saltando a los que ya van a morir por lo que
+ * hay en camino (así el siguiente proyectil va al segundo más cercano). Si todos están condenados, va al más cercano.
+ */
+function pickTarget(game: Game, valid: (enemy: Enemy) => boolean): Enemy | null {
+  const p = game.player
+  const pending = incomingDamage(game)
+  let best: Enemy | null = null
+  let bestDistance = Infinity
+  let nearest: Enemy | null = null
+  let nearestDistance = Infinity
+  for (const enemy of game.enemies) {
+    if (enemy.hp <= 0 || !valid(enemy)) continue
+    const d = (enemy.x - p.x) ** 2 + (enemy.y - p.y) ** 2
+    if (d < nearestDistance) {
+      nearestDistance = d
+      nearest = enemy
+    }
+    if (d < bestDistance && (pending.get(enemy) ?? 0) < enemy.hp) {
+      bestDistance = d
+      best = enemy
+    }
+  }
+  return best ?? nearest
+}
+
+/** El kunai elige el enemigo más cercano de los que se ven y deja en cola los kunais que salen, uno tras otro, hacia él. */
+function fireKunai(game: Game, weapon: Weapon, bonus: Bonus): boolean {
+  const { x: left, y: top } = game.camera
+  const target = pickTarget(game, (enemy) => enemy.x >= left && enemy.x <= left + game.width && enemy.y >= top && enemy.y <= top + game.height)
   if (!target) return false
   const stats = kunaiStats(weapon.level)
   // La espera corre desde que sale el primero: no se espera a que salga el último de la cola
