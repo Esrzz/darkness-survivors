@@ -300,7 +300,6 @@ img { -webkit-user-drag: none; }
 .game-choice .game-choice-text { margin-top: 6px; font: 15.5px/1.35 var(--body); letter-spacing: 0; text-transform: none; text-align: left; color: var(--text); opacity: 0.85; }
 @media (max-width: 600px) {
   .game-field { height: 100dvh; }
-  .game-timer { top: 56px; left: auto; right: 10px; transform: none; }
   .game-slots { --slot: 30px; top: 84px; left: 8px; }
 }
 
@@ -369,18 +368,24 @@ img { -webkit-user-drag: none; }
 .mode-cards { row-gap: 22px; }
 
 /* Panel de armas y pasivas: más grande y con fondo oscuro parejo para que los íconos se lean sobre el pasto */
-.game-slots { --slot: 46px; top: 14px; left: 12px; padding: 5px; background: rgba(12, 9, 8, 0.78); border: 1px solid #6b5536; box-shadow: 0 2px 10px #0008; transform: scale(var(--hud-scale, 1)); transform-origin: top left; }
+.game-slots { --slot: 46px; top: 30px; left: 12px; padding: 5px; background: rgba(12, 9, 8, 0.78); border: 1px solid #6b5536; box-shadow: 0 2px 10px #0008; transform: scale(var(--hud-scale, 1)); transform-origin: top left; }
 .game-slot-row { gap: 4px; }
 .game-slot { border-color: #7a6040; background: rgba(34, 27, 22, 0.95); }
 .game-slot img { width: 90%; height: 90%; }
 .game-slot-level { font-size: 12px; }
 .game-slot-pips i { height: 4px; }
+.game-xp { height: 22px; }
+.game-xp-track { height: 20px; border: 1px solid #2d3a6b; border-top: 0; background: #1b1a22; box-shadow: inset 0 0 6px #000a; }
+.game-xp-fill { background: linear-gradient(180deg, #8fa0e0, #4a5aa8 60%, #33407e); }
+.game-xp-text { top: 24px; }
+/* Nivel adentro de la barra de experiencia, a la derecha (como en Vampire Survivors) */
 .game-level {
-  position: absolute; z-index: 4; top: 12px; right: 14px; padding: 1px 10px; pointer-events: none;
-  color: #f6ead0; font: 700 16px var(--serif); letter-spacing: 0.08em; text-shadow: 0 1px 2px #000, 0 0 6px #000;
-  background: rgba(14, 11, 12, 0.72); border: 1px solid #8a6a2a; font-variant-numeric: tabular-nums;
+  position: absolute; z-index: 1; top: 0; right: 10px; height: 20px; display: flex; align-items: center; pointer-events: none;
+  color: #fff6dc; font: 700 15px var(--serif); letter-spacing: 0.08em; text-shadow: 0 1px 2px #000, 0 0 4px #000; font-variant-numeric: tabular-nums;
 }
-.game-minimap { position: absolute; z-index: 3; top: 46px; right: 14px; border-radius: 50%; pointer-events: none; box-shadow: 0 2px 10px #0009; }
+.game-right { position: absolute; z-index: 3; top: 30px; right: 14px; display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
+.game-right .game-timer { position: static; transform: none; }
+.game-minimap { position: static; border-radius: 50%; box-shadow: 0 2px 10px #0009; }
 .game-minimap.hidden { display: none; }
 .game-fps { top: auto; bottom: 10px; }
 .game-notice {
@@ -412,3 +417,13 @@ img { -webkit-user-drag: none; }
 .unlock-swatch { display: grid; place-items: center; height: 34px; border: 1px solid #e4d4b466; box-shadow: inset 0 0 8px #0008; font-size: 14px; }
 .unlock-swatch.locked { background: #0a0708; border-color: var(--line-soft); opacity: 0.7; }
 .unlock-swatch.base { outline: 1px solid var(--ember); outline-offset: 2px; }
+
+/* Elegir mejora: las armas con tinte rojo y las pasivas con tinte azul, y una etiqueta arriba a la derecha */
+.game-choice { position: relative; }
+.game-choice.weapon { background: linear-gradient(90deg, #3a1416, #1a1411 70%); border-color: #8f3a2a; }
+.game-choice.passive { background: linear-gradient(90deg, #15223a, #1a1411 70%); border-color: #3f5a8a; }
+.game-choice.weapon:hover:not(:disabled) { background: linear-gradient(90deg, #4d1a1c, #251b16 70%); border-color: #d0603e; }
+.game-choice.passive:hover:not(:disabled) { background: linear-gradient(90deg, #1d2e4e, #251b16 70%); border-color: #6f90d0; }
+.game-choice .game-choice-kind { position: absolute; top: 6px; right: 10px; padding: 1px 8px; font: 600 11px var(--serif); letter-spacing: 0.16em; text-transform: uppercase; }
+.game-choice.weapon .game-choice-kind { color: #ffb59a; background: #5a1a14cc; border: 1px solid #a8452f; }
+.game-choice.passive .game-choice-kind { color: #b9d0ff; background: #182a4ccc; border: 1px solid #4f6fae; }

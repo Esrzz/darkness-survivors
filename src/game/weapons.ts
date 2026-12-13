@@ -97,13 +97,16 @@ export const SIGILO = {
   /** El círculo se ve en perspectiva: su alto es este tanto de su ancho (también para medir a quién alcanza) */
   squash: 0.65,
   /** Del centro del jugador al centro del círculo, hacia abajo (sus pies) */
-  offsetY: 20,
+  offsetY: 8,
+  /** Al nivel máximo el círculo crece este tanto más (además del crecimiento de cada 3 niveles) */
+  maxLevelGrowth: 1.3,
+  maxLevel: 8,
 }
 
-/** Lo que mejora el sigilo por nivel: se lanza más seguido, pega 1 más cada 2 niveles y crece cada 3. */
+/** Lo que mejora el sigilo por nivel: se lanza más seguido, pega 1 más cada 2 niveles, crece cada 3 y, al máximo, un 30 % más. */
 export function sigiloStats(level: number): { interval: number; damage: number; radius: number } {
   const n = Math.max(0, level - 1)
-  return { interval: SIGILO.interval * 0.95 ** n, damage: SIGILO.damage + Math.floor(n / 2), radius: SIGILO.radius + SIGILO.radiusStep * Math.floor(n / 3) }
+  return { interval: SIGILO.interval * 0.95 ** n, damage: SIGILO.damage + Math.floor(n / 2), radius: (SIGILO.radius + SIGILO.radiusStep * Math.floor(n / 3)) * (level >= SIGILO.maxLevel ? SIGILO.maxLevelGrowth : 1) }
 }
 
 export interface Sigil {

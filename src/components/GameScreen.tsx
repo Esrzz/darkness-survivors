@@ -328,16 +328,19 @@ export default function GameScreen({ accountId, character, color, name, onExit }
           <div ref={xpRef} className="game-xp-fill" style={{ width: '0%' }} />
         </div>
         <span ref={xpTextRef} className="game-xp-text" />
+        <span ref={levelRef} className="game-level" aria-label="Nivel">Nv. 1</span>
       </div>
-      <span ref={levelRef} className="game-level" aria-label="Nivel">Nv. 1</span>
-      <div ref={timerRef} className="game-timer" aria-label="Tiempo de partida">0:00</div>
       {showFps && <div ref={fpsRef} className="game-fps" />}
-      <canvas
-        ref={minimapRef}
-        className={`game-minimap${minimap ? '' : ' hidden'}`}
-        style={{ width: minimapSize, height: minimapSize }}
-        aria-label="Minimapa (V para mostrar u ocultar)"
-      />
+      {/* Columna de la derecha: el minimapa y, debajo, el reloj (si el minimapa se oculta, el reloj sube) */}
+      <div className="game-right">
+        <canvas
+          ref={minimapRef}
+          className={`game-minimap${minimap ? '' : ' hidden'}`}
+          style={{ width: minimapSize, height: minimapSize }}
+          aria-label="Minimapa (V para mostrar u ocultar)"
+        />
+        <div ref={timerRef} className="game-timer" aria-label="Tiempo de partida">0:00</div>
+      </div>
       {notice && <div className="game-notice" role="status">{notice}</div>}
       <GameSlots weapons={slots.weapons} passives={slots.passives} />
       <div ref={identityRef} className="game-identity">
@@ -368,7 +371,8 @@ export default function GameScreen({ accountId, character, color, name, onExit }
         <div className="modal-backdrop game-pause-backdrop" role="presentation">
           <div key={choices.map((c) => c.id).join()} className="modal game-choice-modal" role="dialog" aria-modal="true">
             {choices.map((choice, index) => (
-              <button key={choice.id} type="button" className="btn game-choice" autoFocus={index === 0} onClick={() => pick(index)}>
+              <button key={choice.id} type="button" className={`btn game-choice ${choice.kind}`} autoFocus={index === 0} onClick={() => pick(index)}>
+                <span className="game-choice-kind">{choice.kind === 'weapon' ? 'Arma' : 'Pasiva'}</span>
                 <img className="game-choice-icon" src={choice.icon} alt="" draggable={false} />
                 <div className="game-choice-body">
                   <strong>{choice.name}</strong>
