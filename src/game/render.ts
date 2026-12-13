@@ -50,6 +50,8 @@ export interface Sprites {
   /** Hoja del jugador ya teñida; null mientras carga */
   player: HTMLCanvasElement | null
   sword: HTMLImageElement
+  /** Ícono del rayo, para el destello al mejorarlo */
+  rayoIcon: HTMLImageElement
   ground: Ground
 }
 
@@ -94,6 +96,8 @@ export function createSprites(dpr: number): Sprites {
     ctx.closePath()
     ctx.fill()
   })
+  const rayoIcon = new Image()
+  rayoIcon.src = '/game/icons/rayo.png'
   const sword = new Image()
   sword.src = '/game/sword.png'
   const arrow = new Image()
@@ -102,7 +106,7 @@ export function createSprites(dpr: number): Sprites {
   kunai.src = '/game/kunai.png'
   const rayo = new Image()
   rayo.src = '/game/rayo.png'
-  return { dpr, zombie, ghost, raven, gem, arrow, kunai, rayo, player: null, sword, ground: createGround(MAPS.pradera, dpr) }
+  return { dpr, zombie, ghost, raven, gem, arrow, kunai, rayo, rayoIcon, player: null, sword, ground: createGround(MAPS.pradera, dpr) }
 }
 
 // Hoja del rayo: cada cuadro mide RAYO_FRAME_WIDTH × RAYO_FRAME_HEIGHT; el punto donde cae está en RAYO_GROUND (línea del
@@ -208,36 +212,16 @@ function drawLevelFlash(ctx: CanvasRenderingContext2D, x: number, y: number, wea
   ctx.restore()
 
   // Arma que sube: aparece rápido, se queda y se apaga al final
-  if (weapon === 'rayo') {
-    // El rayo no es un objeto que gire: sube el cuadro de más fuerza (mitad de abajo), parado
-    const sheet = sprites.rayo
-    if (sheet.complete && sheet.naturalWidth) {
-      const height = 76
-      const width = (RAYO_FRAME_WIDTH * height) / (RAYO_FRAME_HEIGHT - 150)
-      const alpha = Math.min(1, t / 0.15) * Math.min(1, (1 - t) / 0.35)
-      ctx.translate(0, -(PLAYER_HEIGHT - PLAYER_FEET) - 18 - height / 2 - 22 * ease(Math.min(1, t / 0.6)))
-      ctx.imageSmoothingQuality = 'high'
-      ctx.globalAlpha = alpha
-      ctx.shadowColor = 'rgba(255, 226, 150, 1)'
-      ctx.shadowBlur = 18
-      const source = [5 * RAYO_FRAME_WIDTH, 150, RAYO_FRAME_WIDTH, RAYO_FRAME_HEIGHT - 150] as const
-      ctx.drawImage(sheet, ...source, -width / 2, -height / 2, width, height)
-      ctx.shadowBlur = 0
-      ctx.globalAlpha = alpha * 0.55
-      ctx.globalCompositeOperation = 'lighter'
-      ctx.drawImage(sheet, ...source, -width / 2, -height / 2, width, height)
-    }
-    ctx.restore()
-    return
-  }
-  const image = weapon === 'arco' ? sprites.arrow : weapon === 'kunai' ? sprites.kunai : sprites.sword
+  // El rayo no tiene un arma que dibujar: sube su ícono
+  const image = weapon === 'arco' ? sprites.arrow : weapon === 'kunai' ? sprites.kunai : weapon === 'rayo' ? sprites.rayoIcon : sprites.sword
   if (image.complete && image.naturalWidth) {
-    const length = weapon === 'arco' ? 62 : weapon === 'kunai' ? 44 : 56
+    const length = weapon === 'arco' ? 62 : weapon === 'kunai' || weapon === 'rayo' ? 44 : 56
     const height = (length * image.naturalHeight) / image.naturalWidth
     const alpha = Math.min(1, t / 0.15) * Math.min(1, (1 - t) / 0.35)
     // Arranca justo arriba de la barra de vida (la cabeza está a PLAYER_HEIGHT - PLAYER_FEET sobre el centro) y sube
     ctx.translate(0, -(PLAYER_HEIGHT - PLAYER_FEET) - 18 - length / 2 - 22 * ease(Math.min(1, t / 0.6)))
-    ctx.rotate(-Math.PI / 2)
+    // Las armas vienen acostadas y se paran; el ícono ya está derecho
+    if (weapon !== 'rayo') ctx.rotate(-Math.PI / 2)
     ctx.imageSmoothingQuality = 'high'
     ctx.globalAlpha = alpha
     ctx.shadowColor = 'rgba(255, 226, 150, 1)'

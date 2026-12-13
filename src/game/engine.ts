@@ -10,7 +10,7 @@ export const PLAYER_RADIUS = 18
 /** Cuánto sobresale el dibujo por arriba y por abajo del centro: no puede salirse del campo */
 const PLAYER_TOP = 52
 const PLAYER_BOTTOM = 28
-/** Vida máxima base (la pasiva Corazón la aumenta: usar `maxHealth(player)` para la real) */
+/** Vida máxima base (el Amuleto del enamorado la aumenta: usar `maxHealth(player)` para la real) */
 export const MAX_HEALTH = 100
 
 /** Velocidad de los enemigos al empezar (la mitad que la del jugador) y cuánto suma por minuto de partida, sin tope */
@@ -113,7 +113,7 @@ export interface Player {
   character: string
 }
 
-/** Vida máxima del jugador: la base, lo que suma su personaje y lo que suma el Corazón. */
+/** Vida máxima del jugador: la base, lo que suma su personaje y lo que suma el Amuleto del enamorado. */
 export const maxHealth = (player: Player): number => MAX_HEALTH + statsOf(player.character).health + passiveBonus(player.passives).health
 
 export interface Game {
@@ -268,7 +268,7 @@ function reap(game: Game): void {
 }
 
 /** Lo que las pasivas le dan a las armas (ver `passiveBonus`) */
-type Bonus = { damage: number; cooldown: number; extra: number }
+type Bonus = { damage: number; cooldown: number; extra: number; shot: number }
 
 /** Dispara el arma. Devuelve false si no tenía a quién apuntar (y entonces queda lista para cuando aparezca alguien). */
 function fire(game: Game, weapon: Weapon, bonus: Bonus): boolean {
@@ -320,8 +320,8 @@ function fireArco(game: Game, weapon: Weapon, bonus: Bonus): boolean {
     game.projectiles.push({
       x: p.x,
       y: p.y + SLASH.originY,
-      vx: Math.cos(angle) * ARCO.speed,
-      vy: Math.sin(angle) * ARCO.speed,
+      vx: Math.cos(angle) * ARCO.speed * bonus.shot,
+      vy: Math.sin(angle) * ARCO.speed * bonus.shot,
       angle,
       damage: stats.damage * bonus.damage,
       hit: [],
@@ -447,7 +447,7 @@ function fireKunai(game: Game, weapon: Weapon, bonus: Bonus): boolean {
   weapon.cooldown += stats.interval * bonus.cooldown
   weapon.firedAt = game.clock
   for (let i = 0; i < stats.count + bonus.extra; i++) {
-    weapon.queue.push({ at: game.clock + i * KUNAI.delay, target, damage: stats.damage * bonus.damage, speed: stats.speed })
+    weapon.queue.push({ at: game.clock + i * KUNAI.delay, target, damage: stats.damage * bonus.damage, speed: stats.speed * bonus.shot })
   }
   return true
 }

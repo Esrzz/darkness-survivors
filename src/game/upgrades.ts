@@ -3,7 +3,7 @@
 import type { Game } from './engine'
 import { createWeapon, arcoStats, kunaiStats, rayoStats, slashStats, type WeaponId } from './weapons'
 
-export type PassiveId = 'reloj' | 'guantelete' | 'botas' | 'iman' | 'corazon' | 'lente'
+export type PassiveId = 'reloj' | 'guantelete' | 'botas' | 'iman' | 'corazon' | 'lente' | 'pluma'
 
 export interface Passive {
   id: PassiveId
@@ -29,8 +29,9 @@ export const PASSIVES: Record<PassiveId, { name: string; maxLevel: number; icon:
   guantelete: { name: 'Guantelete de hierro', maxLevel: 5, icon: '/game/icons/guantelete.png' },
   botas: { name: 'Botas', maxLevel: 5, icon: '/game/icons/botas.png' },
   iman: { name: 'Imán', maxLevel: 5, icon: '/game/icons/iman.png' },
-  corazon: { name: 'Corazón', maxLevel: 5, icon: '/game/icons/corazon.png' },
+  corazon: { name: 'Amuleto del enamorado', maxLevel: 5, icon: '/game/icons/corazon.png' },
   lente: { name: 'Lente partido', maxLevel: 4, icon: '/game/icons/lente.png' },
+  pluma: { name: 'Pluma mágica', maxLevel: 5, icon: '/game/icons/pluma.png' },
 }
 
 /** Qué da cada nivel de pasiva */
@@ -38,8 +39,9 @@ const COOLDOWN_PER_LEVEL = 0.1 // Reloj de arena: cada nivel acorta la espera en
 const DAMAGE_PER_LEVEL = 0.2 // Guantelete de hierro: cada nivel suma un 20 % de daño
 const SPEED_PER_LEVEL = 0.08 // Botas: cada nivel suma un 8 % de velocidad de movimiento
 const MAGNET_PER_LEVEL = 0.3 // Imán: cada nivel suma un 30 % de radio para atraer gemas
-const HEALTH_PER_LEVEL = 20 // Corazón: cada nivel suma 20 puntos de vida máxima (y te cura esa cantidad al elegirlo)
-const REGEN_PER_STEP = 2 // Corazón: cada 2 niveles suma 2 puntos de vida regenerados por segundo
+const SHOT_PER_LEVEL = 0.1 // Pluma mágica: cada nivel suma un 10 % de velocidad a flechas y kunais
+const HEALTH_PER_LEVEL = 20 // Amuleto del enamorado (`corazon`): cada nivel suma 20 puntos de vida máxima (y te cura esa cantidad al elegirlo)
+const REGEN_PER_STEP = 2 // Amuleto del enamorado: cada 2 niveles suma 2 puntos de vida regenerados por segundo
 
 export interface Choice {
   kind: 'weapon' | 'passive'
@@ -57,6 +59,7 @@ const COOLDOWN_PERCENT = Math.round(COOLDOWN_PER_LEVEL * 100)
 const DAMAGE_PERCENT = Math.round(DAMAGE_PER_LEVEL * 100)
 const SPEED_PERCENT = Math.round(SPEED_PER_LEVEL * 100)
 const MAGNET_PERCENT = Math.round(MAGNET_PER_LEVEL * 100)
+const SHOT_PERCENT = Math.round(SHOT_PER_LEVEL * 100)
 
 /** Texto de cada mejora al elegirla por primera vez */
 const INTRO: Record<WeaponId | PassiveId, string> = {
@@ -68,6 +71,7 @@ const INTRO: Record<WeaponId | PassiveId, string> = {
   guantelete: `Tus armas pegan un ${DAMAGE_PERCENT} % más fuerte.`,
   botas: `Tu velocidad de movimiento sube un ${SPEED_PERCENT} %.`,
   iman: `Atrae las gemas desde un ${MAGNET_PERCENT} % más lejos.`,
+  pluma: `Tus flechas y kunais vuelan un ${SHOT_PERCENT} % más rápido.`,
   lente: 'Tus armas lanzan más proyectiles: la Espada de combate da un golpe más en cadena, el Arco de novato 2 flechas más, el Rayo 1 rayo más y el Kunai 1 kunai más.',
   corazon: `Suma ${HEALTH_PER_LEVEL} puntos de vida máxima y te cura esa cantidad.`,
 }
@@ -121,6 +125,7 @@ function upgradeText(id: WeaponId | PassiveId, level: number): string {
   if (id === 'guantelete') return `Un ${DAMAGE_PERCENT} % más de daño (en total, ${DAMAGE_PERCENT * level} %).`
   if (id === 'botas') return `Un ${SPEED_PERCENT} % más de velocidad (en total, ${SPEED_PERCENT * level} %).`
   if (id === 'iman') return `Un ${MAGNET_PERCENT} % más de alcance para atraer gemas (en total, ${MAGNET_PERCENT * level} %).`
+  if (id === 'pluma') return `Un ${SHOT_PERCENT} % más de velocidad de proyectil (en total, ${SHOT_PERCENT * level} %).`
   if (id === 'lente') return `Otro proyectil extra en tus armas: un golpe más de la Espada de combate, 2 flechas más, 1 rayo más y 1 kunai más (en total, ${level} ${level === 1 ? 'extra' : 'extras'}).`
   const regen = level % 2 === 0 ? ` Regenera ${REGEN_PER_STEP} puntos de vida por segundo más (en total, ${REGEN_PER_STEP * (level / 2)}).` : ''
   return `Otros ${HEALTH_PER_LEVEL} puntos de vida máxima, y te cura esa cantidad (en total, ${HEALTH_PER_LEVEL * level}).${regen}`
@@ -132,9 +137,9 @@ const passiveLevel = (passives: Passive[], id: PassiveId) => passives.find((p) =
 
 /**
  * Lo que dan las pasivas: `damage` y `cooldown` son multiplicadores de todas las armas; `speed` y `magnet`, del movimiento
- * del jugador y del radio con que atrae gemas; `health` son puntos que se suman a la vida máxima y `regen` los que se recuperan por segundo y `extra` los proyectiles que el Lente suma a cada arma.
+ * del jugador y del radio con que atrae gemas; `health` son puntos que se suman a la vida máxima y `regen` los que se recuperan por segundo y `extra` los proyectiles que el Lente suma a cada arma; `shot` multiplica la velocidad de flechas y kunais.
  */
-export function passiveBonus(passives: Passive[]): { damage: number; cooldown: number; speed: number; magnet: number; health: number; regen: number; extra: number } {
+export function passiveBonus(passives: Passive[]): { damage: number; cooldown: number; speed: number; magnet: number; health: number; regen: number; extra: number; shot: number } {
   return {
     damage: 1 + DAMAGE_PER_LEVEL * passiveLevel(passives, 'guantelete'),
     cooldown: Math.max(0.2, 1 - COOLDOWN_PER_LEVEL * passiveLevel(passives, 'reloj')),
@@ -142,6 +147,7 @@ export function passiveBonus(passives: Passive[]): { damage: number; cooldown: n
     magnet: 1 + MAGNET_PER_LEVEL * passiveLevel(passives, 'iman'),
     health: HEALTH_PER_LEVEL * passiveLevel(passives, 'corazon'),
     extra: passiveLevel(passives, 'lente'),
+    shot: 1 + SHOT_PER_LEVEL * passiveLevel(passives, 'pluma'),
     regen: REGEN_PER_STEP * Math.floor(passiveLevel(passives, 'corazon') / 2),
   }
 }
@@ -197,7 +203,7 @@ export function applyChoice(game: Game, index: number): void {
     const owned = p.passives.find((x) => x.id === choice.id)
     if (owned) owned.level = choice.level
     else p.passives.push({ id: choice.id as PassiveId, level: 1 })
-    // Corazón: además de subir el máximo, cura lo que sumó (si no, la barra quedaría más vacía que antes)
+    // Amuleto del enamorado: además de subir el máximo, cura lo que sumó (si no, la barra quedaría más vacía que antes)
     if (choice.id === 'corazon') p.health += HEALTH_PER_LEVEL
   }
   game.choices = null
