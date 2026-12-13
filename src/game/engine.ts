@@ -309,7 +309,7 @@ function fireArco(game: Game, weapon: Weapon, bonus: Bonus): boolean {
   const stats = arcoStats(weapon.level)
   weapon.cooldown += stats.interval * bonus.cooldown
   weapon.firedAt = game.clock
-  const base = Math.atan2(target.y - p.y, target.x - p.x)
+  const base = Math.atan2(target.y - (p.y + SLASH.originY), target.x - p.x)
   const count = stats.count + 2 * bonus.extra // el Lente suma una flecha a cada costado por nivel
   for (let i = 0; i < count; i++) {
     const angle = base + (i - (count - 1) / 2) * ARCO.spread
@@ -327,38 +327,66 @@ function fireArco(game: Game, weapon: Weapon, bonus: Bonus): boolean {
   return true
 }
 
+/** Margen con el que se predice un golpe: un roce no cuenta como seguro */
+const PREDICT_SLACK = 4
+
 /**
- * Cuánto daño ya viene en camino hacia cada enemigo: las flechas y kunais en vuelo (que reparten su daño, en el orden en
- * que cruzan a los enemigos de su trayectoria, como al pegar de verdad) y los kunais en cola que lo tienen de blanco.
+ * Cuánto daño ya viene en camino hacia cada enemigo: tajos y rayos por caer, y flechas y kunais en vuelo. La flecha gasta
+ * su daño en los enemigos que cruza, en orden; el kunai le pega entero a cada uno, a la ida y a la vuelta.
  */
 function incomingDamage(game: Game): Map<Enemy, number> {
+  const p = game.player
   const pending = new Map<Enemy, number>()
-  const flying: { x: number; y: number; angle: number; damage: number; range: number; radius: number; hit: object[] }[] = []
-  for (const d of game.projectiles) flying.push({ x: d.x, y: d.y, angle: d.angle, damage: d.damage, range: Math.max(d.left, Math.hypot(game.width, game.height)), radius: ARCO.radius, hit: d.hit })
-  for (const k of game.kunais) flying.push({ x: k.x, y: k.y, angle: k.angle, damage: k.damage, range: k.left, radius: KUNAI.radius, hit: k.hit })
-  for (const f of flying) {
-    const cos = Math.cos(f.angle)
-    const sin = Math.sin(f.angle)
-    const ahead: { enemy: Enemy; along: number }[] = []
-    for (const enemy of game.enemies) {
-      if (enemy.hp <= 0 || f.hit.includes(enemy)) continue
-      const dx = enemy.x - f.x
-      const dy = enemy.y - f.y
-      const along = dx * cos + dy * sin
-      if (along < 0 || along > f.range) continue
-      if (Math.abs(-dx * sin + dy * cos) <= ENEMY_RADIUS + f.radius) ahead.push({ enemy, along })
+  const hpLeft = (enemy: Enemy) => enemy.hp - (pending.get(enemy) ?? 0)
+  const add = (enemy: Enemy, damage: number) => pending.set(enemy, (pending.get(enemy) ?? 0) + damage)
+
+  for (const weapon of p.weapons) {
+    for (const swing of weapon.swings) {
+      if (swing.done) continue
+      const x = p.x + SLASH.originX * swing.facing
+      const y = p.y + SLASH.originY
+      for (const enemy of game.enemies) if (slashHits((enemy.x - x) * swing.facing, enemy.y - y, ENEMY_RADIUS - PREDICT_SLACK)) add(enemy, swing.damage)
     }
-    ahead.sort((a, b) => a.along - b.along)
-    let budget = f.damage
-    for (const { enemy } of ahead) {
+  }
+  for (const s of game.strikes) {
+    if (s.hit) continue
+    for (const enemy of game.enemies) if (Math.hypot(enemy.x - s.x, enemy.y - s.y) <= s.radius + ENEMY_RADIUS - PREDICT_SLACK) add(enemy, s.damage)
+  }
+
+  /** Enemigos que cruza un tramo recto, del más cercano al más lejano */
+  const along = (x: number, y: number, angle: number, range: number, radius: number, hit: object[]): Enemy[] => {
+    const cos = Math.cos(angle)
+    const sin = Math.sin(angle)
+    const found: { enemy: Enemy; at: number }[] = []
+    for (const enemy of game.enemies) {
+      if (hpLeft(enemy) <= 0 || hit.includes(enemy)) continue
+      const dx = enemy.x - x
+      const dy = enemy.y - y
+      const at = dx * cos + dy * sin
+      if (at < 0 || at > range) continue
+      if (Math.abs(-dx * sin + dy * cos) <= ENEMY_RADIUS + radius - PREDICT_SLACK) found.push({ enemy, at })
+    }
+    return found.sort((a, b) => a.at - b.at).map((f) => f.enemy)
+  }
+
+  for (const d of game.projectiles) {
+    let budget = d.damage
+    for (const enemy of along(d.x, d.y, d.angle, Math.max(d.left, Math.hypot(game.width, game.height)), ARCO.radius, d.hit)) {
       if (budget <= 1e-9) break
-      const dealt = Math.min(budget, enemy.hp)
-      pending.set(enemy, (pending.get(enemy) ?? 0) + dealt)
+      const dealt = Math.min(budget, hpLeft(enemy))
+      add(enemy, dealt)
       budget -= dealt
     }
   }
-  for (const weapon of game.player.weapons) {
-    for (const q of weapon.queue) if (game.enemies.includes(q.target as Enemy)) pending.set(q.target as Enemy, (pending.get(q.target as Enemy) ?? 0) + q.damage)
+  for (const k of game.kunais) {
+    for (const enemy of along(k.x, k.y, k.angle, k.left, KUNAI.radius, k.hit)) add(enemy, k.damage)
+    if (k.phase !== 'out') continue
+    // La vuelta: desde donde va a girar, hacia donde está el jugador
+    const x = k.x + Math.cos(k.angle) * k.left
+    const y = k.y + Math.sin(k.angle) * k.left
+    const dx = p.x - x
+    const dy = p.y + SLASH.originY - y
+    for (const enemy of along(x, y, Math.atan2(dy, dx), Math.hypot(dx, dy) + KUNAI.beyond, KUNAI.radius, [])) add(enemy, k.damage)
   }
   return pending
 }
@@ -390,9 +418,13 @@ function pickTarget(game: Game, valid: (enemy: Enemy) => boolean): Enemy | null 
 }
 
 /** El kunai elige el enemigo más cercano de los que se ven y deja en cola los kunais que salen, uno tras otro, hacia él. */
-function fireKunai(game: Game, weapon: Weapon, bonus: Bonus): boolean {
+function pickVisibleTarget(game: Game): Enemy | null {
   const { x: left, y: top } = game.camera
-  const target = pickTarget(game, (enemy) => enemy.x >= left && enemy.x <= left + game.width && enemy.y >= top && enemy.y <= top + game.height)
+  return pickTarget(game, (enemy) => enemy.x >= left && enemy.x <= left + game.width && enemy.y >= top && enemy.y <= top + game.height)
+}
+
+function fireKunai(game: Game, weapon: Weapon, bonus: Bonus): boolean {
+  const target = pickVisibleTarget(game)
   if (!target) return false
   const stats = kunaiStats(weapon.level)
   // La espera corre desde que sale el primero: no se espera a que salga el último de la cola
@@ -417,8 +449,10 @@ function launchKunais(game: Game): void {
       }
       const x = p.x
       const y = p.y + SLASH.originY
-      const dx = q.target.x - x
-      const dy = q.target.y - y
+      // El blanco se elige al salir: si los anteriores ya matan al más cercano, va al siguiente
+      const target = pickVisibleTarget(game) ?? q.target
+      const dx = target.x - x
+      const dy = target.y - y
       game.kunais.push({ x, y, angle: Math.atan2(dy, dx), speed: q.speed, damage: q.damage, phase: 'out', left: Math.hypot(dx, dy) + KUNAI.overshoot, hit: [] })
     }
     weapon.queue = waiting

@@ -28,7 +28,8 @@ export interface Swing {
 
 /**
  * Kunai: vuela hacia el enemigo más cercano de los que se ven, lo pasa unos píxeles, da la vuelta hacia el jugador y
- * sigue de largo hasta perderse. Pega a todo lo que cruza, al ir y al volver. Si salen varios, salen en cola al mismo blanco.
+ * sigue de largo hasta perderse. Pega a todo lo que cruza, al ir y al volver. Si salen varios, salen en cola y cada uno
+ * elige blanco al salir.
  */
 export const KUNAI = {
   interval: 2,
@@ -56,7 +57,7 @@ export function kunaiStats(level: number): { interval: number; damage: number; c
   }
 }
 
-/** Un kunai que todavía no salió: su blanco (el enemigo, para seguir su posición), cuándo sale y con qué daño y velocidad */
+/** Un kunai que todavía no salió: cuándo sale, con qué daño y velocidad, y un blanco de reserva por si al salir no hay ninguno a la vista */
 export interface QueuedKunai {
   at: number
   target: { x: number; y: number }
