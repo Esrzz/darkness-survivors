@@ -491,7 +491,9 @@ img { -webkit-user-drag: none; }
 .game-net-note { position: absolute; z-index: 5; top: 34px; left: 50%; transform: translateX(-50%); padding: 4px 12px; font-size: 15px; color: #f6ead0; background: rgba(20, 16, 12, 0.85); border: 1px solid rgba(200, 170, 110, 0.6); pointer-events: none; }
 .btn.small { padding: 4px 10px; font-size: 13px; }
 
-/* Tablero (Tab): jugadores y, al lado, las estadísticas del personaje propio */
-.game-board-top { display: flex; align-items: flex-start; gap: 16px; flex-wrap: wrap; justify-content: center; }
-.game-board-me { min-width: 260px; }
+/* Tablero (Tab), como en Vampire Survivors: estadísticas a la izquierda y el mapa completo a la derecha */
+.game-board { flex-direction: row; align-items: stretch; }
+.game-board-side { display: flex; flex-direction: column; gap: 12px; flex: none; width: min(320px, 34vw); overflow: auto; }
+.game-board-side .game-board-stats { min-width: 0; width: 100%; }
 .game-board-me th { text-align: left; }
+.game-board-map { flex: 1; min-width: 0; height: 100%; }

@@ -749,7 +749,25 @@ export default function GameScreen({ accountId, character, color, name, net, men
       </div>
       {board && (
         <div className="game-board" aria-label="Tablero (Tab)">
-          <div className="game-board-top">
+          {/* Como en Vampire Survivors: a la izquierda las estadísticas (las del personaje y la tabla de jugadores), a la
+              derecha el mapa completo */}
+          <div className="game-board-side">
+          {/* Estadísticas actuales del personaje propio */}
+          <table className="game-board-stats game-board-me">
+            <thead>
+              <tr>
+                <th colSpan={2}>{CHARACTERS.find((c) => c.id === character)?.name ?? name}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {myStats.map(([label, value]) => (
+                <tr key={label}>
+                  <td>{label}</td>
+                  <td>{value}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
           <table className="game-board-stats">
             <thead>
               <tr>
@@ -766,22 +784,6 @@ export default function GameScreen({ accountId, character, color, name, net, men
                   </td>
                   <td>{row.kills}</td>
                   <td>{row.dps.toFixed(1).replace('.', ',')}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {/* Estadísticas actuales del personaje propio */}
-          <table className="game-board-stats game-board-me">
-            <thead>
-              <tr>
-                <th colSpan={2}>{CHARACTERS.find((c) => c.id === character)?.name ?? name}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {myStats.map(([label, value]) => (
-                <tr key={label}>
-                  <td>{label}</td>
-                  <td>{value}</td>
                 </tr>
               ))}
             </tbody>
