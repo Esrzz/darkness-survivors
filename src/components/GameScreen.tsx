@@ -62,7 +62,7 @@ export default function GameScreen({ character, color, name, onExit }: Props) {
     let shownY = NaN
 
     const rect = field.getBoundingClientRect()
-    const game = createGame(rect.width || window.innerWidth, rect.height || window.innerHeight)
+    const game = createGame(rect.width || window.innerWidth, rect.height || window.innerHeight, undefined, character)
     gameRef.current = game
     setSlots(slotsOf(game.player))
 

@@ -13,6 +13,7 @@ export const PREVIEW_WIDTH = Math.ceil(FRAME_WIDTH)
 export const CHARACTERS = [
   { id: 'kirian', name: 'Kirian', atlas: '/game/player-cartoon.png', defaultColor: 'rojo' },
   { id: 'luna', name: 'Luna', atlas: '/game/luna-cartoon.png', defaultColor: 'violeta' },
+  { id: 'miles', name: 'Miles', atlas: '/game/miles-cartoon.png', defaultColor: 'negro' },
 ] as const
 
 export type CharacterId = (typeof CHARACTERS)[number]['id']

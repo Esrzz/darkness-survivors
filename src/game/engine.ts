@@ -1,7 +1,8 @@
 // Simulación del juego: sin React ni DOM, solo datos y reglas. El tiempo del juego (`clock`) solo avanza dentro de
 // `step`, así que pausar (no llamar a `step`) congela también los cooldowns.
 import { offerChoices, passiveBonus, type Choice, type Passive } from './upgrades'
-import { createWeapon, ARCO, arcoStats, LEVEL_FLASH_TIME, RAYO_DELAY, RAYO_TIME, rayoStats, SLASH, slashHits, slashStats, SWING_DELAY, type LevelFlash, type Strike, type Weapon } from './weapons'
+import { statsOf } from './characters'
+import { createWeapon, ARCO, arcoStats, KUNAI, kunaiStats, LEVEL_FLASH_TIME, RAYO_DELAY, RAYO_TIME, rayoStats, SLASH, slashHits, slashStats, SWING_DELAY, type Kunai, type LevelFlash, type Strike, type Weapon } from './weapons'
 
 /** Velocidad base del jugador (la pasiva Botas la multiplica) */
 export const PLAYER_SPEED = 230
@@ -15,7 +16,7 @@ export const MAX_HEALTH = 100
 /** Velocidad de los enemigos al empezar (la mitad que la del jugador) y cuánto suma por minuto de partida, sin tope */
 export const ENEMY_SPEED = 110
 const ENEMY_SPEED_PER_MINUTE = 5
-/** Cuervo: el enemigo inicial. Muere de un golpe (su vida no escala) y vuela 110 px/s más rápido que los demás */
+/** Cuervo: el enemigo inicial. Muere de un golpe al empezar y vuela 110 px/s más rápido que los demás */
 export const RAVEN_HP = 1
 const RAVEN_EXTRA_SPEED = 110
 /** Oleadas de cuervos: cada 90 s una bandada junta por un borde, de 25 y +5 por cada oleada que pasó */
@@ -38,6 +39,8 @@ export const SPAWN_INTERVAL = 1.5
 /** Dificultad por tiempo de partida: +1 de vida a los enemigos cada minuto y +10 % de frecuencia de aparición cada 40 s (el triple de rápido que la escala original, de 3 min y 2 min) */
 const HP_STEP_SECONDS = 60
 const SPAWN_STEP_SECONDS = 40
+/** El cuervo gana vida con el tiempo, pero la mitad de rápido que los demás (+1 cada 2 minutos) */
+const RAVEN_HP_STEP_SECONDS = 2 * HP_STEP_SECONDS
 const SPAWN_RATE_PER_STEP = 1.1
 /** Vida con que aparece un enemigo a los `clock` segundos de partida */
 export const enemyHp = (clock: number): number => ENEMY_HP + Math.floor(clock / HP_STEP_SECONDS)
@@ -108,10 +111,12 @@ export interface Player {
   moving: boolean
   weapons: Weapon[]
   passives: Passive[]
+  /** Id del personaje: de él salen las estadísticas base (ver `characters.ts`) */
+  character: string
 }
 
-/** Vida máxima del jugador: la base más lo que suma el Corazón. */
-export const maxHealth = (player: Player): number => MAX_HEALTH + passiveBonus(player.passives).health
+/** Vida máxima del jugador: la base, lo que suma su personaje y lo que suma el Corazón. */
+export const maxHealth = (player: Player): number => MAX_HEALTH + statsOf(player.character).health + passiveBonus(player.passives).health
 
 export interface Game {
   /** Tamaño de lo que se ve en pantalla */
@@ -127,6 +132,8 @@ export interface Game {
   enemies: Enemy[]
   gems: Gem[]
   projectiles: Projectile[]
+  /** Kunais en vuelo */
+  kunais: Kunai[]
   /** Rayos cayendo o recién caídos, del más viejo al más nuevo */
   strikes: Strike[]
   /** Destellos de armas recién mejoradas, del más viejo al más nuevo */
@@ -144,7 +151,7 @@ export interface Game {
   rng: () => number
 }
 
-export function createGame(width: number, height: number, rng: () => number = Math.random): Game {
+export function createGame(width: number, height: number, rng: () => number = Math.random, character = 'kirian'): Game {
   const worldWidth = width * WORLD_SCALE
   const worldHeight = height * WORLD_SCALE
   const game: Game = {
@@ -154,10 +161,11 @@ export function createGame(width: number, height: number, rng: () => number = Ma
     worldHeight,
     camera: { x: 0, y: 0 },
     clock: 0,
-    player: { x: worldWidth / 2, y: worldHeight / 2, health: MAX_HEALTH, xp: 0, level: 1, facing: 1, moving: false, weapons: [createWeapon('tajo')], passives: [] },
+    player: { x: worldWidth / 2, y: worldHeight / 2, health: MAX_HEALTH + statsOf(character).health, xp: 0, level: 1, facing: 1, moving: false, weapons: [createWeapon(statsOf(character).weapon)], passives: [], character },
     enemies: [],
     gems: [],
     projectiles: [],
+    kunais: [],
     strikes: [],
     flashes: [],
     pendingLevels: 0,
@@ -218,7 +226,7 @@ function pickKind(game: Game): EnemyKind {
 }
 
 function addEnemy(game: Game, kind: EnemyKind, x: number, y: number): void {
-  const hp = kind === 'cuervo' ? RAVEN_HP : enemyHp(game.clock)
+  const hp = kind === 'cuervo' ? RAVEN_HP + Math.floor(game.clock / RAVEN_HP_STEP_SECONDS) : enemyHp(game.clock)
   game.enemies.push({ kind, x, y, hp, maxHp: hp, hitCooldown: 0, phase: game.rng() })
 }
 
@@ -263,6 +271,7 @@ function fire(game: Game, weapon: Weapon, bonus: Bonus): boolean {
   const p = game.player
   if (weapon.id === 'arco') return fireArco(game, weapon, bonus)
   if (weapon.id === 'rayo') return fireRayo(game, weapon, bonus)
+  if (weapon.id === 'kunai') return fireKunai(game, weapon, bonus)
   const stats = slashStats(weapon.level)
   weapon.cooldown += stats.interval * bonus.cooldown
   weapon.firedAt = game.clock
@@ -324,6 +333,82 @@ function fireArco(game: Game, weapon: Weapon, bonus: Bonus): boolean {
     })
   }
   return true
+}
+
+/** El kunai elige el enemigo más cercano de los que se ven y deja en cola los kunais que salen, uno tras otro, hacia él. */
+function fireKunai(game: Game, weapon: Weapon, bonus: Bonus): boolean {
+  const p = game.player
+  const { x: left, y: top } = game.camera
+  let target: Enemy | null = null
+  let best = Infinity
+  for (const enemy of game.enemies) {
+    if (enemy.hp <= 0 || enemy.x < left || enemy.x > left + game.width || enemy.y < top || enemy.y > top + game.height) continue
+    const d = (enemy.x - p.x) ** 2 + (enemy.y - p.y) ** 2
+    if (d < best) {
+      best = d
+      target = enemy
+    }
+  }
+  if (!target) return false
+  const stats = kunaiStats(weapon.level)
+  // La espera corre desde que sale el primero: no se espera a que salga el último de la cola
+  weapon.cooldown += stats.interval * bonus.cooldown
+  weapon.firedAt = game.clock
+  for (let i = 0; i < stats.count + bonus.extra; i++) {
+    weapon.queue.push({ at: game.clock + i * KUNAI.delay, target, damage: stats.damage * bonus.damage, speed: stats.speed })
+  }
+  return true
+}
+
+/** Saca de la cola los kunais que ya les toca, desde donde está el jugador en ese momento y hacia donde esté el blanco. */
+function launchKunais(game: Game): void {
+  const p = game.player
+  for (const weapon of p.weapons) {
+    if (weapon.id !== 'kunai' || !weapon.queue.length) continue
+    const waiting: typeof weapon.queue = []
+    for (const q of weapon.queue) {
+      if (game.clock < q.at) {
+        waiting.push(q)
+        continue
+      }
+      const x = p.x
+      const y = p.y + SLASH.originY
+      const dx = q.target.x - x
+      const dy = q.target.y - y
+      game.kunais.push({ x, y, angle: Math.atan2(dy, dx), speed: q.speed, damage: q.damage, phase: 'out', left: Math.hypot(dx, dy) + KUNAI.overshoot, hit: [] })
+    }
+    weapon.queue = waiting
+  }
+}
+
+/** Mueve los kunais: al terminar la ida giran hacia el jugador y siguen de largo; golpean a lo que cruzan en cada tramo. */
+function updateKunais(game: Game, dt: number): void {
+  const p = game.player
+  let kept = 0
+  for (const k of game.kunais) {
+    const move = k.speed * dt
+    k.x += Math.cos(k.angle) * move
+    k.y += Math.sin(k.angle) * move
+    k.left -= move
+    for (const enemy of game.enemies) {
+      if (enemy.hp <= 0 || k.hit.includes(enemy)) continue
+      if (Math.hypot(enemy.x - k.x, enemy.y - k.y) <= ENEMY_RADIUS + KUNAI.radius) {
+        enemy.hp -= k.damage
+        k.hit.push(enemy)
+      }
+    }
+    if (k.left <= 0 && k.phase === 'out') {
+      const dx = p.x - k.x
+      const dy = p.y + SLASH.originY - k.y
+      k.phase = 'back'
+      k.angle = Math.atan2(dy, dx)
+      k.left = Math.hypot(dx, dy) + KUNAI.beyond
+      k.hit = []
+    }
+    if (k.left > 0) game.kunais[kept++] = k
+  }
+  game.kunais.length = kept
+  reap(game)
 }
 
 /** El rayo elige al azar entre los enemigos que se ven en pantalla (distintos entre sí) y cae sobre ellos. */
@@ -414,7 +499,11 @@ export function step(game: Game, dx: number, dy: number, dt: number): void {
   if (game.over || game.choices) return
   game.clock += dt
   const p = game.player
+  // Pasivas y estadísticas del personaje: la velocidad de ataque acorta la espera entre ataques
+  const character = statsOf(p.character)
   const bonus = passiveBonus(p.passives)
+  bonus.cooldown /= character.attackSpeed
+  bonus.speed *= character.speed
   // Los destellos ya terminados se descartan (están ordenados, así que alcanza con mirar el primero)
   while (game.flashes.length && game.clock - game.flashes[0].at >= LEVEL_FLASH_TIME) game.flashes.shift()
 
@@ -482,6 +571,8 @@ export function step(game: Game, dx: number, dy: number, dt: number): void {
     if (weapon.cooldown <= 0 && !fire(game, weapon, bonus)) weapon.cooldown = 0
   }
   updateSwings(game)
+  launchKunais(game)
+  updateKunais(game, dt)
   moveProjectiles(game, dt)
   updateStrikes(game)
   if (bonus.regen > 0) p.health = Math.min(maxHealth(p), p.health + bonus.regen * dt)

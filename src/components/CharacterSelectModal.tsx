@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { CHARACTERS, FRAME_HEIGHT, FRAME_WIDTH, PREVIEW_WIDTH, defaultColorOf, loadPlayerSheet } from '../game/sprite'
+import { MAX_HEALTH, PLAYER_SPEED } from '../game/engine'
+import { statsOf } from '../game/characters'
+import { WEAPONS } from '../game/upgrades'
 import ColorStepper from './ColorStepper'
 
 interface Props {
@@ -28,6 +31,31 @@ function Portrait({ character, color, size }: { character: string; color: string
   return <canvas ref={canvas} className={`character-portrait character-portrait-${size}`} width={PREVIEW_WIDTH} height={FRAME_HEIGHT} aria-hidden="true" />
 }
 
+/** Panel de estadísticas del personaje elegido (solo texto, a la izquierda del selector). */
+function StatsPanel({ characterId, name }: { characterId: string; name: string }) {
+  const stats = statsOf(characterId)
+  const rows: [string, string][] = [
+    ['Arma inicial', WEAPONS[stats.weapon].name],
+    ['Vida máxima', String(MAX_HEALTH + stats.health)],
+    ['Velocidad', String(Math.round(PLAYER_SPEED * stats.speed))],
+    ['Velocidad de ataque', `${Math.round(stats.attackSpeed * 100)} %`],
+  ]
+  return (
+    <aside className="modal character-stats-panel" aria-label={`Estadísticas de ${name}`}>
+      <h3>Estadísticas</h3>
+      <p className="character-stats-name">{name}</p>
+      <dl>
+        {rows.map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </aside>
+  )
+}
+
 export default function CharacterSelectModal({ currentCharacter, currentColor, onConfirm, onCancel }: Props) {
   const [characterId, setCharacterId] = useState(currentCharacter)
   const [colorId, setColorId] = useState(currentColor)
@@ -43,6 +71,7 @@ export default function CharacterSelectModal({ currentCharacter, currentColor, o
 
   return (
     <div className="modal-backdrop character-select-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onCancel()}>
+      <StatsPanel characterId={selected.id} name={selected.name} />
       <section className="modal character-select-modal" role="dialog" aria-modal="true" aria-labelledby="character-select-title">
         <div className="character-select-heading">
           <div>

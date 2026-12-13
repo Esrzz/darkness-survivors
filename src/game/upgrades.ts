@@ -1,7 +1,7 @@
 // Mejoras que se eligen al subir de nivel: armas (nuevas o subir una que ya se tiene) y pasivas.
 // Para agregar otra arma o pasiva: su entrada en WEAPONS / PASSIVES y el efecto donde se usa.
 import type { Game } from './engine'
-import { createWeapon, arcoStats, rayoStats, slashStats, type WeaponId } from './weapons'
+import { createWeapon, arcoStats, kunaiStats, rayoStats, slashStats, type WeaponId } from './weapons'
 
 export type PassiveId = 'reloj' | 'guantelete' | 'botas' | 'iman' | 'corazon' | 'lente'
 
@@ -18,9 +18,10 @@ export const CHOICES_PER_LEVEL = 3
 
 // `icon` es el dibujo del casillero en el HUD (cuadrado, en public/game/icons/): para cambiarlo basta con reemplazar el archivo.
 export const WEAPONS: Record<WeaponId, { name: string; maxLevel: number; icon: string }> = {
-  tajo: { name: 'Tajo', maxLevel: 8, icon: '/game/icons/tajo.png' },
-  arco: { name: 'Arco', maxLevel: 8, icon: '/game/icons/arco.png' },
+  tajo: { name: 'Espada de combate', maxLevel: 8, icon: '/game/icons/tajo.png' },
+  arco: { name: 'Arco de novato', maxLevel: 8, icon: '/game/icons/arco.png' },
   rayo: { name: 'Rayo', maxLevel: 8, icon: '/game/icons/rayo.png' },
+  kunai: { name: 'Kunai', maxLevel: 8, icon: '/game/icons/kunai.png' },
 }
 
 export const PASSIVES: Record<PassiveId, { name: string; maxLevel: number; icon: string }> = {
@@ -62,11 +63,12 @@ const INTRO: Record<WeaponId | PassiveId, string> = {
   tajo: 'Un tajo de espada barre el frente y golpea a todo lo que alcanza.',
   arco: 'Dispara una flecha que apunta sola al enemigo más cercano y atraviesa enemigos hasta gastar todo su daño.',
   rayo: 'Un rayo cae del cielo sobre enemigos al azar de la pantalla y daña a todo lo que hay alrededor.',
+  kunai: 'Lanza un kunai al enemigo más cercano que se ve: lo atraviesa, da la vuelta y pega otra vez al volver.',
   reloj: `Tus armas atacan un ${COOLDOWN_PERCENT} % más seguido.`,
   guantelete: `Tus armas pegan un ${DAMAGE_PERCENT} % más fuerte.`,
   botas: `Tu velocidad de movimiento sube un ${SPEED_PERCENT} %.`,
   iman: `Atrae las gemas desde un ${MAGNET_PERCENT} % más lejos.`,
-  lente: 'Tus armas lanzan más proyectiles: el Tajo da un golpe más en cadena, el Arco 2 flechas más y el Rayo 1 rayo más.',
+  lente: 'Tus armas lanzan más proyectiles: la Espada de combate da un golpe más en cadena, el Arco de novato 2 flechas más, el Rayo 1 rayo más y el Kunai 1 kunai más.',
   corazon: `Suma ${HEALTH_PER_LEVEL} puntos de vida máxima y te cura esa cantidad.`,
 }
 
@@ -106,11 +108,20 @@ function upgradeText(id: WeaponId | PassiveId, level: number): string {
     if (after.radius > before.radius) parts.push('Su golpe abarca más área.')
     return parts.join(' ')
   }
+  if (id === 'kunai') {
+    const before = kunaiStats(level - 1)
+    const after = kunaiStats(level)
+    const parts: string[] = []
+    if (after.damage > before.damage) parts.push(`Pega ${plural(after.damage - before.damage, 'punto', 'puntos')} más fuerte, al ir y al volver.`)
+    if (after.count > before.count) parts.push(`Sale ${plural(after.count - before.count, 'kunai', 'kunais')} más, en cola hacia el mismo blanco.`)
+    if (after.speed > before.speed) parts.push(`Vuela un ${Math.round((after.speed / before.speed - 1) * 100)} % más rápido.`)
+    return parts.join(' ')
+  }
   if (id === 'reloj') return `Un ${COOLDOWN_PERCENT} % menos de espera entre ataques (en total, ${COOLDOWN_PERCENT * level} %).`
   if (id === 'guantelete') return `Un ${DAMAGE_PERCENT} % más de daño (en total, ${DAMAGE_PERCENT * level} %).`
   if (id === 'botas') return `Un ${SPEED_PERCENT} % más de velocidad (en total, ${SPEED_PERCENT * level} %).`
   if (id === 'iman') return `Un ${MAGNET_PERCENT} % más de alcance para atraer gemas (en total, ${MAGNET_PERCENT * level} %).`
-  if (id === 'lente') return `Otro proyectil extra en tus armas: un golpe más del Tajo, 2 flechas más y 1 rayo más (en total, ${level} ${level === 1 ? 'extra' : 'extras'}).`
+  if (id === 'lente') return `Otro proyectil extra en tus armas: un golpe más de la Espada de combate, 2 flechas más, 1 rayo más y 1 kunai más (en total, ${level} ${level === 1 ? 'extra' : 'extras'}).`
   const regen = level % 2 === 0 ? ` Regenera ${REGEN_PER_STEP} puntos de vida por segundo más (en total, ${REGEN_PER_STEP * (level / 2)}).` : ''
   return `Otros ${HEALTH_PER_LEVEL} puntos de vida máxima, y te cura esa cantidad (en total, ${HEALTH_PER_LEVEL * level}).${regen}`
 }

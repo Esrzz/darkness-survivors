@@ -1,7 +1,7 @@
 // Armas del jugador. Cada una ataca sola cuando se cumple su tiempo de recarga; para agregar otra: su id acá, sus
 // datos, su golpe en `fire` y su dibujo en render.ts.
 
-export type WeaponId = 'tajo' | 'arco' | 'rayo'
+export type WeaponId = 'tajo' | 'arco' | 'rayo' | 'kunai'
 
 export interface Weapon {
   id: WeaponId
@@ -12,6 +12,8 @@ export interface Weapon {
   firedAt: number
   /** Golpes del tajo ya lanzados o en cadena que todavía no terminaron de dibujarse (solo el tajo los usa) */
   swings: Swing[]
+  /** Kunais esperando su turno para salir (solo el kunai los usa) */
+  queue: QueuedKunai[]
 }
 
 /** Un golpe de espada: hacia qué lado, cuándo cae y con cuánto daño. Con el Lente partido, un tajo es una cadena de golpes. */
@@ -22,6 +24,58 @@ export interface Swing {
   damage: number
   /** Ya dañó a los enemigos (sigue dibujándose hasta terminar el barrido) */
   done: boolean
+}
+
+/**
+ * Kunai: vuela hacia el enemigo más cercano de los que se ven, lo pasa unos píxeles, da la vuelta hacia el jugador y
+ * sigue de largo hasta perderse. Pega a todo lo que cruza, al ir y al volver. Si salen varios, salen en cola al mismo blanco.
+ */
+export const KUNAI = {
+  interval: 2,
+  damage: 1,
+  speed: 520,
+  /** Segundos entre un kunai y el siguiente de la cola */
+  delay: 0.1,
+  /** Cuánto pasa del blanco antes de volver, en píxeles */
+  overshoot: 40,
+  /** Cuánto sigue de largo después de pasar por el jugador, en píxeles */
+  beyond: 650,
+  /** Radio de golpe del kunai (más el del enemigo) */
+  radius: 10,
+}
+
+/** Lo que mejora el kunai por nivel: pega 1 más por nivel; cada 3 niveles sale un kunai más y vuela más rápido (+15 %). */
+export function kunaiStats(level: number): { interval: number; damage: number; count: number; speed: number } {
+  const n = Math.max(0, level - 1)
+  const step = Math.floor(n / 3)
+  return {
+    interval: KUNAI.interval,
+    damage: KUNAI.damage + n,
+    count: 1 + step,
+    speed: KUNAI.speed * 1.15 ** step,
+  }
+}
+
+/** Un kunai que todavía no salió: su blanco (el enemigo, para seguir su posición), cuándo sale y con qué daño y velocidad */
+export interface QueuedKunai {
+  at: number
+  target: { x: number; y: number }
+  damage: number
+  speed: number
+}
+
+/** Un kunai en vuelo: `out` hacia el blanco, `back` ya de regreso (pega otra vez a lo que cruza) */
+export interface Kunai {
+  x: number
+  y: number
+  angle: number
+  speed: number
+  damage: number
+  phase: 'out' | 'back'
+  /** Píxeles que le quedan por recorrer en este tramo */
+  left: number
+  /** Enemigos ya golpeados en este tramo */
+  hit: object[]
 }
 
 /** Segundos entre un golpe y el siguiente de la cadena */
@@ -128,7 +182,7 @@ export interface LevelFlash {
   at: number
 }
 
-export const createWeapon = (id: WeaponId): Weapon => ({ id, level: 1, cooldown: 0, firedAt: -Infinity, swings: [] })
+export const createWeapon = (id: WeaponId): Weapon => ({ id, level: 1, cooldown: 0, firedAt: -Infinity, swings: [], queue: [] })
 
 /** ¿El tajo alcanza un círculo de radio `r`? `forward` y `down` se miden desde el centro del abanico. */
 export function slashHits(forward: number, down: number, r: number): boolean {

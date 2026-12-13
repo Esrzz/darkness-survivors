@@ -44,6 +44,8 @@ export interface Sprites {
   gem: HTMLCanvasElement
   /** La flecha del arco, horizontal y con la punta a la derecha */
   arrow: HTMLImageElement
+  /** El kunai en vuelo, horizontal y con la punta a la derecha */
+  kunai: HTMLImageElement
   /** Hoja del rayo: 11 cuadros en fila */
   rayo: HTMLImageElement
   /** Hoja del jugador ya teñida; null mientras carga */
@@ -96,9 +98,11 @@ export function createSprites(dpr: number): Sprites {
   sword.src = '/game/sword.png'
   const arrow = new Image()
   arrow.src = '/game/arrow.png'
+  const kunai = new Image()
+  kunai.src = '/game/kunai.png'
   const rayo = new Image()
   rayo.src = '/game/rayo.png'
-  return { dpr, zombie, ghost, raven, gem, arrow, rayo, player: null, sword }
+  return { dpr, zombie, ghost, raven, gem, arrow, kunai, rayo, player: null, sword }
 }
 
 // Hoja del rayo: cada cuadro mide RAYO_FRAME_WIDTH × RAYO_FRAME_HEIGHT; el punto donde cae está en RAYO_GROUND (línea del
@@ -127,6 +131,7 @@ function drawStrike(ctx: CanvasRenderingContext2D, strike: Strike, clock: number
 }
 const SWORD_LENGTH = 64
 const ARROW_LENGTH = 62
+const KUNAI_LENGTH = 66
 const toRadians = (degrees: number) => (degrees * Math.PI) / 180
 
 /** Estela de la punta: una media luna que nace fina, engrosa hasta la espada y se recoge cuando el barrido termina. */
@@ -225,9 +230,9 @@ function drawLevelFlash(ctx: CanvasRenderingContext2D, x: number, y: number, wea
     ctx.restore()
     return
   }
-  const image = weapon === 'arco' ? sprites.arrow : sprites.sword
+  const image = weapon === 'arco' ? sprites.arrow : weapon === 'kunai' ? sprites.kunai : sprites.sword
   if (image.complete && image.naturalWidth) {
-    const length = weapon === 'arco' ? 62 : 56
+    const length = weapon === 'arco' ? 62 : weapon === 'kunai' ? 60 : 56
     const height = (length * image.naturalHeight) / image.naturalWidth
     const alpha = Math.min(1, t / 0.15) * Math.min(1, (1 - t) / 0.35)
     // Arranca justo arriba de la barra de vida (la cabeza está a PLAYER_HEIGHT - PLAYER_FEET sobre el centro) y sube
@@ -311,6 +316,20 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
       ctx.rotate(d.angle)
       ctx.imageSmoothingQuality = 'high'
       ctx.drawImage(arrow, -ARROW_LENGTH / 2, -dh / 2, ARROW_LENGTH, dh)
+      ctx.restore()
+    }
+  }
+
+  // Kunais en vuelo, girados hacia donde van (al volver, el mismo dibujo apunta hacia el jugador)
+  const kunai = sprites.kunai
+  if (kunai.complete && kunai.naturalWidth) {
+    const kh = (KUNAI_LENGTH * kunai.naturalHeight) / kunai.naturalWidth
+    for (const k of game.kunais) {
+      ctx.save()
+      ctx.translate(k.x, k.y)
+      ctx.rotate(k.angle)
+      ctx.imageSmoothingQuality = 'high'
+      ctx.drawImage(kunai, -KUNAI_LENGTH / 2, -kh / 2, KUNAI_LENGTH, kh)
       ctx.restore()
     }
   }
