@@ -107,11 +107,9 @@ export function slashStats(level: number): { interval: number; damage: number } 
 export const ARCO = {
   interval: 1,
   damage: 1,
-  speed: 480,
+  speed: 1500,
   /** Solo dispara si hay un enemigo a esta distancia o menos */
   range: 560,
-  /** Segundos que vuela antes de desaparecer */
-  life: 1.4,
   radius: 8,
   /** Separación entre flechas cuando salen varias juntas (radianes) */
   spread: 0.14,

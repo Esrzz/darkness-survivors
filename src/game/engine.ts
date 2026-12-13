@@ -78,8 +78,8 @@ export interface Projectile {
   angle: number
   /** Daño que le queda: cada golpe gasta lo que le saca al enemigo y, al agotarse, la flecha desaparece */
   damage: number
-  /** Segundos de vuelo que le quedan */
-  life: number
+  /** Píxeles que vuela como mínimo; después desaparece apenas sale de la pantalla */
+  left: number
   /** Ya golpeados: no los golpea dos veces */
   hit: Enemy[]
 }
@@ -320,7 +320,7 @@ function fireArco(game: Game, weapon: Weapon, bonus: Bonus): boolean {
       vy: Math.sin(angle) * ARCO.speed,
       angle,
       damage: stats.damage * bonus.damage,
-      life: ARCO.life,
+      left: ARCO.range,
       hit: [],
     })
   }
@@ -334,7 +334,7 @@ function fireArco(game: Game, weapon: Weapon, bonus: Bonus): boolean {
 function incomingDamage(game: Game): Map<Enemy, number> {
   const pending = new Map<Enemy, number>()
   const flying: { x: number; y: number; angle: number; damage: number; range: number; radius: number; hit: object[] }[] = []
-  for (const d of game.projectiles) flying.push({ x: d.x, y: d.y, angle: d.angle, damage: d.damage, range: Math.hypot(d.vx, d.vy) * d.life, radius: ARCO.radius, hit: d.hit })
+  for (const d of game.projectiles) flying.push({ x: d.x, y: d.y, angle: d.angle, damage: d.damage, range: Math.max(d.left, Math.hypot(game.width, game.height)), radius: ARCO.radius, hit: d.hit })
   for (const k of game.kunais) flying.push({ x: k.x, y: k.y, angle: k.angle, damage: k.damage, range: k.left, radius: KUNAI.radius, hit: k.hit })
   for (const f of flying) {
     const cos = Math.cos(f.angle)
@@ -487,29 +487,42 @@ function updateStrikes(game: Game): void {
   list.length = kept
 }
 
-/** Mueve las flechas y golpea a los enemigos que tocan. */
+/**
+ * Mueve las flechas y golpea a los enemigos que cruzan. Son tan rápidas que en un paso avanzan más que el ancho de un
+ * enemigo: se mide contra todo el tramo recorrido y se golpea en orden, del más cercano al más lejano.
+ */
 function moveProjectiles(game: Game, dt: number): void {
   const list = game.projectiles
+  const { x: left, y: top } = game.camera
+  const reach = ENEMY_RADIUS + ARCO.radius
   let kept = 0
   for (let i = 0; i < list.length; i++) {
     const d = list[i]
-    d.x += d.vx * dt
-    d.y += d.vy * dt
-    d.life -= dt
-    let alive = d.life > 0
+    const sx = d.vx * dt
+    const sy = d.vy * dt
+    const length = Math.hypot(sx, sy)
+    const crossed: { enemy: Enemy; along: number }[] = []
     for (const enemy of game.enemies) {
-      if (!alive) break
       if (enemy.hp <= 0 || d.hit.includes(enemy)) continue
-      if (Math.hypot(enemy.x - d.x, enemy.y - d.y) <= ENEMY_RADIUS + ARCO.radius) {
-        // Atraviesa mientras le quede daño: a cada enemigo le saca como mucho lo que le queda de vida
-        const dealt = Math.min(d.damage, enemy.hp)
-        enemy.hp -= dealt
-        d.damage -= dealt
-        d.hit.push(enemy)
-        if (d.damage <= 1e-9) alive = false
-      }
+      const ex = enemy.x - d.x
+      const ey = enemy.y - d.y
+      const t = length ? Math.max(0, Math.min(1, (ex * sx + ey * sy) / (length * length))) : 0
+      if (Math.hypot(ex - sx * t, ey - sy * t) <= reach) crossed.push({ enemy, along: t })
     }
-    if (alive) list[kept++] = d
+    crossed.sort((a, b) => a.along - b.along)
+    for (const { enemy } of crossed) {
+      if (d.damage <= 1e-9) break
+      // Atraviesa mientras le quede daño: a cada enemigo le saca como mucho lo que le queda de vida
+      const dealt = Math.min(d.damage, enemy.hp)
+      enemy.hp -= dealt
+      d.damage -= dealt
+      d.hit.push(enemy)
+    }
+    d.x += sx
+    d.y += sy
+    d.left -= length
+    const outside = d.x < left - SPAWN_MARGIN || d.x > left + game.width + SPAWN_MARGIN || d.y < top - SPAWN_MARGIN || d.y > top + game.height + SPAWN_MARGIN
+    if (d.damage > 1e-9 && (d.left > 0 || !outside)) list[kept++] = d
   }
   list.length = kept
   reap(game)
