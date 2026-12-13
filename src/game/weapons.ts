@@ -1,7 +1,7 @@
 // Armas del jugador. Cada una ataca sola cuando se cumple su tiempo de recarga; para agregar otra: su id acá, sus
 // datos, su golpe en `fire` y su dibujo en render.ts.
 
-export type WeaponId = 'tajo' | 'arco' | 'rayo' | 'kunai'
+export type WeaponId = 'tajo' | 'arco' | 'rayo' | 'kunai' | 'sigilo'
 
 export interface Weapon {
   id: WeaponId
@@ -14,6 +14,8 @@ export interface Weapon {
   swings: Swing[]
   /** Kunais esperando su turno para salir (solo el kunai los usa) */
   queue: QueuedKunai[]
+  /** El suelo santificado que está activo (solo el sigilo lo usa) */
+  sigil: Sigil | null
 }
 
 /** Un golpe de espada: hacia qué lado, cuándo cae y con cuánto daño. Con el Lente partido, un tajo es una cadena de golpes. */
@@ -75,6 +77,47 @@ export interface Kunai {
   left: number
   /** Enemigos ya golpeados en este tramo */
   hit: object[]
+}
+
+/**
+ * Sigilo sagrado (hechizo): santifica el suelo bajo el jugador y lo sigue; una vez por segundo daña a todo lo que está
+ * encima. Como es un hechizo, ni la cantidad ni la velocidad de proyectiles lo afectan; el tamaño y el daño, sí.
+ */
+export const SIGILO = {
+  interval: 7,
+  damage: 1,
+  /** Segundos que dura el suelo santificado */
+  duration: 4,
+  /** Segundos entre un golpe y el siguiente */
+  tick: 1,
+  /** Radio a lo ancho en el primer nivel */
+  radius: 58,
+  /** Cuánto crece cada 3 niveles */
+  radiusStep: 18,
+  /** El círculo se ve en perspectiva: su alto es este tanto de su ancho (también para medir a quién alcanza) */
+  squash: 0.65,
+  /** Del centro del jugador al centro del círculo, hacia abajo (sus pies) */
+  offsetY: 20,
+}
+
+/** Lo que mejora el sigilo por nivel: se lanza más seguido, pega 1 más cada 2 niveles y crece cada 3. */
+export function sigiloStats(level: number): { interval: number; damage: number; radius: number } {
+  const n = Math.max(0, level - 1)
+  return { interval: SIGILO.interval * 0.95 ** n, damage: SIGILO.damage + Math.floor(n / 2), radius: SIGILO.radius + SIGILO.radiusStep * Math.floor(n / 3) }
+}
+
+export interface Sigil {
+  /** Reloj del juego cuando se lanzó */
+  at: number
+  damage: number
+  radius: number
+  /** Golpes ya dados */
+  ticks: number
+}
+
+/** ¿El círculo de radio `radius` alcanza a un enemigo de radio `r`? `dx`/`dy` se miden desde el jugador. */
+export function sigilHits(dx: number, dy: number, radius: number, r: number): boolean {
+  return Math.hypot(dx / (radius + r), (dy - SIGILO.offsetY) / (radius * SIGILO.squash + r)) <= 1
 }
 
 /** Segundos entre un golpe y el siguiente de la cadena */
@@ -177,7 +220,7 @@ export interface LevelFlash {
   at: number
 }
 
-export const createWeapon = (id: WeaponId): Weapon => ({ id, level: 1, cooldown: 0, firedAt: -Infinity, swings: [], queue: [] })
+export const createWeapon = (id: WeaponId): Weapon => ({ id, level: 1, cooldown: 0, firedAt: -Infinity, swings: [], queue: [], sigil: null })
 
 /** ¿El tajo alcanza un círculo de radio `r`? `forward` y `down` se miden desde el centro del abanico. */
 export function slashHits(forward: number, down: number, r: number): boolean {

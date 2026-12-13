@@ -1,5 +1,6 @@
 import { createGround, drawGround, type Ground } from './ground'
 import { MAPS } from './maps'
+import { drawSigil } from './sigil'
 import { maxHealth, type EnemyKind, type Game } from './engine'
 import { FRAME_HEIGHT, FRAME_WIDTH, WALK_FRAMES } from './sprite'
 import { LEVEL_FLASH_TIME, RAYO, SLASH, type Strike, type WeaponId } from './weapons'
@@ -52,6 +53,9 @@ export interface Sprites {
   sword: HTMLImageElement
   /** Ícono del rayo, para el destello al mejorarlo */
   rayoIcon: HTMLImageElement
+  /** El círculo del Sigilo sagrado y su ícono */
+  sigil: HTMLImageElement
+  sigilIcon: HTMLImageElement
   ground: Ground
 }
 
@@ -98,6 +102,10 @@ export function createSprites(dpr: number): Sprites {
   })
   const rayoIcon = new Image()
   rayoIcon.src = '/game/icons/rayo.png'
+  const sigil = new Image()
+  sigil.src = '/game/spells/sigilo.webp'
+  const sigilIcon = new Image()
+  sigilIcon.src = '/game/icons/sigilo.png'
   const sword = new Image()
   sword.src = '/game/sword.png'
   const arrow = new Image()
@@ -106,7 +114,7 @@ export function createSprites(dpr: number): Sprites {
   kunai.src = '/game/kunai.png'
   const rayo = new Image()
   rayo.src = '/game/rayo.png'
-  return { dpr, zombie, ghost, raven, gem, arrow, kunai, rayo, rayoIcon, player: null, sword, ground: createGround(MAPS.pradera, dpr) }
+  return { dpr, zombie, ghost, raven, gem, arrow, kunai, rayo, rayoIcon, sigil, sigilIcon, player: null, sword, ground: createGround(MAPS.pradera, dpr) }
 }
 
 // Hoja del rayo: cada cuadro mide RAYO_FRAME_WIDTH × RAYO_FRAME_HEIGHT; el punto donde cae está en RAYO_GROUND (línea del
@@ -212,16 +220,17 @@ function drawLevelFlash(ctx: CanvasRenderingContext2D, x: number, y: number, wea
   ctx.restore()
 
   // Arma que sube: aparece rápido, se queda y se apaga al final
-  // El rayo no tiene un arma que dibujar: sube su ícono
-  const image = weapon === 'arco' ? sprites.arrow : weapon === 'kunai' ? sprites.kunai : weapon === 'rayo' ? sprites.rayoIcon : sprites.sword
+  // El rayo y el sigilo no tienen un arma que dibujar: sube su ícono
+  const icon = weapon === 'rayo' ? sprites.rayoIcon : weapon === 'sigilo' ? sprites.sigilIcon : null
+  const image = icon ?? (weapon === 'arco' ? sprites.arrow : weapon === 'kunai' ? sprites.kunai : sprites.sword)
   if (image.complete && image.naturalWidth) {
-    const length = weapon === 'arco' ? 62 : weapon === 'kunai' || weapon === 'rayo' ? 44 : 56
+    const length = weapon === 'arco' ? 62 : weapon === 'kunai' || icon ? 44 : 56
     const height = (length * image.naturalHeight) / image.naturalWidth
     const alpha = Math.min(1, t / 0.15) * Math.min(1, (1 - t) / 0.35)
     // Arranca justo arriba de la barra de vida (la cabeza está a PLAYER_HEIGHT - PLAYER_FEET sobre el centro) y sube
     ctx.translate(0, -(PLAYER_HEIGHT - PLAYER_FEET) - 18 - length / 2 - 22 * ease(Math.min(1, t / 0.6)))
     // Las armas vienen acostadas y se paran; el ícono ya está derecho
-    if (weapon !== 'rayo') ctx.rotate(-Math.PI / 2)
+    if (!icon) ctx.rotate(-Math.PI / 2)
     ctx.imageSmoothingQuality = 'high'
     ctx.globalAlpha = alpha
     ctx.shadowColor = 'rgba(255, 226, 150, 1)'
@@ -260,6 +269,11 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   const camY = Math.round(game.camera.y * dpr) / dpr
   ctx.translate(-camX, -camY)
   drawGround(ctx, sprites.ground, camX, camY, game.width, game.height)
+
+  // Suelo santificado, debajo de todo lo que camina
+  for (const weapon of game.player.weapons) {
+    if (weapon.sigil) drawSigil(ctx, sprites.sigil, weapon.sigil, game.player.x, game.player.y, game.clock, dpr)
+  }
 
   // Gemas de experiencia, por debajo de los enemigos
   const gems = game.gems

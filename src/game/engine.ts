@@ -2,7 +2,7 @@
 // `step`, así que pausar (no llamar a `step`) congela también los cooldowns.
 import { offerChoices, passiveBonus, type Choice, type Passive } from './upgrades'
 import { statsOf } from './characters'
-import { createWeapon, ARCO, arcoStats, KUNAI, kunaiStats, LEVEL_FLASH_TIME, RAYO_DELAY, RAYO_TIME, rayoStats, SLASH, slashHits, slashStats, SWING_DELAY, type Kunai, type LevelFlash, type Strike, type Weapon } from './weapons'
+import { createWeapon, ARCO, arcoStats, KUNAI, kunaiStats, LEVEL_FLASH_TIME, RAYO_DELAY, RAYO_TIME, rayoStats, sigilHits, SIGILO, sigiloStats, SLASH, slashHits, slashStats, SWING_DELAY, type Kunai, type LevelFlash, type Strike, type Weapon } from './weapons'
 
 /** Velocidad base del jugador (la pasiva Botas la multiplica) */
 export const PLAYER_SPEED = 230
@@ -268,7 +268,7 @@ function reap(game: Game): void {
 }
 
 /** Lo que las pasivas le dan a las armas (ver `passiveBonus`) */
-type Bonus = { damage: number; cooldown: number; extra: number; shot: number }
+type Bonus = { damage: number; cooldown: number; extra: number; shot: number; size: number }
 
 /** Dispara el arma. Devuelve false si no tenía a quién apuntar (y entonces queda lista para cuando aparezca alguien). */
 function fire(game: Game, weapon: Weapon, bonus: Bonus): boolean {
@@ -276,6 +276,7 @@ function fire(game: Game, weapon: Weapon, bonus: Bonus): boolean {
   if (weapon.id === 'arco') return fireArco(game, weapon, bonus)
   if (weapon.id === 'rayo') return fireRayo(game, weapon, bonus)
   if (weapon.id === 'kunai') return fireKunai(game, weapon, bonus)
+  if (weapon.id === 'sigilo') return castSigil(game, weapon, bonus)
   const stats = slashStats(weapon.level)
   weapon.cooldown += stats.interval * bonus.cooldown
   weapon.firedAt = game.clock
@@ -302,6 +303,31 @@ function updateSwings(game: Game): void {
       reap(game)
     }
     weapon.swings = weapon.swings.filter((swing) => !swing.done || game.clock - swing.at < SLASH.time)
+  }
+}
+
+/** El suelo se santifica bajo el jugador, haya o no enemigos. */
+function castSigil(game: Game, weapon: Weapon, bonus: Bonus): boolean {
+  const stats = sigiloStats(weapon.level)
+  weapon.cooldown += stats.interval * bonus.cooldown
+  weapon.firedAt = game.clock
+  weapon.sigil = { at: game.clock, damage: stats.damage * bonus.damage, radius: stats.radius * bonus.size, ticks: 0 }
+  return true
+}
+
+/** Da los golpes del suelo santificado (el primero apenas cae) y lo apaga al terminar. */
+function updateSigils(game: Game): void {
+  const p = game.player
+  for (const weapon of p.weapons) {
+    const sigil = weapon.sigil
+    if (!sigil) continue
+    const age = game.clock - sigil.at
+    if (sigil.ticks * SIGILO.tick < SIGILO.duration && age >= sigil.ticks * SIGILO.tick) {
+      sigil.ticks++
+      for (const enemy of game.enemies) if (sigilHits(enemy.x - p.x, enemy.y - p.y, sigil.radius, ENEMY_RADIUS)) enemy.hp -= sigil.damage
+      reap(game)
+    }
+    if (age >= SIGILO.duration) weapon.sigil = null
   }
 }
 
@@ -350,6 +376,11 @@ function incomingDamage(game: Game): Map<Enemy, number> {
       const y = p.y + SLASH.originY
       for (const enemy of game.enemies) if (slashHits((enemy.x - x) * swing.facing, enemy.y - y, ENEMY_RADIUS - PREDICT_SLACK)) add(enemy, swing.damage)
     }
+  }
+  for (const { sigil } of p.weapons) {
+    // Solo el golpe que está por caer
+    if (!sigil || sigil.ticks * SIGILO.tick >= SIGILO.duration || sigil.at + sigil.ticks * SIGILO.tick - game.clock > 0.25) continue
+    for (const enemy of game.enemies) if (sigilHits(enemy.x - p.x, enemy.y - p.y, sigil.radius, ENEMY_RADIUS - PREDICT_SLACK)) add(enemy, sigil.damage)
   }
   for (const s of game.strikes) {
     if (s.hit) continue
@@ -681,6 +712,7 @@ export function step(game: Game, dx: number, dy: number, dt: number): void {
     if (weapon.cooldown <= 0 && !fire(game, weapon, bonus)) weapon.cooldown = 0
   }
   updateSwings(game)
+  updateSigils(game)
   launchKunais(game)
   updateKunais(game, dt)
   moveProjectiles(game, dt)

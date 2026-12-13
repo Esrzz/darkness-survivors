@@ -1,9 +1,9 @@
 // Mejoras que se eligen al subir de nivel: armas (nuevas o subir una que ya se tiene) y pasivas.
 // Para agregar otra arma o pasiva: su entrada en WEAPONS / PASSIVES y el efecto donde se usa.
 import type { Game } from './engine'
-import { createWeapon, arcoStats, kunaiStats, rayoStats, slashStats, type WeaponId } from './weapons'
+import { createWeapon, arcoStats, kunaiStats, rayoStats, sigiloStats, slashStats, type WeaponId } from './weapons'
 
-export type PassiveId = 'reloj' | 'guantelete' | 'botas' | 'iman' | 'corazon' | 'lente' | 'pluma'
+export type PassiveId = 'reloj' | 'guantelete' | 'botas' | 'iman' | 'corazon' | 'lente' | 'pluma' | 'biblia'
 
 export interface Passive {
   id: PassiveId
@@ -22,6 +22,7 @@ export const WEAPONS: Record<WeaponId, { name: string; maxLevel: number; icon: s
   arco: { name: 'Arco de novato', maxLevel: 8, icon: '/game/icons/arco.png' },
   rayo: { name: 'Rayo', maxLevel: 8, icon: '/game/icons/rayo.png' },
   kunai: { name: 'Kunai', maxLevel: 8, icon: '/game/icons/kunai.png' },
+  sigilo: { name: 'Sigilo sagrado', maxLevel: 8, icon: '/game/icons/sigilo.png' },
 }
 
 export const PASSIVES: Record<PassiveId, { name: string; maxLevel: number; icon: string }> = {
@@ -32,6 +33,7 @@ export const PASSIVES: Record<PassiveId, { name: string; maxLevel: number; icon:
   corazon: { name: 'Amuleto del enamorado', maxLevel: 5, icon: '/game/icons/corazon.png' },
   lente: { name: 'Lente partido', maxLevel: 4, icon: '/game/icons/lente.png' },
   pluma: { name: 'Pluma mágica', maxLevel: 5, icon: '/game/icons/pluma.png' },
+  biblia: { name: 'Biblia', maxLevel: 5, icon: '/game/icons/biblia.png' },
 }
 
 /** Qué da cada nivel de pasiva */
@@ -40,6 +42,7 @@ const DAMAGE_PER_LEVEL = 0.2 // Guantelete de hierro: cada nivel suma un 20 % de
 const SPEED_PER_LEVEL = 0.08 // Botas: cada nivel suma un 8 % de velocidad de movimiento
 const MAGNET_PER_LEVEL = 0.3 // Imán: cada nivel suma un 30 % de radio para atraer gemas
 const SHOT_PER_LEVEL = 0.1 // Pluma mágica: cada nivel suma un 10 % de velocidad a flechas y kunais
+const SIZE_PER_LEVEL = 0.1 // Biblia: cada nivel agranda los hechizos un 10 %
 const HEALTH_PER_LEVEL = 20 // Amuleto del enamorado (`corazon`): cada nivel suma 20 puntos de vida máxima (y te cura esa cantidad al elegirlo)
 const REGEN_PER_STEP = 2 // Amuleto del enamorado: cada 2 niveles suma 2 puntos de vida regenerados por segundo
 
@@ -56,7 +59,6 @@ export interface Choice {
 }
 
 const COOLDOWN_PERCENT = Math.round(COOLDOWN_PER_LEVEL * 100)
-const DAMAGE_PERCENT = Math.round(DAMAGE_PER_LEVEL * 100)
 const SPEED_PERCENT = Math.round(SPEED_PER_LEVEL * 100)
 const MAGNET_PERCENT = Math.round(MAGNET_PER_LEVEL * 100)
 
@@ -66,8 +68,10 @@ const INTRO: Record<WeaponId | PassiveId, string> = {
   arco: 'Dispara una flecha que apunta sola al enemigo más cercano y atraviesa enemigos hasta gastar todo su daño.',
   rayo: 'Un rayo cae del cielo sobre enemigos al azar de la pantalla y daña a todo lo que hay alrededor.',
   kunai: 'Lanza un kunai al enemigo más cercano que se ve: lo atraviesa, da la vuelta y pega otra vez al volver.',
+  sigilo: 'Santifica el suelo debajo tuyo.',
+  biblia: 'Aumenta el tamaño de tus hechizos.',
   reloj: `Tus armas atacan un ${COOLDOWN_PERCENT} % más seguido.`,
-  guantelete: `Tus armas pegan un ${DAMAGE_PERCENT} % más fuerte.`,
+  guantelete: 'Aumenta el daño de tus armas y hechizos.',
   botas: `Tu velocidad de movimiento sube un ${SPEED_PERCENT} %.`,
   iman: `Atrae las gemas desde un ${MAGNET_PERCENT} % más lejos.`,
   pluma: 'Más velocidad en tus proyectiles.',
@@ -121,7 +125,18 @@ function upgradeText(id: WeaponId | PassiveId, level: number): string {
     return parts.join(' ')
   }
   if (id === 'reloj') return `Un ${COOLDOWN_PERCENT} % menos de espera entre ataques (en total, ${COOLDOWN_PERCENT * level} %).`
-  if (id === 'guantelete') return `Un ${DAMAGE_PERCENT} % más de daño (en total, ${DAMAGE_PERCENT * level} %).`
+  if (id === 'guantelete') return 'Aumenta el daño de tus armas y hechizos.'
+  if (id === 'biblia') return 'Aumenta el tamaño de tus hechizos.'
+  if (id === 'sigilo') {
+    const before = sigiloStats(level - 1)
+    const after = sigiloStats(level)
+    const parts: string[] = []
+    const faster = fasterBy(before.interval, after.interval)
+    if (faster > 0) parts.push(`Se lanza un ${faster} % más seguido.`)
+    if (after.damage > before.damage) parts.push(`Pega ${plural(after.damage - before.damage, 'punto', 'puntos')} más fuerte.`)
+    if (after.radius > before.radius) parts.push('El sigilo crece.')
+    return parts.join(' ')
+  }
   if (id === 'botas') return `Un ${SPEED_PERCENT} % más de velocidad (en total, ${SPEED_PERCENT * level} %).`
   if (id === 'iman') return `Un ${MAGNET_PERCENT} % más de alcance para atraer gemas (en total, ${MAGNET_PERCENT * level} %).`
   if (id === 'pluma') return 'Más velocidad en tus proyectiles.'
@@ -136,9 +151,9 @@ const passiveLevel = (passives: Passive[], id: PassiveId) => passives.find((p) =
 
 /**
  * Lo que dan las pasivas: `damage` y `cooldown` son multiplicadores de todas las armas; `speed` y `magnet`, del movimiento
- * del jugador y del radio con que atrae gemas; `health` son puntos que se suman a la vida máxima y `regen` los que se recuperan por segundo y `extra` los proyectiles que el Lente suma a cada arma; `shot` multiplica la velocidad de flechas y kunais.
+ * del jugador y del radio con que atrae gemas; `health` son puntos que se suman a la vida máxima y `regen` los que se recuperan por segundo y `extra` los proyectiles que el Lente suma a cada arma; `shot` multiplica la velocidad de flechas y kunais y `size`, el tamaño de los hechizos.
  */
-export function passiveBonus(passives: Passive[]): { damage: number; cooldown: number; speed: number; magnet: number; health: number; regen: number; extra: number; shot: number } {
+export function passiveBonus(passives: Passive[]): { damage: number; cooldown: number; speed: number; magnet: number; health: number; regen: number; extra: number; shot: number; size: number } {
   return {
     damage: 1 + DAMAGE_PER_LEVEL * passiveLevel(passives, 'guantelete'),
     cooldown: Math.max(0.2, 1 - COOLDOWN_PER_LEVEL * passiveLevel(passives, 'reloj')),
@@ -147,6 +162,7 @@ export function passiveBonus(passives: Passive[]): { damage: number; cooldown: n
     health: HEALTH_PER_LEVEL * passiveLevel(passives, 'corazon'),
     extra: passiveLevel(passives, 'lente'),
     shot: 1 + SHOT_PER_LEVEL * passiveLevel(passives, 'pluma'),
+    size: 1 + SIZE_PER_LEVEL * passiveLevel(passives, 'biblia'),
     regen: REGEN_PER_STEP * Math.floor(passiveLevel(passives, 'corazon') / 2),
   }
 }
