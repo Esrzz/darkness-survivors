@@ -131,7 +131,7 @@ function drawStrike(ctx: CanvasRenderingContext2D, strike: Strike, clock: number
 }
 const SWORD_LENGTH = 64
 const ARROW_LENGTH = 62
-const KUNAI_LENGTH = 66
+const KUNAI_LENGTH = 42
 const toRadians = (degrees: number) => (degrees * Math.PI) / 180
 
 /** Estela de la punta: una media luna que nace fina, engrosa hasta la espada y se recoge cuando el barrido termina. */
@@ -232,7 +232,7 @@ function drawLevelFlash(ctx: CanvasRenderingContext2D, x: number, y: number, wea
   }
   const image = weapon === 'arco' ? sprites.arrow : weapon === 'kunai' ? sprites.kunai : sprites.sword
   if (image.complete && image.naturalWidth) {
-    const length = weapon === 'arco' ? 62 : weapon === 'kunai' ? 60 : 56
+    const length = weapon === 'arco' ? 62 : weapon === 'kunai' ? 44 : 56
     const height = (length * image.naturalHeight) / image.naturalWidth
     const alpha = Math.min(1, t / 0.15) * Math.min(1, (1 - t) / 0.35)
     // Arranca justo arriba de la barra de vida (la cabeza está a PLAYER_HEIGHT - PLAYER_FEET sobre el centro) y sube
