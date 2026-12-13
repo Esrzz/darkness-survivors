@@ -13,6 +13,7 @@ export type SoundId =
   | 'espada'
   | 'arco'
   | 'kunai'
+  | 'kunai-vuelta'
   | 'rayo'
   | 'sigilo'
   | 'sigilo-pulso'
@@ -24,6 +25,8 @@ export type SoundId =
   | 'oleada'
   // Jugador
   | 'jugador-herido'
+  | 'jugadora-herida'
+  | 'paso'
   | 'derrota'
   // Progreso
   | 'gema'
@@ -50,32 +53,43 @@ interface SoundDef {
   voices?: number
   /** Variación de tono al azar (0.05 = ±5 %): hace que los repetidos no suenen idénticos */
   pitch?: number
+  /** Probabilidad de que suene cada vez que se pide (para los que cansan si suenan siempre) */
+  chance?: number
 }
 
-const sfx = (name: string) => [`/sfx/${name}.ogg`]
+/** Tope de efectos sonando a la vez entre todos: con muchos enemigos o proyectiles no se satura */
+const MAX_VOICES = 18
 
+const sfx = (name: string, variants = 1) =>
+  variants === 1 ? [`/sfx/${name}.ogg`] : Array.from({ length: variants }, (_, k) => `/sfx/${name}-${k + 1}.ogg`)
+
+// Todos los archivos están normalizados al mismo pico: `volume` es el balance entre ellos.
 export const SOUNDS: Record<SoundId, SoundDef> = {
-  espada: { files: sfx('espada'), volume: 0.6, gap: 0.05, pitch: 0.06 },
-  arco: { files: sfx('arco'), volume: 0.55, gap: 0.05, pitch: 0.05 },
-  kunai: { files: sfx('kunai'), volume: 0.45, gap: 0.06, pitch: 0.08 },
-  rayo: { files: sfx('rayo'), volume: 0.6, gap: 0.08, voices: 3 },
-  sigilo: { files: sfx('sigilo'), volume: 0.55 },
-  'sigilo-pulso': { files: sfx('sigilo-pulso'), volume: 0.3, gap: 0.2 },
-  critico: { files: sfx('critico'), volume: 0.5, gap: 0.06, pitch: 0.05 },
-  golpe: { files: sfx('golpe'), volume: 0.35, gap: 0.045, voices: 4, pitch: 0.1 },
-  'cuervo-muere': { files: sfx('cuervo-muere'), volume: 0.35, gap: 0.06, voices: 3, pitch: 0.1 },
-  'zombi-muere': { files: sfx('zombi-muere'), volume: 0.45, gap: 0.08, voices: 3, pitch: 0.08 },
-  oleada: { files: sfx('oleada'), volume: 0.7 },
-  'jugador-herido': { files: sfx('jugador-herido'), volume: 0.6, gap: 0.25 },
+  espada: { files: sfx('espada', 2), volume: 0.4, gap: 0.06, voices: 2, pitch: 0.05 },
+  arco: { files: sfx('arco', 4), volume: 0.35, gap: 0.06, voices: 2, pitch: 0.04 },
+  kunai: { files: sfx('kunai'), volume: 0.3, gap: 0.07, voices: 2, pitch: 0.08 },
+  'kunai-vuelta': { files: sfx('kunai-vuelta'), volume: 0.18, gap: 0.12, voices: 2, pitch: 0.08 },
+  rayo: { files: sfx('rayo'), volume: 0.4, gap: 0.1, voices: 2, pitch: 0.06 },
+  sigilo: { files: sfx('sigilo'), volume: 0.4, voices: 1 },
+  'sigilo-pulso': { files: sfx('sigilo-pulso'), volume: 0.25, gap: 0.2, voices: 1 },
+  critico: { files: sfx('critico'), volume: 0.4, gap: 0.08, voices: 2, pitch: 0.05 },
+  golpe: { files: sfx('golpe'), volume: 0.3, gap: 0.05, voices: 3, pitch: 0.1 },
+  // El cuervo cansa si grazna cada uno que muere: suena uno de cada cuatro, bajito y nunca más de uno a la vez
+  'cuervo-muere': { files: sfx('cuervo-muere', 4), volume: 0.16, gap: 0.25, voices: 1, pitch: 0.08, chance: 0.25 },
+  'zombi-muere': { files: sfx('zombi-muere', 2), volume: 0.28, gap: 0.18, voices: 2, pitch: 0.08 },
+  oleada: { files: sfx('oleada'), volume: 0.6 },
+  'jugador-herido': { files: sfx('herido-hombre', 3), volume: 0.5, gap: 0.3, voices: 1 },
+  'jugadora-herida': { files: sfx('herida-mujer', 3), volume: 0.5, gap: 0.3, voices: 1 },
+  paso: { files: sfx('paso'), volume: 0.12, gap: 0.2, voices: 1, pitch: 0.1 },
   derrota: { files: sfx('derrota'), volume: 0.8 },
-  gema: { files: sfx('gema'), volume: 0.3, gap: 0.035, voices: 4, pitch: 0.08 },
+  gema: { files: sfx('gema', 4), volume: 0.2, gap: 0.04, voices: 3, pitch: 0.06 },
   nivel: { files: sfx('nivel'), volume: 0.7 },
   elegir: { files: sfx('elegir'), volume: 0.6 },
   mejora: { files: sfx('mejora'), volume: 0.5 },
   cofre: { files: sfx('cofre'), volume: 0.7 },
   logro: { files: sfx('logro'), volume: 0.8 },
   'boton-hover': { files: sfx('boton-hover'), volume: 0.25, gap: 0.04 },
-  'boton-clic': { files: sfx('boton-clic'), volume: 0.5, gap: 0.04 },
+  'boton-clic': { files: sfx('boton-clic'), volume: 0.4, gap: 0.04 },
   pausa: { files: sfx('pausa'), volume: 0.5 },
 }
 
@@ -87,6 +101,7 @@ export const MUSIC: Record<MusicId, string> = {
 // ---------- Efectos ----------
 
 let context: AudioContext | null = null
+let voices = 0
 let effectsGain: GainNode | null = null
 /** Archivo → sonido decodificado (null si no existe o no se pudo decodificar; no se reintenta) */
 const buffers = new Map<string, AudioBuffer | null>()
@@ -133,7 +148,8 @@ export function playSound(id: SoundId): void {
   if (!ctx || !effectsGain || !def || getSettings().audio.effects <= 0) return
   const now = ctx.currentTime
   if (def.gap && now - (lastPlayed.get(id) ?? -Infinity) < def.gap) return
-  if ((playing.get(id) ?? 0) >= (def.voices ?? 6)) return
+  if ((playing.get(id) ?? 0) >= (def.voices ?? 4) || voices >= MAX_VOICES) return
+  if (def.chance !== undefined && Math.random() >= def.chance) return
   const file = def.files[Math.floor(Math.random() * def.files.length)]
   const buffer = buffers.get(file)
   if (buffer === undefined) {
@@ -149,7 +165,11 @@ export function playSound(id: SoundId): void {
   gain.gain.value = def.volume
   source.connect(gain).connect(effectsGain)
   playing.set(id, (playing.get(id) ?? 0) + 1)
-  source.onended = () => playing.set(id, Math.max(0, (playing.get(id) ?? 1) - 1))
+  voices++
+  source.onended = () => {
+    playing.set(id, Math.max(0, (playing.get(id) ?? 1) - 1))
+    voices = Math.max(0, voices - 1)
+  }
   source.start()
 }
 

@@ -37,24 +37,28 @@ npm run worker:deploy  # arma el juego y lo publica en Cloudflare (la primera ve
 ## Sonidos
 
 Los efectos van en `public/sfx/` y la música en `public/music/`, en `.ogg`. Si falta un archivo, ese sonido no suena (no
-rompe nada). El volumen de cada uno, cuánto se puede repetir y las variantes se ajustan en `src/lib/audio.ts`.
+rompe nada). El volumen de cada uno, cuánto se puede repetir y las variantes (`nombre-1.ogg`, `nombre-2.ogg`…) se ajustan
+en `src/lib/audio.ts`. Los efectos se recortan para que arranquen al instante, se pasan a mono y se normalizan al mismo pico.
 
 | Archivo | Cuándo suena |
 | --- | --- |
-| `sfx/espada.ogg` | Tajo de la espada |
-| `sfx/arco.ogg` | Disparo del arco |
+| `sfx/espada-1..2.ogg` | Tajo de la espada |
+| `sfx/arco-1..4.ogg` | Disparo del arco |
 | `sfx/kunai.ogg` | Sale un kunai |
+| `sfx/kunai-vuelta.ogg` | El kunai da la vuelta |
 | `sfx/rayo.ogg` | El rayo toca el suelo |
 | `sfx/sigilo.ogg` | Se lanza el sigilo |
 | `sfx/sigilo-pulso.ogg` | Cada golpe del sigilo después del primero |
 | `sfx/critico.ogg` | Golpe crítico |
 | `sfx/golpe.ogg` | Un enemigo recibe un golpe |
-| `sfx/cuervo-muere.ogg` | Muere un cuervo |
-| `sfx/zombi-muere.ogg` | Muere un zombi |
+| `sfx/cuervo-muere-1..4.ogg` | Muere un cuervo (suena 1 de cada 4) |
+| `sfx/zombi-muere-1..2.ogg` | Muere un zombi |
 | `sfx/oleada.ogg` | Llega una bandada de cuervos |
-| `sfx/jugador-herido.ogg` | El jugador recibe daño |
+| `sfx/herido-hombre-1..3.ogg` | Kirian, Miles o Aaron reciben daño |
+| `sfx/herida-mujer-1..3.ogg` | Luna recibe daño |
+| `sfx/paso.ogg` | Pasos al caminar |
 | `sfx/derrota.ogg` | Fin de la partida |
-| `sfx/gema.ogg` | Recoger una gema |
+| `sfx/gema-1..4.ogg` | Recoger una gema |
 | `sfx/nivel.ogg` | Subir de nivel |
 | `sfx/elegir.ogg` | Elegir una mejora |
 | `sfx/mejora.ogg` | Destello de arma nueva o mejorada |

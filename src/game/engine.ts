@@ -684,6 +684,7 @@ function updateKunais(game: Game, dt: number): void {
       const dx = p.x - k.x
       const dy = p.y + SLASH.originY - k.y
       k.phase = 'back'
+      sound(game, 'kunai-vuelta')
       k.angle = Math.atan2(dy, dx)
       k.left = Math.hypot(dx, dy)
       k.hit = []
@@ -877,7 +878,7 @@ export function step(game: Game, dx: number, dy: number, dt: number): void {
     } else if (e.hitCooldown <= 0) {
       p.health = Math.max(0, p.health - ENEMY_DAMAGE)
       p.hurtAt = game.clock
-      sound(game, 'jugador-herido')
+      sound(game, statsOf(p.character).voice === 'mujer' ? 'jugadora-herida' : 'jugador-herido')
       e.hitCooldown = ENEMY_HIT_INTERVAL
     }
   }

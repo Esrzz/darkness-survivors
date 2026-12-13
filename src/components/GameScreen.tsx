@@ -24,6 +24,8 @@ const MINIMAP_SIZE = 170
 /** El minimapa se redibuja cada tantos cuadros: alcanza y ahorra */
 const MINIMAP_EVERY = 3
 const MINIMAP_KEY = 'ds-minimap'
+/** Segundos entre un paso y el siguiente al caminar */
+const STEP_EVERY = 0.34
 
 function readMinimap(): boolean {
   try {
@@ -86,6 +88,7 @@ export default function GameScreen({ accountId, character, color, name, onExit }
     let shownRevision = 0
     let shownSeen = 0
     let colorUnlocked = false
+    let stepTimer = 0
     preloadSounds()
     playMusic('pradera')
     let shownSeconds = -1
@@ -213,6 +216,12 @@ export default function GameScreen({ accountId, character, color, name, onExit }
         const dy = Number(keys.has('s') || keys.has('arrowdown')) - Number(keys.has('w') || keys.has('arrowup'))
         step(game, dx, dy, dt)
         dirty = true
+        // Pasos: uno cada tanto mientras camina
+        stepTimer = game.player.moving ? stepTimer - dt : 0
+        if (stepTimer <= 0 && game.player.moving) {
+          stepTimer = STEP_EVERY
+          playSound('paso')
+        }
         if (game.over) {
           keys.clear()
           setOver(true)

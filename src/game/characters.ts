@@ -14,6 +14,8 @@ export interface CharacterStats {
   speed: number
   attackSpeed: number
   growth: CharacterGrowth
+  /** Voz al recibir daño */
+  voice: 'hombre' | 'mujer'
 }
 
 /**
@@ -31,10 +33,10 @@ export interface CharacterGrowth {
 }
 
 export const CHARACTER_STATS: Record<string, CharacterStats> = {
-  kirian: { weapon: 'tajo', health: 20, speed: 1, attackSpeed: 1, growth: { health: 2 } },
-  luna: { weapon: 'arco', health: 0, speed: 1, attackSpeed: 1.15, growth: { crit: 0.01 } },
-  miles: { weapon: 'kunai', health: 0, speed: 1.1, attackSpeed: 1, growth: { shot: 0.015 } },
-  aaron: { weapon: 'sigilo', health: 10, speed: 0.95, attackSpeed: 1.05, growth: { area: 0.01 } },
+  kirian: { weapon: 'tajo', health: 20, speed: 1, attackSpeed: 1, growth: { health: 2 }, voice: 'hombre' },
+  luna: { weapon: 'arco', health: 0, speed: 1, attackSpeed: 1.15, growth: { crit: 0.01 }, voice: 'mujer' },
+  miles: { weapon: 'kunai', health: 0, speed: 1.1, attackSpeed: 1, growth: { shot: 0.015 }, voice: 'hombre' },
+  aaron: { weapon: 'sigilo', health: 10, speed: 0.95, attackSpeed: 1.05, growth: { area: 0.01 }, voice: 'hombre' },
 }
 
 /** Estadísticas del personaje (las de Kirian si el id no existe). */
