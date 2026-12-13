@@ -714,11 +714,14 @@ export default function GameScreen({ accountId, character, color, name, net, men
           <div key={choices.map((c) => c.id).join()} className="modal game-choice-modal" role="dialog" aria-modal="true">
             {choices.map((choice, index) => (
               <button key={choice.id} type="button" className={`btn game-choice ${choice.kind}`} autoFocus={index === 0} onClick={() => pickRef.current(index)}>
-                <span className="game-choice-kind">{choice.kind === 'weapon' ? 'Arma' : 'Pasiva'}</span>
                 <img className="game-choice-icon" src={choice.icon} alt="" draggable={false} />
                 <div className="game-choice-body">
                   <strong>{choice.name}</strong>
-                  <span>Nivel {choice.level}</span>
+                  {/* El nivel y, a su derecha, si es arma o pasiva: en su propia línea, así nunca pisa el nombre */}
+                  <div className="game-choice-meta">
+                    <span>Nivel {choice.level}</span>
+                    <span className="game-choice-kind">{choice.kind === 'weapon' ? 'Arma' : 'Pasiva'}</span>
+                  </div>
                   <small className="game-choice-text">{choice.description}</small>
                 </div>
               </button>

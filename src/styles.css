@@ -449,7 +449,8 @@ img { -webkit-user-drag: none; }
 .game-choice.passive { background: linear-gradient(90deg, #15223a, #1a1411 70%); border-color: #3f5a8a; }
 .game-choice.weapon:hover:not(:disabled) { background: linear-gradient(90deg, #4d1a1c, #251b16 70%); border-color: #d0603e; }
 .game-choice.passive:hover:not(:disabled) { background: linear-gradient(90deg, #1d2e4e, #251b16 70%); border-color: #6f90d0; }
-.game-choice .game-choice-kind { position: absolute; top: 6px; right: 10px; padding: 1px 8px; font: 600 11px var(--serif); letter-spacing: 0.16em; text-transform: uppercase; }
+.game-choice-meta { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.game-choice .game-choice-kind { flex: none; padding: 1px 8px; font: 600 11px var(--serif); letter-spacing: 0.16em; text-transform: uppercase; }
 .game-choice.weapon .game-choice-kind { color: #ffb59a; background: #5a1a14cc; border: 1px solid #a8452f; }
 .game-choice.passive .game-choice-kind { color: #b9d0ff; background: #182a4ccc; border: 1px solid #4f6fae; }
 /* Casilleros del HUD con los mismos colores que la elección de mejora: armas en rojo, pasivas en azul */
