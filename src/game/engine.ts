@@ -552,7 +552,7 @@ function fireRayo(game: Game, weapon: Weapon, bonus: Bonus): boolean {
   weapon.firedAt = game.clock
   for (let i = 0; i < stats.count + bonus.extra && visible.length; i++) {
     const [target] = visible.splice(Math.floor(game.rng() * visible.length), 1)
-    game.strikes.push({ x: target.x, y: target.y, at: game.clock, damage: stats.damage * bonus.damage, radius: stats.radius, hit: false })
+    game.strikes.push({ x: target.x, y: target.y, at: game.clock, damage: stats.damage * bonus.damage, radius: stats.radius * bonus.size, hit: false })
   }
   return true
 }
