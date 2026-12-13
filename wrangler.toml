@@ -1,9 +1,22 @@
-# Darkness Survivors: un Worker que solo sirve el juego (la carpeta dist/ que arma `npm run build`).
-# Publicar: npm run worker:deploy (arma el juego y lo sube). La primera vez crea el Worker.
+# Darkness Survivors: un Worker que sirve el juego (la carpeta dist/ que arma `npm run build`) y las salas de juego en
+# red (worker/index.ts: un Durable Object por sala, con SQLite, que entra en el plan gratuito).
+# Publicar: npm run worker:deploy (arma el juego y lo sube).
 name = "darkness-survivors"
-compatibility_date = "2024-11-01"
+main = "worker/index.ts"
+compatibility_date = "2025-06-01"
 
 [assets]
 directory = "./dist"
+binding = "ASSETS"
 # cualquier ruta que no sea un archivo devuelve index.html
 not_found_handling = "single-page-application"
+# las salas las atiende el Worker (si no, la ruta caería en index.html)
+run_worker_first = ["/api/*"]
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "Room"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]

@@ -1,0 +1,248 @@
+import { useEffect, useRef, useState } from 'react'
+import { ROOM_CODE_LENGTH, ROOM_CODE_LETTERS, ROOM_MAPS, ROOM_MAX_PLAYERS, startProblem, type RoomMapId, type RoomState } from '../../shared/room'
+import { CHARACTERS, defaultColorOf } from '../game/sprite'
+import { readColor } from '../lib/color'
+import { unlockedColors } from '../lib/progress'
+import { createRoom, RoomLink } from '../net/room'
+import { Mesh } from '../net/peers'
+import { Portrait } from './CharacterSelectModal'
+
+/** Lo que queda armado al comenzar: la sala y las conexiones directas, que pasan a la partida */
+export interface NetSession {
+  link: RoomLink
+  mesh: Mesh
+  state: RoomState
+  map: string
+  myId: string
+}
+
+interface Props {
+  accountId: string
+  name: string
+  onClose: () => void
+  onStart: (session: NetSession) => void
+}
+
+/** Color con que entra un personaje: el elegido por la cuenta si lo tiene desbloqueado; si no, el suyo de siempre. */
+function colorFor(accountId: string, character: string): string {
+  const color = readColor(accountId)
+  return color && unlockedColors(accountId, character).includes(color) ? color : defaultColorOf(character)
+}
+
+/**
+ * Sala para jugar con amigos: al abrirla se crea una (y se ve su código para pasarlo); también se puede entrar a otra con
+ * su código. Cada uno elige personaje y vota el mapa; el anfitrión decide la pausa compartida y comienza cuando todos
+ * eligieron, el mapa no está empatado y las conexiones directas están listas.
+ */
+export default function RoomModal({ accountId, name, onClose, onStart }: Props) {
+  const [state, setState] = useState<RoomState | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [joinCode, setJoinCode] = useState('')
+  const [copied, setCopied] = useState(false)
+  const [, setTick] = useState(0)
+  const linkRef = useRef<RoomLink | null>(null)
+  const meshRef = useRef<Mesh | null>(null)
+  /** Al comenzar, la sala y las conexiones pasan a la partida: no se cierran al desmontar */
+  const handedRef = useRef(false)
+  const onStartRef = useRef(onStart)
+  onStartRef.current = onStart
+
+  const leave = () => {
+    meshRef.current?.close()
+    meshRef.current = null
+    linkRef.current?.close()
+    linkRef.current = null
+    setState(null)
+  }
+
+  const connect = (code: string, key?: string) => {
+    leave()
+    setError(null)
+    const me = { id: accountId, name, color: readColor(accountId) ?? '' }
+    const link: RoomLink = new RoomLink(
+      code,
+      me,
+      {
+        onState: (next) => {
+          if (linkRef.current !== link) return
+          if (!meshRef.current) {
+            meshRef.current = new Mesh(link, accountId, next.hostId, {
+              onChange: () => setTick((t) => t + 1),
+              onMessage: () => undefined,
+              onClose: () => undefined,
+            })
+          }
+          meshRef.current.sync(next.players.map((p) => p.id))
+          setState(next)
+        },
+        onSignal: (from, data) => {
+          if (linkRef.current === link) void meshRef.current?.signal(from, data)
+        },
+        onStart: (map, started) => {
+          if (linkRef.current !== link || !meshRef.current) return
+          handedRef.current = true
+          onStartRef.current({ link, mesh: meshRef.current, state: started, map, myId: accountId })
+        },
+        onClosed: (reason) => {
+          if (linkRef.current !== link) return
+          meshRef.current?.close()
+          meshRef.current = null
+          linkRef.current = null
+          setState(null)
+          setError(reason)
+        },
+      },
+      key,
+    )
+    linkRef.current = link
+  }
+
+  // Al abrir se crea una sala nueva y se entra como anfitrión
+  useEffect(() => {
+    let cancelled = false
+    createRoom()
+      .then(({ code, key }) => {
+        if (!cancelled) connect(code, key)
+      })
+      .catch((e: Error) => {
+        if (!cancelled) setError(e.message)
+      })
+    return () => {
+      cancelled = true
+      if (!handedRef.current) leave()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // Esc cierra (y sale de la sala)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  const me = state?.players.find((p) => p.id === accountId)
+  const isHost = !!state && state.hostId === accountId
+  const mesh = meshRef.current
+  const waiting = state?.players.filter((p) => p.id !== accountId && isHost && !mesh?.isOpen(p.id)) ?? []
+  const problem = state ? startProblem(state) ?? (waiting.length ? `Conectando con ${waiting.map((p) => p.name).join(', ')}…` : null) : null
+
+  const pick = (character: string) => linkRef.current?.send({ t: 'pick', character, color: colorFor(accountId, character) })
+  const vote = (map: RoomMapId) => linkRef.current?.send({ t: 'vote', map })
+  const copy = () => {
+    if (!state) return
+    navigator.clipboard?.writeText(state.code).then(() => {
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 1500)
+    }, () => undefined)
+  }
+  const cleanCode = (value: string) =>
+    value
+      .toUpperCase()
+      .split('')
+      .filter((c) => ROOM_CODE_LETTERS.includes(c))
+      .join('')
+      .slice(0, ROOM_CODE_LENGTH)
+
+  return (
+    <div className="modal-backdrop" role="presentation">
+      <section className="modal room-modal" role="dialog" aria-modal="true" aria-labelledby="room-title">
+        <header className="room-head">
+          <h2 id="room-title">Sala</h2>
+          {state && (
+            <div className="room-code">
+              <span aria-label="Código de la sala">{state.code}</span>
+              <button type="button" className="btn small" onClick={copy}>{copied ? 'Copiado' : 'Copiar'}</button>
+            </div>
+          )}
+        </header>
+
+        {error && <p className="room-error" role="alert">{error}</p>}
+        {!state && !error && <p className="room-note">Creando sala…</p>}
+
+        {state && me && (
+          <>
+            <h3>Jugadores ({state.players.length}/{ROOM_MAX_PLAYERS})</h3>
+            <ul className="room-players">
+              {state.players.map((p) => {
+                const character = CHARACTERS.find((c) => c.id === p.character)
+                const linked = p.id === accountId || (isHost ? mesh?.isOpen(p.id) : p.id === state.hostId ? mesh?.isOpen(p.id) : true)
+                return (
+                  <li key={p.id} className={p.id === accountId ? 'me' : ''}>
+                    <strong>{p.name}</strong>
+                    {p.id === state.hostId && <small className="room-tag">Anfitrión</small>}
+                    <span className="room-player-character">{character?.name ?? 'Eligiendo personaje…'}</span>
+                    {!linked && <small className="room-tag">Conectando…</small>}
+                  </li>
+                )
+              })}
+            </ul>
+
+            <h3>Tu personaje</h3>
+            <div className="room-characters">
+              {CHARACTERS.map((c) => (
+                <button key={c.id} type="button" className={`room-character${me.character === c.id ? ' selected' : ''}`} aria-pressed={me.character === c.id} onClick={() => pick(c.id)}>
+                  <Portrait character={c.id} color={colorFor(accountId, c.id)} size="card" />
+                  <span>{c.name}</span>
+                </button>
+              ))}
+            </div>
+
+            <h3>Mapa</h3>
+            <div className="room-maps">
+              {ROOM_MAPS.map((m) => {
+                const votes = state.players.filter((p) => p.vote === m.id).length
+                return (
+                  <button key={m.id} type="button" className={`room-map${me.vote === m.id ? ' selected' : ''}`} aria-pressed={me.vote === m.id} onClick={() => vote(m.id)}>
+                    <strong>{m.name}</strong>
+                    <small>{votes === 1 ? '1 voto' : `${votes} votos`}</small>
+                  </button>
+                )
+              })}
+            </div>
+
+            <div className="room-pause">
+              <span>Pausa compartida</span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={state.sharedPause}
+                aria-label="Pausa compartida"
+                className="st-toggle"
+                disabled={!isHost}
+                onClick={() => linkRef.current?.send({ t: 'sharedPause', on: !state.sharedPause })}
+              />
+            </div>
+
+            {isHost ? (
+              <div className="room-start">
+                <button type="button" className="btn primary" disabled={!!problem} onClick={() => linkRef.current?.send({ t: 'start' })}>
+                  Comenzar
+                </button>
+                {problem && <small className="room-note">{problem}</small>}
+              </div>
+            ) : (
+              <p className="room-note">Esperando a que el anfitrión comience.</p>
+            )}
+          </>
+        )}
+
+        <form
+          className="room-join"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (joinCode.length === ROOM_CODE_LENGTH && joinCode !== state?.code) connect(joinCode)
+          }}
+        >
+          <label htmlFor="room-join-code">¿Te pasaron un código?</label>
+          <input id="room-join-code" value={joinCode} maxLength={ROOM_CODE_LENGTH} autoComplete="off" spellCheck={false} onChange={(e) => setJoinCode(cleanCode(e.target.value))} />
+          <button type="submit" className="btn" disabled={joinCode.length !== ROOM_CODE_LENGTH}>Unirse</button>
+        </form>
+
+        <button type="button" className="btn room-close" onClick={onClose}>Salir</button>
+      </section>
+    </div>
+  )
+}

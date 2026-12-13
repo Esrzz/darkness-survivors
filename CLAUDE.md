@@ -1,7 +1,7 @@
 # Darkness Survivors — reglas para cada sesión
 
-Juego estilo Vampire Survivors (escritorio, solo en español). React + TS + Vite. Sin servidor propio: el Worker solo
-sirve `dist/` (ver `wrangler.toml`). Login con Gaming Zone (ver `README.md`).
+Juego estilo Vampire Survivors (escritorio, solo en español). React + TS + Vite. El Worker sirve `dist/` y las salas del
+juego en red (ver `wrangler.toml` y `worker/index.ts`). Login con Gaming Zone (ver `README.md`).
 
 ## Reglas
 - Preguntar antes de decidir estilo o funcionalidad; lo técnico interno se decide y se avisa.

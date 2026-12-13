@@ -2,7 +2,7 @@ import { createGround, drawGround, type Ground } from './ground'
 import { MAPS } from './maps'
 import { drawSigil } from './sigil'
 import { drawFires, drawTorches } from './torch'
-import { DEATH_TIME, ENEMY_HURT_TIME, maxHealth, PLAYER_HURT_TIME, type EnemyKind, type Game } from './engine'
+import { DEATH_TIME, ENEMY_HURT_TIME, maxHealth, PLAYER_HURT_TIME, type EnemyKind, type Game, type Player } from './engine'
 import { FRAME_HEIGHT, FRAME_WIDTH, WALK_FRAMES } from './sprite'
 import { LEVEL_FLASH_TIME, RAYO, SLASH, type Strike, type WeaponId } from './weapons'
 
@@ -52,6 +52,8 @@ export interface Sprites {
   rayo: HTMLImageElement
   /** Hoja del jugador ya teñida; null mientras carga */
   player: HTMLCanvasElement | null
+  /** Hojas de los compañeros (en red), por id de jugador */
+  others: Record<string, HTMLCanvasElement>
   sword: HTMLImageElement
   /** Ícono del rayo, para el destello al mejorarlo */
   rayoIcon: HTMLImageElement
@@ -66,7 +68,7 @@ export interface Sprites {
   /** Hojas de enemigos ya escaladas al tamaño de pantalla (normal y en rojo, para el golpe); se arman al cargar cada hoja */
   enemySheets: Partial<Record<EnemyKind, EnemySheet>>
   /** El jugador teñido de rojo (para el golpe), armado a partir de `player` */
-  playerHurt: { from: HTMLCanvasElement; sheet: HTMLCanvasElement } | null
+  playerHurt: Map<HTMLCanvasElement, HTMLCanvasElement>
   /** El signo de pregunta del suelo, ya dibujado */
   chest: HTMLCanvasElement
   /** La flecha con su contorno claro, armada una vez al cargar */
@@ -211,7 +213,7 @@ export function createSprites(dpr: number): Sprites {
   fire.src = '/game/antorcha/fuego.png'
   const torchIcon = new Image()
   torchIcon.src = '/game/icons/antorcha.png'
-  return { dpr, zombie, ghost, raven, gem, arrow, kunai, rayo, rayoIcon, sigil, sigilIcon, torch, fire, torchIcon, player: null, sword, ground: createGround(MAPS.pradera, dpr), enemySheets: {}, playerHurt: null, chest: makeChest(dpr) }
+  return { dpr, zombie, ghost, raven, gem, arrow, kunai, rayo, rayoIcon, sigil, sigilIcon, torch, fire, torchIcon, player: null, others: {}, sword, ground: createGround(MAPS.pradera, dpr), enemySheets: {}, playerHurt: new Map(), chest: makeChest(dpr) }
 }
 
 /** Signo de pregunta del suelo: un medallón dorado que brilla, con el signo en el medio. */
@@ -416,23 +418,27 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   const { dpr } = sprites
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
   // Todo lo que sigue se dibuja en coordenadas del mapa; la cámara se redondea a píxeles de pantalla para que no tiemble
-  const camX = Math.round(game.camera.x * dpr) / dpr
-  const camY = Math.round(game.camera.y * dpr) / dpr
+  const view = game.player.view
+  const camX = Math.round(view.x * dpr) / dpr
+  const camY = Math.round(view.y * dpr) / dpr
   ctx.translate(-camX, -camY)
-  drawGround(ctx, sprites.ground, camX, camY, game.width, game.height)
+  drawGround(ctx, sprites.ground, camX, camY, view.width, view.height)
+  const players = game.players
 
   // Fuego de las antorchas, en el suelo
-  drawFires(ctx, sprites.fire, game.fires, game.clock, dpr)
+  for (const q of players) drawFires(ctx, sprites.fire, q.fires, game.clock, dpr)
 
   // Suelo santificado, debajo de todo lo que camina
-  for (const weapon of game.player.weapons) {
-    if (weapon.sigil) drawSigil(ctx, sprites.sigil, weapon.sigil, game.player.x, game.player.y, game.clock, dpr)
+  for (const q of players) {
+    for (const weapon of q.weapons) {
+      if (weapon.sigil) drawSigil(ctx, sprites.sigil, weapon.sigil, q.x, q.y, game.clock, dpr)
+    }
   }
 
   // Signos de pregunta: flotan un poco sobre su sombra
   const cs = sprites.chest.width / dpr
   for (const chest of game.chests) {
-    if (chest.x < camX - cs || chest.x > camX + game.width + cs || chest.y < camY - cs || chest.y > camY + game.height + cs) continue
+    if (chest.x < camX - cs || chest.x > camX + view.width + cs || chest.y < camY - cs || chest.y > camY + view.height + cs) continue
     drawShadow(ctx, chest.x, chest.y + 20)
     const bob = Math.sin(game.clock * 3 + chest.x) * 3
     ctx.drawImage(sprites.chest, chest.x - cs / 2, chest.y - cs / 2 - 8 + bob, cs, cs)
@@ -449,9 +455,9 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   ctx.imageSmoothingQuality = 'high'
   // Solo se dibujan los que asoman en pantalla (los de afuera no se ven y cuestan lo mismo)
   const left = camX - 60
-  const right = camX + game.width + 60
+  const right = camX + view.width + 60
   const top = camY - 40
-  const bottom = camY + game.height + 100
+  const bottom = camY + view.height + 100
   for (let i = 0; i < enemies.length; i++) {
     const e = enemies[i]
     if (e.x < left || e.x > right || e.y < top || e.y > bottom) continue
@@ -463,8 +469,8 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
     const g = sheet.gutter / dpr
     const cw = sheet.cellWidth / dpr
     const ch = sheet.cellHeight / dpr
-    // Las hojas miran a la derecha: si el jugador está a la izquierda se espejan
-    if (game.player.x < e.x) {
+    // Las hojas miran a la derecha: si el jugador que persigue está a la izquierda se espejan
+    if (chasedX(players, e.x, e.y) < e.x) {
       ctx.setTransform(-dpr, 0, 0, dpr, (e.x - camX) * dpr, (e.y + look.feet - camY) * dpr)
     } else {
       ctx.setTransform(dpr, 0, 0, dpr, (e.x - camX) * dpr, (e.y + look.feet - camY) * dpr)
@@ -479,7 +485,7 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
     const look = ENEMY_LOOKS[d.kind]
     const frame = Math.floor(d.at * ENEMY_FPS[d.kind] + d.phase * ENEMY_FRAMES) % ENEMY_FRAMES
     const g = sheet.gutter / dpr
-    const flip = game.player.x < d.x ? -dpr : dpr
+    const flip = chasedX(players, d.x, d.y) < d.x ? -dpr : dpr
     ctx.setTransform(flip, 0, 0, dpr, (d.x - camX) * dpr, (d.y + look.feet - camY) * dpr)
     ctx.globalAlpha = Math.max(0, 1 - (game.clock - d.at) / DEATH_TIME)
     ctx.drawImage(sheet.hurt, frame * sheet.cellWidth, 0, sheet.cellWidth, sheet.cellHeight, -look.width / 2 - g, -look.height - g, sheet.cellWidth / dpr, sheet.cellHeight / dpr)
@@ -504,7 +510,7 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   if (arrow.complete && arrow.naturalWidth) {
     const dh = (ARROW_LENGTH * arrow.naturalHeight) / arrow.naturalWidth
     const lit = (sprites.arrowLit ??= outlinedArrow(arrow, dh, dpr))
-    for (const d of game.projectiles) {
+    for (const d of players.flatMap((q) => q.projectiles)) {
       ctx.save()
       ctx.translate(d.x, d.y)
       ctx.rotate(d.angle)
@@ -517,7 +523,7 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   const kunai = sprites.kunai
   if (kunai.complete && kunai.naturalWidth) {
     const kh = (KUNAI_LENGTH * kunai.naturalHeight) / kunai.naturalWidth
-    for (const k of game.kunais) {
+    for (const k of players.flatMap((q) => q.kunais)) {
       ctx.save()
       ctx.translate(k.x, k.y)
       ctx.rotate(k.angle)
@@ -527,49 +533,93 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
     }
   }
 
-  // Jugador: barra de vida y sprite (solo camina; las armas se dibujan aparte)
-  const p = game.player
+  // Jugadores: el de esta pantalla al final, encima de los demás
+  for (const q of players) if (q !== game.player) drawPlayer(ctx, game, sprites, q, sprites.others[q.id] ?? null, camX, camY, true)
+  drawPlayer(ctx, game, sprites, game.player, sprites.player, camX, camY, false)
+
+  for (const q of players) {
+    for (const weapon of q.weapons) {
+      if (weapon.id === 'tajo') for (const swing of weapon.swings) drawSlash(ctx, q.x, q.y, swing.facing, game.clock - swing.at, sprites.sword)
+    }
+    if (sprites.rayo.complete && sprites.rayo.naturalWidth) for (const strike of q.strikes) drawStrike(ctx, strike, game.clock, sprites.rayo)
+    drawTorches(ctx, sprites.torch, q.torches, game.clock)
+    for (const flash of q.flashes) drawLevelFlash(ctx, q.x, q.y, flash.weapon, game.clock - flash.at, sprites)
+  }
+}
+
+/** X del jugador en pie más cercano (al que persigue un enemigo), para saber hacia dónde mira */
+function chasedX(players: Player[], x: number, y: number): number {
+  let best = players[0].x
+  let bestDistance = Infinity
+  for (const p of players) {
+    if (p.down) continue
+    const d = (p.x - x) ** 2 + (p.y - y) ** 2
+    if (d < bestDistance) {
+      bestDistance = d
+      best = p.x
+    }
+  }
+  return best
+}
+
+/**
+ * Un jugador: sombra, barra de vida (si está caído, la barra dorada de cuánto lleva de revivir) y sprite. Los compañeros
+ * llevan su nombre arriba; el de esta pantalla no (lo muestra el HUD). Caído, se ve medio transparente.
+ */
+function drawPlayer(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites, p: Player, sheet: HTMLCanvasElement | null, camX: number, camY: number, named: boolean): void {
+  const { dpr } = sprites
+  const view = game.player.view
   // El personaje y su barra se ajustan a la misma grilla de píxeles que la cámara: si no, tiemblan al caminar en diagonal
-  const px = camX + Math.round((p.x - game.camera.x) * dpr) / dpr
-  const py = camY + Math.round((p.y - game.camera.y) * dpr) / dpr
+  const px = camX + Math.round((p.x - view.x) * dpr) / dpr
+  const py = camY + Math.round((p.y - view.y) * dpr) / dpr
   drawShadow(ctx, px, py + PLAYER_FEET - 2)
   const barY = py + PLAYER_FEET - PLAYER_HEIGHT - 8
   ctx.fillStyle = '#263b2a'
   ctx.fillRect(px - 26, barY, 52, 7)
   ctx.fillStyle = '#c9c1b4'
   ctx.fillRect(px - 25, barY + 1, 50, 5)
-  const fill = (50 * p.health) / maxHealth(p)
+  const fill = p.down ? 50 * p.revive : (50 * p.health) / maxHealth(p)
   if (fill > 0) {
     const g = ctx.createLinearGradient(px - 25, 0, px - 25 + fill, 0)
-    g.addColorStop(0, '#218447')
-    g.addColorStop(1, '#57c76f')
+    g.addColorStop(0, p.down ? '#b8862b' : '#218447')
+    g.addColorStop(1, p.down ? '#ffd36a' : '#57c76f')
     ctx.fillStyle = g
     ctx.fillRect(px - 25, barY + 1, fill, 5)
   }
+  if (named) {
+    ctx.font = `600 13px 'Crimson Pro', Georgia, serif`
+    ctx.textAlign = 'center'
+    ctx.lineWidth = 3
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.75)'
+    ctx.strokeText(p.name, px, barY - 5)
+    ctx.fillStyle = '#f6ead0'
+    ctx.fillText(p.name, px, barY - 5)
+  }
 
-  if (!sprites.player) return
+  if (!sheet) return
   const frame = p.moving ? 1 + (Math.floor(game.clock * WALK_FPS) % WALK_FRAMES) : 0
   ctx.save()
   ctx.translate(px, py + PLAYER_FEET)
   ctx.scale(p.facing, 1)
   ctx.imageSmoothingQuality = 'high'
-  ctx.drawImage(sprites.player, frame * FRAME_WIDTH, 0, FRAME_WIDTH, FRAME_HEIGHT, -PLAYER_AXIS, -PLAYER_HEIGHT, PLAYER_WIDTH, PLAYER_HEIGHT)
+  if (p.down) ctx.globalAlpha = 0.45
+  ctx.drawImage(sheet, frame * FRAME_WIDTH, 0, FRAME_WIDTH, FRAME_HEIGHT, -PLAYER_AXIS, -PLAYER_HEIGHT, PLAYER_WIDTH, PLAYER_HEIGHT)
   // Golpe recibido: el personaje entero se pone rojo y se va aclarando
   const hurt = (game.clock - p.hurtAt) / PLAYER_HURT_TIME
-  if (hurt >= 0 && hurt < 1) {
-    if (sprites.playerHurt?.from !== sprites.player) sprites.playerHurt = { from: sprites.player, sheet: tintRed(sprites.player, sprites.player.width, sprites.player.height) }
+  if (!p.down && hurt >= 0 && hurt < 1) {
+    let red = sprites.playerHurt.get(sheet)
+    if (!red) {
+      red = tintRed(sheet, sheet.width, sheet.height)
+      sprites.playerHurt.set(sheet, red)
+    }
     ctx.globalAlpha = 1 - hurt * hurt
-    ctx.drawImage(sprites.playerHurt.sheet, frame * FRAME_WIDTH, 0, FRAME_WIDTH, FRAME_HEIGHT, -PLAYER_AXIS, -PLAYER_HEIGHT, PLAYER_WIDTH, PLAYER_HEIGHT)
+    ctx.drawImage(red, frame * FRAME_WIDTH, 0, FRAME_WIDTH, FRAME_HEIGHT, -PLAYER_AXIS, -PLAYER_HEIGHT, PLAYER_WIDTH, PLAYER_HEIGHT)
   }
   ctx.restore()
-
-  for (const weapon of p.weapons) {
-    if (weapon.id === 'tajo') for (const swing of weapon.swings) drawSlash(ctx, p.x, p.y, swing.facing, game.clock - swing.at, sprites.sword)
-  }
-  if (sprites.rayo.complete && sprites.rayo.naturalWidth) for (const strike of game.strikes) drawStrike(ctx, strike, game.clock, sprites.rayo)
-  drawTorches(ctx, sprites.torch, game.torches, game.clock)
-  for (const flash of game.flashes) drawLevelFlash(ctx, p.x, p.y, flash.weapon, game.clock - flash.at, sprites)
 }
+
+/** Color de los compañeros en el minimapa y el mapa grande */
+const TEAMMATE_COLOR = '#6ab8ff'
 
 /** El minimapa redondo muestra alrededor del jugador hasta esta cantidad de anchos de pantalla hacia cada lado */
 const MINIMAP_REACH = 2.6
@@ -584,7 +634,8 @@ export function drawMinimap(ctx: CanvasRenderingContext2D, game: Game, size: num
   ctx.clearRect(0, 0, size, size)
   const r = size / 2
   const p = game.player
-  const scale = r / (game.width * MINIMAP_REACH)
+  const view = p.view
+  const scale = r / (view.width * MINIMAP_REACH)
   ctx.save()
   ctx.beginPath()
   ctx.arc(r, r, r - 1, 0, Math.PI * 2)
@@ -597,7 +648,7 @@ export function drawMinimap(ctx: CanvasRenderingContext2D, game: Game, size: num
   ctx.strokeRect(r - p.x * scale, r - p.y * scale, game.worldWidth * scale, game.worldHeight * scale)
   // Lo que se ve en pantalla
   ctx.strokeStyle = 'rgba(246, 234, 208, 0.5)'
-  ctx.strokeRect(r + (game.camera.x - p.x) * scale, r + (game.camera.y - p.y) * scale, game.width * scale, game.height * scale)
+  ctx.strokeRect(r + (view.x - p.x) * scale, r + (view.y - p.y) * scale, view.width * scale, view.height * scale)
   ctx.fillStyle = '#e0343c'
   const enemies = game.enemies
   for (let i = 0; i < enemies.length; i++) ctx.fillRect(r + (enemies[i].x - p.x) * scale - 1, r + (enemies[i].y - p.y) * scale - 1, 2, 2)
@@ -618,6 +669,24 @@ export function drawMinimap(ctx: CanvasRenderingContext2D, game: Game, size: num
     ctx.globalAlpha = inside ? 1 : 0.75
     ctx.beginPath()
     ctx.arc(r + dx, r + dy, inside ? 4 : 3, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.stroke()
+  }
+  // Compañeros, en celeste (pegados al borde si quedan lejos)
+  ctx.fillStyle = TEAMMATE_COLOR
+  ctx.strokeStyle = '#000000'
+  for (const q of game.players) {
+    if (q === p) continue
+    let dx = (q.x - p.x) * scale
+    let dy = (q.y - p.y) * scale
+    const d = Math.hypot(dx, dy)
+    if (d > r - 6) {
+      dx *= (r - 6) / d
+      dy *= (r - 6) / d
+    }
+    ctx.globalAlpha = q.down ? 0.5 : 1
+    ctx.beginPath()
+    ctx.arc(r + dx, r + dy, 3.5, 0, Math.PI * 2)
     ctx.fill()
     ctx.stroke()
   }
@@ -654,7 +723,8 @@ export function drawBigMap(ctx: CanvasRenderingContext2D, game: Game, width: num
   // Lo que se ve en pantalla
   ctx.strokeStyle = 'rgba(246, 234, 208, 0.5)'
   ctx.lineWidth = 1
-  ctx.strokeRect(ox + game.camera.x * scale, oy + game.camera.y * scale, game.width * scale, game.height * scale)
+  const view = game.player.view
+  ctx.strokeRect(ox + view.x * scale, oy + view.y * scale, view.width * scale, view.height * scale)
   ctx.fillStyle = '#e0343c'
   const enemies = game.enemies
   for (let i = 0; i < enemies.length; i++) ctx.fillRect(ox + enemies[i].x * scale - 1.5, oy + enemies[i].y * scale - 1.5, 3, 3)
@@ -666,8 +736,18 @@ export function drawBigMap(ctx: CanvasRenderingContext2D, game: Game, width: num
     ctx.fill()
     ctx.stroke()
   }
-  ctx.fillStyle = '#ffffff'
   ctx.strokeStyle = '#000000'
+  for (const q of game.players) {
+    if (q === game.player) continue
+    ctx.fillStyle = TEAMMATE_COLOR
+    ctx.globalAlpha = q.down ? 0.5 : 1
+    ctx.beginPath()
+    ctx.arc(ox + q.x * scale, oy + q.y * scale, 4.5, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.stroke()
+  }
+  ctx.globalAlpha = 1
+  ctx.fillStyle = '#ffffff'
   ctx.beginPath()
   ctx.arc(ox + game.player.x * scale, oy + game.player.y * scale, 4.5, 0, Math.PI * 2)
   ctx.fill()

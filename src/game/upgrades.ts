@@ -1,6 +1,6 @@
 // Mejoras que se eligen al subir de nivel: armas (nuevas o subir una que ya se tiene) y pasivas.
 // Para agregar otra arma o pasiva: su entrada en WEAPONS / PASSIVES y el efecto donde se usa.
-import type { Game } from './engine'
+import type { Game, Player } from './engine'
 import { sound } from './sound'
 import { createWeapon, antorchaStats, arcoStats, kunaiStats, rayoStats, sigiloStats, slashStats, type WeaponId } from './weapons'
 
@@ -183,8 +183,8 @@ export function passiveBonus(passives: Passive[]): { damage: number; cooldown: n
 }
 
 /** Arma o pasiva que se puede ofrecer ahora, mezcladas y recortadas a CHOICES_PER_LEVEL. */
-export function buildChoices(game: Game): Choice[] {
-  const { weapons, passives } = game.player
+export function buildChoices(game: Game, player: Player): Choice[] {
+  const { weapons, passives } = player
   const pool: Choice[] = []
   for (const id of Object.keys(WEAPONS) as WeaponId[]) {
     const owned = weapons.find((w) => w.id === id)
@@ -208,28 +208,28 @@ export function buildChoices(game: Game): Choice[] {
 }
 
 /** Ofrece las opciones del próximo nivel pendiente; si no queda nada para ofrecer, descarta los niveles que faltan. */
-export function offerChoices(game: Game): void {
-  if (game.choices || game.pendingLevels <= 0) return
-  const choices = buildChoices(game)
+export function offerChoices(game: Game, player: Player): void {
+  if (player.choices || player.pendingLevels <= 0) return
+  const choices = buildChoices(game, player)
   if (choices.length === 0) {
-    game.pendingLevels = 0
+    player.pendingLevels = 0
     return
   }
-  game.choices = choices
+  player.choices = choices
 }
 
-/** Aplica la opción elegida (`index` dentro de `game.choices`) y ofrece la siguiente si se subieron varios niveles juntos. */
-export function applyChoice(game: Game, index: number): void {
-  const choice = game.choices?.[index]
+/** Aplica la opción elegida (`index` dentro de `player.choices`) y ofrece la siguiente si se subieron varios niveles juntos. */
+export function applyChoice(game: Game, player: Player, index: number): void {
+  const choice = player.choices?.[index]
   if (!choice) return
-  const p = game.player
+  const p = player
   if (choice.kind === 'weapon') {
     const owned = p.weapons.find((w) => w.id === choice.id)
     if (owned) owned.level = choice.level
     else p.weapons.push(createWeapon(choice.id as WeaponId))
     // Destello: el anillo de luz y el arma que sube sobre el jugador (se dibuja en render.ts)
-    game.flashes.push({ weapon: choice.id as WeaponId, at: game.clock })
-    sound(game, 'mejora')
+    p.flashes.push({ weapon: choice.id as WeaponId, at: game.clock })
+    sound(p, 'mejora')
   } else {
     const owned = p.passives.find((x) => x.id === choice.id)
     if (owned) owned.level = choice.level
@@ -237,8 +237,8 @@ export function applyChoice(game: Game, index: number): void {
     // Amuleto del enamorado: además de subir el máximo, cura lo que sumó (si no, la barra quedaría más vacía que antes)
     if (choice.id === 'corazon') p.health += HEALTH_PER_LEVEL
   }
-  sound(game, 'elegir')
-  game.choices = null
-  game.pendingLevels--
-  offerChoices(game)
+  sound(p, 'elegir')
+  p.choices = null
+  p.pendingLevels--
+  offerChoices(game, p)
 }

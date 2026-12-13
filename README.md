@@ -7,7 +7,7 @@ que va creciendo de a poco (primero con armas). Viene de _Into the darkness_, de
 - Pantalla de acceso (`LoginScreen`): **Iniciar sesión con Discord** (la sesión del Worker de Gaming Zone) o nombre de
   perfil + contraseña. Si la cuenta de Discord no tiene contraseña, se pide crearla (`PasswordModal`); se cambia desde
   Configuración → Cuenta.
-- Fondo animado (`AuroraBackground`: aurora + catedral) y pantalla inicial con el botón Jugar y un «Invitar amigo» que todavía no hace nada (`StartScreen`).
+- Fondo animado (`AuroraBackground`: aurora + catedral) y pantalla inicial con el botón Jugar y un «Invitar amigo» que abre la sala para jugar en red (`StartScreen`).
 - Configuración (`SettingsModal`, la tuerca del encabezado), rescatada de _Into the darkness_: Video, Jugabilidad (zoom,
   sonido, tamaño de la interfaz), Atajos (movimiento), Cuenta (contraseña) y Otros. Se guarda en este navegador
   (`localStorage['ds-settings']`, `settingsStore.ts`). La partida ya usa algunas opciones (límite de FPS, mostrar FPS,
@@ -20,6 +20,23 @@ que va creciendo de a poco (primero con armas). Viene de _Into the darkness_, de
 - Colección (`CollectionModal`): Bestiario y Logros. El progreso se guarda por cuenta en este navegador
   (`localStorage['ds-progress:<id>']`, `progress.ts`).
 
+- Jugar con amigos (`RoomModal`): «Invitar amigo» crea una sala con un código de 5 letras; el amigo lo escribe en
+  «¿Te pasaron un código?». Hasta 4 jugadores. Cada uno elige personaje y vota el mapa (por ahora solo «Llanuras
+  pampeanas»); para comenzar tienen que haber elegido y votado todos, y no puede haber empate. El anfitrión decide la
+  «Pausa compartida» (si alguien abre Configuración, se frena para todos). En la partida: experiencia compartida (cada
+  uno elige su mejora y la partida espera a que elijan todos), un enemigo más por cada jugador y cada gema da menos
+  (se sube de nivel al ritmo de un jugador solo), los signos de pregunta son de quien los toca y un caído se revive
+  quedándose quieto a su lado 3 segundos. Si se van todos o caen todos, termina.
+
+## Cómo funciona el juego en red
+- `worker/index.ts`: además de servir `dist/`, atiende `/api/rooms`. Cada sala es un Durable Object (`Room`, con SQLite:
+  entra en el plan gratuito) que solo presenta a los jugadores: quién está, personaje, votos, pausa compartida, y les
+  pasa los mensajes para conectarse directo entre ellos. Lo que comparten el Worker y el juego está en `shared/room.ts`.
+- `src/net/`: `room.ts` (la conexión con la sala) y `peers.ts` (WebRTC en estrella: el anfitrión con cada invitado, con
+  el STUN gratuito de Cloudflare). No hay TURN: si dos redes no se pueden ver directo, no conectan.
+- La partida la corre el navegador del anfitrión; los invitados le mandan teclas, clics y elecciones, y reciben 20 veces
+  por segundo una foto de lo que tienen cerca (`src/game/netsync.ts`).
+
 ## Cómo funciona el login
 La sesión la firma el Worker de Gaming Zone (`https://gaming-zone-api.gamingzone.workers.dev`). Al volver de Discord
 deja el token en `#gz_login=…`; se guarda en `localStorage['ds-session']`. Este juego solo lee el nombre y el id del
@@ -30,17 +47,19 @@ Gaming Zone solo devuelve a páginas listadas en su `EXTRA_SITES`: la dirección
 ```
 npm install
 npm run dev            # http://localhost:5173 (localhost:5173 ya está en EXTRA_SITES de Gaming Zone)
+npm run worker:dev     # en otra terminal, después de `npm run build`: las salas en local (el juego de dev las usa por /api)
 npm run worker:deploy  # arma el juego y lo publica en Cloudflare (la primera vez crea el Worker «darkness-survivors»)
 ```
-`wrangler.toml`: el Worker no tiene código propio, solo sirve `dist/` (Static Assets). Antes del primer deploy:
-`npx wrangler login`.
+`wrangler.toml`: el Worker (`worker/index.ts`) sirve `dist/` (Static Assets) y las salas (Durable Object `Room`; la
+migración `v1` lo crea en el primer deploy). Antes del primer deploy: `npx wrangler login`.
 
 ## Carpetas
 - `src/components/`: pantallas y ventanas (login, inicio, encabezado, contraseña, configuración, personajes, colores,
-  colección, partida).
+  colección, sala, partida).
+- `src/net/`, `shared/` y `worker/`: juego en red (ver arriba).
 - `src/game/`: el juego. `engine.ts` (bucle, enemigos, daño), `render.ts` (dibujo), `weapons.ts` y un archivo por arma
   especial (`sigil.ts`, `torch.ts`), `upgrades.ts` (armas y pasivas al subir de nivel), `characters.ts`, `sprite.ts`,
-  `maps.ts`, `ground.ts`, `sound.ts`.
+  `maps.ts`, `ground.ts`, `sound.ts`, `netsync.ts` (fotos de la partida en red).
 - `src/lib/`: `auth.ts` (sesión), `members.ts` (perfiles de Gaming Zone), `password.ts`, `profile.ts`, `settings*.ts`
   (configuración), `progress.ts` (colores y bestiario), `audio.ts` (efectos y música).
 - `public/ui/menu/`: catedral, ilustración de Survivors y marco de hierro.

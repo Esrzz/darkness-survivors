@@ -160,11 +160,31 @@ export interface Enemy {
   hurtAt: number
 }
 
+/** Lo que ve un jugador: la esquina superior izquierda (en coordenadas del mapa) y el tamaño de su pantalla */
+export interface View {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+/** Con quién se arma la partida: uno solo, o los de la sala en el orden en que entraron */
+export interface PlayerSeed {
+  id: string
+  name: string
+  character: string
+  color: string
+}
+
 export interface Player {
+  id: string
+  name: string
+  /** Color del personaje (ver `color.ts`) */
+  color: string
   x: number
   y: number
   health: number
-  /** Experiencia hacia el próximo nivel */
+  /** Experiencia hacia el próximo nivel (compartida: todos los jugadores tienen la misma) */
   xp: number
   level: number
   facing: 1 | -1
@@ -179,41 +199,56 @@ export interface Player {
   character: string
   /** Reloj del juego del último golpe recibido (para el destello rojo) */
   hurtAt: number
+  /** Lo que ve en su pantalla (de esto salen dónde aparecen los enemigos y a quién apuntan sus armas) */
+  view: View
+  /** Dirección pedida con el teclado (−1, 0 o 1) */
+  input: { dx: number; dy: number }
+  /** Destino de un clic (movimiento con el mouse); las teclas lo cancelan */
+  target: { x: number; y: number } | null
+  /** Lo que lanzó y sigue en el aire o en el suelo */
+  projectiles: Projectile[]
+  kunais: Kunai[]
+  strikes: Strike[]
+  torches: Torch[]
+  fires: Fire[]
+  /** Destellos de armas recién mejoradas, del más viejo al más nuevo */
+  flashes: LevelFlash[]
+  /** Niveles subidos que todavía no eligió */
+  pendingLevels: number
+  /** Opciones en su pantalla: mientras alguien tenga, la partida queda quieta para todos */
+  choices: Choice[] | null
+  /** Probabilidad de crítico de este paso (sale del personaje y su nivel) */
+  crit: number
+  /** Enemigos que mató y daño que hizo (sin contar lo que sobra al matar: sirve para el DPS) */
+  kills: number
+  damageDone: number
+  /** Caído: sin vida, quieto y sin atacar hasta que un compañero lo reviva */
+  down: boolean
+  /** Cuánto lleva de revivir (0 a 1) */
+  revive: number
+  /** Sonidos de este jugador en este paso (sus armas, sus golpes, su daño): solo los escucha él */
+  sounds: SoundId[]
 }
 
 /** Vida máxima del jugador: la base, lo que suma su personaje y lo que suma el Amuleto del enamorado. */
 export const maxHealth = (player: Player): number =>
   MAX_HEALTH + statsOf(player.character).health + growthAt(player.character, player.level).health + passiveBonus(player.passives).health
 
+/** Para revivir a un compañero caído hay que quedarse quieto a esta distancia, durante tantos segundos; vuelve con esta parte de la vida */
+export const REVIVE_RADIUS = 70
+export const REVIVE_TIME = 3
+const REVIVE_HEALTH = 0.5
+
 export interface Game {
-  /** Tamaño de lo que se ve en pantalla */
-  width: number
-  height: number
   /** Tamaño del mapa */
   worldWidth: number
   worldHeight: number
-  /** Esquina superior izquierda de lo que se ve, en coordenadas del mapa */
-  camera: { x: number; y: number }
   clock: number
+  /** Todos los jugadores; `player` es el de esta pantalla (el que se sigue con la cámara y el HUD) */
+  players: Player[]
   player: Player
   enemies: Enemy[]
   gems: Gem[]
-  projectiles: Projectile[]
-  /** Kunais en vuelo */
-  kunais: Kunai[]
-  /** Rayos cayendo o recién caídos, del más viejo al más nuevo */
-  strikes: Strike[]
-  /** Antorchas en el aire y fuegos en el suelo */
-  torches: Torch[]
-  fires: Fire[]
-  /** Destellos de armas recién mejoradas, del más viejo al más nuevo */
-  flashes: LevelFlash[]
-  /** Niveles subidos que todavía no eligieron mejora */
-  pendingLevels: number
-  /** Opciones en pantalla: mientras haya, el juego queda quieto hasta que se elija una */
-  choices: Choice[] | null
-  /** Destino de un clic (movimiento con el mouse); las teclas lo cancelan */
-  target: { x: number; y: number } | null
   spawnTimer: number
   /** Reloj en que cae la próxima oleada de cuervos */
   nextWave: number
@@ -223,33 +258,36 @@ export interface Game {
   dying: Dying[]
   /** Tipos de enemigo que ya aparecieron en esta partida (para el Bestiario) */
   seen: Set<EnemyKind>
-  /** Enemigos muertos en la partida */
-  kills: number
-  /** Daño total hecho en la partida (sin contar lo que sobra al matar: sirve para el DPS) */
-  damageDone: number
   /** Sube cada vez que cambian las armas o pasivas fuera de la elección de mejora (para refrescar el HUD) */
   revision: number
-  /** Probabilidad de crítico de este paso (sale del personaje y su nivel) */
-  crit: number
-  /** Sonidos que pasaron en este paso: la pantalla los reproduce y vacía la lista (el motor no toca el audio) */
+  /** Sonidos de la partida que escuchan todos (oleadas, nivel, derrota); los de cada jugador van en `player.sounds` */
   sounds: SoundId[]
   over: boolean
   rng: () => number
 }
 
-export function createGame(width: number, height: number, rng: () => number = Math.random, character = 'kirian'): Game {
-  const worldWidth = width * WORLD_SCALE
-  const worldHeight = height * WORLD_SCALE
-  const game: Game = {
-    width,
-    height,
-    worldWidth,
-    worldHeight,
-    camera: { x: 0, y: 0 },
-    clock: 0,
-    player: { x: worldWidth / 2, y: worldHeight / 2, health: MAX_HEALTH + statsOf(character).health, xp: 0, level: 1, facing: 1, dirX: 1, dirY: 0, moving: false, weapons: [createWeapon(statsOf(character).weapon)], passives: [], character, hurtAt: -Infinity },
-    enemies: [],
-    gems: [],
+function createPlayer(seed: PlayerSeed, x: number, y: number, width: number, height: number): Player {
+  const stats = statsOf(seed.character)
+  return {
+    id: seed.id,
+    name: seed.name,
+    color: seed.color,
+    x,
+    y,
+    health: MAX_HEALTH + stats.health,
+    xp: 0,
+    level: 1,
+    facing: 1,
+    dirX: 1,
+    dirY: 0,
+    moving: false,
+    weapons: [createWeapon(stats.weapon)],
+    passives: [],
+    character: seed.character,
+    hurtAt: -Infinity,
+    view: { x: 0, y: 0, width, height },
+    input: { dx: 0, dy: 0 },
+    target: null,
     projectiles: [],
     kunais: [],
     strikes: [],
@@ -258,23 +296,56 @@ export function createGame(width: number, height: number, rng: () => number = Ma
     flashes: [],
     pendingLevels: 0,
     choices: null,
-    target: null,
+    crit: 0,
+    kills: 0,
+    damageDone: 0,
+    down: false,
+    revive: 0,
+    sounds: [],
+  }
+}
+
+/**
+ * Arma la partida. El mapa sale del tamaño de la pantalla de quien la arma; todos empiezan en el centro, un poco
+ * separados. `localId` es el jugador de esta pantalla (si no se da, el primero).
+ */
+export function createGame(seeds: PlayerSeed[], width: number, height: number, rng: () => number = Math.random, localId?: string): Game {
+  const worldWidth = width * WORLD_SCALE
+  const worldHeight = height * WORLD_SCALE
+  const players = seeds.map((seed, i) => {
+    const angle = (i / seeds.length) * Math.PI * 2
+    const spread = seeds.length > 1 ? 50 : 0
+    return createPlayer(seed, worldWidth / 2 + Math.cos(angle) * spread, worldHeight / 2 + Math.sin(angle) * spread, width, height)
+  })
+  const game: Game = {
+    worldWidth,
+    worldHeight,
+    clock: 0,
+    players,
+    player: players.find((p) => p.id === localId) ?? players[0],
+    enemies: [],
+    gems: [],
     spawnTimer: SPAWN_INTERVAL,
     nextWave: WAVE_INTERVAL,
     chests: [],
     dying: [],
     seen: new Set(),
-    kills: 0,
-    damageDone: 0,
     revision: 0,
-    crit: 0,
     sounds: [],
     over: false,
     rng,
   }
   placeChests(game)
-  updateCamera(game)
+  for (const p of players) updateCamera(game, p)
   return game
+}
+
+/** Saca de la partida a un jugador que se fue (en red). Si era el último en pie, termina. */
+export function removePlayer(game: Game, id: string): void {
+  const index = game.players.findIndex((p) => p.id === id)
+  if (index < 0 || game.players[index] === game.player) return
+  game.players.splice(index, 1)
+  if (game.players.every((p) => p.down)) game.over = true
 }
 
 /** Reparte los signos de pregunta lejos del centro, uno por sector para que no queden todos del mismo lado. */
@@ -293,8 +364,7 @@ function placeChests(game: Game): void {
 }
 
 /** Da un nivel de un arma del mapa al azar entre las que todavía pueden subir (si no se tenía, la agrega aunque los casilleros estén llenos). */
-function openChest(game: Game): void {
-  const p = game.player
+function openChest(game: Game, p: Player): void {
   const pool = MAP_RULES.pradera.floorWeapons.filter((id) => {
     const owned = p.weapons.find((w) => w.id === id)
     return !owned || owned.level < WEAPONS[id].maxLevel
@@ -305,21 +375,21 @@ function openChest(game: Game): void {
   const owned = p.weapons.find((w) => w.id === id)
   if (owned) owned.level++
   else p.weapons.push(createWeapon(id))
-  game.flashes.push({ weapon: id, at: game.clock })
+  p.flashes.push({ weapon: id, at: game.clock })
   game.revision++
-  sound(game, 'cofre')
+  sound(p, 'cofre')
 }
 
 /**
  * Daña a un enemigo: tira el crítico, marca el destello rojo y lo empuja `knock` píxeles en la dirección (`dirX`, `dirY`)
  * (no hace falta que venga normalizada). Devuelve el daño hecho.
  */
-function hurt(game: Game, enemy: Enemy, damage: number, dirX: number, dirY: number, knock: number): number {
-  const crit = game.crit > 0 && game.rng() < game.crit
+function hurt(game: Game, p: Player, enemy: Enemy, damage: number, dirX: number, dirY: number, knock: number): number {
+  const crit = p.crit > 0 && game.rng() < p.crit
   const dealt = crit ? damage * CRIT_MULTIPLIER : damage
-  if (enemy.hp > 0) game.damageDone += Math.min(dealt, enemy.hp)
+  if (enemy.hp > 0) p.damageDone += Math.min(dealt, enemy.hp)
   enemy.hp -= dealt
-  sound(game, crit ? 'critico' : 'golpe')
+  sound(p, crit ? 'critico' : 'golpe')
   enemy.hurtAt = game.clock
   const length = Math.hypot(dirX, dirY)
   if (knock > 0 && length > 0) {
@@ -330,38 +400,35 @@ function hurt(game: Game, enemy: Enemy, damage: number, dirX: number, dirY: numb
   return dealt
 }
 
-/** Cambia el tamaño de lo que se ve; el mapa no cambia. */
-export function resizeGame(game: Game, width: number, height: number): void {
-  game.width = width
-  game.height = height
-  clampPlayer(game)
-  updateCamera(game)
+/** Cambia el tamaño de lo que ve un jugador (su pantalla); el mapa no cambia. */
+export function resizeGame(game: Game, p: Player, width: number, height: number): void {
+  p.view.width = width
+  p.view.height = height
+  clampPlayer(game, p)
+  updateCamera(game, p)
 }
 
-function clampPlayer(game: Game): void {
-  const p = game.player
+function clampPlayer(game: Game, p: Player): void {
   p.x = Math.max(PLAYER_RADIUS, Math.min(game.worldWidth - PLAYER_RADIUS, p.x))
   p.y = Math.max(PLAYER_TOP, Math.min(game.worldHeight - PLAYER_BOTTOM, p.y))
 }
 
-/** La cámara sigue al jugador y solo se descentra al llegar a un límite del mapa. */
-function updateCamera(game: Game): void {
-  const p = game.player
-  const maxX = Math.max(0, game.worldWidth - game.width)
-  const maxY = Math.max(0, game.worldHeight - game.height)
-  game.camera.x = Math.max(0, Math.min(maxX, p.x - game.width / 2))
-  game.camera.y = Math.max(0, Math.min(maxY, p.y - game.height / 2))
+/** La cámara de cada jugador lo sigue y solo se descentra al llegar a un límite del mapa. */
+function updateCamera(game: Game, p: Player): void {
+  const v = p.view
+  v.x = Math.max(0, Math.min(Math.max(0, game.worldWidth - v.width), p.x - v.width / 2))
+  v.y = Math.max(0, Math.min(Math.max(0, game.worldHeight - v.height), p.y - v.height / 2))
 }
 
 /** Un enemigo aparece en un borde de la pantalla, por afuera, y camina hacia el jugador. Se descartan los bordes que caen fuera del mapa. */
-function spawnEnemy(game: Game): void {
+function spawnEnemy(game: Game, p: Player): void {
   const m = SPAWN_MARGIN
-  const { x: cx, y: cy } = game.camera
+  const { x: cx, y: cy } = p.view
   const first = Math.floor(game.rng() * 4)
   for (let i = 0; i < 4; i++) {
     const edge = (first + i) % 4
-    const x = edge < 2 ? (edge === 0 ? cx - m : cx + game.width + m) : cx + game.rng() * game.width
-    const y = edge >= 2 ? (edge === 2 ? cy - m : cy + game.height + m) : cy + game.rng() * game.height
+    const x = edge < 2 ? (edge === 0 ? cx - m : cx + p.view.width + m) : cx + game.rng() * p.view.width
+    const y = edge >= 2 ? (edge === 2 ? cy - m : cy + p.view.height + m) : cy + game.rng() * p.view.height
     if (x < 0 || y < 0 || x > game.worldWidth || y > game.worldHeight) continue
     addEnemy(game, pickKind(game), x, y)
     return
@@ -383,18 +450,18 @@ function addEnemy(game: Game, kind: EnemyKind, x: number, y: number): void {
 }
 
 /** Oleada: una bandada de cuervos aparece junta, repartida a lo largo de un borde de la pantalla, por afuera. */
-function spawnWave(game: Game, number: number): void {
+function spawnWave(game: Game, number: number, p: Player): void {
   sound(game, 'oleada')
   const count = WAVE_BASE + WAVE_GROWTH * (number - 1)
-  const { x: cx, y: cy } = game.camera
+  const { x: cx, y: cy } = p.view
   const first = Math.floor(game.rng() * 4)
   for (let i = 0; i < 4; i++) {
     const edge = (first + i) % 4
     const horizontal = edge >= 2 // arriba o abajo: la bandada se reparte a lo ancho
-    const line = edge === 0 ? cx - SPAWN_MARGIN : edge === 1 ? cx + game.width + SPAWN_MARGIN : edge === 2 ? cy - SPAWN_MARGIN : cy + game.height + SPAWN_MARGIN
+    const line = edge === 0 ? cx - SPAWN_MARGIN : edge === 1 ? cx + p.view.width + SPAWN_MARGIN : edge === 2 ? cy - SPAWN_MARGIN : cy + p.view.height + SPAWN_MARGIN
     if (line < 0 || line > (horizontal ? game.worldHeight : game.worldWidth)) continue
     for (let k = 0; k < count; k++) {
-      const along = ((k + game.rng()) / count) * (horizontal ? game.width : game.height)
+      const along = ((k + game.rng()) / count) * (horizontal ? p.view.width : p.view.height)
       const depth = game.rng() * 70 * (edge % 2 === 0 ? -1 : 1) // se escalonan hacia afuera
       const x = horizontal ? cx + along : line + depth
       const y = horizontal ? line + depth : cy + along
@@ -405,24 +472,24 @@ function spawnWave(game: Game, number: number): void {
 }
 
 /** ¿El punto ya salió de lo que se ve (con un margen)? */
-function outOfView(game: Game, x: number, y: number): boolean {
-  const { x: left, y: top } = game.camera
-  return x < left - SPAWN_MARGIN || x > left + game.width + SPAWN_MARGIN || y < top - SPAWN_MARGIN || y > top + game.height + SPAWN_MARGIN
+function outOfView(p: Player, x: number, y: number): boolean {
+  const { x: left, y: top } = p.view
+  return x < left - SPAWN_MARGIN || x > left + p.view.width + SPAWN_MARGIN || y < top - SPAWN_MARGIN || y > top + p.view.height + SPAWN_MARGIN
 }
 
 /** Saca de la partida a los enemigos sin vida y suelta sus gemas. */
-function reap(game: Game): void {
+function reap(game: Game, p: Player): void {
   const enemies = game.enemies
   let kept = 0
   for (let i = 0; i < enemies.length; i++) {
     const enemy = enemies[i]
     if (enemy.hp > 0) enemies[kept++] = enemy
     else {
-      game.kills++
-      game.gems.push({ x: enemy.x, y: enemy.y, value: GEM_VALUE })
+      p.kills++
+      game.gems.push({ x: enemy.x, y: enemy.y, value: GEM_VALUE / game.players.length })
       game.dying.push({ kind: enemy.kind, x: enemy.x, y: enemy.y, phase: enemy.phase, at: game.clock })
-      if (enemy.kind === 'cuervo') sound(game, 'cuervo-muere')
-      else if (enemy.kind === 'zombie') sound(game, 'zombi-muere')
+      if (enemy.kind === 'cuervo') sound(p, 'cuervo-muere')
+      else if (enemy.kind === 'zombie') sound(p, 'zombi-muere')
     }
   }
   enemies.length = kept
@@ -432,13 +499,12 @@ function reap(game: Game): void {
 type Bonus = { damage: number; cooldown: number; extra: number; shot: number; size: number }
 
 /** Dispara el arma. Devuelve false si no tenía a quién apuntar (y entonces queda lista para cuando aparezca alguien). */
-function fire(game: Game, weapon: Weapon, bonus: Bonus): boolean {
-  const p = game.player
-  if (weapon.id === 'arco') return fireArco(game, weapon, bonus)
-  if (weapon.id === 'rayo') return fireRayo(game, weapon, bonus)
-  if (weapon.id === 'kunai') return fireKunai(game, weapon, bonus)
-  if (weapon.id === 'sigilo') return castSigil(game, weapon, bonus)
-  if (weapon.id === 'antorcha') return throwTorch(game, weapon, bonus)
+function fire(game: Game, p: Player, weapon: Weapon, bonus: Bonus): boolean {
+  if (weapon.id === 'arco') return fireArco(game, p, weapon, bonus)
+  if (weapon.id === 'rayo') return fireRayo(game, p, weapon, bonus)
+  if (weapon.id === 'kunai') return fireKunai(game, p, weapon, bonus)
+  if (weapon.id === 'sigilo') return castSigil(game, p, weapon, bonus)
+  if (weapon.id === 'antorcha') return throwTorch(game, p, weapon, bonus)
   const stats = slashStats(weapon.level)
   weapon.cooldown += stats.interval * bonus.cooldown
   weapon.firedAt = game.clock
@@ -450,68 +516,65 @@ function fire(game: Game, weapon: Weapon, bonus: Bonus): boolean {
 }
 
 /** Da los golpes de espada que ya les toca y descarta los que terminaron de dibujarse. */
-function updateSwings(game: Game): void {
-  const p = game.player
+function updateSwings(game: Game, p: Player): void {
   for (const weapon of p.weapons) {
     if (weapon.id !== 'tajo') continue
     for (const swing of weapon.swings) {
       if (swing.done || game.clock < swing.at) continue
       swing.done = true
-      sound(game, 'espada')
+      sound(p, 'espada')
       const x = p.x + SLASH.originX * swing.facing
       const y = p.y + SLASH.originY
       for (const enemy of game.enemies) {
-        if (slashHits((enemy.x - x) * swing.facing, enemy.y - y, ENEMY_RADIUS)) hurt(game, enemy, swing.damage, enemy.x - p.x, enemy.y - p.y, KNOCKBACK.tajo)
+        if (slashHits((enemy.x - x) * swing.facing, enemy.y - y, ENEMY_RADIUS)) hurt(game, p, enemy, swing.damage, enemy.x - p.x, enemy.y - p.y, KNOCKBACK.tajo)
       }
-      reap(game)
+      reap(game, p)
     }
     weapon.swings = weapon.swings.filter((swing) => !swing.done || game.clock - swing.at < SLASH.time)
   }
 }
 
 /** El suelo se santifica bajo el jugador, haya o no enemigos. */
-function castSigil(game: Game, weapon: Weapon, bonus: Bonus): boolean {
+function castSigil(game: Game, p: Player, weapon: Weapon, bonus: Bonus): boolean {
   const stats = sigiloStats(weapon.level)
   weapon.cooldown += stats.interval * bonus.cooldown
   weapon.firedAt = game.clock
   weapon.sigil = { at: game.clock, damage: stats.damage * bonus.damage, radius: stats.radius * bonus.size, ticks: 0 }
-  sound(game, 'sigilo')
+  sound(p, 'sigilo')
   return true
 }
 
 /** Da los golpes del suelo santificado (el primero apenas cae) y lo apaga al terminar. */
-function updateSigils(game: Game): void {
-  const p = game.player
+function updateSigils(game: Game, p: Player): void {
   for (const weapon of p.weapons) {
     const sigil = weapon.sigil
     if (!sigil) continue
     const age = game.clock - sigil.at
     if (sigil.ticks * SIGILO.tick < SIGILO.duration && age >= sigil.ticks * SIGILO.tick) {
       sigil.ticks++
-      if (sigil.ticks > 1) sound(game, 'sigilo-pulso')
+      if (sigil.ticks > 1) sound(p, 'sigilo-pulso')
       for (const enemy of game.enemies) {
-        if (sigilHits(enemy.x - p.x, enemy.y - p.y, sigil.radius, ENEMY_RADIUS)) hurt(game, enemy, sigil.damage, enemy.x - p.x, enemy.y - p.y - SIGILO.offsetY, KNOCKBACK.sigilo)
+        if (sigilHits(enemy.x - p.x, enemy.y - p.y, sigil.radius, ENEMY_RADIUS)) hurt(game, p, enemy, sigil.damage, enemy.x - p.x, enemy.y - p.y - SIGILO.offsetY, KNOCKBACK.sigilo)
       }
-      reap(game)
+      reap(game, p)
     }
     if (age >= SIGILO.duration) weapon.sigil = null
   }
 }
 
 /** La flecha sale hacia el enemigo más cercano de los que se ven; si salen varias, en abanico. */
-function fireArco(game: Game, weapon: Weapon, bonus: Bonus): boolean {
-  const p = game.player
-  const target = pickVisibleTarget(game)
+function fireArco(game: Game, p: Player, weapon: Weapon, bonus: Bonus): boolean {
+  const target = pickVisibleTarget(game, p)
   if (!target) return false
   const stats = arcoStats(weapon.level)
   weapon.cooldown += stats.interval * bonus.cooldown
   weapon.firedAt = game.clock
   const base = Math.atan2(target.y - (p.y + SLASH.originY), target.x - p.x)
   const count = stats.count + 2 * bonus.extra // el Lente suma una flecha a cada costado por nivel
-  sound(game, 'arco')
+  sound(p, 'arco')
   for (let i = 0; i < count; i++) {
     const angle = base + (i - (count - 1) / 2) * ARCO.spread
-    game.projectiles.push({
+    p.projectiles.push({
       x: p.x,
       y: p.y + SLASH.originY,
       vx: Math.cos(angle) * ARCO.speed * bonus.shot,
@@ -531,8 +594,7 @@ const PREDICT_SLACK = 4
  * Cuánto daño ya viene en camino hacia cada enemigo: tajos y rayos por caer, y flechas y kunais en vuelo. La flecha gasta
  * su daño en los enemigos que cruza, en orden; el kunai le pega entero a cada uno, a la ida y a la vuelta.
  */
-function incomingDamage(game: Game): Map<Enemy, number> {
-  const p = game.player
+function incomingDamage(game: Game, p: Player): Map<Enemy, number> {
   const pending = new Map<Enemy, number>()
   const hpLeft = (enemy: Enemy) => enemy.hp - (pending.get(enemy) ?? 0)
   const add = (enemy: Enemy, damage: number) => pending.set(enemy, (pending.get(enemy) ?? 0) + damage)
@@ -550,7 +612,7 @@ function incomingDamage(game: Game): Map<Enemy, number> {
     if (!sigil || sigil.ticks * SIGILO.tick >= SIGILO.duration || sigil.at + sigil.ticks * SIGILO.tick - game.clock > 0.25) continue
     for (const enemy of game.enemies) if (sigilHits(enemy.x - p.x, enemy.y - p.y, sigil.radius, ENEMY_RADIUS - PREDICT_SLACK)) add(enemy, sigil.damage)
   }
-  for (const s of game.strikes) {
+  for (const s of p.strikes) {
     if (s.hit) continue
     for (const enemy of game.enemies) if (Math.hypot(enemy.x - s.x, enemy.y - s.y) <= s.radius + ENEMY_RADIUS - PREDICT_SLACK) add(enemy, s.damage)
   }
@@ -571,16 +633,16 @@ function incomingDamage(game: Game): Map<Enemy, number> {
     return found.sort((a, b) => a.at - b.at).map((f) => f.enemy)
   }
 
-  for (const d of game.projectiles) {
+  for (const d of p.projectiles) {
     let budget = d.damage
-    for (const enemy of along(d.x, d.y, d.angle, Math.hypot(game.width, game.height), ARCO.radius, d.hit)) {
+    for (const enemy of along(d.x, d.y, d.angle, Math.hypot(p.view.width, p.view.height), ARCO.radius, d.hit)) {
       if (budget <= 1e-9) break
       const dealt = Math.min(budget, hpLeft(enemy))
       add(enemy, dealt)
       budget -= dealt
     }
   }
-  for (const k of game.kunais) {
+  for (const k of p.kunais) {
     // De ida, si todavía no tocó a nadie, va a girar poco después del primero que cruce
     let range = k.left
     if (k.phase === 'out' && !k.hit.length) {
@@ -590,14 +652,14 @@ function incomingDamage(game: Game): Map<Enemy, number> {
         if (enemy.hp > 0 && ahead >= 0 && aside <= ENEMY_RADIUS + KUNAI.radius - PREDICT_SLACK) range = Math.min(range, ahead + KUNAI.overshoot)
       }
     }
-    for (const enemy of along(k.x, k.y, k.angle, k.phase === 'out' ? range : Math.max(k.left, Math.hypot(game.width, game.height)), KUNAI.radius, k.hit)) add(enemy, k.damage)
+    for (const enemy of along(k.x, k.y, k.angle, k.phase === 'out' ? range : Math.max(k.left, Math.hypot(p.view.width, p.view.height)), KUNAI.radius, k.hit)) add(enemy, k.damage)
     if (k.phase !== 'out') continue
     // La vuelta: desde donde va a girar, hacia donde está el jugador
     const x = k.x + Math.cos(k.angle) * range
     const y = k.y + Math.sin(k.angle) * range
     const dx = p.x - x
     const dy = p.y + SLASH.originY - y
-    for (const enemy of along(x, y, Math.atan2(dy, dx), Math.hypot(dx, dy) + Math.hypot(game.width, game.height), KUNAI.radius, [])) add(enemy, k.damage)
+    for (const enemy of along(x, y, Math.atan2(dy, dx), Math.hypot(dx, dy) + Math.hypot(p.view.width, p.view.height), KUNAI.radius, [])) add(enemy, k.damage)
   }
   return pending
 }
@@ -606,9 +668,8 @@ function incomingDamage(game: Game): Map<Enemy, number> {
  * Blanco de las armas que apuntan: el enemigo más cercano que cumpla `valid`, saltando a los que ya van a morir por lo que
  * hay en camino (así el siguiente proyectil va al segundo más cercano). Si todos están condenados, va al más cercano.
  */
-function pickTarget(game: Game, valid: (enemy: Enemy) => boolean): Enemy | null {
-  const p = game.player
-  const pending = incomingDamage(game)
+function pickTarget(game: Game, p: Player, valid: (enemy: Enemy) => boolean): Enemy | null {
+  const pending = incomingDamage(game, p)
   let best: Enemy | null = null
   let bestDistance = Infinity
   let nearest: Enemy | null = null
@@ -632,14 +693,14 @@ function pickTarget(game: Game, valid: (enemy: Enemy) => boolean): Enemy | null 
 /** Cuánto puede estar el centro de un enemigo fuera de la pantalla y ya contar como visible (su dibujo ya asoma) */
 const VISIBLE_MARGIN = 20
 
-function pickVisibleTarget(game: Game): Enemy | null {
-  const { x: left, y: top } = game.camera
+function pickVisibleTarget(game: Game, p: Player): Enemy | null {
+  const { x: left, y: top } = p.view
   const m = VISIBLE_MARGIN
-  return pickTarget(game, (enemy) => enemy.x >= left - m && enemy.x <= left + game.width + m && enemy.y >= top - m && enemy.y <= top + game.height + m)
+  return pickTarget(game, p, (enemy) => enemy.x >= left - m && enemy.x <= left + p.view.width + m && enemy.y >= top - m && enemy.y <= top + p.view.height + m)
 }
 
-function fireKunai(game: Game, weapon: Weapon, bonus: Bonus): boolean {
-  const target = pickVisibleTarget(game)
+function fireKunai(game: Game, p: Player, weapon: Weapon, bonus: Bonus): boolean {
+  const target = pickVisibleTarget(game, p)
   if (!target) return false
   const stats = kunaiStats(weapon.level)
   // La espera corre desde que sale el primero: no se espera a que salga el último de la cola
@@ -652,8 +713,7 @@ function fireKunai(game: Game, weapon: Weapon, bonus: Bonus): boolean {
 }
 
 /** Saca de la cola los kunais que ya les toca, desde donde está el jugador en ese momento y hacia donde esté el blanco. */
-function launchKunais(game: Game): void {
-  const p = game.player
+function launchKunais(game: Game, p: Player): void {
   for (const weapon of p.weapons) {
     if (weapon.id !== 'kunai' || !weapon.queue.length) continue
     const waiting: typeof weapon.queue = []
@@ -665,21 +725,20 @@ function launchKunais(game: Game): void {
       const x = p.x
       const y = p.y + SLASH.originY
       // El blanco se elige al salir: si los anteriores ya matan al más cercano, va al siguiente
-      const target = pickVisibleTarget(game) ?? q.target
+      const target = pickVisibleTarget(game, p) ?? q.target
       const dx = target.x - x
       const dy = target.y - y
-      sound(game, 'kunai')
-      game.kunais.push({ x, y, angle: Math.atan2(dy, dx), speed: q.speed, damage: q.damage, phase: 'out', left: Math.hypot(dx, dy) + KUNAI.overshoot, hit: [] })
+      sound(p, 'kunai')
+      p.kunais.push({ x, y, angle: Math.atan2(dy, dx), speed: q.speed, damage: q.damage, phase: 'out', left: Math.hypot(dx, dy) + KUNAI.overshoot, hit: [] })
     }
     weapon.queue = waiting
   }
 }
 
 /** Mueve los kunais: al terminar la ida giran hacia el jugador y siguen de largo; golpean a lo que cruzan en cada tramo. */
-function updateKunais(game: Game, dt: number): void {
-  const p = game.player
+function updateKunais(game: Game, p: Player, dt: number): void {
   let kept = 0
-  for (const k of game.kunais) {
+  for (const k of p.kunais) {
     const move = k.speed * dt
     k.x += Math.cos(k.angle) * move
     k.y += Math.sin(k.angle) * move
@@ -688,7 +747,7 @@ function updateKunais(game: Game, dt: number): void {
     for (const enemy of game.enemies) {
       if (enemy.hp <= 0 || k.hit.includes(enemy)) continue
       if (Math.hypot(enemy.x - k.x, enemy.y - k.y) <= ENEMY_RADIUS + KUNAI.radius) {
-        hurt(game, enemy, k.damage, Math.cos(k.angle), Math.sin(k.angle), KNOCKBACK.kunai)
+        hurt(game, p, enemy, k.damage, Math.cos(k.angle), Math.sin(k.angle), KNOCKBACK.kunai)
         k.hit.push(enemy)
         // El primer enemigo que toca marca dónde da la vuelta
         if (firstHit) {
@@ -701,28 +760,28 @@ function updateKunais(game: Game, dt: number): void {
       const dx = p.x - k.x
       const dy = p.y + SLASH.originY - k.y
       k.phase = 'back'
-      sound(game, 'kunai-vuelta')
+      sound(p, 'kunai-vuelta')
       k.angle = Math.atan2(dy, dx)
       k.left = Math.hypot(dx, dy)
       k.hit = []
     }
-    if (k.left > 0 || (k.phase === 'back' && !outOfView(game, k.x, k.y))) game.kunais[kept++] = k
+    if (k.left > 0 || (k.phase === 'back' && !outOfView(p, k.x, k.y))) p.kunais[kept++] = k
   }
-  game.kunais.length = kept
-  reap(game)
+  p.kunais.length = kept
+  reap(game, p)
 }
 
 /** El rayo elige al azar entre los enemigos que se ven en pantalla (distintos entre sí) y cae sobre ellos. */
-function fireRayo(game: Game, weapon: Weapon, bonus: Bonus): boolean {
-  const { x: left, y: top } = game.camera
-  const visible = game.enemies.filter((e) => e.hp > 0 && e.x >= left && e.x <= left + game.width && e.y >= top && e.y <= top + game.height)
+function fireRayo(game: Game, p: Player, weapon: Weapon, bonus: Bonus): boolean {
+  const { x: left, y: top } = p.view
+  const visible = game.enemies.filter((e) => e.hp > 0 && e.x >= left && e.x <= left + p.view.width && e.y >= top && e.y <= top + p.view.height)
   if (!visible.length) return false
   const stats = rayoStats(weapon.level)
   weapon.cooldown += stats.interval * bonus.cooldown
   weapon.firedAt = game.clock
   for (let i = 0; i < stats.count + bonus.extra && visible.length; i++) {
     const [target] = visible.splice(Math.floor(game.rng() * visible.length), 1)
-    game.strikes.push({ x: target.x, y: target.y, at: game.clock, damage: stats.damage * bonus.damage, radius: stats.radius * bonus.size, hit: false })
+    p.strikes.push({ x: target.x, y: target.y, at: game.clock, damage: stats.damage * bonus.damage, radius: stats.radius * bonus.size, hit: false })
   }
   return true
 }
@@ -732,13 +791,12 @@ function fireRayo(game: Game, weapon: Weapon, bonus: Bonus): boolean {
  * caminan hacia el jugador). Si no hay ninguno, cae delante, hacia donde camina el jugador. Las de más (Lente) salen
  * repartidas: la segunda al lado contrario, y con más, en círculo, a la misma distancia.
  */
-function throwTorch(game: Game, weapon: Weapon, bonus: Bonus): boolean {
-  const p = game.player
+function throwTorch(game: Game, p: Player, weapon: Weapon, bonus: Bonus): boolean {
   const stats = antorchaStats(weapon.level)
   weapon.cooldown += stats.interval * bonus.cooldown
   weapon.firedAt = game.clock
   const speed = ANTORCHA.speed * Math.min(bonus.shot, ANTORCHA.maxShot)
-  const target = pickVisibleTarget(game)
+  const target = pickVisibleTarget(game, p)
   let angle = Math.atan2(p.dirY, p.dirX)
   let distance = ANTORCHA.idleDistance
   if (target) {
@@ -763,7 +821,7 @@ function throwTorch(game: Game, weapon: Weapon, bonus: Bonus): boolean {
     const a = angle + (i * Math.PI * 2) / count
     const toX = Math.max(0, Math.min(game.worldWidth, p.x + Math.cos(a) * distance))
     const toY = Math.max(0, Math.min(game.worldHeight, p.y + Math.sin(a) * distance))
-    game.torches.push({
+    p.torches.push({
       fromX: p.x,
       fromY: p.y + SLASH.originY,
       toX,
@@ -777,54 +835,54 @@ function throwTorch(game: Game, weapon: Weapon, bonus: Bonus): boolean {
       spin: Math.cos(a) >= 0 ? 1 : -1,
     })
   }
-  sound(game, 'antorcha')
+  sound(p, 'antorcha')
   return true
 }
 
 /** Las antorchas que llegan al suelo estallan (golpe y empujón) y dejan fuego; el fuego quema cada `tick` mientras dura. */
-function updateTorches(game: Game): void {
+function updateTorches(game: Game, p: Player): void {
   let kept = 0
-  for (const t of game.torches) {
+  for (const t of p.torches) {
     if (game.clock - t.at < t.time) {
-      game.torches[kept++] = t
+      p.torches[kept++] = t
       continue
     }
     for (const enemy of game.enemies) {
-      if (enemy.hp > 0 && fireHits(enemy.x - t.toX, enemy.y - t.toY, t.radius, ENEMY_RADIUS)) hurt(game, enemy, t.damage, enemy.x - t.toX, enemy.y - t.toY, KNOCKBACK.antorcha)
+      if (enemy.hp > 0 && fireHits(enemy.x - t.toX, enemy.y - t.toY, t.radius, ENEMY_RADIUS)) hurt(game, p, enemy, t.damage, enemy.x - t.toX, enemy.y - t.toY, KNOCKBACK.antorcha)
     }
-    game.fires.push({ x: t.toX, y: t.toY, at: game.clock, burn: t.burn, duration: t.duration, radius: t.radius, ticks: 0 })
-    sound(game, 'antorcha-impacto')
+    p.fires.push({ x: t.toX, y: t.toY, at: game.clock, burn: t.burn, duration: t.duration, radius: t.radius, ticks: 0 })
+    sound(p, 'antorcha-impacto')
   }
-  game.torches.length = kept
+  p.torches.length = kept
 
   kept = 0
-  for (const f of game.fires) {
+  for (const f of p.fires) {
     const age = game.clock - f.at
     const nextTick = ANTORCHA.impactTime + f.ticks * ANTORCHA.tick
     if (age >= nextTick && nextTick < f.duration) {
       f.ticks++
       for (const enemy of game.enemies) {
-        if (enemy.hp > 0 && fireHits(enemy.x - f.x, enemy.y - f.y, f.radius, ENEMY_RADIUS)) hurt(game, enemy, f.burn, 0, 0, 0)
+        if (enemy.hp > 0 && fireHits(enemy.x - f.x, enemy.y - f.y, f.radius, ENEMY_RADIUS)) hurt(game, p, enemy, f.burn, 0, 0, 0)
       }
     }
-    if (age < f.duration) game.fires[kept++] = f
+    if (age < f.duration) p.fires[kept++] = f
   }
-  game.fires.length = kept
-  reap(game)
+  p.fires.length = kept
+  reap(game, p)
 }
 
 /** Hace caer los rayos: al llegar al suelo dañan a todo lo que esté dentro de su radio; después se descartan. */
-function updateStrikes(game: Game): void {
-  const list = game.strikes
+function updateStrikes(game: Game, p: Player): void {
+  const list = p.strikes
   let kept = 0
   for (const s of list) {
     if (!s.hit && game.clock - s.at >= RAYO_DELAY) {
       s.hit = true
-      sound(game, 'rayo')
+      sound(p, 'rayo')
       for (const enemy of game.enemies) {
-        if (Math.hypot(enemy.x - s.x, enemy.y - s.y) <= s.radius + ENEMY_RADIUS) hurt(game, enemy, s.damage, enemy.x - s.x, enemy.y - s.y, KNOCKBACK.rayo)
+        if (Math.hypot(enemy.x - s.x, enemy.y - s.y) <= s.radius + ENEMY_RADIUS) hurt(game, p, enemy, s.damage, enemy.x - s.x, enemy.y - s.y, KNOCKBACK.rayo)
       }
-      reap(game)
+      reap(game, p)
     }
     if (game.clock - s.at < RAYO_TIME) list[kept++] = s
   }
@@ -835,8 +893,8 @@ function updateStrikes(game: Game): void {
  * Mueve las flechas y golpea a los enemigos que cruzan. Son tan rápidas que en un paso avanzan más que el ancho de un
  * enemigo: se mide contra todo el tramo recorrido y se golpea en orden, del más cercano al más lejano.
  */
-function moveProjectiles(game: Game, dt: number): void {
-  const list = game.projectiles
+function moveProjectiles(game: Game, p: Player, dt: number): void {
+  const list = p.projectiles
   const reach = ENEMY_RADIUS + ARCO.radius
   let kept = 0
   for (let i = 0; i < list.length; i++) {
@@ -857,37 +915,40 @@ function moveProjectiles(game: Game, dt: number): void {
       if (d.damage <= 1e-9) break
       // Atraviesa mientras le quede daño: a cada enemigo le saca como mucho lo que le queda de vida
       const dealt = Math.min(d.damage, enemy.hp)
-      hurt(game, enemy, dealt, d.vx, d.vy, KNOCKBACK.arco)
+      hurt(game, p, enemy, dealt, d.vx, d.vy, KNOCKBACK.arco)
       d.damage -= dealt
       d.hit.push(enemy)
     }
     d.x += sx
     d.y += sy
-    if (d.damage > 1e-9 && !outOfView(game, d.x, d.y)) list[kept++] = d
+    if (d.damage > 1e-9 && !outOfView(p, d.x, d.y)) list[kept++] = d
   }
   list.length = kept
-  reap(game)
+  reap(game, p)
 }
 
-/** Suma experiencia; cada nivel completado deja una mejora por elegir. */
+/** Suma experiencia a todos (es compartida); cada nivel completado deja una mejora por elegir a cada uno. */
 function gainXp(game: Game, amount: number): void {
-  const p = game.player
-  p.xp += amount
-  while (p.xp >= xpForNext(p.level)) {
-    p.xp -= xpForNext(p.level)
-    p.level++
-    game.pendingLevels++
-    sound(game, 'nivel')
-    // Lo que el personaje gana de vida por nivel también cura (si no, la barra quedaría más vacía que antes)
-    p.health += statsOf(p.character).growth.health ?? 0
+  let leveled = false
+  for (const p of game.players) {
+    p.xp += amount
+    while (p.xp >= xpForNext(p.level)) {
+      p.xp -= xpForNext(p.level)
+      p.level++
+      p.pendingLevels++
+      leveled = true
+      // Lo que el personaje gana de vida por nivel también cura (si no, la barra quedaría más vacía que antes)
+      if (!p.down) p.health += statsOf(p.character).growth.health ?? 0
+    }
   }
+  if (leveled) sound(game, 'nivel')
 }
 
 /** Herramienta de desarrollo: sube un nivel al instante (y ofrece la mejora). */
 export function devLevelUp(game: Game): void {
-  if (game.over || game.choices) return
+  if (game.over || choosing(game)) return
   gainXp(game, xpForNext(game.player.level) - game.player.xp)
-  offerChoices(game)
+  for (const p of game.players) offerChoices(game, p)
 }
 
 /** Herramienta de desarrollo: adelanta el reloj de la partida (y con él la dificultad). */
@@ -895,79 +956,114 @@ export function devAdvance(game: Game, seconds: number): void {
   if (!game.over) game.clock += seconds
 }
 
-/** Avanza la partida `dt` segundos. `dx`/`dy` es la dirección pedida con el teclado (−1, 0 o 1). */
-export function step(game: Game, dx: number, dy: number, dt: number): void {
-  if (game.over || game.choices) return
-  game.clock += dt
-  const p = game.player
-  // Pasivas y estadísticas del personaje: la velocidad de ataque acorta la espera entre ataques
-  const character = statsOf(p.character)
-  const bonus = passiveBonus(p.passives)
-  bonus.cooldown /= character.attackSpeed
-  bonus.speed *= character.speed
-  // Lo que el personaje ganó por nivel
-  const growth = growthAt(p.character, p.level)
-  bonus.shot *= 1 + growth.shot
-  bonus.size *= 1 + growth.area
-  game.crit = growth.crit
-  // Los muertos ya apagados se descartan (también ordenados)
-  let gone = 0
-  while (gone < game.dying.length && game.clock - game.dying[gone].at >= DEATH_TIME) gone++
-  if (gone) game.dying.splice(0, gone)
-  // Los destellos ya terminados se descartan (están ordenados, así que alcanza con mirar el primero)
-  while (game.flashes.length && game.clock - game.flashes[0].at >= LEVEL_FLASH_TIME) game.flashes.shift()
+/** ¿Alguien está eligiendo mejora? Mientras tanto la partida queda quieta para todos. */
+export const choosing = (game: Game): boolean => game.players.some((p) => p.choices)
 
-  // Movimiento del jugador: teclado, o si no hay teclas, hacia el último clic
-  if (!dx && !dy && game.target) {
-    dx = game.target.x - p.x
-    dy = game.target.y - p.y
+/** El jugador en pie más cercano al punto, o null si están todos caídos. */
+function nearestAlive(game: Game, x: number, y: number): { player: Player; distance: number } | null {
+  let best: Player | null = null
+  let bestDistance = Infinity
+  for (const p of game.players) {
+    if (p.down) continue
+    const d = Math.hypot(p.x - x, p.y - y)
+    if (d < bestDistance) {
+      bestDistance = d
+      best = p
+    }
+  }
+  return best ? { player: best, distance: bestDistance } : null
+}
+
+/** Mueve a un jugador según su teclado o, si no toca teclas, hacia el último clic. */
+function movePlayer(game: Game, p: Player, speed: number, dt: number): void {
+  let { dx, dy } = p.input
+  if (!dx && !dy && p.target) {
+    dx = p.target.x - p.x
+    dy = p.target.y - p.y
     if (Math.hypot(dx, dy) < 8) {
-      game.target = null
+      p.target = null
       dx = 0
       dy = 0
     }
   }
-  p.moving = dx !== 0 || dy !== 0
+  p.moving = !p.down && (dx !== 0 || dy !== 0)
   if (p.moving) {
     const length = Math.hypot(dx, dy)
-    p.x += (dx / length) * PLAYER_SPEED * bonus.speed * dt
-    p.y += (dy / length) * PLAYER_SPEED * bonus.speed * dt
+    p.x += (dx / length) * PLAYER_SPEED * speed * dt
+    p.y += (dy / length) * PLAYER_SPEED * speed * dt
     if (Math.abs(dx) > 0.1) p.facing = dx > 0 ? 1 : -1
     p.dirX = dx / length
     p.dirY = dy / length
   }
-  clampPlayer(game)
-  updateCamera(game)
+  clampPlayer(game, p)
+  updateCamera(game, p)
+}
 
-  // Aparición de enemigos
+/**
+ * Avanza la partida `dt` segundos. Cada jugador se mueve según su `input` (o su `target`). Con varios jugadores aparecen
+ * más enemigos (uno por cada jugador en pie) y cada gema da menos (se reparte entre todos), así que se sube de nivel al
+ * mismo ritmo que solo.
+ */
+export function step(game: Game, dt: number): void {
+  if (game.over || choosing(game)) return
+  game.clock += dt
+  // Los muertos ya apagados se descartan (están ordenados)
+  let gone = 0
+  while (gone < game.dying.length && game.clock - game.dying[gone].at >= DEATH_TIME) gone++
+  if (gone) game.dying.splice(0, gone)
+
+  // Pasivas y estadísticas de cada personaje: la velocidad de ataque acorta la espera entre ataques
+  const bonuses = new Map<Player, Bonus & ReturnType<typeof passiveBonus>>()
+  for (const p of game.players) {
+    const character = statsOf(p.character)
+    const bonus = passiveBonus(p.passives)
+    bonus.cooldown /= character.attackSpeed
+    bonus.speed *= character.speed
+    // Lo que el personaje ganó por nivel
+    const growth = growthAt(p.character, p.level)
+    bonus.shot *= 1 + growth.shot
+    bonus.size *= 1 + growth.area
+    p.crit = growth.crit
+    bonuses.set(p, bonus)
+    // Los destellos ya terminados se descartan (están ordenados, así que alcanza con mirar el primero)
+    while (p.flashes.length && game.clock - p.flashes[0].at >= LEVEL_FLASH_TIME) p.flashes.shift()
+    movePlayer(game, p, bonus.speed, dt)
+  }
+  const alive = game.players.filter((p) => !p.down)
+
+  // Aparición de enemigos: uno por cada jugador en pie, en el borde de su pantalla
   game.spawnTimer -= dt
   if (game.spawnTimer <= 0) {
     game.spawnTimer += spawnInterval(game.clock)
-    spawnEnemy(game)
+    for (const p of alive) spawnEnemy(game, p)
   }
 
-  // Oleadas de cuervos (si se salta tiempo con la tecla de desarrollo, cae una sola y la próxima sigue el calendario)
+  // Oleadas de cuervos, una bandada por jugador en pie (si se salta tiempo con la tecla de desarrollo, cae una sola y la próxima sigue el calendario)
   if (game.clock >= game.nextWave) {
     const number = Math.floor(game.clock / WAVE_INTERVAL)
-    spawnWave(game, number)
+    sound(game, 'oleada')
+    for (const p of alive) spawnWave(game, number, p)
     game.nextWave = (number + 1) * WAVE_INTERVAL
   }
 
-  // Enemigos: persiguen y, al tocar, golpean con su propio cooldown (no depende del ataque del jugador)
+  // Enemigos: persiguen al jugador en pie más cercano y, al tocarlo, golpean con su propio cooldown
   const enemies = game.enemies
-  const despawn = Math.hypot(game.width, game.height) + DESPAWN_EXTRA
   const baseSpeed = enemySpeed(game.clock)
   const ravenSpeed = baseSpeed + ravenExtraSpeed(game.clock)
   const knockFade = Math.exp(-KNOCK_DECAY * dt)
-  let alive = 0
+  let kept = 0
   for (let i = 0; i < enemies.length; i++) {
     const e = enemies[i]
     if (e.hitCooldown > 0) e.hitCooldown -= dt
-    const ex = p.x - e.x
-    const ey = p.y - e.y
-    const distance = Math.hypot(ex, ey) || 1
-    if (distance > despawn) continue
-    enemies[alive++] = e
+    const near = nearestAlive(game, e.x, e.y)
+    if (!near) {
+      enemies[kept++] = e
+      continue
+    }
+    const p = near.player
+    const distance = near.distance || 1
+    if (distance > Math.hypot(p.view.width, p.view.height) + DESPAWN_EXTRA) continue
+    enemies[kept++] = e
     // Empujón: se suma al avance y se va apagando
     if (e.kx || e.ky) {
       e.x += e.kx * dt
@@ -976,6 +1072,8 @@ export function step(game: Game, dx: number, dy: number, dt: number): void {
       e.ky *= knockFade
       if (Math.abs(e.kx) + Math.abs(e.ky) < 2) e.kx = e.ky = 0
     }
+    const ex = p.x - e.x
+    const ey = p.y - e.y
     if (distance > ENEMY_CONTACT) {
       const speed = e.kind === 'cuervo' ? ravenSpeed : baseSpeed
       e.x += (ex / distance) * speed * dt
@@ -983,61 +1081,85 @@ export function step(game: Game, dx: number, dy: number, dt: number): void {
     } else if (e.hitCooldown <= 0) {
       p.health = Math.max(0, p.health - ENEMY_DAMAGE)
       p.hurtAt = game.clock
-      sound(game, statsOf(p.character).voice === 'mujer' ? 'jugadora-herida' : 'jugador-herido')
+      sound(p, statsOf(p.character).voice === 'mujer' ? 'jugadora-herida' : 'jugador-herido')
       e.hitCooldown = ENEMY_HIT_INTERVAL
     }
   }
-  enemies.length = alive
+  enemies.length = kept
 
-  // Armas: atacan solas, haya o no enemigos a tiro
-  for (const weapon of p.weapons) {
-    weapon.cooldown -= dt
-    if (weapon.cooldown <= 0 && !fire(game, weapon, bonus)) weapon.cooldown = 0
+  // Armas: atacan solas, haya o no enemigos a tiro (las de un caído se quedan quietas; lo que ya lanzó termina)
+  for (const p of game.players) {
+    const bonus = bonuses.get(p)!
+    if (!p.down) {
+      for (const weapon of p.weapons) {
+        weapon.cooldown -= dt
+        if (weapon.cooldown <= 0 && !fire(game, p, weapon, bonus)) weapon.cooldown = 0
+      }
+    }
+    updateSwings(game, p)
+    updateSigils(game, p)
+    launchKunais(game, p)
+    updateKunais(game, p, dt)
+    moveProjectiles(game, p, dt)
+    updateStrikes(game, p)
+    updateTorches(game, p)
+    if (!p.down && bonus.regen > 0) p.health = Math.min(maxHealth(p), p.health + bonus.regen * dt)
   }
-  updateSwings(game)
-  updateSigils(game)
-  launchKunais(game)
-  updateKunais(game, dt)
-  moveProjectiles(game, dt)
-  updateStrikes(game)
-  updateTorches(game)
-  if (bonus.regen > 0) p.health = Math.min(maxHealth(p), p.health + bonus.regen * dt)
 
-  // Gemas: se acercan solas cuando el jugador está cerca y dan experiencia al tocarlo
+  // Gemas: se acercan al jugador en pie más cercano si está a tiro de su imán y dan experiencia (a todos) al tocarlo
   const gems = game.gems
   let keptGems = 0
   for (let i = 0; i < gems.length; i++) {
     const gem = gems[i]
-    const gx = p.x - gem.x
-    const gy = p.y - gem.y
-    const distance = Math.hypot(gx, gy)
-    if (distance <= GEM_PICKUP) {
+    const near = nearestAlive(game, gem.x, gem.y)
+    if (near && near.distance <= GEM_PICKUP) {
       gainXp(game, gem.value)
-      sound(game, 'gema')
+      sound(near.player, 'gema')
       continue
     }
-    if (distance <= GEM_MAGNET * bonus.magnet) {
-      const move = Math.min(distance, GEM_SPEED * dt)
-      gem.x += (gx / distance) * move
-      gem.y += (gy / distance) * move
+    if (near && near.distance <= GEM_MAGNET * bonuses.get(near.player)!.magnet) {
+      const p = near.player
+      const move = Math.min(near.distance, GEM_SPEED * dt)
+      gem.x += ((p.x - gem.x) / near.distance) * move
+      gem.y += ((p.y - gem.y) / near.distance) * move
     }
     gems[keptGems++] = gem
   }
   gems.length = keptGems
 
-  // Signos de pregunta
+  // Signos de pregunta: para el primero que los toca
   const chests = game.chests
   for (let i = chests.length - 1; i >= 0; i--) {
-    if (Math.hypot(chests[i].x - p.x, chests[i].y - p.y) > CHEST_PICKUP) continue
+    const near = nearestAlive(game, chests[i].x, chests[i].y)
+    if (!near || near.distance > CHEST_PICKUP) continue
     chests.splice(i, 1)
-    openChest(game)
+    openChest(game, near.player)
   }
 
-  offerChoices(game)
+  // Caídos y revividos: un compañero en pie, quieto y cerca, lo va levantando; si se aleja, se pierde de a poco
+  for (const p of game.players) {
+    if (!p.down && p.health <= 0) {
+      p.down = true
+      p.revive = 0
+      p.target = null
+      // Si quedan compañeros en pie, el que cae escucha la derrota; si no, suena una sola vez al final
+      if (game.players.some((q) => !q.down && q.health > 0)) sound(p, 'derrota')
+    }
+    if (!p.down) continue
+    const helped = game.players.some((q) => q !== p && !q.down && !q.moving && Math.hypot(q.x - p.x, q.y - p.y) <= REVIVE_RADIUS)
+    p.revive = Math.max(0, p.revive + (helped ? dt : -dt) / REVIVE_TIME)
+    if (p.revive >= 1) {
+      p.down = false
+      p.revive = 0
+      p.health = maxHealth(p) * REVIVE_HEALTH
+      sound(p, 'mejora')
+    }
+  }
 
-  if (p.health <= 0) {
+  for (const p of game.players) offerChoices(game, p)
+
+  if (game.players.every((p) => p.down)) {
     game.over = true
     sound(game, 'derrota')
-    game.target = null
   }
 }

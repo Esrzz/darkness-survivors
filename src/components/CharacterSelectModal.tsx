@@ -15,7 +15,7 @@ interface Props {
   onCancel: () => void
 }
 
-function Portrait({ character, color, size }: { character: string; color: string; size: 'card' | 'focus' }) {
+export function Portrait({ character, color, size }: { character: string; color: string; size: 'card' | 'focus' }) {
   const canvas = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => {

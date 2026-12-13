@@ -1,4 +1,8 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
-export default defineConfig({ plugins: [react()] })
+// En desarrollo, las salas (/api) las atiende `npm run worker:dev` (wrangler dev, en el puerto 8787)
+export default defineConfig({
+  plugins: [react()],
+  server: { proxy: { '/api': { target: 'http://localhost:8787', ws: true } } },
+})

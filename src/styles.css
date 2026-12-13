@@ -444,3 +444,34 @@ img { -webkit-user-drag: none; }
 .game-slot-row.weapon .game-slot.empty { border-color: #8f3a2a55; background: rgba(58, 20, 22, 0.35); }
 .game-slot-row.passive .game-slot.empty { border-color: #3f5a8a55; background: rgba(21, 34, 58, 0.35); }
 .game-slot-row .game-slot.maxed { border-color: #d8a94a; }
+
+/* ---------- Sala (jugar con amigos) ---------- */
+.room-modal { width: min(560px, 100%); }
+.room-modal h3 { margin: 4px 0 0; font: 14px var(--serif); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+.room-head { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.room-code { display: flex; align-items: center; gap: 12px; }
+.room-code span { font: 700 30px var(--serif); letter-spacing: 0.3em; color: var(--ember); user-select: all; }
+.room-error { margin: 0; color: var(--err); text-align: center; }
+.room-note { margin: 0; color: var(--muted); text-align: center; font-size: 15px; }
+.room-players { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.room-players li { display: flex; align-items: baseline; gap: 8px; padding: 6px 10px; border: 1px solid var(--line-soft); background: #0b090a; }
+.room-players li.me { border-color: var(--line); }
+.room-player-character { margin-left: auto; color: var(--muted); font-size: 15px; }
+.room-tag { font-size: 12px; color: var(--ember); text-transform: uppercase; letter-spacing: 0.08em; }
+.room-characters { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.room-character, .room-map {
+  display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 6px;
+  color: var(--muted); background: #0b090a; border: 1px solid var(--line-soft); cursor: pointer; font: 14px var(--serif); letter-spacing: 0.08em;
+}
+.room-character:hover, .room-character.selected, .room-map:hover, .room-map.selected { color: var(--text); border-color: var(--blood-hi); background: #241315; }
+.room-maps { display: flex; flex-wrap: wrap; gap: 8px; }
+.room-map { flex: 1; min-width: 160px; }
+.room-map small { font-family: var(--body); letter-spacing: 0; }
+.room-pause { display: flex; align-items: center; justify-content: space-between; }
+.room-start { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.room-join { display: flex; align-items: center; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line-soft); font-size: 15px; }
+.room-join input { width: 7.5em; padding: 6px 8px; font: 700 16px var(--serif); letter-spacing: 0.2em; text-transform: uppercase; color: var(--text); background: #0b090a; border: 1px solid var(--line); }
+.room-close { align-self: center; }
+/* Aviso arriba en la partida en red (pausa compartida, alguien que se fue) */
+.game-net-note { position: absolute; z-index: 5; top: 34px; left: 50%; transform: translateX(-50%); padding: 4px 12px; font-size: 15px; color: #f6ead0; background: rgba(20, 16, 12, 0.85); border: 1px solid rgba(200, 170, 110, 0.6); pointer-events: none; }
+.btn.small { padding: 4px 10px; font-size: 13px; }

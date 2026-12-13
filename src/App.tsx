@@ -8,6 +8,7 @@ import GameScreen from './components/GameScreen'
 import LoginScreen from './components/LoginScreen'
 import PasswordModal from './components/PasswordModal'
 import SettingsModal from './components/SettingsModal'
+import RoomModal, { type NetSession } from './components/RoomModal'
 import StartScreen from './components/StartScreen'
 import { checkSession, consumeLoginFragment, LOGIN_ERRORS, readToken, sessionFromToken, storeToken } from './lib/auth'
 import { defaultColorOf } from './game/sprite'
@@ -34,6 +35,9 @@ export default function App() {
   const [chosenCharacter, setChosenCharacter] = useState<{ id: string; character: string } | null>(null)
   const [colorOpen, setColorOpen] = useState(false)
   const [collection, setCollection] = useState<CollectionTab | null>(null)
+  // Jugar con amigos: la sala abierta y, al comenzar, la partida en red
+  const [roomOpen, setRoomOpen] = useState(false)
+  const [net, setNet] = useState<NetSession | null>(null)
   const color = !session ? null : chosen?.id === session.id ? chosen.color : readColor(session.id)
   const character = !session
     ? DEFAULT_CHARACTER
@@ -116,16 +120,22 @@ export default function App() {
         <>
           {!playing && <Header name={name} avatar={member?.avatar ?? null} onLogout={logout} onSettings={() => setSettingsOpen(true)} />}
           {!playing ? (
-            <StartScreen onPlay={() => setCharacterSelectOpen(true)} onCollection={setCollection} />
+            <StartScreen onPlay={() => setCharacterSelectOpen(true)} onCollection={setCollection} onInvite={() => setRoomOpen(true)} />
           ) : (
             <GameScreen
               accountId={session.id}
               character={character}
               color={activeColor}
               name={name}
+              net={net ?? undefined}
               menuOpen={settingsOpen || colorOpen || pwModal !== null}
               onSettings={() => setSettingsOpen(true)}
-              onExit={() => setPlaying(false)}
+              onExit={() => {
+                net?.mesh.close()
+                net?.link.close()
+                setNet(null)
+                setPlaying(false)
+              }}
             />
           )}
           {settingsOpen && (
@@ -138,6 +148,18 @@ export default function App() {
               onPassword={() => {
                 setSettingsOpen(false)
                 setPwModal('change')
+              }}
+            />
+          )}
+          {roomOpen && !playing && (
+            <RoomModal
+              accountId={session.id}
+              name={name}
+              onClose={() => setRoomOpen(false)}
+              onStart={(started) => {
+                setNet(started)
+                setRoomOpen(false)
+                setPlaying(true)
               }}
             />
           )}

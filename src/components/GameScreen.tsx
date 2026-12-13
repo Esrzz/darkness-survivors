@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
-import { createGame, devAdvance, devLevelUp, resizeGame, step, xpForNext, type Game } from '../game/engine'
+import { choosing, createGame, devAdvance, devLevelUp, removePlayer, resizeGame, step, xpForNext, type Game, type PlayerSeed } from '../game/engine'
 import type { ActionId, KeyBinds } from '../lib/settings'
 import { getSettings, useSettings } from '../lib/settingsStore'
 import { createSprites, draw, drawBigMap, drawMinimap, WALK_FPS } from '../game/render'
 import { COLOR_UNLOCK_LEVEL, discoverEnemies, unlockNextColor } from '../lib/progress'
 import { COLORS } from '../lib/color'
-import { playMusic, playSound, preloadSounds } from '../lib/audio'
+import { playMusic, playSound, preloadSounds, type SoundId } from '../lib/audio'
 import { CHARACTERS, loadPlayerSheet, WALK_FRAMES } from '../game/sprite'
 import { applyChoice, type Choice } from '../game/upgrades'
+import { applySnapshot, makeSnapshot, type GuestMessage, type Snapshot } from '../game/netsync'
+import type { NetSession } from './RoomModal'
 import GameSlots, { slotsOf, type Slots } from './GameSlots'
 
 interface Props {
@@ -15,7 +17,9 @@ interface Props {
   name: string
   character: string
   color: string
-  /** Hay un menú abierto encima (Configuración y lo que se abre desde ahí): la partida espera */
+  /** Partida en red (si no, se juega solo) */
+  net?: NetSession
+  /** Hay un menú abierto encima (Configuración y lo que se abre desde ahí): solo, la partida espera; en red, según la pausa compartida */
   menuOpen: boolean
   /** Esc: abre Configuración (Esc otra vez la cierra, desde la ventana) */
   onSettings: () => void
@@ -45,6 +49,9 @@ const MINIMAP_KEY = 'ds-minimap'
 const STEP_FRAMES = WALK_FRAMES / 2
 /** El DPS del tablero es el promedio de los últimos tantos segundos */
 const DPS_WINDOW = 10
+/** En red: el anfitrión manda la foto de la partida cada tantos milisegundos; el invitado repite sus teclas cada tanto */
+const SNAPSHOT_EVERY = 50
+const INPUT_EVERY = 250
 
 function readMinimap(): boolean {
   try {
@@ -54,7 +61,17 @@ function readMinimap(): boolean {
   }
 }
 
-export default function GameScreen({ accountId, character, color, name, menuOpen, onSettings, onExit }: Props) {
+/** Fila del tablero */
+interface BoardRow {
+  id: string
+  name: string
+  character: string
+  kills: number
+  dps: number
+  down: boolean
+}
+
+export default function GameScreen({ accountId, character, color, name, net, menuOpen, onSettings, onExit }: Props) {
   const fieldRef = useRef<HTMLElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const xpRef = useRef<HTMLDivElement>(null)
@@ -69,23 +86,29 @@ export default function GameScreen({ accountId, character, color, name, menuOpen
   const [minimap, setMinimap] = useState(readMinimap)
   const minimapOnRef = useRef(minimap)
   const [notice, setNotice] = useState<string | null>(null)
+  /** Aviso fijo arriba en red: pausa compartida, alguien eligiendo mejora */
+  const [netNote, setNetNote] = useState<string | null>(null)
   const gameRef = useRef<Game | null>(null)
+  /** Confirmación de salida abierta */
   const pausedRef = useRef(false)
   const [paused, setPaused] = useState(false)
-  const [over, setOver] = useState(false)
+  const [over, setOver] = useState<string | false>(false)
   const [choices, setChoices] = useState<Choice[] | null>(null)
   const [slots, setSlots] = useState<Slots>({ weapons: [], passives: [] })
   const menuRef = useRef(menuOpen)
   menuRef.current = menuOpen
   const onSettingsRef = useRef(onSettings)
   onSettingsRef.current = onSettings
-  // Tablero (mientras se mantiene Tab): mapa grande, muertes y DPS
+  // Tablero (mientras se mantiene Tab): mapa grande, muertes y DPS de cada jugador
   const [board, setBoard] = useState(false)
   const boardRef = useRef(false)
   boardRef.current = board
+  const [boardRows, setBoardRows] = useState<BoardRow[]>([])
   const bigMapRef = useRef<HTMLCanvasElement>(null)
-  const killsRef = useRef<HTMLTableCellElement>(null)
-  const dpsRef = useRef<HTMLTableCellElement>(null)
+  /** En red, el invitado avisa cuando abre o cierra un menú (para la pausa compartida) */
+  const sendMenuRef = useRef<(open: boolean) => void>(() => undefined)
+  /** Elegir mejora (lo arma el bucle: solo o anfitrión la aplica; el invitado se la pide al anfitrión) */
+  const pickRef = useRef<(index: number) => void>(() => undefined)
 
   // Todo el juego vive en este efecto: el bucle corre fuera de React y dibuja directo en el canvas.
   // React solo se entera cuando cambia algo de la interfaz (pausa, fin de la partida).
@@ -100,23 +123,32 @@ export default function GameScreen({ accountId, character, color, name, menuOpen
     const ctx = canvas.getContext('2d', { alpha: false })
     if (!ctx) return
 
+    const isHost = !net || net.mesh.isHost
+    const isGuest = !isHost
+    const sharedPause = net?.state.sharedPause ?? false
     const keys = new Set<string>()
     let dpr = window.devicePixelRatio || 1
     let dirty = true
-    const redraw = () => {
-      dirty = true
-    }
     let sprites = createSprites(dpr)
     let disposed = false
-    loadPlayerSheet(character, color).then((sheet) => {
-      if (disposed) return
-      sprites.player = sheet
-      redraw()
-    })
+    const seeds: PlayerSeed[] = net
+      ? net.state.players.map((p) => ({ id: p.id, name: p.name, character: p.character ?? CHARACTERS[0].id, color: p.color }))
+      : [{ id: accountId, name, character, color }]
+    // Hojas de cada personaje con su color (la propia y las de los compañeros)
+    for (const seed of seeds) {
+      loadPlayerSheet(seed.character, seed.color).then((sheet) => {
+        if (disposed) return
+        if (seed.id === accountId) sprites.player = sheet
+        else sprites.others[seed.id] = sheet
+        dirty = true
+      })
+    }
     let shownXp = ''
     let shownLevel = 0
-    let shownRevision = 0
+    let shownSlots = ''
     let shownSeen = 0
+    let shownNote: string | null = null
+    let shownChoices: Choice[] | null = null
     let colorUnlocked = false
     let lastStep = -1
     preloadSounds()
@@ -126,27 +158,99 @@ export default function GameScreen({ accountId, character, color, name, menuOpen
     let shownY = NaN
 
     const rect = field.getBoundingClientRect()
-    const game = createGame(rect.width || window.innerWidth, rect.height || window.innerHeight, undefined, character)
+    const game = createGame(seeds, rect.width || window.innerWidth, rect.height || window.innerHeight, Math.random, accountId)
     gameRef.current = game
-    setSlots(slotsOf(game.player))
 
     const fit = () => {
       const r = field.getBoundingClientRect()
       dpr = window.devicePixelRatio || 1
-      if (sprites.dpr !== dpr) sprites = { ...createSprites(dpr), player: sprites.player }
+      if (sprites.dpr !== dpr) sprites = { ...createSprites(dpr), player: sprites.player, others: sprites.others }
       canvas.width = Math.max(1, Math.round(r.width * dpr))
       canvas.height = Math.max(1, Math.round(r.height * dpr))
-      resizeGame(game, r.width, r.height)
+      resizeGame(game, game.player, r.width, r.height)
       dirty = true
     }
     fit()
     const observer = new ResizeObserver(fit)
     observer.observe(field)
 
-    // Esc o perder el foco: se abre Configuración y la partida espera hasta cerrarla
+    // ---------- Red ----------
+    /** Anfitrión: quiénes tienen un menú abierto (para la pausa compartida), por id */
+    const menus = new Set<string>()
+    /** Anfitrión: sonidos juntados para cada invitado entre una foto y la siguiente */
+    const guestSounds = new Map<string, SoundId[]>()
+    /** Invitado: la última foto, cuándo llegó y si la partida está quieta */
+    let lastSnapshotAt = 0
+    let snapshotClock = 0
+    let netPaused = false
+    let netPausedBy: string[] = []
+    let lastInput = ''
+    let lastInputAt = 0
+    if (net) {
+      const hostName = net.state.players.find((p) => p.id === net.state.hostId)?.name ?? 'El anfitrión'
+      const hostLeft = () => {
+        if (disposed || game.over) return
+        game.over = true
+        setOver(`${hostName} salió de la partida.`)
+      }
+      net.mesh.handlers = {
+        onChange: () => undefined,
+        onMessage: (from, data) => {
+          if (isGuest) {
+            const snap = data as Snapshot
+            if (snap?.t !== 's') return
+            const wasOver = game.over
+            // El destino del clic es de esta pantalla: la foto no lo trae
+            const target = game.player.target
+            applySnapshot(game, snap, accountId)
+            game.player.target = target
+            snapshotClock = snap.clock
+            lastSnapshotAt = performance.now()
+            netPaused = snap.paused
+            netPausedBy = snap.pausedBy
+            for (const id of snap.sounds) playSound(id)
+            dirty = true
+            if (snap.over && !wasOver) setOver('')
+            return
+          }
+          const msg = data as GuestMessage
+          const p = game.players.find((q) => q.id === from)
+          if (!p) return
+          if (msg.t === 'in') {
+            p.input.dx = Math.sign(msg.dx)
+            p.input.dy = Math.sign(msg.dy)
+            p.target = msg.target
+            if (msg.w > 0 && msg.h > 0 && (msg.w !== p.view.width || msg.h !== p.view.height)) resizeGame(game, p, Math.min(msg.w, 4000), Math.min(msg.h, 4000))
+          } else if (msg.t === 'pick') {
+            applyChoice(game, p, msg.i)
+          } else if (msg.t === 'menu') {
+            if (msg.open) menus.add(from)
+            else menus.delete(from)
+          }
+        },
+        onClose: (id) => {
+          if (isGuest) {
+            if (id === net.mesh.hostId) hostLeft()
+            return
+          }
+          const gone = game.players.find((p) => p.id === id)
+          if (!gone) return
+          removePlayer(game, id)
+          menus.delete(id)
+          guestSounds.delete(id)
+          setNotice(`${gone.name} salió de la partida.`)
+          dirty = true
+        },
+      }
+      // Si la sala se cierra (se fue el anfitrión), también se termina
+      net.link.handlers = { ...net.link.handlers, onClosed: () => isGuest && hostLeft(), onState: () => undefined }
+      sendMenuRef.current = (open) => net.mesh.broadcast({ t: 'menu', open } satisfies GuestMessage)
+    }
+
+    /** Esc o perder el foco: se abre Configuración (solo, la partida espera; en red, según la pausa compartida) */
     const openSettings = () => {
       keys.clear()
-      game.target = null
+      game.player.target = null
       if (game.over || menuRef.current) return
       playSound('pausa')
       onSettingsRef.current()
@@ -154,14 +258,13 @@ export default function GameScreen({ accountId, character, color, name, menuOpen
 
     const onKeyDown = (event: KeyboardEvent) => {
       // Eligiendo mejora: el juego está quieto; las teclas 1, 2 y 3 eligen la opción de esa posición
-      if (game.choices) {
+      if (game.player.choices) {
         const index = Number(event.key) - 1
-        if (Number.isInteger(index) && index >= 0 && index < game.choices.length) {
-          applyChoice(game, index)
-          setChoices(game.choices)
+        if (Number.isInteger(index) && index >= 0 && index < game.player.choices.length) pickChoice(index)
+        if (event.code !== 'Tab') {
+          event.preventDefault()
+          return
         }
-        event.preventDefault()
-        return
       }
       if (event.code === 'Escape') {
         event.preventDefault()
@@ -172,7 +275,7 @@ export default function GameScreen({ accountId, character, color, name, menuOpen
       if (Object.values(moveKeys(getSettings().keys)).some((list) => list.includes(event.code))) {
         event.preventDefault()
         keys.add(event.code)
-        game.target = null
+        game.player.target = null
         return
       }
       // V muestra u oculta el minimapa
@@ -194,21 +297,20 @@ export default function GameScreen({ accountId, character, color, name, menuOpen
         if (!event.repeat) setBoard(true)
         return
       }
-      // Teclas de desarrollo: 0 sube un nivel; 9 adelanta la partida 1 minuto (más dificultad)
-      if (event.key === '0' || event.key === '9') {
+      // Teclas de desarrollo (solo jugando solo): 0 sube un nivel; 9 adelanta la partida 1 minuto (más dificultad)
+      if (!net && (event.key === '0' || event.key === '9')) {
         event.preventDefault()
         if (pausedRef.current || game.over) return
         if (event.key === '0') devLevelUp(game)
         else devAdvance(game, 60)
         dirty = true
-        return
       }
     }
     const onKeyUp = (event: KeyboardEvent) => {
       keys.delete(event.code)
       if (event.code === 'Tab') setBoard(false)
     }
-    // Al perder el foco se sueltan las teclas (si no, el personaje sigue caminando) y se pausa
+    // Al perder el foco se sueltan las teclas (si no, el personaje sigue caminando) y se abre Configuración
     const onBlur = () => {
       setBoard(false)
       openSettings()
@@ -221,7 +323,16 @@ export default function GameScreen({ accountId, character, color, name, menuOpen
     window.addEventListener('blur', onBlur)
     document.addEventListener('visibilitychange', onVisibility)
 
-    let shownChoices: Choice[] | null = null
+    /** Elegir mejora: el anfitrión (o solo) la aplica; el invitado se la pide al anfitrión */
+    const pickChoice = (index: number) => {
+      if (isGuest) {
+        net!.mesh.broadcast({ t: 'pick', i: index } satisfies GuestMessage)
+        game.player.choices = null
+      } else applyChoice(game, game.player, index)
+      dirty = true
+    }
+    pickRef.current = pickChoice
+
     let frame = 0
     let last = performance.now()
     // Cuadros dibujados desde la última vez que se actualizó el contador
@@ -229,8 +340,10 @@ export default function GameScreen({ accountId, character, color, name, menuOpen
     let fpsSince = last
     // Con límite de cuadros: cuándo toca el próximo
     let due = last
+    let lastSnapshot = 0
     let dpsSecond = -1
-    const dpsSamples: number[] = []
+    /** Daño hecho por cada jugador al empezar cada uno de los últimos segundos (para el DPS) */
+    const dpsSamples = new Map<string, number[]>()
     const tick = (now: number) => {
       const cap = getSettings().video.fpsCap
       if (cap) {
@@ -251,51 +364,99 @@ export default function GameScreen({ accountId, character, color, name, menuOpen
       last = now
       if (window.devicePixelRatio !== dpr) fit()
 
-      // Daño hecho al empezar cada uno de los últimos segundos (para el DPS)
-      const second = Math.floor(game.clock)
-      if (second !== dpsSecond) {
-        dpsSecond = second
-        dpsSamples.push(game.damageDone)
-        if (dpsSamples.length > DPS_WINDOW + 1) dpsSamples.shift()
-      }
+      const me = game.player
+      // Lo que pide este jugador: teclado (si no hay un menú encima) o el último clic
+      const blocked = menuRef.current || pausedRef.current
+      const move = moveKeys(getSettings().keys)
+      const held = (a: ActionId) => (blocked ? 0 : Number(move[a].some((code) => keys.has(code))))
+      me.input.dx = held('right') - held('left')
+      me.input.dy = held('down') - held('up')
+      if (blocked) me.target = null
 
-      if (!pausedRef.current && !menuRef.current && !game.over) {
-        const move = moveKeys(getSettings().keys)
-        const held = (a: ActionId) => Number(move[a].some((code) => keys.has(code)))
-        const dx = held('right') - held('left')
-        const dy = held('down') - held('up')
-        step(game, dx, dy, dt)
-        dirty = true
-        // Pasos: van con la animación de caminar (un ciclo son 2 pasos), uno cada vez que se completa medio ciclo
-        const stepIndex = Math.floor((game.clock * WALK_FPS) / STEP_FRAMES)
-        if (game.player.moving && stepIndex !== lastStep) playSound('paso')
-        lastStep = game.player.moving ? stepIndex : -1
-        if (game.over) {
-          keys.clear()
-          setOver(true)
+      // Quién frena la partida: solo, cualquier menú; en red, con pausa compartida, el de cualquiera
+      const localMenu = menuRef.current || pausedRef.current
+      let pausedBy: string[] = []
+      if (isHost) {
+        if (localMenu && net) menus.add(accountId)
+        else menus.delete(accountId)
+        if (sharedPause) pausedBy = game.players.filter((p) => menus.has(p.id)).map((p) => p.name)
+        const stopped = net ? pausedBy.length > 0 : localMenu
+        if (!stopped && !game.over) {
+          step(game, dt)
+          dirty = true
+          if (game.over) keys.clear()
+        }
+      } else {
+        // Invitado: manda sus teclas al cambiar y cada tanto (por si se perdió alguna); el reloj avanza entre fotos para animar
+        const input = `${me.input.dx},${me.input.dy},${me.target ? `${Math.round(me.target.x)},${Math.round(me.target.y)}` : ''},${me.view.width},${me.view.height}`
+        if (input !== lastInput || now - lastInputAt > INPUT_EVERY) {
+          lastInput = input
+          lastInputAt = now
+          net!.mesh.broadcast({ t: 'in', dx: me.input.dx, dy: me.input.dy, target: me.target, w: me.view.width, h: me.view.height } satisfies GuestMessage)
+        }
+        pausedBy = netPausedBy
+        if (!netPaused && !game.over && lastSnapshotAt) {
+          game.clock = snapshotClock + Math.min(0.1, (now - lastSnapshotAt) / 1000)
+          dirty = true
         }
       }
 
-      // Sonidos que dejó el motor en este cuadro
-      if (game.sounds.length) {
+      // Pasos: van con la animación de caminar (un ciclo son 2 pasos), uno cada vez que se completa medio ciclo
+      const stepIndex = Math.floor((game.clock * WALK_FPS) / STEP_FRAMES)
+      if (me.moving && !game.over && stepIndex !== lastStep) playSound('paso')
+      lastStep = me.moving ? stepIndex : -1
+
+      // Sonidos que dejó el motor: cada uno escucha los de la partida y los suyos; el anfitrión junta los de cada invitado
+      if (isHost) {
         for (const id of game.sounds) playSound(id)
+        for (const id of me.sounds) playSound(id)
+        for (const p of game.players) {
+          if (p !== me && net) {
+            const list = guestSounds.get(p.id) ?? []
+            if (list.length < 64) list.push(...game.sounds, ...p.sounds)
+            guestSounds.set(p.id, list)
+          }
+          p.sounds.length = 0
+        }
         game.sounds.length = 0
+        // Fotos para los invitados
+        if (net && now - lastSnapshot >= SNAPSHOT_EVERY) {
+          lastSnapshot = now
+          const stopped = pausedBy.length > 0 || choosing(game)
+          for (const p of game.players) {
+            if (p === me) continue
+            net.mesh.send(p.id, makeSnapshot(game, p, guestSounds.get(p.id) ?? [], stopped, pausedBy), true)
+            guestSounds.set(p.id, [])
+          }
+        }
       }
 
-      if (game.choices !== shownChoices) {
-        shownChoices = game.choices
+      if (game.over && !shownOver) {
+        shownOver = true
+        keys.clear()
+        setOver((current) => current || '')
+      }
+
+      // Mejoras: las de este jugador en pantalla; si las tiene otro, un aviso
+      if (me.choices !== shownChoices) {
+        shownChoices = me.choices
         if (shownChoices) {
           keys.clear()
-          game.target = null
+          me.target = null
         }
         setChoices(shownChoices)
-        // Elegir una mejora cambia lo que tiene el jugador: se actualizan los casilleros
-        setSlots(slotsOf(game.player))
       }
-      // Un signo de pregunta también cambia las armas
-      if (game.revision !== shownRevision) {
-        shownRevision = game.revision
-        setSlots(slotsOf(game.player))
+      const choosingNames = game.players.filter((p) => p.choices && p !== me).map((p) => p.name)
+      const note = pausedBy.length ? `Pausa: ${pausedBy.join(', ')}` : !me.choices && choosingNames.length ? `Eligiendo mejora: ${choosingNames.join(', ')}` : null
+      if (note !== shownNote) {
+        shownNote = note
+        setNetNote(note)
+      }
+      // Casilleros de armas y pasivas
+      const slotKey = me.weapons.map((w) => `${w.id}${w.level}`).join() + '|' + me.passives.map((x) => `${x.id}${x.level}`).join()
+      if (slotKey !== shownSlots) {
+        shownSlots = slotKey
+        setSlots(slotsOf(me))
       }
       // Bestiario: cada enemigo nuevo que aparece se guarda en el progreso de la cuenta
       if (game.seen.size !== shownSeen) {
@@ -303,13 +464,25 @@ export default function GameScreen({ accountId, character, color, name, menuOpen
         discoverEnemies(accountId, game.seen)
       }
       // Llegar al nivel 50 desbloquea un color nuevo del personaje (uno por partida)
-      if (!colorUnlocked && game.player.level >= COLOR_UNLOCK_LEVEL) {
+      if (!colorUnlocked && me.level >= COLOR_UNLOCK_LEVEL) {
         colorUnlocked = true
-        const unlocked = unlockNextColor(accountId, character)
+        const unlocked = unlockNextColor(accountId, me.character)
         const label = COLORS.find((c) => c.id === unlocked)?.label
         if (label) {
           setNotice(`Nuevo color desbloqueado: ${label}`)
           playSound('logro')
+        }
+      }
+
+      // DPS: una muestra por segundo de partida
+      const second = Math.floor(game.clock)
+      if (second !== dpsSecond) {
+        dpsSecond = second
+        for (const p of game.players) {
+          const list = dpsSamples.get(p.id) ?? []
+          list.push(p.damageDone)
+          if (list.length > DPS_WINDOW + 1) list.shift()
+          dpsSamples.set(p.id, list)
         }
       }
 
@@ -319,8 +492,8 @@ export default function GameScreen({ accountId, character, color, name, menuOpen
         dirty = false
         draw(ctx, game, sprites)
         const p = game.player
-        const screenX = p.x - game.camera.x
-        const screenY = p.y - game.camera.y
+        const screenX = p.x - p.view.x
+        const screenY = p.y - p.view.y
         if (screenX !== shownX || screenY !== shownY) {
           shownX = screenX
           shownY = screenY
@@ -346,19 +519,23 @@ export default function GameScreen({ accountId, character, color, name, menuOpen
           }
         }
         const big = bigMapRef.current
-        if (boardRef.current && big && fpsFrames % MINIMAP_EVERY === 0) {
-          const bctx = big.getContext('2d')
-          const w = big.clientWidth
-          const h = big.clientHeight
-          if (bctx && w && h) {
+        if (boardRef.current && fpsFrames % MINIMAP_EVERY === 0) {
+          const bctx = big?.getContext('2d')
+          if (big && bctx && big.clientWidth && big.clientHeight) {
+            const w = big.clientWidth
+            const h = big.clientHeight
             if (big.width !== Math.round(w * dpr)) big.width = Math.round(w * dpr)
             if (big.height !== Math.round(h * dpr)) big.height = Math.round(h * dpr)
             drawBigMap(bctx, game, w, h, dpr)
           }
-          if (killsRef.current) killsRef.current.textContent = String(game.kills)
           const span = Math.min(game.clock, DPS_WINDOW)
-          const from = dpsSamples.length > DPS_WINDOW ? dpsSamples[0] : 0
-          if (dpsRef.current) dpsRef.current.textContent = (span > 0 ? (game.damageDone - from) / span : 0).toFixed(1).replace('.', ',')
+          setBoardRows(
+            game.players.map((q) => {
+              const list = dpsSamples.get(q.id) ?? []
+              const from = list.length > DPS_WINDOW ? list[0] : 0
+              return { id: q.id, name: q.name, character: q.character, kills: q.kills, dps: span > 0 ? (q.damageDone - from) / span : 0, down: q.down }
+            }),
+          )
         }
         const next = xpForNext(p.level)
         const xp = `${Math.floor(p.xp)} / ${next}`
@@ -370,6 +547,7 @@ export default function GameScreen({ accountId, character, color, name, menuOpen
       }
       frame = requestAnimationFrame(tick)
     }
+    let shownOver = false
     frame = requestAnimationFrame(tick)
 
     return () => {
@@ -380,16 +558,19 @@ export default function GameScreen({ accountId, character, color, name, menuOpen
       window.removeEventListener('keyup', onKeyUp)
       window.removeEventListener('blur', onBlur)
       document.removeEventListener('visibilitychange', onVisibility)
+      sendMenuRef.current = () => undefined
+      pickRef.current = () => undefined
       gameRef.current = null
     }
-  }, [accountId, character, color])
+  }, [accountId, character, color, name, net])
 
-  // Al abrir un menú se sueltan las teclas y se cierra el tablero
+  // Al abrir un menú se cierra el tablero; en red, el invitado avisa (cuenta para la pausa compartida)
   useEffect(() => {
     if (menuOpen) setBoard(false)
-  }, [menuOpen])
+    sendMenuRef.current(menuOpen || paused)
+  }, [menuOpen, paused])
 
-  // El aviso de color nuevo se va solo
+  // El aviso de color nuevo (o de alguien que se fue) se va solo
   useEffect(() => {
     if (!notice) return
     const timer = window.setTimeout(() => setNotice(null), 4000)
@@ -398,18 +579,12 @@ export default function GameScreen({ accountId, character, color, name, menuOpen
 
   const minimapSize = (MINIMAP_SIZE * settings.ui.minimap) / 100
 
-  const pick = (index: number) => {
-    const game = gameRef.current
-    if (!game?.choices) return
-    applyChoice(game, index)
-    setChoices(game.choices)
-  }
-
   const moveTo = (event: React.PointerEvent<HTMLCanvasElement>) => {
     const game = gameRef.current
-    if (!game || game.over || game.choices || pausedRef.current || menuRef.current) return
+    if (!game || game.over || game.player.choices || game.player.down || pausedRef.current || menuRef.current) return
     const rect = event.currentTarget.getBoundingClientRect()
-    game.target = { x: event.clientX - rect.left + game.camera.x, y: event.clientY - rect.top + game.camera.y }
+    const view = game.player.view
+    game.player.target = { x: event.clientX - rect.left + view.x, y: event.clientY - rect.top + view.y }
   }
 
   return (
@@ -434,6 +609,7 @@ export default function GameScreen({ accountId, character, color, name, menuOpen
         <div ref={timerRef} className="game-timer" aria-label="Tiempo de partida">0:00</div>
       </div>
       {notice && <div className="game-notice" role="status">{notice}</div>}
+      {netNote && <div className="game-net-note" role="status">{netNote}</div>}
       <GameSlots weapons={slots.weapons} passives={slots.passives} />
       <div ref={identityRef} className="game-identity">
         <div className="game-player-identity">
@@ -451,13 +627,15 @@ export default function GameScreen({ accountId, character, color, name, menuOpen
               </tr>
             </thead>
             <tbody>
-              <tr>
-                <td>
-                  {name} <small>{CHARACTERS.find((c) => c.id === character)?.name}</small>
-                </td>
-                <td ref={killsRef}>{gameRef.current?.kills ?? 0}</td>
-                <td ref={dpsRef}>0,0</td>
-              </tr>
+              {boardRows.map((row) => (
+                <tr key={row.id} className={row.down ? 'down' : ''}>
+                  <td>
+                    {row.name} <small>{CHARACTERS.find((c) => c.id === row.character)?.name}</small>
+                  </td>
+                  <td>{row.kills}</td>
+                  <td>{row.dps.toFixed(1).replace('.', ',')}</td>
+                </tr>
+              ))}
             </tbody>
           </table>
           <canvas ref={bigMapRef} className="game-board-map" />
@@ -499,7 +677,7 @@ export default function GameScreen({ accountId, character, color, name, menuOpen
         <div className="modal-backdrop game-pause-backdrop" role="presentation">
           <div key={choices.map((c) => c.id).join()} className="modal game-choice-modal" role="dialog" aria-modal="true">
             {choices.map((choice, index) => (
-              <button key={choice.id} type="button" className={`btn game-choice ${choice.kind}`} autoFocus={index === 0} onClick={() => pick(index)}>
+              <button key={choice.id} type="button" className={`btn game-choice ${choice.kind}`} autoFocus={index === 0} onClick={() => pickRef.current(index)}>
                 <span className="game-choice-kind">{choice.kind === 'weapon' ? 'Arma' : 'Pasiva'}</span>
                 <img className="game-choice-icon" src={choice.icon} alt="" draggable={false} />
                 <div className="game-choice-body">
@@ -512,9 +690,10 @@ export default function GameScreen({ accountId, character, color, name, menuOpen
           </div>
         </div>
       )}
-      {over && (
+      {over !== false && (
         <div className="modal-backdrop game-pause-backdrop" role="presentation">
           <div className="modal game-pause-modal" role="dialog" aria-modal="true">
+            {over && <p className="room-note">{over}</p>}
             <button type="button" className="btn danger" autoFocus onClick={onExit}>Salir</button>
           </div>
         </div>
@@ -522,3 +701,4 @@ export default function GameScreen({ accountId, character, color, name, menuOpen
     </main>
   )
 }
+
