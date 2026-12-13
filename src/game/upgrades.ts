@@ -71,7 +71,7 @@ const INTRO: Record<WeaponId | PassiveId, string> = {
   botas: `Tu velocidad de movimiento sube un ${SPEED_PERCENT} %.`,
   iman: `Atrae las gemas desde un ${MAGNET_PERCENT} % más lejos.`,
   pluma: 'Más velocidad en tus proyectiles.',
-  lente: 'Tus armas lanzan más proyectiles: la Espada de combate da un golpe más en cadena, el Arco de novato 2 flechas más, el Rayo 1 rayo más y el Kunai 1 kunai más.',
+  lente: 'Más proyectiles en tus armas.',
   corazon: `Suma ${HEALTH_PER_LEVEL} puntos de vida máxima y te cura esa cantidad.`,
 }
 
@@ -116,7 +116,7 @@ function upgradeText(id: WeaponId | PassiveId, level: number): string {
     const after = kunaiStats(level)
     const parts: string[] = []
     if (after.damage > before.damage) parts.push(`Pega ${plural(after.damage - before.damage, 'punto', 'puntos')} más fuerte, al ir y al volver.`)
-    if (after.count > before.count) parts.push(`Sale ${plural(after.count - before.count, 'kunai', 'kunais')} más, en cola hacia el mismo blanco.`)
+    if (after.count > before.count) parts.push(`Sale ${plural(after.count - before.count, 'kunai', 'kunais')} más.`)
     if (after.speed > before.speed) parts.push(`Vuela un ${Math.round((after.speed / before.speed - 1) * 100)} % más rápido.`)
     return parts.join(' ')
   }
@@ -125,7 +125,7 @@ function upgradeText(id: WeaponId | PassiveId, level: number): string {
   if (id === 'botas') return `Un ${SPEED_PERCENT} % más de velocidad (en total, ${SPEED_PERCENT * level} %).`
   if (id === 'iman') return `Un ${MAGNET_PERCENT} % más de alcance para atraer gemas (en total, ${MAGNET_PERCENT * level} %).`
   if (id === 'pluma') return 'Más velocidad en tus proyectiles.'
-  if (id === 'lente') return `Otro proyectil extra en tus armas: un golpe más de la Espada de combate, 2 flechas más, 1 rayo más y 1 kunai más (en total, ${level} ${level === 1 ? 'extra' : 'extras'}).`
+  if (id === 'lente') return 'Más proyectiles en tus armas.'
   const regen = level % 2 === 0 ? ` Regenera ${REGEN_PER_STEP} puntos de vida por segundo más (en total, ${REGEN_PER_STEP * (level / 2)}).` : ''
   return `Otros ${HEALTH_PER_LEVEL} puntos de vida máxima, y te cura esa cantidad (en total, ${HEALTH_PER_LEVEL * level}).${regen}`
 }
