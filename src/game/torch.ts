@@ -24,12 +24,24 @@ const GUTTER = 2
 const TORCH_HEIGHT = 46
 
 const cache = new Map<number, { canvas: HTMLCanvasElement; cell: number }>()
+/**
+ * Lado máximo de cada cuadro escalado (en píxeles reales): un fuego más grande se estira al dibujar. Sin tope, con mucha
+ * área cada nivel armaba una hoja nueva enorme y la memoria y los cuadros se caían. Se guardan pocos tamaños a la vez.
+ */
+const MAX_CELL = 512
+const KEEP = 3
+/** Los cuadros del estallido (la antorcha clavándose) no crecen con el área: van siempre al tamaño de la antorcha */
+const STUCK_FRAMES = 3
 
 function scaledSheet(sheet: HTMLImageElement, radius: number, dpr: number) {
-  const key = Math.round(radius * dpr)
+  const cellWanted = Math.ceil((CELL * 2 * radius * dpr) / FIRE_WIDTH)
+  const key = Math.min(MAX_CELL, cellWanted)
   let entry = cache.get(key)
-  if (!entry) {
-    const cell = Math.ceil((CELL * 2 * radius * dpr) / FIRE_WIDTH)
+  if (entry) {
+    cache.delete(key)
+    cache.set(key, entry)
+  } else {
+    const cell = key
     const canvas = document.createElement('canvas')
     canvas.width = (cell + GUTTER * 2) * FRAMES
     canvas.height = cell
@@ -38,6 +50,7 @@ function scaledSheet(sheet: HTMLImageElement, radius: number, dpr: number) {
     for (let i = 0; i < FRAMES; i++) ctx.drawImage(sheet, i * CELL, 0, CELL, CELL, i * (cell + GUTTER * 2) + GUTTER, 0, cell, cell)
     entry = { canvas, cell }
     cache.set(key, entry)
+    while (cache.size > KEEP) cache.delete(cache.keys().next().value!)
   }
   return entry
 }
@@ -71,19 +84,23 @@ export function drawFires(ctx: CanvasRenderingContext2D, sheet: HTMLImageElement
   for (const f of fires) {
     const age = clock - f.at
     if (age < 0 || age >= f.duration) continue
-    const { canvas, cell } = scaledSheet(sheet, f.radius, dpr)
-    const size = cell / dpr
-    const scale = size / CELL
     const [frame, next, t] = fireFrame(age, f.duration)
-    // La base del fuego cae un poco por debajo del centro de la elipse que quema (así el fuego la cubre de frente)
-    const x = f.x - CENTER_X * scale
-    const y = f.y + f.radius * ANTORCHA.squash * 0.7 - BASE_Y * scale
+    /** Dibuja un cuadro: el fuego al tamaño de su área; la antorcha clavándose, siempre al tamaño base */
+    const paint = (index: number) => {
+      const radius = index < STUCK_FRAMES ? ANTORCHA.radius : f.radius
+      const { canvas, cell } = scaledSheet(sheet, radius, dpr)
+      const size = (CELL * 2 * radius) / FIRE_WIDTH
+      const scale = size / CELL
+      // La base cae un poco por debajo del centro de la elipse que quema (así el fuego la cubre de frente)
+      const groundY = f.y + radius * ANTORCHA.squash * 0.7
+      ctx.drawImage(canvas, index * (cell + GUTTER * 2) + GUTTER, 0, cell, cell, f.x - CENTER_X * scale, groundY - BASE_Y * scale, size, size)
+    }
     // Fundido entre cuadros: el siguiente aparece en la primera mitad y el actual se va en la segunda (sin bajón de brillo)
     ctx.globalAlpha = t < 0.5 ? 1 : 2 * (1 - t)
-    ctx.drawImage(canvas, frame * (cell + GUTTER * 2) + GUTTER, 0, cell, cell, x, y, size, size)
+    paint(frame)
     if (next !== frame) {
       ctx.globalAlpha = Math.min(1, t * 2)
-      ctx.drawImage(canvas, next * (cell + GUTTER * 2) + GUTTER, 0, cell, cell, x, y, size, size)
+      paint(next)
     }
     ctx.globalAlpha = 1
   }

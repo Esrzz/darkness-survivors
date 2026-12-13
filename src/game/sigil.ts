@@ -4,18 +4,31 @@ import { SIGILO, type Sigil } from './weapons'
 // suelta chispas. El círculo se escala una sola vez por tamaño (hacerlo en cada cuadro es caro).
 
 const cache = new Map<number, HTMLCanvasElement>()
+/**
+ * Lado máximo del círculo escalado (en píxeles reales): más grande se estira al dibujar. Sin tope, con mucha área (Aaron
+ * a nivel alto, la Biblia) cada nivel armaba un canvas nuevo de miles de píxeles y la memoria y los cuadros se caían.
+ */
+const MAX_SIZE = 1024
+/** Tamaños que se guardan a la vez (el sigilo cambia de tamaño al subir de nivel: los viejos se descartan) */
+const KEEP = 2
 
-function scaledCircle(image: HTMLImageElement, size: number): HTMLCanvasElement {
+function scaledCircle(image: HTMLImageElement, wanted: number): HTMLCanvasElement {
+  const size = Math.max(8, Math.min(MAX_SIZE, wanted))
   let canvas = cache.get(size)
-  if (!canvas) {
-    canvas = document.createElement('canvas')
-    canvas.width = size
-    canvas.height = size
-    const ctx = canvas.getContext('2d')!
-    ctx.imageSmoothingQuality = 'high'
-    ctx.drawImage(image, 0, 0, size, size)
+  if (canvas) {
+    // Al final de la lista: es el más reciente
+    cache.delete(size)
     cache.set(size, canvas)
+    return canvas
   }
+  canvas = document.createElement('canvas')
+  canvas.width = size
+  canvas.height = size
+  const ctx = canvas.getContext('2d')!
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(image, 0, 0, size, size)
+  cache.set(size, canvas)
+  while (cache.size > KEEP) cache.delete(cache.keys().next().value!)
   return canvas
 }
 
