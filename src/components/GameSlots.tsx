@@ -26,9 +26,9 @@ interface RowItem {
   maxLevel: number
 }
 
-function Row({ label, total, items }: { label: string; total: number; items: RowItem[] }) {
+function Row({ label, kind, total, items }: { label: string; kind: 'weapon' | 'passive'; total: number; items: RowItem[] }) {
   return (
-    <div className="game-slot-row" role="list" aria-label={label}>
+    <div className={`game-slot-row ${kind}`} role="list" aria-label={label}>
       {Array.from({ length: Math.max(total, items.length) }, (_, index) => {
         const item = items[index]
         if (!item) return <div key={index} className="game-slot empty" role="listitem" />
@@ -53,8 +53,8 @@ function Row({ label, total, items }: { label: string; total: number; items: Row
 export default function GameSlots({ weapons, passives }: Slots) {
   return (
     <div className="game-slots">
-      <Row label="Armas" total={MAX_WEAPONS} items={weapons.map((w) => ({ ...WEAPONS[w.id as WeaponId], level: w.level }))} />
-      <Row label="Pasivas" total={MAX_PASSIVES} items={passives.map((x) => ({ ...PASSIVES[x.id as PassiveId], level: x.level }))} />
+      <Row label="Armas" kind="weapon" total={MAX_WEAPONS} items={weapons.map((w) => ({ ...WEAPONS[w.id as WeaponId], level: w.level }))} />
+      <Row label="Pasivas" kind="passive" total={MAX_PASSIVES} items={passives.map((x) => ({ ...PASSIVES[x.id as PassiveId], level: x.level }))} />
     </div>
   )
 }

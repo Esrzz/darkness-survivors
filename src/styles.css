@@ -427,3 +427,9 @@ img { -webkit-user-drag: none; }
 .game-choice .game-choice-kind { position: absolute; top: 6px; right: 10px; padding: 1px 8px; font: 600 11px var(--serif); letter-spacing: 0.16em; text-transform: uppercase; }
 .game-choice.weapon .game-choice-kind { color: #ffb59a; background: #5a1a14cc; border: 1px solid #a8452f; }
 .game-choice.passive .game-choice-kind { color: #b9d0ff; background: #182a4ccc; border: 1px solid #4f6fae; }
+/* Casilleros del HUD con los mismos colores que la elección de mejora: armas en rojo, pasivas en azul */
+.game-slot-row.weapon .game-slot:not(.empty) { background: linear-gradient(160deg, #4a1a1a, #22150f 75%); border-color: #8f3a2a; }
+.game-slot-row.passive .game-slot:not(.empty) { background: linear-gradient(160deg, #1c2c4a, #141820 75%); border-color: #3f5a8a; }
+.game-slot-row.weapon .game-slot.empty { border-color: #8f3a2a55; background: rgba(58, 20, 22, 0.35); }
+.game-slot-row.passive .game-slot.empty { border-color: #3f5a8a55; background: rgba(21, 34, 58, 0.35); }
+.game-slot-row .game-slot.maxed { border-color: #d8a94a; }
