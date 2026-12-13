@@ -92,6 +92,18 @@ const KNOCK_DECAY = 12
 /** Lo que dura el destello rojo al recibir un golpe: el jugador lo nota bien, los enemigos (que reciben muchos) apenas */
 export const PLAYER_HURT_TIME = 0.28
 export const ENEMY_HURT_TIME = 0.1
+/** Lo que se sigue viendo, en rojo y apagándose, un enemigo que murió de un golpe (si no, el de un solo golpe nunca se pone rojo) */
+export const DEATH_TIME = 0.16
+
+/** Enemigo que acaba de morir: solo para dibujarlo un instante en rojo */
+export interface Dying {
+  kind: EnemyKind
+  x: number
+  y: number
+  phase: number
+  /** Reloj del juego en que murió */
+  at: number
+}
 /** Un crítico pega esto veces más */
 export const CRIT_MULTIPLIER = 2
 
@@ -199,6 +211,8 @@ export interface Game {
   nextWave: number
   /** Signos de pregunta que todavía no se tocaron */
   chests: Chest[]
+  /** Enemigos recién muertos, del más viejo al más nuevo (ver `DEATH_TIME`) */
+  dying: Dying[]
   /** Tipos de enemigo que ya aparecieron en esta partida (para el Bestiario) */
   seen: Set<EnemyKind>
   /** Sube cada vez que cambian las armas o pasivas fuera de la elección de mejora (para refrescar el HUD) */
@@ -232,6 +246,7 @@ export function createGame(width: number, height: number, rng: () => number = Ma
     spawnTimer: SPAWN_INTERVAL,
     nextWave: WAVE_INTERVAL,
     chests: [],
+    dying: [],
     seen: new Set(),
     revision: 0,
     crit: 0,
@@ -378,7 +393,10 @@ function reap(game: Game): void {
   for (let i = 0; i < enemies.length; i++) {
     const enemy = enemies[i]
     if (enemy.hp > 0) enemies[kept++] = enemy
-    else game.gems.push({ x: enemy.x, y: enemy.y, value: GEM_VALUE })
+    else {
+      game.gems.push({ x: enemy.x, y: enemy.y, value: GEM_VALUE })
+      game.dying.push({ kind: enemy.kind, x: enemy.x, y: enemy.y, phase: enemy.phase, at: game.clock })
+    }
   }
   enemies.length = kept
 }
@@ -770,6 +788,10 @@ export function step(game: Game, dx: number, dy: number, dt: number): void {
   bonus.shot *= 1 + growth.shot
   bonus.size *= 1 + growth.area
   game.crit = growth.crit
+  // Los muertos ya apagados se descartan (también ordenados)
+  let gone = 0
+  while (gone < game.dying.length && game.clock - game.dying[gone].at >= DEATH_TIME) gone++
+  if (gone) game.dying.splice(0, gone)
   // Los destellos ya terminados se descartan (están ordenados, así que alcanza con mirar el primero)
   while (game.flashes.length && game.clock - game.flashes[0].at >= LEVEL_FLASH_TIME) game.flashes.shift()
 

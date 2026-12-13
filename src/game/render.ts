@@ -1,7 +1,7 @@
 import { createGround, drawGround, type Ground } from './ground'
 import { MAPS } from './maps'
 import { drawSigil } from './sigil'
-import { ENEMY_HURT_TIME, maxHealth, PLAYER_HURT_TIME, type EnemyKind, type Game } from './engine'
+import { DEATH_TIME, ENEMY_HURT_TIME, maxHealth, PLAYER_HURT_TIME, type EnemyKind, type Game } from './engine'
 import { FRAME_HEIGHT, FRAME_WIDTH, WALK_FRAMES } from './sprite'
 import { LEVEL_FLASH_TIME, RAYO, SLASH, type Strike, type WeaponId } from './weapons'
 
@@ -64,6 +64,31 @@ export interface Sprites {
   playerHurt: { from: HTMLCanvasElement; sheet: HTMLCanvasElement } | null
   /** El signo de pregunta del suelo, ya dibujado */
   chest: HTMLCanvasElement
+  /** La flecha con su contorno claro, armada una vez al cargar */
+  arrowLit?: HTMLCanvasElement
+}
+
+/** Margen del contorno claro de la flecha */
+const ARROW_OUTLINE = 4
+
+/**
+ * Flecha con un contorno claro alrededor (mismo tamaño de flecha): la despega del pasto. Se arma una sola vez, porque
+ * dibujar sombras en cada flecha de cada cuadro es caro.
+ */
+function outlinedArrow(arrow: HTMLImageElement, height: number, dpr: number): HTMLCanvasElement {
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.ceil((ARROW_LENGTH + ARROW_OUTLINE * 2) * dpr)
+  canvas.height = Math.ceil((height + ARROW_OUTLINE * 2) * dpr)
+  const ctx = canvas.getContext('2d')!
+  ctx.scale(dpr, dpr)
+  ctx.imageSmoothingQuality = 'high'
+  ctx.shadowColor = 'rgba(255, 250, 228, 1)'
+  ctx.shadowBlur = 2.5 * dpr
+  // Dos pasadas con sombra arman el contorno; la última, sin sombra, deja la flecha nítida encima
+  for (let i = 0; i < 2; i++) ctx.drawImage(arrow, ARROW_OUTLINE, ARROW_OUTLINE, ARROW_LENGTH, height)
+  ctx.shadowColor = 'transparent'
+  ctx.drawImage(arrow, ARROW_OUTLINE, ARROW_OUTLINE, ARROW_LENGTH, height)
+  return canvas
 }
 
 /**
@@ -234,7 +259,7 @@ function drawStrike(ctx: CanvasRenderingContext2D, strike: Strike, clock: number
   )
 }
 const SWORD_LENGTH = 64
-const ARROW_LENGTH = 50
+const ARROW_LENGTH = 40
 const KUNAI_LENGTH = 42
 const toRadians = (degrees: number) => (degrees * Math.PI) / 180
 
@@ -432,6 +457,20 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
     }
     ctx.drawImage(source, frame * sheet.cellWidth, 0, sheet.cellWidth, sheet.cellHeight, -look.width / 2 - g, -look.height - g, cw, ch)
   }
+  // Recién muertos: quedan un instante en rojo y se apagan
+  for (const d of game.dying) {
+    if (d.x < left || d.x > right || d.y < top || d.y > bottom) continue
+    const sheet = enemySheet(sprites, d.kind)
+    if (!sheet) continue
+    const look = ENEMY_LOOKS[d.kind]
+    const frame = Math.floor(d.at * ENEMY_FPS[d.kind] + d.phase * ENEMY_FRAMES) % ENEMY_FRAMES
+    const g = sheet.gutter / dpr
+    const flip = game.player.x < d.x ? -dpr : dpr
+    ctx.setTransform(flip, 0, 0, dpr, (d.x - camX) * dpr, (d.y + look.feet - camY) * dpr)
+    ctx.globalAlpha = Math.max(0, 1 - (game.clock - d.at) / DEATH_TIME)
+    ctx.drawImage(sheet.hurt, frame * sheet.cellWidth, 0, sheet.cellWidth, sheet.cellHeight, -look.width / 2 - g, -look.height - g, sheet.cellWidth / dpr, sheet.cellHeight / dpr)
+  }
+  ctx.globalAlpha = 1
   ctx.restore()
   // Barras de vida (los cuervos, de un solo golpe, no llevan)
   const bars: typeof enemies = []
@@ -450,19 +489,12 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   const arrow = sprites.arrow
   if (arrow.complete && arrow.naturalWidth) {
     const dh = (ARROW_LENGTH * arrow.naturalHeight) / arrow.naturalWidth
+    const lit = (sprites.arrowLit ??= outlinedArrow(arrow, dh, dpr))
     for (const d of game.projectiles) {
       ctx.save()
       ctx.translate(d.x, d.y)
       ctx.rotate(d.angle)
-      // Estela clara detrás de la flecha: hace que se lea en movimiento sobre el pasto
-      ctx.fillStyle = 'rgba(255, 246, 214, 0.22)'
-      ctx.fillRect(-ARROW_LENGTH * 1.6, -2.5, ARROW_LENGTH * 1.25, 5)
-      ctx.fillStyle = 'rgba(255, 252, 236, 0.5)'
-      ctx.fillRect(-ARROW_LENGTH * 1.05, -1, ARROW_LENGTH * 0.75, 2)
-      ctx.imageSmoothingQuality = 'high'
-      ctx.shadowColor = 'rgba(0, 0, 0, 0.55)'
-      ctx.shadowBlur = 3
-      ctx.drawImage(arrow, -ARROW_LENGTH / 2, -dh / 2, ARROW_LENGTH, dh)
+      ctx.drawImage(lit, -ARROW_LENGTH / 2 - ARROW_OUTLINE, -dh / 2 - ARROW_OUTLINE, ARROW_LENGTH + ARROW_OUTLINE * 2, dh + ARROW_OUTLINE * 2)
       ctx.restore()
     }
   }
@@ -524,37 +556,67 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   for (const flash of game.flashes) drawLevelFlash(ctx, p.x, p.y, flash.weapon, game.clock - flash.at, sprites)
 }
 
+/** El minimapa redondo muestra alrededor del jugador hasta esta cantidad de anchos de pantalla hacia cada lado */
+const MINIMAP_REACH = 2.6
+
 /**
- * Minimapa: todo el mapa achicado en un canvas aparte. Signos de pregunta en dorado, enemigos en rojo, el jugador en
- * blanco y un recuadro con lo que se ve en pantalla. `width`/`height` son su tamaño en CSS.
+ * Minimapa redondo, centrado en el jugador: enemigos en rojo, signos de pregunta en dorado y un recuadro con lo que se ve
+ * en pantalla. Los signos que quedan fuera del círculo se marcan en el borde, en la dirección en que están.
+ * `size` es su diámetro en CSS.
  */
-export function drawMinimap(ctx: CanvasRenderingContext2D, game: Game, width: number, height: number, dpr: number): void {
+export function drawMinimap(ctx: CanvasRenderingContext2D, game: Game, size: number, dpr: number): void {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-  ctx.clearRect(0, 0, width, height)
-  ctx.fillStyle = 'rgba(28, 36, 24, 0.82)'
-  ctx.fillRect(0, 0, width, height)
-  const sx = width / game.worldWidth
-  const sy = height / game.worldHeight
-  // Lo que se ve en pantalla
-  ctx.strokeStyle = 'rgba(246, 234, 208, 0.45)'
+  ctx.clearRect(0, 0, size, size)
+  const r = size / 2
+  const p = game.player
+  const scale = r / (game.width * MINIMAP_REACH)
+  ctx.save()
+  ctx.beginPath()
+  ctx.arc(r, r, r - 1, 0, Math.PI * 2)
+  ctx.fillStyle = 'rgba(24, 30, 20, 0.8)'
+  ctx.fill()
+  ctx.clip()
+  // Bordes del mapa
+  ctx.strokeStyle = 'rgba(246, 234, 208, 0.3)'
   ctx.lineWidth = 1
-  ctx.strokeRect(game.camera.x * sx + 0.5, game.camera.y * sy + 0.5, game.width * sx, game.height * sy)
-  ctx.fillStyle = '#d8323a'
+  ctx.strokeRect(r - p.x * scale, r - p.y * scale, game.worldWidth * scale, game.worldHeight * scale)
+  // Lo que se ve en pantalla
+  ctx.strokeStyle = 'rgba(246, 234, 208, 0.5)'
+  ctx.strokeRect(r + (game.camera.x - p.x) * scale, r + (game.camera.y - p.y) * scale, game.width * scale, game.height * scale)
+  ctx.fillStyle = '#e0343c'
   const enemies = game.enemies
-  for (let i = 0; i < enemies.length; i++) ctx.fillRect(enemies[i].x * sx - 1, enemies[i].y * sy - 1, 2, 2)
+  for (let i = 0; i < enemies.length; i++) ctx.fillRect(r + (enemies[i].x - p.x) * scale - 1, r + (enemies[i].y - p.y) * scale - 1, 2, 2)
+  ctx.restore()
+  // Signos de pregunta: adentro, en su lugar; afuera, pegados al borde
   ctx.fillStyle = '#ffd36a'
   ctx.strokeStyle = '#3a2410'
+  ctx.lineWidth = 1
   for (const chest of game.chests) {
+    let dx = (chest.x - p.x) * scale
+    let dy = (chest.y - p.y) * scale
+    const d = Math.hypot(dx, dy)
+    const inside = d <= r - 6
+    if (!inside) {
+      dx *= (r - 6) / d
+      dy *= (r - 6) / d
+    }
+    ctx.globalAlpha = inside ? 1 : 0.75
     ctx.beginPath()
-    ctx.arc(chest.x * sx, chest.y * sy, 3.5, 0, Math.PI * 2)
+    ctx.arc(r + dx, r + dy, inside ? 4 : 3, 0, Math.PI * 2)
     ctx.fill()
     ctx.stroke()
   }
-  const p = game.player
+  ctx.globalAlpha = 1
   ctx.fillStyle = '#ffffff'
   ctx.strokeStyle = '#000000'
   ctx.beginPath()
-  ctx.arc(p.x * sx, p.y * sy, 3.5, 0, Math.PI * 2)
+  ctx.arc(r, r, 3.5, 0, Math.PI * 2)
   ctx.fill()
+  ctx.stroke()
+  // Aro
+  ctx.beginPath()
+  ctx.arc(r, r, r - 1, 0, Math.PI * 2)
+  ctx.strokeStyle = 'rgba(200, 170, 110, 0.8)'
+  ctx.lineWidth = 2
   ctx.stroke()
 }

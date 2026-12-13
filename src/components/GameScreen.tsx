@@ -18,13 +18,11 @@ interface Props {
 
 const MOVE_KEYS = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright']
 const MAX_DT = 0.05
-/** Ancho base del minimapa (la escala de Interfaz → Minimapa lo agranda o achica); el alto sigue la forma del mapa */
-const MINIMAP_WIDTH = 190
+/** Diámetro base del minimapa redondo (la escala de Interfaz → Minimapa lo agranda o achica) */
+const MINIMAP_SIZE = 170
 /** El minimapa se redibuja cada tantos cuadros: alcanza y ahorra */
 const MINIMAP_EVERY = 3
 const MINIMAP_KEY = 'ds-minimap'
-/** Grosor del marco del minimapa (igual que `.hud-frame` en styles.css) */
-const MINIMAP_FRAME = 14
 
 function readMinimap(): boolean {
   try {
@@ -268,12 +266,11 @@ export default function GameScreen({ accountId, character, color, name, onExit }
         const mini = minimapRef.current
         if (mini && minimapOnRef.current && fpsFrames % MINIMAP_EVERY === 0) {
           const mctx = mini.getContext('2d')
-          const w = mini.clientWidth
-          const h = mini.clientHeight
-          if (mctx && w && h) {
-            if (mini.width !== Math.round(w * dpr)) mini.width = Math.round(w * dpr)
-            if (mini.height !== Math.round(h * dpr)) mini.height = Math.round(h * dpr)
-            drawMinimap(mctx, game, w, h, dpr)
+          const size = mini.clientWidth
+          if (mctx && size) {
+            const real = Math.round(size * dpr)
+            if (mini.width !== real) mini.width = mini.height = real
+            drawMinimap(mctx, game, size, dpr)
           }
         }
         const next = xpForNext(p.level)
@@ -307,9 +304,7 @@ export default function GameScreen({ accountId, character, color, name, onExit }
     return () => window.clearTimeout(timer)
   }, [notice])
 
-  const minimapWidth = (MINIMAP_WIDTH * settings.ui.minimap) / 100
-  // El mapa tiene la forma de la pantalla del comienzo de la partida
-  const minimapHeight = gameRef.current ? (minimapWidth * gameRef.current.worldHeight) / gameRef.current.worldWidth : (minimapWidth * window.innerHeight) / window.innerWidth
+  const minimapSize = (MINIMAP_SIZE * settings.ui.minimap) / 100
 
   const pick = (index: number) => {
     const game = gameRef.current
@@ -335,15 +330,15 @@ export default function GameScreen({ accountId, character, color, name, onExit }
         <span ref={xpTextRef} className="game-xp-text" />
       </div>
       <span ref={levelRef} className="game-level" aria-label="Nivel">Nv. 1</span>
-      <div ref={timerRef} className="game-timer hud-frame" aria-label="Tiempo de partida">0:00</div>
+      <div ref={timerRef} className="game-timer" aria-label="Tiempo de partida">0:00</div>
       {showFps && <div ref={fpsRef} className="game-fps" />}
       <canvas
         ref={minimapRef}
-        className={`game-minimap hud-frame${minimap ? '' : ' hidden'}`}
-        style={{ width: minimapWidth + 2 * MINIMAP_FRAME, height: minimapHeight + 2 * MINIMAP_FRAME }}
+        className={`game-minimap${minimap ? '' : ' hidden'}`}
+        style={{ width: minimapSize, height: minimapSize }}
         aria-label="Minimapa (V para mostrar u ocultar)"
       />
-      {notice && <div className="game-notice hud-frame" role="status">{notice}</div>}
+      {notice && <div className="game-notice" role="status">{notice}</div>}
       <GameSlots weapons={slots.weapons} passives={slots.passives} />
       <div ref={identityRef} className="game-identity">
         <div className="game-player-identity">

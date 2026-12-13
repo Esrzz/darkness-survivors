@@ -353,48 +353,39 @@ img { -webkit-user-drag: none; }
   .character-select-actions .btn { flex: 1; padding-inline: 10px; }
 }
 
-/* ---------- Marco de hierro en toda la interfaz ----------
-   public/ui/menu/marco.png se estira como marco de 9 partes. Los paneles (.card, .modal) lo usan grueso; el HUD de la
-   partida, fino (.hud-frame). El fondo no pasa por debajo del marco, para que no asome detrás de las puntas. */
-.card, .modal {
-  --frame: 30px;
-  border: var(--frame) solid transparent;
-  border-image: url('/ui/menu/marco.png') 58 fill / var(--frame) stretch;
-  background-clip: padding-box;
-  box-shadow: 0 18px 50px #000c;
-  padding: 8px 14px 10px;
-}
-.card::before, .card::after, .modal::before, .modal::after { display: none; }
-.character-stats-panel { padding: 10px 12px; }
-.game-choice-modal, .game-pause-modal { padding: 6px 10px 8px; }
+/* ---------- Botones con marco de hierro ----------
+   public/ui/menu/marco.png en 9 partes. En la imagen, la barra del marco va de 3 a 21 px de los 58 del recorte: con
+   `outset` el marco se corre hacia afuera para que la barra quede justo sobre el borde del botón (sin el hueco que deja
+   la parte transparente del recorte). */
 .btn.framed {
-  --frame: 14px;
-  border: var(--frame) solid transparent;
-  border-image: url('/ui/menu/marco.png') 58 fill / var(--frame) stretch;
-  background-clip: padding-box; padding: 4px 16px; min-height: 54px;
+  --frame: 24px;
+  border: 0;
+  border-image: url('/ui/menu/marco.png') 58 / var(--frame) / calc(var(--frame) * 0.22) stretch;
+  background: linear-gradient(#1f1714, #120d0c);
+  padding: 8px 18px; min-height: 50px;
 }
-.btn.framed:hover:not(:disabled) { background-clip: padding-box; filter: brightness(1.15); }
-.mode-extras { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.btn.framed:hover:not(:disabled) { background: linear-gradient(#2c1f1a, #1a1210); filter: brightness(1.1); }
+.mode-extras { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.mode-cards { row-gap: 22px; }
 
-.hud-frame {
-  --frame: 14px;
-  border: var(--frame) solid transparent;
-  border-image: url('/ui/menu/marco.png') 58 fill / var(--frame) stretch;
-  background: rgba(14, 11, 12, 0.72);
-  background-clip: padding-box;
-}
-.game-slots.hud-frame { top: 14px; left: 10px; padding: 2px; transform: scale(var(--hud-scale, 1)); transform-origin: top left; }
-.game-timer.hud-frame { top: 14px; padding: 0 14px; font-size: 20px; line-height: 1.5; }
+/* Panel de armas y pasivas: más grande y con fondo oscuro parejo para que los íconos se lean sobre el pasto */
+.game-slots { --slot: 46px; top: 14px; left: 12px; padding: 5px; background: rgba(12, 9, 8, 0.78); border: 1px solid #6b5536; box-shadow: 0 2px 10px #0008; transform: scale(var(--hud-scale, 1)); transform-origin: top left; }
+.game-slot-row { gap: 4px; }
+.game-slot { border-color: #7a6040; background: rgba(34, 27, 22, 0.95); }
+.game-slot img { width: 90%; height: 90%; }
+.game-slot-level { font-size: 12px; }
+.game-slot-pips i { height: 4px; }
 .game-level {
   position: absolute; z-index: 4; top: 12px; right: 14px; padding: 1px 10px; pointer-events: none;
   color: #f6ead0; font: 700 16px var(--serif); letter-spacing: 0.08em; text-shadow: 0 1px 2px #000, 0 0 6px #000;
   background: rgba(14, 11, 12, 0.72); border: 1px solid #8a6a2a; font-variant-numeric: tabular-nums;
 }
-.game-minimap { position: absolute; z-index: 3; top: 44px; right: 8px; pointer-events: none; transform: scale(var(--hud-scale, 1)); transform-origin: top right; }
+.game-minimap { position: absolute; z-index: 3; top: 46px; right: 14px; border-radius: 50%; pointer-events: none; box-shadow: 0 2px 10px #0009; }
 .game-minimap.hidden { display: none; }
 .game-fps { top: auto; bottom: 10px; }
 .game-notice {
-  position: absolute; z-index: 5; top: 76px; left: 50%; transform: translateX(-50%); padding: 2px 16px; pointer-events: none;
+  position: absolute; z-index: 5; top: 76px; left: 50%; transform: translateX(-50%); padding: 4px 16px; pointer-events: none;
+  background: rgba(14, 11, 12, 0.78); border: 1px solid #8a6a2a;
   color: #ffe39a; font: 600 17px var(--serif); letter-spacing: 0.06em; text-shadow: 0 1px 2px #000; animation: notice-in 0.3s ease-out;
 }
 @keyframes notice-in { from { opacity: 0; transform: translate(-50%, -8px); } }

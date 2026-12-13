@@ -52,7 +52,7 @@ function Row({ label, total, items }: { label: string; total: number; items: Row
  * Un arma encontrada en el suelo puede pasar de los 8 casilleros: la de más va en una fila nueva. */
 export default function GameSlots({ weapons, passives }: Slots) {
   return (
-    <div className="game-slots hud-frame">
+    <div className="game-slots">
       <Row label="Armas" total={MAX_WEAPONS} items={weapons.map((w) => ({ ...WEAPONS[w.id as WeaponId], level: w.level }))} />
       <Row label="Pasivas" total={MAX_PASSIVES} items={passives.map((x) => ({ ...PASSIVES[x.id as PassiveId], level: x.level }))} />
     </div>
