@@ -91,7 +91,7 @@ export const SIGILO = {
   /** Segundos entre un golpe y el siguiente */
   tick: 1,
   /** Radio a lo ancho en el primer nivel */
-  radius: 58,
+  radius: 75,
   /** Cuánto crece cada 3 niveles */
   radiusStep: 42,
   /** El círculo se ve en perspectiva: su alto es este tanto de su ancho (también para medir a quién alcanza) */
