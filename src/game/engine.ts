@@ -1,8 +1,9 @@
 // Simulación del juego: sin React ni DOM, solo datos y reglas. El tiempo del juego (`clock`) solo avanza dentro de
 // `step`, así que pausar (no llamar a `step`) congela también los cooldowns.
-import { offerChoices, passiveBonus, type Choice, type Passive } from './upgrades'
-import { statsOf } from './characters'
-import { createWeapon, ARCO, arcoStats, KUNAI, kunaiStats, LEVEL_FLASH_TIME, RAYO_DELAY, RAYO_TIME, rayoStats, sigilHits, SIGILO, sigiloStats, SLASH, slashHits, slashStats, SWING_DELAY, type Kunai, type LevelFlash, type Strike, type Weapon } from './weapons'
+import { offerChoices, passiveBonus, WEAPONS, type Choice, type Passive } from './upgrades'
+import { growthAt, statsOf } from './characters'
+import { MAP_RULES } from './maps'
+import { createWeapon, KNOCKBACK, ARCO, arcoStats, KUNAI, kunaiStats, LEVEL_FLASH_TIME, RAYO_DELAY, RAYO_TIME, rayoStats, sigilHits, SIGILO, sigiloStats, SLASH, slashHits, slashStats, SWING_DELAY, type Kunai, type LevelFlash, type Strike, type Weapon } from './weapons'
 
 /** Velocidad base del jugador (la pasiva Botas la multiplica) */
 export const PLAYER_SPEED = 230
@@ -16,14 +17,18 @@ export const MAX_HEALTH = 100
 /** Velocidad de los enemigos al empezar (la mitad que la del jugador) y cuánto suma por minuto de partida, sin tope */
 export const ENEMY_SPEED = 110
 const ENEMY_SPEED_PER_MINUTE = 5
-/** Cuervo: el enemigo inicial. Muere de un golpe al empezar y vuela 110 px/s más rápido que los demás */
+/** Cuervo: el enemigo inicial. Muere de un golpe al empezar y vuela más rápido que los demás: al principio 60 px/s más
+ * y, a lo largo de los primeros 4 minutos, va subiendo hasta 110 px/s más */
 export const RAVEN_HP = 1
+const RAVEN_EXTRA_START = 60
 const RAVEN_EXTRA_SPEED = 110
+const RAVEN_EXTRA_RAMP = 240
+export const ravenExtraSpeed = (clock: number): number => RAVEN_EXTRA_START + (RAVEN_EXTRA_SPEED - RAVEN_EXTRA_START) * Math.min(1, clock / RAVEN_EXTRA_RAMP)
 /** Oleadas de cuervos: cada 90 s una bandada junta por un borde, de 25 y +5 por cada oleada que pasó */
 const WAVE_INTERVAL = 90
 const WAVE_BASE = 25
 const WAVE_GROWTH = 5
-/** Zombis y fantasmas entran de a poco: nada hasta el minuto 1 y a los 4 minutos son el 60 % de los que aparecen */
+/** Zombis (y en otros mapas, fantasmas) entran de a poco: nada hasta el minuto 1 y a los 4 minutos son el 60 % de los que aparecen */
 const OTHERS_START = 60
 const OTHERS_RAMP = 180
 const OTHERS_SHARE = 0.6
@@ -46,6 +51,25 @@ const SPAWN_RATE_PER_STEP = 1.1
 export const enemyHp = (clock: number): number => ENEMY_HP + Math.floor(clock / HP_STEP_SECONDS)
 /** Segundos entre apariciones a los `clock` segundos de partida */
 export const spawnInterval = (clock: number): number => SPAWN_INTERVAL / SPAWN_RATE_PER_STEP ** Math.floor(clock / SPAWN_STEP_SECONDS)
+/**
+ * Ficha de cada enemigo para el Bestiario: lo que tiene al aparecer en el minuto 0 y cuánto gana con el tiempo de
+ * partida (los enemigos no tienen nivel: se hacen más fuertes a medida que pasan los minutos). Sale de las mismas
+ * constantes que usa el juego.
+ */
+export const ENEMY_INFO: Record<EnemyKind, { name: string; hp: number; damage: number; speed: number; hpPerMinute: number; speedPerMinute: number; note?: string }> = {
+  cuervo: {
+    name: 'Cuervo',
+    hp: RAVEN_HP,
+    damage: ENEMY_DAMAGE,
+    speed: ENEMY_SPEED + RAVEN_EXTRA_START,
+    hpPerMinute: 60 / RAVEN_HP_STEP_SECONDS,
+    speedPerMinute: ENEMY_SPEED_PER_MINUTE,
+    note: `Los primeros ${RAVEN_EXTRA_RAMP / 60} minutos acelera además ${(((RAVEN_EXTRA_SPEED - RAVEN_EXTRA_START) * 60) / RAVEN_EXTRA_RAMP).toLocaleString('es-AR')} por minuto. Llega en bandadas cada ${WAVE_INTERVAL} s.`,
+  },
+  zombie: { name: 'Zombi', hp: ENEMY_HP, damage: ENEMY_DAMAGE, speed: ENEMY_SPEED, hpPerMinute: 60 / HP_STEP_SECONDS, speedPerMinute: ENEMY_SPEED_PER_MINUTE },
+  ghost: { name: 'Fantasma', hp: ENEMY_HP, damage: ENEMY_DAMAGE, speed: ENEMY_SPEED, hpPerMinute: 60 / HP_STEP_SECONDS, speedPerMinute: ENEMY_SPEED_PER_MINUTE },
+}
+
 /** Los enemigos aparecen justo afuera de lo que se ve, a esta distancia del borde de la pantalla */
 export const SPAWN_MARGIN = 40
 /** Un enemigo que queda más lejos que esto del jugador (más allá de la pantalla) desaparece */
@@ -62,6 +86,26 @@ export const GEM_SPEED = 340
 export const GEM_PICKUP = PLAYER_RADIUS
 /** Experiencia que hace falta para pasar del nivel `level` al siguiente */
 export const xpForNext = (level: number) => 3 + 2 * level
+
+/** Empujón: la velocidad del retroceso se apaga a este ritmo (por segundo); el recorrido total es fuerza / ritmo */
+const KNOCK_DECAY = 12
+/** Lo que dura el destello rojo al recibir un golpe: el jugador lo nota bien, los enemigos (que reciben muchos) apenas */
+export const PLAYER_HURT_TIME = 0.28
+export const ENEMY_HURT_TIME = 0.1
+/** Un crítico pega esto veces más */
+export const CRIT_MULTIPLIER = 2
+
+/** Signos de pregunta lejos en el mapa: al tocarlos dan un nivel de un arma del mapa (o el arma, si no se tenía) */
+export const CHEST_COUNT = 6
+export const CHEST_PICKUP = PLAYER_RADIUS + 22
+/** Distancia al centro del mapa, en fracción del lado más corto del mapa (el jugador empieza en el centro) */
+const CHEST_NEAR = 0.26
+const CHEST_FAR = 0.44
+
+export interface Chest {
+  x: number
+  y: number
+}
 
 export interface Gem {
   x: number
@@ -95,6 +139,11 @@ export interface Enemy {
   hitCooldown: number
   /** Entre 0 y 1: desfasa su animación para que no caminen todos al mismo paso */
   phase: number
+  /** Velocidad del empujón que está recibiendo (px/s); se apaga sola */
+  kx: number
+  ky: number
+  /** Reloj del juego del último golpe recibido (para el destello rojo) */
+  hurtAt: number
 }
 
 export interface Player {
@@ -111,10 +160,13 @@ export interface Player {
   passives: Passive[]
   /** Id del personaje: de él salen las estadísticas base (ver `characters.ts`) */
   character: string
+  /** Reloj del juego del último golpe recibido (para el destello rojo) */
+  hurtAt: number
 }
 
 /** Vida máxima del jugador: la base, lo que suma su personaje y lo que suma el Amuleto del enamorado. */
-export const maxHealth = (player: Player): number => MAX_HEALTH + statsOf(player.character).health + passiveBonus(player.passives).health
+export const maxHealth = (player: Player): number =>
+  MAX_HEALTH + statsOf(player.character).health + growthAt(player.character, player.level).health + passiveBonus(player.passives).health
 
 export interface Game {
   /** Tamaño de lo que se ve en pantalla */
@@ -145,6 +197,14 @@ export interface Game {
   spawnTimer: number
   /** Reloj en que cae la próxima oleada de cuervos */
   nextWave: number
+  /** Signos de pregunta que todavía no se tocaron */
+  chests: Chest[]
+  /** Tipos de enemigo que ya aparecieron en esta partida (para el Bestiario) */
+  seen: Set<EnemyKind>
+  /** Sube cada vez que cambian las armas o pasivas fuera de la elección de mejora (para refrescar el HUD) */
+  revision: number
+  /** Probabilidad de crítico de este paso (sale del personaje y su nivel) */
+  crit: number
   over: boolean
   rng: () => number
 }
@@ -159,7 +219,7 @@ export function createGame(width: number, height: number, rng: () => number = Ma
     worldHeight,
     camera: { x: 0, y: 0 },
     clock: 0,
-    player: { x: worldWidth / 2, y: worldHeight / 2, health: MAX_HEALTH + statsOf(character).health, xp: 0, level: 1, facing: 1, moving: false, weapons: [createWeapon(statsOf(character).weapon)], passives: [], character },
+    player: { x: worldWidth / 2, y: worldHeight / 2, health: MAX_HEALTH + statsOf(character).health, xp: 0, level: 1, facing: 1, moving: false, weapons: [createWeapon(statsOf(character).weapon)], passives: [], character, hurtAt: -Infinity },
     enemies: [],
     gems: [],
     projectiles: [],
@@ -171,11 +231,65 @@ export function createGame(width: number, height: number, rng: () => number = Ma
     target: null,
     spawnTimer: SPAWN_INTERVAL,
     nextWave: WAVE_INTERVAL,
+    chests: [],
+    seen: new Set(),
+    revision: 0,
+    crit: 0,
     over: false,
     rng,
   }
+  placeChests(game)
   updateCamera(game)
   return game
+}
+
+/** Reparte los signos de pregunta lejos del centro, uno por sector para que no queden todos del mismo lado. */
+function placeChests(game: Game): void {
+  const cx = game.worldWidth / 2
+  const cy = game.worldHeight / 2
+  const side = Math.min(game.worldWidth, game.worldHeight)
+  const turn = game.rng() * Math.PI * 2
+  for (let i = 0; i < CHEST_COUNT; i++) {
+    const angle = turn + ((i + 0.2 + 0.6 * game.rng()) / CHEST_COUNT) * Math.PI * 2
+    const r = side * (CHEST_NEAR + (CHEST_FAR - CHEST_NEAR) * game.rng())
+    const x = Math.max(60, Math.min(game.worldWidth - 60, cx + Math.cos(angle) * r * (game.worldWidth / side)))
+    const y = Math.max(60, Math.min(game.worldHeight - 60, cy + Math.sin(angle) * r * (game.worldHeight / side)))
+    game.chests.push({ x, y })
+  }
+}
+
+/** Da un nivel de un arma del mapa al azar entre las que todavía pueden subir (si no se tenía, la agrega aunque los casilleros estén llenos). */
+function openChest(game: Game): void {
+  const p = game.player
+  const pool = MAP_RULES.pradera.floorWeapons.filter((id) => {
+    const owned = p.weapons.find((w) => w.id === id)
+    return !owned || owned.level < WEAPONS[id].maxLevel
+  })
+  // Todas al máximo: más adelante, acá va la evolución
+  if (!pool.length) return
+  const id = pool[Math.floor(game.rng() * pool.length)]
+  const owned = p.weapons.find((w) => w.id === id)
+  if (owned) owned.level++
+  else p.weapons.push(createWeapon(id))
+  game.flashes.push({ weapon: id, at: game.clock })
+  game.revision++
+}
+
+/**
+ * Daña a un enemigo: tira el crítico, marca el destello rojo y lo empuja `knock` píxeles en la dirección (`dirX`, `dirY`)
+ * (no hace falta que venga normalizada). Devuelve el daño hecho.
+ */
+function hurt(game: Game, enemy: Enemy, damage: number, dirX: number, dirY: number, knock: number): number {
+  const dealt = game.crit > 0 && game.rng() < game.crit ? damage * CRIT_MULTIPLIER : damage
+  enemy.hp -= dealt
+  enemy.hurtAt = game.clock
+  const length = Math.hypot(dirX, dirY)
+  if (knock > 0 && length > 0) {
+    const push = (knock * KNOCK_DECAY) / length
+    enemy.kx += dirX * push
+    enemy.ky += dirY * push
+  }
+  return dealt
 }
 
 /** Cambia el tamaño de lo que se ve; el mapa no cambia. */
@@ -216,16 +330,18 @@ function spawnEnemy(game: Game): void {
   }
 }
 
-/** Qué enemigo toca: al empezar solo cuervos; desde el minuto 1 van entrando zombis (65 %) y fantasmas (35 %). */
+/** Qué enemigo toca: al empezar solo cuervos; desde el minuto 1 van entrando los demás del mapa (en la pradera, solo zombis). */
 function pickKind(game: Game): EnemyKind {
   const share = Math.min(1, Math.max(0, (game.clock - OTHERS_START) / OTHERS_RAMP)) * OTHERS_SHARE
   if (game.rng() >= share) return 'cuervo'
-  return game.rng() < 0.35 ? 'ghost' : 'zombie'
+  const others = MAP_RULES.pradera.enemies.filter((kind) => kind !== 'cuervo')
+  return others[Math.floor(game.rng() * others.length)] ?? 'cuervo'
 }
 
 function addEnemy(game: Game, kind: EnemyKind, x: number, y: number): void {
   const hp = kind === 'cuervo' ? RAVEN_HP + Math.floor(game.clock / RAVEN_HP_STEP_SECONDS) : enemyHp(game.clock)
-  game.enemies.push({ kind, x, y, hp, maxHp: hp, hitCooldown: 0, phase: game.rng() })
+  game.enemies.push({ kind, x, y, hp, maxHp: hp, hitCooldown: 0, phase: game.rng(), kx: 0, ky: 0, hurtAt: -Infinity })
+  game.seen.add(kind)
 }
 
 /** Oleada: una bandada de cuervos aparece junta, repartida a lo largo de un borde de la pantalla, por afuera. */
@@ -298,7 +414,7 @@ function updateSwings(game: Game): void {
       const x = p.x + SLASH.originX * swing.facing
       const y = p.y + SLASH.originY
       for (const enemy of game.enemies) {
-        if (slashHits((enemy.x - x) * swing.facing, enemy.y - y, ENEMY_RADIUS)) enemy.hp -= swing.damage
+        if (slashHits((enemy.x - x) * swing.facing, enemy.y - y, ENEMY_RADIUS)) hurt(game, enemy, swing.damage, enemy.x - p.x, enemy.y - p.y, KNOCKBACK.tajo)
       }
       reap(game)
     }
@@ -324,7 +440,9 @@ function updateSigils(game: Game): void {
     const age = game.clock - sigil.at
     if (sigil.ticks * SIGILO.tick < SIGILO.duration && age >= sigil.ticks * SIGILO.tick) {
       sigil.ticks++
-      for (const enemy of game.enemies) if (sigilHits(enemy.x - p.x, enemy.y - p.y, sigil.radius, ENEMY_RADIUS)) enemy.hp -= sigil.damage
+      for (const enemy of game.enemies) {
+        if (sigilHits(enemy.x - p.x, enemy.y - p.y, sigil.radius, ENEMY_RADIUS)) hurt(game, enemy, sigil.damage, enemy.x - p.x, enemy.y - p.y - SIGILO.offsetY, KNOCKBACK.sigilo)
+      }
       reap(game)
     }
     if (age >= SIGILO.duration) weapon.sigil = null
@@ -519,7 +637,7 @@ function updateKunais(game: Game, dt: number): void {
     for (const enemy of game.enemies) {
       if (enemy.hp <= 0 || k.hit.includes(enemy)) continue
       if (Math.hypot(enemy.x - k.x, enemy.y - k.y) <= ENEMY_RADIUS + KUNAI.radius) {
-        enemy.hp -= k.damage
+        hurt(game, enemy, k.damage, Math.cos(k.angle), Math.sin(k.angle), KNOCKBACK.kunai)
         k.hit.push(enemy)
         // El primer enemigo que toca marca dónde da la vuelta
         if (firstHit) {
@@ -565,7 +683,7 @@ function updateStrikes(game: Game): void {
     if (!s.hit && game.clock - s.at >= RAYO_DELAY) {
       s.hit = true
       for (const enemy of game.enemies) {
-        if (Math.hypot(enemy.x - s.x, enemy.y - s.y) <= s.radius + ENEMY_RADIUS) enemy.hp -= s.damage
+        if (Math.hypot(enemy.x - s.x, enemy.y - s.y) <= s.radius + ENEMY_RADIUS) hurt(game, enemy, s.damage, enemy.x - s.x, enemy.y - s.y, KNOCKBACK.rayo)
       }
       reap(game)
     }
@@ -600,7 +718,7 @@ function moveProjectiles(game: Game, dt: number): void {
       if (d.damage <= 1e-9) break
       // Atraviesa mientras le quede daño: a cada enemigo le saca como mucho lo que le queda de vida
       const dealt = Math.min(d.damage, enemy.hp)
-      enemy.hp -= dealt
+      hurt(game, enemy, dealt, d.vx, d.vy, KNOCKBACK.arco)
       d.damage -= dealt
       d.hit.push(enemy)
     }
@@ -620,6 +738,8 @@ function gainXp(game: Game, amount: number): void {
     p.xp -= xpForNext(p.level)
     p.level++
     game.pendingLevels++
+    // Lo que el personaje gana de vida por nivel también cura (si no, la barra quedaría más vacía que antes)
+    p.health += statsOf(p.character).growth.health ?? 0
   }
 }
 
@@ -645,6 +765,11 @@ export function step(game: Game, dx: number, dy: number, dt: number): void {
   const bonus = passiveBonus(p.passives)
   bonus.cooldown /= character.attackSpeed
   bonus.speed *= character.speed
+  // Lo que el personaje ganó por nivel
+  const growth = growthAt(p.character, p.level)
+  bonus.shot *= 1 + growth.shot
+  bonus.size *= 1 + growth.area
+  game.crit = growth.crit
   // Los destellos ya terminados se descartan (están ordenados, así que alcanza con mirar el primero)
   while (game.flashes.length && game.clock - game.flashes[0].at >= LEVEL_FLASH_TIME) game.flashes.shift()
 
@@ -686,6 +811,8 @@ export function step(game: Game, dx: number, dy: number, dt: number): void {
   const enemies = game.enemies
   const despawn = Math.hypot(game.width, game.height) + DESPAWN_EXTRA
   const baseSpeed = enemySpeed(game.clock)
+  const ravenSpeed = baseSpeed + ravenExtraSpeed(game.clock)
+  const knockFade = Math.exp(-KNOCK_DECAY * dt)
   let alive = 0
   for (let i = 0; i < enemies.length; i++) {
     const e = enemies[i]
@@ -695,12 +822,21 @@ export function step(game: Game, dx: number, dy: number, dt: number): void {
     const distance = Math.hypot(ex, ey) || 1
     if (distance > despawn) continue
     enemies[alive++] = e
+    // Empujón: se suma al avance y se va apagando
+    if (e.kx || e.ky) {
+      e.x += e.kx * dt
+      e.y += e.ky * dt
+      e.kx *= knockFade
+      e.ky *= knockFade
+      if (Math.abs(e.kx) + Math.abs(e.ky) < 2) e.kx = e.ky = 0
+    }
     if (distance > ENEMY_CONTACT) {
-      const speed = e.kind === 'cuervo' ? baseSpeed + RAVEN_EXTRA_SPEED : baseSpeed
+      const speed = e.kind === 'cuervo' ? ravenSpeed : baseSpeed
       e.x += (ex / distance) * speed * dt
       e.y += (ey / distance) * speed * dt
     } else if (e.hitCooldown <= 0) {
       p.health = Math.max(0, p.health - ENEMY_DAMAGE)
+      p.hurtAt = game.clock
       e.hitCooldown = ENEMY_HIT_INTERVAL
     }
   }
@@ -739,6 +875,14 @@ export function step(game: Game, dx: number, dy: number, dt: number): void {
     gems[keptGems++] = gem
   }
   gems.length = keptGems
+
+  // Signos de pregunta
+  const chests = game.chests
+  for (let i = chests.length - 1; i >= 0; i--) {
+    if (Math.hypot(chests[i].x - p.x, chests[i].y - p.y) > CHEST_PICKUP) continue
+    chests.splice(i, 1)
+    openChest(game)
+  }
 
   offerChoices(game)
 

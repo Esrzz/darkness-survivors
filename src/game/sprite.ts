@@ -14,6 +14,7 @@ export const CHARACTERS = [
   { id: 'kirian', name: 'Kirian', atlas: '/game/player-cartoon.png', defaultColor: 'rojo' },
   { id: 'luna', name: 'Luna', atlas: '/game/luna-cartoon.png', defaultColor: 'violeta' },
   { id: 'miles', name: 'Miles', atlas: '/game/miles-cartoon.png', defaultColor: 'negro' },
+  { id: 'aaron', name: 'Aaron', atlas: '/game/aaron-cartoon.png', defaultColor: 'dorado' },
 ] as const
 
 export type CharacterId = (typeof CHARACTERS)[number]['id']
@@ -23,7 +24,20 @@ export function defaultColorOf(characterId: string): string {
   return (CHARACTERS.find((item) => item.id === characterId) ?? CHARACTERS[0]).defaultColor
 }
 
+const atlases = new Map<string, Promise<HTMLImageElement>>()
+
+/** Cada atlas se descarga y decodifica una sola vez aunque lo pidan varios retratos a la vez. */
 function loadImage(src: string): Promise<HTMLImageElement> {
+  let pending = atlases.get(src)
+  if (!pending) {
+    pending = fetchImage(src)
+    pending.catch(() => atlases.delete(src))
+    atlases.set(src, pending)
+  }
+  return pending
+}
+
+function fetchImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const image = new Image()
     image.onload = () => resolve(image)

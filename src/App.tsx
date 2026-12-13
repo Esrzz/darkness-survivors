@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import AuroraBackground from './components/AuroraBackground'
 import CharacterSelectModal from './components/CharacterSelectModal'
 import ColorModal from './components/ColorModal'
+import CollectionModal, { type CollectionTab } from './components/CollectionModal'
 import Header from './components/Header'
 import GameScreen from './components/GameScreen'
 import LoginScreen from './components/LoginScreen'
@@ -12,6 +13,7 @@ import { checkSession, consumeLoginFragment, LOGIN_ERRORS, readToken, sessionFro
 import { defaultColorOf } from './game/sprite'
 import { DEFAULT_CHARACTER, readCharacter, storeCharacter } from './lib/character'
 import { readColor, storeColor } from './lib/color'
+import { unlockedColors } from './lib/progress'
 import { useMembers } from './lib/members'
 import { pwHasPassword } from './lib/password'
 
@@ -30,6 +32,7 @@ export default function App() {
   const [chosen, setChosen] = useState<{ id: string; color: string } | null>(null)
   const [chosenCharacter, setChosenCharacter] = useState<{ id: string; character: string } | null>(null)
   const [colorOpen, setColorOpen] = useState(false)
+  const [collection, setCollection] = useState<CollectionTab | null>(null)
   const color = !session ? null : chosen?.id === session.id ? chosen.color : readColor(session.id)
   const character = !session
     ? DEFAULT_CHARACTER
@@ -37,7 +40,8 @@ export default function App() {
       ? chosenCharacter.character
       : (readCharacter(session.id) ?? DEFAULT_CHARACTER)
   // Si la cuenta todavía no eligió color, se usa el del personaje por defecto
-  const activeColor = color ?? defaultColorOf(character)
+  // (y si el color guardado no está desbloqueado para este personaje, también)
+  const activeColor = color && session && unlockedColors(session.id, character).includes(color) ? color : defaultColorOf(character)
 
   // Al volver de Discord
   useEffect(() => {
@@ -87,6 +91,7 @@ export default function App() {
     setSettingsOpen(false)
     setColorOpen(false)
     setCharacterSelectOpen(false)
+    setCollection(null)
     setPlaying(false)
   }
 
@@ -105,9 +110,9 @@ export default function App() {
         <>
           {!playing && <Header name={name} avatar={member?.avatar ?? null} onLogout={logout} onSettings={() => setSettingsOpen(true)} />}
           {!playing ? (
-            <StartScreen onPlay={() => setCharacterSelectOpen(true)} />
+            <StartScreen onPlay={() => setCharacterSelectOpen(true)} onCollection={setCollection} />
           ) : (
-            <GameScreen character={character} color={activeColor} name={name} onExit={() => setPlaying(false)} />
+            <GameScreen accountId={session.id} character={character} color={activeColor} name={name} onExit={() => setPlaying(false)} />
           )}
           {settingsOpen && (
             <SettingsModal
@@ -122,8 +127,10 @@ export default function App() {
               }}
             />
           )}
+          {collection && !playing && <CollectionModal accountId={session.id} tab={collection} onClose={() => setCollection(null)} />}
           {characterSelectOpen && (
             <CharacterSelectModal
+              accountId={session.id}
               currentCharacter={character}
               currentColor={activeColor}
               onCancel={() => setCharacterSelectOpen(false)}
@@ -139,6 +146,7 @@ export default function App() {
           )}
           {!pwModal && colorOpen && (
             <ColorModal
+              accountId={session.id}
               current={activeColor}
               character={character}
               onConfirm={(id) => {

@@ -1,24 +1,60 @@
 import type { WeaponId } from './weapons'
 
 /**
- * Lo que distingue a cada personaje en la partida (el arte vive en `sprite.ts`): con qué arma empieza y sus
- * estadísticas base. Más adelante se le sumarán pasivas propias.
+ * Lo que distingue a cada personaje en la partida (el arte vive en `sprite.ts`): con qué arma empieza, sus
+ * estadísticas base y lo que gana cada vez que sube de nivel. Más adelante se le sumarán pasivas propias.
  * - `health`: vida máxima que suma a la base.
  * - `speed`: multiplica la velocidad de movimiento.
  * - `attackSpeed`: multiplica la velocidad de ataque (la espera entre ataques se divide por este valor).
+ * - `growth`: lo que suma por cada nivel después del primero (ver `CharacterGrowth`).
  */
 export interface CharacterStats {
   weapon: WeaponId
   health: number
   speed: number
   attackSpeed: number
+  growth: CharacterGrowth
+}
+
+/**
+ * Crecimiento por nivel (se suma una vez por cada nivel por encima del 1):
+ * - `health`: puntos de vida máxima (y cura lo mismo al subir).
+ * - `crit`: probabilidad de crítico (0.01 = 1 %); un crítico pega el doble.
+ * - `shot`: velocidad de proyectiles (0.015 = 1,5 %).
+ * - `area`: tamaño de los hechizos (0.01 = 1 %).
+ */
+export interface CharacterGrowth {
+  health?: number
+  crit?: number
+  shot?: number
+  area?: number
 }
 
 export const CHARACTER_STATS: Record<string, CharacterStats> = {
-  kirian: { weapon: 'tajo', health: 20, speed: 1, attackSpeed: 1 },
-  luna: { weapon: 'arco', health: 0, speed: 1, attackSpeed: 1.15 },
-  miles: { weapon: 'kunai', health: 0, speed: 1.1, attackSpeed: 1 },
+  kirian: { weapon: 'tajo', health: 20, speed: 1, attackSpeed: 1, growth: { health: 2 } },
+  luna: { weapon: 'arco', health: 0, speed: 1, attackSpeed: 1.15, growth: { crit: 0.01 } },
+  miles: { weapon: 'kunai', health: 0, speed: 1.1, attackSpeed: 1, growth: { shot: 0.015 } },
+  aaron: { weapon: 'sigilo', health: 10, speed: 0.95, attackSpeed: 1.05, growth: { area: 0.01 } },
 }
 
 /** Estadísticas del personaje (las de Kirian si el id no existe). */
 export const statsOf = (characterId: string): CharacterStats => CHARACTER_STATS[characterId] ?? CHARACTER_STATS.kirian
+
+/** Lo que el personaje ya ganó por subir hasta `level`. */
+export function growthAt(characterId: string, level: number): Required<CharacterGrowth> {
+  const g = statsOf(characterId).growth
+  const n = Math.max(0, level - 1)
+  return { health: (g.health ?? 0) * n, crit: (g.crit ?? 0) * n, shot: (g.shot ?? 0) * n, area: (g.area ?? 0) * n }
+}
+
+/** Texto corto de lo que gana por nivel, para el panel de estadísticas. */
+export function growthText(characterId: string): string {
+  const g = statsOf(characterId).growth
+  const pct = (v: number) => `${(v * 100).toLocaleString('es-AR', { maximumFractionDigits: 1 })} %`
+  const parts: string[] = []
+  if (g.health) parts.push(`+${g.health} de vida`)
+  if (g.crit) parts.push(`+${pct(g.crit)} de crítico`)
+  if (g.shot) parts.push(`+${pct(g.shot)} de velocidad de proyectil`)
+  if (g.area) parts.push(`+${pct(g.area)} de área`)
+  return parts.join(', ')
+}

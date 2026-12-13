@@ -29,7 +29,7 @@ interface RowItem {
 function Row({ label, total, items }: { label: string; total: number; items: RowItem[] }) {
   return (
     <div className="game-slot-row" role="list" aria-label={label}>
-      {Array.from({ length: total }, (_, index) => {
+      {Array.from({ length: Math.max(total, items.length) }, (_, index) => {
         const item = items[index]
         if (!item) return <div key={index} className="game-slot empty" role="listitem" />
         return (
@@ -48,10 +48,11 @@ function Row({ label, total, items }: { label: string; total: number; items: Row
   )
 }
 
-/** Casilleros del HUD como en Vampire Survivors: una fila para las armas y otra para las pasivas, con su icono y su nivel. */
+/** Casilleros del HUD como en Vampire Survivors: una fila para las armas y otra para las pasivas, con su icono y su nivel.
+ * Un arma encontrada en el suelo puede pasar de los 8 casilleros: la de más va en una fila nueva. */
 export default function GameSlots({ weapons, passives }: Slots) {
   return (
-    <div className="game-slots">
+    <div className="game-slots hud-frame">
       <Row label="Armas" total={MAX_WEAPONS} items={weapons.map((w) => ({ ...WEAPONS[w.id as WeaponId], level: w.level }))} />
       <Row label="Pasivas" total={MAX_PASSIVES} items={passives.map((x) => ({ ...PASSIVES[x.id as PassiveId], level: x.level }))} />
     </div>

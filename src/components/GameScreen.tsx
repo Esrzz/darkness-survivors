@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { createGame, devAdvance, devLevelUp, resizeGame, step, xpForNext, type Game } from '../game/engine'
 import { getSettings, useSettings } from '../lib/settingsStore'
-import { createSprites, draw } from '../game/render'
+import { createSprites, draw, drawMinimap } from '../game/render'
+import { COLOR_UNLOCK_LEVEL, discoverEnemies, unlockNextColor } from '../lib/progress'
+import { COLORS } from '../lib/color'
 import { loadPlayerSheet } from '../game/sprite'
 import { applyChoice, type Choice } from '../game/upgrades'
 import GameSlots, { slotsOf, type Slots } from './GameSlots'
 
 interface Props {
+  accountId: string
   name: string
   character: string
   color: string
@@ -15,8 +18,23 @@ interface Props {
 
 const MOVE_KEYS = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright']
 const MAX_DT = 0.05
+/** Ancho base del minimapa (la escala de Interfaz → Minimapa lo agranda o achica); el alto sigue la forma del mapa */
+const MINIMAP_WIDTH = 190
+/** El minimapa se redibuja cada tantos cuadros: alcanza y ahorra */
+const MINIMAP_EVERY = 3
+const MINIMAP_KEY = 'ds-minimap'
+/** Grosor del marco del minimapa (igual que `.hud-frame` en styles.css) */
+const MINIMAP_FRAME = 14
 
-export default function GameScreen({ character, color, name, onExit }: Props) {
+function readMinimap(): boolean {
+  try {
+    return localStorage.getItem(MINIMAP_KEY) !== 'off'
+  } catch {
+    return true
+  }
+}
+
+export default function GameScreen({ accountId, character, color, name, onExit }: Props) {
   const fieldRef = useRef<HTMLElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const xpRef = useRef<HTMLDivElement>(null)
@@ -24,7 +42,13 @@ export default function GameScreen({ character, color, name, onExit }: Props) {
   const timerRef = useRef<HTMLDivElement>(null)
   const identityRef = useRef<HTMLDivElement>(null)
   const fpsRef = useRef<HTMLDivElement>(null)
-  const { showFps } = useSettings().video
+  const levelRef = useRef<HTMLSpanElement>(null)
+  const minimapRef = useRef<HTMLCanvasElement>(null)
+  const settings = useSettings()
+  const { showFps } = settings.video
+  const [minimap, setMinimap] = useState(readMinimap)
+  const minimapOnRef = useRef(minimap)
+  const [notice, setNotice] = useState<string | null>(null)
   const gameRef = useRef<Game | null>(null)
   const pausedRef = useRef(false)
   const [paused, setPaused] = useState(false)
@@ -59,6 +83,10 @@ export default function GameScreen({ character, color, name, onExit }: Props) {
       redraw()
     })
     let shownXp = ''
+    let shownLevel = 0
+    let shownRevision = 0
+    let shownSeen = 0
+    let colorUnlocked = false
     let shownSeconds = -1
     let shownX = NaN
     let shownY = NaN
@@ -103,6 +131,19 @@ export default function GameScreen({ character, color, name, onExit }: Props) {
       if (event.key === 'Escape') {
         event.preventDefault()
         pause()
+        return
+      }
+      // V muestra u oculta el minimapa
+      if (event.code === 'KeyV') {
+        event.preventDefault()
+        if (event.repeat) return
+        minimapOnRef.current = !minimapOnRef.current
+        setMinimap(minimapOnRef.current)
+        try {
+          localStorage.setItem(MINIMAP_KEY, minimapOnRef.current ? 'on' : 'off')
+        } catch {
+          /* sin almacenamiento: dura esta partida */
+        }
         return
       }
       // Teclas de desarrollo: 0 sube un nivel; 9 adelanta la partida 1 minuto (más dificultad)
@@ -186,6 +227,23 @@ export default function GameScreen({ character, color, name, onExit }: Props) {
         // Elegir una mejora cambia lo que tiene el jugador: se actualizan los casilleros
         setSlots(slotsOf(game.player))
       }
+      // Un signo de pregunta también cambia las armas
+      if (game.revision !== shownRevision) {
+        shownRevision = game.revision
+        setSlots(slotsOf(game.player))
+      }
+      // Bestiario: cada enemigo nuevo que aparece se guarda en el progreso de la cuenta
+      if (game.seen.size !== shownSeen) {
+        shownSeen = game.seen.size
+        discoverEnemies(accountId, game.seen)
+      }
+      // Llegar al nivel 50 desbloquea un color nuevo del personaje (uno por partida)
+      if (!colorUnlocked && game.player.level >= COLOR_UNLOCK_LEVEL) {
+        colorUnlocked = true
+        const unlocked = unlockNextColor(accountId, character)
+        const label = COLORS.find((c) => c.id === unlocked)?.label
+        if (label) setNotice(`Nuevo color desbloqueado: ${label}`)
+      }
 
       if (dirty) {
         dirty = false
@@ -202,6 +260,21 @@ export default function GameScreen({ character, color, name, onExit }: Props) {
         if (seconds !== shownSeconds) {
           shownSeconds = seconds
           timerLabel.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+        }
+        if (p.level !== shownLevel && levelRef.current) {
+          shownLevel = p.level
+          levelRef.current.textContent = `Nv. ${p.level}`
+        }
+        const mini = minimapRef.current
+        if (mini && minimapOnRef.current && fpsFrames % MINIMAP_EVERY === 0) {
+          const mctx = mini.getContext('2d')
+          const w = mini.clientWidth
+          const h = mini.clientHeight
+          if (mctx && w && h) {
+            if (mini.width !== Math.round(w * dpr)) mini.width = Math.round(w * dpr)
+            if (mini.height !== Math.round(h * dpr)) mini.height = Math.round(h * dpr)
+            drawMinimap(mctx, game, w, h, dpr)
+          }
         }
         const next = xpForNext(p.level)
         const xp = `${Math.floor(p.xp)} / ${next}`
@@ -225,7 +298,18 @@ export default function GameScreen({ character, color, name, onExit }: Props) {
       document.removeEventListener('visibilitychange', onVisibility)
       gameRef.current = null
     }
-  }, [character, color])
+  }, [accountId, character, color])
+
+  // El aviso de color nuevo se va solo
+  useEffect(() => {
+    if (!notice) return
+    const timer = window.setTimeout(() => setNotice(null), 4000)
+    return () => window.clearTimeout(timer)
+  }, [notice])
+
+  const minimapWidth = (MINIMAP_WIDTH * settings.ui.minimap) / 100
+  // El mapa tiene la forma de la pantalla del comienzo de la partida
+  const minimapHeight = gameRef.current ? (minimapWidth * gameRef.current.worldHeight) / gameRef.current.worldWidth : (minimapWidth * window.innerHeight) / window.innerWidth
 
   const pick = (index: number) => {
     const game = gameRef.current
@@ -242,7 +326,7 @@ export default function GameScreen({ character, color, name, onExit }: Props) {
   }
 
   return (
-    <main ref={fieldRef} className="game-field" aria-label="Campo de juego">
+    <main ref={fieldRef} className="game-field" aria-label="Campo de juego" style={{ '--hud-scale': settings.ui.hud / 100 } as React.CSSProperties}>
       <canvas ref={canvasRef} className="game-canvas" onPointerDown={moveTo} />
       <div className="game-xp" aria-label="Experiencia del jugador">
         <div className="game-xp-track">
@@ -250,8 +334,16 @@ export default function GameScreen({ character, color, name, onExit }: Props) {
         </div>
         <span ref={xpTextRef} className="game-xp-text" />
       </div>
-      <div ref={timerRef} className="game-timer" aria-label="Tiempo de partida">0:00</div>
+      <span ref={levelRef} className="game-level" aria-label="Nivel">Nv. 1</span>
+      <div ref={timerRef} className="game-timer hud-frame" aria-label="Tiempo de partida">0:00</div>
       {showFps && <div ref={fpsRef} className="game-fps" />}
+      <canvas
+        ref={minimapRef}
+        className={`game-minimap hud-frame${minimap ? '' : ' hidden'}`}
+        style={{ width: minimapWidth + 2 * MINIMAP_FRAME, height: minimapHeight + 2 * MINIMAP_FRAME }}
+        aria-label="Minimapa (V para mostrar u ocultar)"
+      />
+      {notice && <div className="game-notice hud-frame" role="status">{notice}</div>}
       <GameSlots weapons={slots.weapons} passives={slots.passives} />
       <div ref={identityRef} className="game-identity">
         <div className="game-player-identity">

@@ -58,3 +58,14 @@ export const MAPS = {
     ],
   },
 } satisfies Record<string, MapLook>
+
+/**
+ * Reglas de cada mapa (aparte del dibujo): qué enemigos aparecen y qué armas pueden salir de los signos de pregunta que
+ * hay lejos en el mapa.
+ */
+export const MAP_RULES = {
+  pradera: {
+    enemies: ['cuervo', 'zombie'] as const,
+    floorWeapons: ['kunai', 'sigilo'] as const,
+  },
+}
