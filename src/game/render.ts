@@ -1,6 +1,7 @@
 import { createGround, drawGround, type Ground } from './ground'
 import { MAPS } from './maps'
 import { drawSigil } from './sigil'
+import { drawFires, drawTorches } from './torch'
 import { DEATH_TIME, ENEMY_HURT_TIME, maxHealth, PLAYER_HURT_TIME, type EnemyKind, type Game } from './engine'
 import { FRAME_HEIGHT, FRAME_WIDTH, WALK_FRAMES } from './sprite'
 import { LEVEL_FLASH_TIME, RAYO, SLASH, type Strike, type WeaponId } from './weapons'
@@ -57,6 +58,10 @@ export interface Sprites {
   /** El círculo del Sigilo sagrado y su ícono */
   sigil: HTMLImageElement
   sigilIcon: HTMLImageElement
+  /** Antorcha: en vuelo, la hoja del fuego del suelo y su ícono */
+  torch: HTMLImageElement
+  fire: HTMLImageElement
+  torchIcon: HTMLImageElement
   ground: Ground
   /** Hojas de enemigos ya escaladas al tamaño de pantalla (normal y en rojo, para el golpe); se arman al cargar cada hoja */
   enemySheets: Partial<Record<EnemyKind, EnemySheet>>
@@ -200,7 +205,13 @@ export function createSprites(dpr: number): Sprites {
   kunai.src = '/game/kunai.png'
   const rayo = new Image()
   rayo.src = '/game/rayo.png'
-  return { dpr, zombie, ghost, raven, gem, arrow, kunai, rayo, rayoIcon, sigil, sigilIcon, player: null, sword, ground: createGround(MAPS.pradera, dpr), enemySheets: {}, playerHurt: null, chest: makeChest(dpr) }
+  const torch = new Image()
+  torch.src = '/game/antorcha/vuelo.png'
+  const fire = new Image()
+  fire.src = '/game/antorcha/fuego.png'
+  const torchIcon = new Image()
+  torchIcon.src = '/game/icons/antorcha.png'
+  return { dpr, zombie, ghost, raven, gem, arrow, kunai, rayo, rayoIcon, sigil, sigilIcon, torch, fire, torchIcon, player: null, sword, ground: createGround(MAPS.pradera, dpr), enemySheets: {}, playerHurt: null, chest: makeChest(dpr) }
 }
 
 /** Signo de pregunta del suelo: un medallón dorado que brilla, con el signo en el medio. */
@@ -352,7 +363,7 @@ function drawLevelFlash(ctx: CanvasRenderingContext2D, x: number, y: number, wea
 
   // Arma que sube: aparece rápido, se queda y se apaga al final
   // El rayo y el sigilo no tienen un arma que dibujar: sube su ícono
-  const icon = weapon === 'rayo' ? sprites.rayoIcon : weapon === 'sigilo' ? sprites.sigilIcon : null
+  const icon = weapon === 'rayo' ? sprites.rayoIcon : weapon === 'sigilo' ? sprites.sigilIcon : weapon === 'antorcha' ? sprites.torchIcon : null
   const image = icon ?? (weapon === 'arco' ? sprites.arrow : weapon === 'kunai' ? sprites.kunai : sprites.sword)
   if (image.complete && image.naturalWidth) {
     const length = weapon === 'arco' ? 62 : weapon === 'kunai' || icon ? 44 : 56
@@ -409,6 +420,9 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   const camY = Math.round(game.camera.y * dpr) / dpr
   ctx.translate(-camX, -camY)
   drawGround(ctx, sprites.ground, camX, camY, game.width, game.height)
+
+  // Fuego de las antorchas, en el suelo
+  drawFires(ctx, sprites.fire, game.fires, game.clock, dpr)
 
   // Suelo santificado, debajo de todo lo que camina
   for (const weapon of game.player.weapons) {
@@ -553,6 +567,7 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
     if (weapon.id === 'tajo') for (const swing of weapon.swings) drawSlash(ctx, p.x, p.y, swing.facing, game.clock - swing.at, sprites.sword)
   }
   if (sprites.rayo.complete && sprites.rayo.naturalWidth) for (const strike of game.strikes) drawStrike(ctx, strike, game.clock, sprites.rayo)
+  drawTorches(ctx, sprites.torch, game.torches, game.clock)
   for (const flash of game.flashes) drawLevelFlash(ctx, p.x, p.y, flash.weapon, game.clock - flash.at, sprites)
 }
 

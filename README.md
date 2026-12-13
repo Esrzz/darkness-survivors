@@ -48,6 +48,8 @@ en `src/lib/audio.ts`. Los efectos se recortan para que arranquen al instante, s
 | `sfx/kunai-vuelta.ogg` | El kunai da la vuelta |
 | `sfx/rayo.ogg` | El rayo toca el suelo |
 | `sfx/sigilo.ogg` | Se lanza el sigilo |
+| `sfx/antorcha.ogg` | Se arroja la antorcha |
+| `sfx/antorcha-impacto.ogg` | La antorcha cae y prende fuego |
 | `sfx/sigilo-pulso.ogg` | Cada golpe del sigilo después del primero |
 | `sfx/critico.ogg` | Golpe crítico |
 | `sfx/golpe.ogg` | Un enemigo recibe un golpe |

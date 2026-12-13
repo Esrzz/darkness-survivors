@@ -5,7 +5,7 @@ import { growthAt, statsOf } from './characters'
 import { MAP_RULES } from './maps'
 import type { SoundId } from '../lib/audio'
 import { sound } from './sound'
-import { createWeapon, KNOCKBACK, ARCO, arcoStats, KUNAI, kunaiStats, LEVEL_FLASH_TIME, RAYO_DELAY, RAYO_TIME, rayoStats, sigilHits, SIGILO, sigiloStats, SLASH, slashHits, slashStats, SWING_DELAY, type Kunai, type LevelFlash, type Strike, type Weapon } from './weapons'
+import { ANTORCHA, antorchaStats, fireHits, type Fire, type Torch, createWeapon, KNOCKBACK, ARCO, arcoStats, KUNAI, kunaiStats, LEVEL_FLASH_TIME, RAYO_DELAY, RAYO_TIME, rayoStats, sigilHits, SIGILO, sigiloStats, SLASH, slashHits, slashStats, SWING_DELAY, type Kunai, type LevelFlash, type Strike, type Weapon } from './weapons'
 
 /** Velocidad base del jugador (la pasiva Botas la multiplica) */
 export const PLAYER_SPEED = 230
@@ -168,6 +168,9 @@ export interface Player {
   xp: number
   level: number
   facing: 1 | -1
+  /** Última dirección en que caminó (normalizada) */
+  dirX: number
+  dirY: number
   /** Si caminó en el último paso (para animarlo) */
   moving: boolean
   weapons: Weapon[]
@@ -200,6 +203,9 @@ export interface Game {
   kunais: Kunai[]
   /** Rayos cayendo o recién caídos, del más viejo al más nuevo */
   strikes: Strike[]
+  /** Antorchas en el aire y fuegos en el suelo */
+  torches: Torch[]
+  fires: Fire[]
   /** Destellos de armas recién mejoradas, del más viejo al más nuevo */
   flashes: LevelFlash[]
   /** Niveles subidos que todavía no eligieron mejora */
@@ -237,12 +243,14 @@ export function createGame(width: number, height: number, rng: () => number = Ma
     worldHeight,
     camera: { x: 0, y: 0 },
     clock: 0,
-    player: { x: worldWidth / 2, y: worldHeight / 2, health: MAX_HEALTH + statsOf(character).health, xp: 0, level: 1, facing: 1, moving: false, weapons: [createWeapon(statsOf(character).weapon)], passives: [], character, hurtAt: -Infinity },
+    player: { x: worldWidth / 2, y: worldHeight / 2, health: MAX_HEALTH + statsOf(character).health, xp: 0, level: 1, facing: 1, dirX: 1, dirY: 0, moving: false, weapons: [createWeapon(statsOf(character).weapon)], passives: [], character, hurtAt: -Infinity },
     enemies: [],
     gems: [],
     projectiles: [],
     kunais: [],
     strikes: [],
+    torches: [],
+    fires: [],
     flashes: [],
     pendingLevels: 0,
     choices: null,
@@ -422,6 +430,7 @@ function fire(game: Game, weapon: Weapon, bonus: Bonus): boolean {
   if (weapon.id === 'rayo') return fireRayo(game, weapon, bonus)
   if (weapon.id === 'kunai') return fireKunai(game, weapon, bonus)
   if (weapon.id === 'sigilo') return castSigil(game, weapon, bonus)
+  if (weapon.id === 'antorcha') return throwTorch(game, weapon, bonus)
   const stats = slashStats(weapon.level)
   weapon.cooldown += stats.interval * bonus.cooldown
   weapon.firedAt = game.clock
@@ -710,6 +719,92 @@ function fireRayo(game: Game, weapon: Weapon, bonus: Bonus): boolean {
   return true
 }
 
+/**
+ * Tira la antorcha al enemigo más cercano de los que se ven, apuntando adonde va a estar cuando caiga (los enemigos
+ * caminan hacia el jugador). Si no hay ninguno, cae delante, hacia donde camina el jugador. Las de más (Lente) salen
+ * repartidas: la segunda al lado contrario, y con más, en círculo, a la misma distancia.
+ */
+function throwTorch(game: Game, weapon: Weapon, bonus: Bonus): boolean {
+  const p = game.player
+  const stats = antorchaStats(weapon.level)
+  weapon.cooldown += stats.interval * bonus.cooldown
+  weapon.firedAt = game.clock
+  const speed = ANTORCHA.speed * Math.min(bonus.shot, ANTORCHA.maxShot)
+  const target = pickVisibleTarget(game)
+  let angle = Math.atan2(p.dirY, p.dirX)
+  let distance = ANTORCHA.idleDistance
+  if (target) {
+    // Dónde va a estar: se adelanta el blanco lo que camina mientras la antorcha vuela (dos pasadas alcanzan)
+    const walkSpeed = enemySpeed(game.clock) + (target.kind === 'cuervo' ? ravenExtraSpeed(game.clock) : 0)
+    let tx = target.x
+    let ty = target.y
+    for (let i = 0; i < 2; i++) {
+      const t = Math.hypot(tx - p.x, ty - p.y) / speed
+      const ex = p.x - target.x
+      const ey = p.y - target.y
+      const d = Math.hypot(ex, ey) || 1
+      const walk = Math.min(d - ENEMY_CONTACT, walkSpeed * t)
+      tx = target.x + (ex / d) * Math.max(0, walk)
+      ty = target.y + (ey / d) * Math.max(0, walk)
+    }
+    angle = Math.atan2(ty - p.y, tx - p.x)
+    distance = Math.min(ANTORCHA.range, Math.hypot(tx - p.x, ty - p.y))
+  }
+  const count = 1 + bonus.extra
+  for (let i = 0; i < count; i++) {
+    const a = angle + (i * Math.PI * 2) / count
+    const toX = Math.max(0, Math.min(game.worldWidth, p.x + Math.cos(a) * distance))
+    const toY = Math.max(0, Math.min(game.worldHeight, p.y + Math.sin(a) * distance))
+    game.torches.push({
+      fromX: p.x,
+      fromY: p.y + SLASH.originY,
+      toX,
+      toY,
+      at: game.clock,
+      time: Math.max(0.2, Math.hypot(toX - p.x, toY - p.y) / speed),
+      damage: stats.damage * bonus.damage,
+      burn: stats.burn * bonus.damage,
+      duration: stats.duration,
+      radius: stats.radius * bonus.size,
+      spin: Math.cos(a) >= 0 ? 1 : -1,
+    })
+  }
+  sound(game, 'antorcha')
+  return true
+}
+
+/** Las antorchas que llegan al suelo estallan (golpe y empujón) y dejan fuego; el fuego quema cada `tick` mientras dura. */
+function updateTorches(game: Game): void {
+  let kept = 0
+  for (const t of game.torches) {
+    if (game.clock - t.at < t.time) {
+      game.torches[kept++] = t
+      continue
+    }
+    for (const enemy of game.enemies) {
+      if (enemy.hp > 0 && fireHits(enemy.x - t.toX, enemy.y - t.toY, t.radius, ENEMY_RADIUS)) hurt(game, enemy, t.damage, enemy.x - t.toX, enemy.y - t.toY, KNOCKBACK.antorcha)
+    }
+    game.fires.push({ x: t.toX, y: t.toY, at: game.clock, burn: t.burn, duration: t.duration, radius: t.radius, ticks: 0 })
+    sound(game, 'antorcha-impacto')
+  }
+  game.torches.length = kept
+
+  kept = 0
+  for (const f of game.fires) {
+    const age = game.clock - f.at
+    const nextTick = ANTORCHA.impactTime + f.ticks * ANTORCHA.tick
+    if (age >= nextTick && nextTick < f.duration) {
+      f.ticks++
+      for (const enemy of game.enemies) {
+        if (enemy.hp > 0 && fireHits(enemy.x - f.x, enemy.y - f.y, f.radius, ENEMY_RADIUS)) hurt(game, enemy, f.burn, 0, 0, 0)
+      }
+    }
+    if (age < f.duration) game.fires[kept++] = f
+  }
+  game.fires.length = kept
+  reap(game)
+}
+
 /** Hace caer los rayos: al llegar al suelo dañan a todo lo que esté dentro de su radio; después se descartan. */
 function updateStrikes(game: Game): void {
   const list = game.strikes
@@ -830,6 +925,8 @@ export function step(game: Game, dx: number, dy: number, dt: number): void {
     p.x += (dx / length) * PLAYER_SPEED * bonus.speed * dt
     p.y += (dy / length) * PLAYER_SPEED * bonus.speed * dt
     if (Math.abs(dx) > 0.1) p.facing = dx > 0 ? 1 : -1
+    p.dirX = dx / length
+    p.dirY = dy / length
   }
   clampPlayer(game)
   updateCamera(game)
@@ -895,6 +992,7 @@ export function step(game: Game, dx: number, dy: number, dt: number): void {
   updateKunais(game, dt)
   moveProjectiles(game, dt)
   updateStrikes(game)
+  updateTorches(game)
   if (bonus.regen > 0) p.health = Math.min(maxHealth(p), p.health + bonus.regen * dt)
 
   // Gemas: se acercan solas cuando el jugador está cerca y dan experiencia al tocarlo

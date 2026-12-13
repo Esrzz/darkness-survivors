@@ -1,7 +1,7 @@
 // Armas del jugador. Cada una ataca sola cuando se cumple su tiempo de recarga; para agregar otra: su id acá, sus
 // datos, su golpe en `fire` y su dibujo en render.ts.
 
-export type WeaponId = 'tajo' | 'arco' | 'rayo' | 'kunai' | 'sigilo'
+export type WeaponId = 'tajo' | 'arco' | 'rayo' | 'kunai' | 'sigilo' | 'antorcha'
 
 export interface Weapon {
   id: WeaponId
@@ -214,6 +214,85 @@ export interface Strike {
   hit: boolean
 }
 
+/**
+ * Antorcha: se arroja hacia el enemigo más cercano, apuntando adonde va a estar cuando caiga, gira en el aire y, al tocar
+ * el suelo, estalla y deja fuego que quema a todo lo que pisa. Con el Lente salen más (la segunda hacia el lado
+ * contrario; con más, repartidas en círculo). La afectan el daño, la espera entre ataques, el área (tamaño del fuego) y
+ * la velocidad de proyectil (hasta `maxShot`, para que el vuelo siga viéndose).
+ */
+export const ANTORCHA = {
+  interval: 3.2,
+  minInterval: 1.2,
+  /** Daño del estallido al caer */
+  damage: 2,
+  /** Daño de cada quemadura del fuego, y cada cuánto quema */
+  burn: 1,
+  tick: 0.5,
+  /** Segundos que dura el fuego en el suelo */
+  duration: 2.5,
+  /** Medio ancho del fuego en el primer nivel: unos 3 personajes de ancho en total */
+  radius: 78,
+  radiusStep: 10,
+  /** El fuego se ve en perspectiva: su alto es este tanto de su ancho (también para medir a quién quema) */
+  squash: 0.5,
+  /** Velocidad del vuelo (px/s); la Pluma la multiplica hasta `maxShot` */
+  speed: 430,
+  maxShot: 1.6,
+  /** Hasta dónde se tira como mucho, y dónde cae si no hay enemigos a la vista */
+  range: 380,
+  idleDistance: 200,
+  /** Vueltas por segundo en el aire (en radianes) */
+  spin: 13,
+  /** Lo que dura el estallido antes de que el fuego empiece a quemar */
+  impactTime: 0.28,
+}
+
+/** Lo que mejora la antorcha por nivel: se tira más seguido, cada 2 niveles el estallido pega más y el fuego crece y dura más, cada 3 quema más. */
+export function antorchaStats(level: number): { interval: number; damage: number; burn: number; duration: number; radius: number } {
+  const n = Math.max(0, level - 1)
+  return {
+    interval: Math.max(ANTORCHA.minInterval, ANTORCHA.interval * 0.92 ** n),
+    damage: ANTORCHA.damage + Math.floor(n / 2),
+    burn: ANTORCHA.burn + Math.floor(n / 3),
+    duration: ANTORCHA.duration + 0.5 * Math.floor(n / 2),
+    radius: ANTORCHA.radius + ANTORCHA.radiusStep * Math.floor(n / 2),
+  }
+}
+
+/** Antorcha en el aire: va de (fromX, fromY) a (toX, toY) entre `at` y `at + time` */
+export interface Torch {
+  fromX: number
+  fromY: number
+  toX: number
+  toY: number
+  at: number
+  time: number
+  damage: number
+  burn: number
+  duration: number
+  radius: number
+  /** Hacia qué lado gira (1 horario, -1 antihorario): según hacia dónde va */
+  spin: 1 | -1
+}
+
+/** Fuego en el suelo */
+export interface Fire {
+  x: number
+  y: number
+  /** Reloj del juego al caer la antorcha */
+  at: number
+  burn: number
+  duration: number
+  radius: number
+  /** Quemaduras ya dadas */
+  ticks: number
+}
+
+/** ¿El fuego de radio `radius` alcanza a un enemigo de radio `r`? `dx`/`dy` se miden desde el centro del fuego. */
+export function fireHits(dx: number, dy: number, radius: number, r: number): boolean {
+  return Math.hypot(dx / (radius + r), dy / (radius * ANTORCHA.squash + r)) <= 1
+}
+
 /** Destello al mejorar un arma: lo que dura en pantalla, en segundos de juego */
 export const LEVEL_FLASH_TIME = 0.9
 
@@ -233,6 +312,8 @@ export const KNOCKBACK: Record<WeaponId, number> = {
   rayo: 14,
   kunai: 8,
   sigilo: 4,
+  /** Solo el estallido al caer empuja; el fuego del suelo no */
+  antorcha: 18,
 }
 
 export const createWeapon = (id: WeaponId): Weapon => ({ id, level: 1, cooldown: 0, firedAt: -Infinity, swings: [], queue: [], sigil: null })

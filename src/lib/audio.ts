@@ -17,6 +17,8 @@ export type SoundId =
   | 'rayo'
   | 'sigilo'
   | 'sigilo-pulso'
+  | 'antorcha'
+  | 'antorcha-impacto'
   | 'critico'
   // Enemigos
   | 'golpe'
@@ -72,6 +74,8 @@ export const SOUNDS: Record<SoundId, SoundDef> = {
   rayo: { files: sfx('rayo'), volume: 0.4, gap: 0.1, voices: 2, pitch: 0.06 },
   sigilo: { files: sfx('sigilo'), volume: 0.4, voices: 1 },
   'sigilo-pulso': { files: sfx('sigilo-pulso'), volume: 0.25, gap: 0.2, voices: 1 },
+  antorcha: { files: sfx('antorcha'), volume: 0.35, gap: 0.08, voices: 2, pitch: 0.06 },
+  'antorcha-impacto': { files: sfx('antorcha-impacto'), volume: 0.4, gap: 0.08, voices: 2, pitch: 0.06 },
   critico: { files: sfx('critico'), volume: 0.4, gap: 0.08, voices: 2, pitch: 0.05 },
   golpe: { files: sfx('golpe'), volume: 0.3, gap: 0.05, voices: 3, pitch: 0.1 },
   // El cuervo cansa si grazna cada uno que muere: suena uno de cada cuatro, bajito y nunca más de uno a la vez
