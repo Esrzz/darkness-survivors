@@ -83,8 +83,6 @@ en `src/lib/audio.ts`. Los efectos se recortan para que arranquen al instante, s
 | `sfx/sigilo-pulso.ogg` | Cada golpe del sigilo después del primero |
 | `sfx/critico.ogg` | Golpe crítico |
 | `sfx/golpe.ogg` | Un enemigo recibe un golpe |
-| `sfx/cuervo-muere-1..4.ogg` | Muere un cuervo (suena 1 de cada 4) |
-| `sfx/zombi-muere-1..2.ogg` | Muere un zombi |
 | `sfx/oleada.ogg` | Llega una bandada de cuervos |
 | `sfx/herido-hombre-1..3.ogg` | Kirian, Miles o Aaron reciben daño |
 | `sfx/herida-mujer-1..3.ogg` | Luna recibe daño |

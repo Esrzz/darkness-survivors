@@ -20,7 +20,7 @@ const FADE_TIME = 0.3
 const GUTTER = 2
 
 /** Alto con que se dibuja la antorcha en vuelo */
-const TORCH_HEIGHT = 80
+const TORCH_HEIGHT = 46
 
 const cache = new Map<number, { canvas: HTMLCanvasElement; cell: number }>()
 
@@ -41,12 +41,27 @@ function scaledSheet(sheet: HTMLImageElement, radius: number, dpr: number) {
   return entry
 }
 
-/** Cuadro del fuego según su edad: estallido, fuego que se repite y, al final, cómo se apaga. */
-function fireFrame(age: number, duration: number): number {
+/**
+ * Cuadro del fuego según su edad, con decimales: estallido, fuego que se repite y, al final, cómo se apaga. La parte
+ * decimal es cuánto se avanzó hacia el cuadro siguiente (se usa para fundir uno en otro y que se vea fluido).
+ * Devuelve [cuadro, siguiente, avance].
+ */
+function fireFrame(age: number, duration: number): [number, number, number] {
   const fadeAt = duration - FADE_TIME
-  if (age >= fadeAt) return FADE_FIRST + Math.min(FADE_FRAMES - 1, Math.floor(((age - fadeAt) / FADE_TIME) * FADE_FRAMES))
-  if (age < ANTORCHA.impactTime) return Math.min(IMPACT_FRAMES - 1, Math.floor((age / ANTORCHA.impactTime) * IMPACT_FRAMES))
-  return LOOP_FIRST + (Math.floor((age - ANTORCHA.impactTime) * LOOP_FPS) % LOOP_FRAMES)
+  if (age >= fadeAt) {
+    const f = Math.min(FADE_FRAMES - 1, ((age - fadeAt) / FADE_TIME) * FADE_FRAMES)
+    const i = Math.floor(f)
+    return [FADE_FIRST + i, FADE_FIRST + Math.min(FADE_FRAMES - 1, i + 1), f - i]
+  }
+  if (age < ANTORCHA.impactTime) {
+    // El estallido funde su último cuadro con el primero del fuego
+    const f = (age / ANTORCHA.impactTime) * IMPACT_FRAMES
+    const i = Math.floor(f)
+    return [i, i + 1 < IMPACT_FRAMES ? i + 1 : LOOP_FIRST, f - i]
+  }
+  const f = (age - ANTORCHA.impactTime) * LOOP_FPS
+  const i = Math.floor(f)
+  return [LOOP_FIRST + (i % LOOP_FRAMES), LOOP_FIRST + ((i + 1) % LOOP_FRAMES), f - i]
 }
 
 /** Fuegos en el suelo (van debajo de los enemigos). */
@@ -58,11 +73,18 @@ export function drawFires(ctx: CanvasRenderingContext2D, sheet: HTMLImageElement
     const { canvas, cell } = scaledSheet(sheet, f.radius, dpr)
     const size = cell / dpr
     const scale = size / CELL
-    const frame = fireFrame(age, f.duration)
+    const [frame, next, t] = fireFrame(age, f.duration)
     // La base del fuego cae un poco por debajo del centro de la elipse que quema (así el fuego la cubre de frente)
     const x = f.x - CENTER_X * scale
     const y = f.y + f.radius * ANTORCHA.squash * 0.7 - BASE_Y * scale
+    // Fundido entre cuadros: el siguiente aparece en la primera mitad y el actual se va en la segunda (sin bajón de brillo)
+    ctx.globalAlpha = t < 0.5 ? 1 : 2 * (1 - t)
     ctx.drawImage(canvas, frame * (cell + GUTTER * 2) + GUTTER, 0, cell, cell, x, y, size, size)
+    if (next !== frame) {
+      ctx.globalAlpha = Math.min(1, t * 2)
+      ctx.drawImage(canvas, next * (cell + GUTTER * 2) + GUTTER, 0, cell, cell, x, y, size, size)
+    }
+    ctx.globalAlpha = 1
   }
 }
 

@@ -488,8 +488,6 @@ function reap(game: Game, p: Player): void {
       p.kills++
       game.gems.push({ x: enemy.x, y: enemy.y, value: GEM_VALUE / game.players.length })
       game.dying.push({ kind: enemy.kind, x: enemy.x, y: enemy.y, phase: enemy.phase, at: game.clock })
-      if (enemy.kind === 'cuervo') sound(p, 'cuervo-muere')
-      else if (enemy.kind === 'zombie') sound(p, 'zombi-muere')
     }
   }
   enemies.length = kept

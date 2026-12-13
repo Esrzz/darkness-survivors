@@ -406,7 +406,8 @@ img { -webkit-user-drag: none; }
 .hud-editor-label { position: absolute; left: 0; bottom: 100%; padding: 1px 6px; white-space: nowrap; color: #241c18; background: #e8c76a; font: 600 12px var(--serif); letter-spacing: 0.04em; pointer-events: none; }
 .hud-editor-box.top .hud-editor-label { bottom: auto; top: 100%; }
 .hud-editor-handle { position: absolute; right: -7px; bottom: -7px; width: 14px; height: 14px; background: #e8c76a; border: 2px solid #241c18; cursor: nwse-resize; }
-.hud-editor-bar { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); width: min(560px, 92%); align-items: center; text-align: center; gap: 8px; }
+.hud-editor-bar { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); width: min(560px, 92%); align-items: center; text-align: center; gap: 8px; cursor: grab; touch-action: none; }
+.hud-editor-bar button { cursor: pointer; }
 .hud-editor-bar strong { font: 600 16px var(--serif); letter-spacing: 0.1em; text-transform: uppercase; }
 .hud-editor-bar span { color: var(--muted); font-size: 15px; }
 .hud-editor-actions { display: flex; gap: 10px; }

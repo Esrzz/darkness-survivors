@@ -28,6 +28,9 @@ const round = (v: number) => Math.round(v * 1000) / 1000
  */
 export default function HudEditor({ field, layout, onChange, onDone, onCancel }: Props) {
   const [boxes, setBoxes] = useState<Box[]>([])
+  // El propio panel de Move anything también se arrastra (para ver qué queda debajo); no se guarda
+  const [barAt, setBarAt] = useState<{ x: number; y: number } | null>(null)
+  const barDrag = useRef<{ startX: number; startY: number; x: number; y: number } | null>(null)
   const drag = useRef<{ part: HudPart; mode: 'move' | 'size'; startX: number; startY: number; spot: HudSpot; box: Box } | null>(null)
 
   // Recuadros: se miden sobre las partes reales cada vez que cambia el diseño
@@ -74,7 +77,21 @@ export default function HudEditor({ field, layout, onChange, onDone, onCancel }:
     drag.current = { part: box.part, mode, startX: e.clientX, startY: e.clientY, spot: spotOf(box), box }
   }
 
+  const startBar = (e: React.PointerEvent<HTMLDivElement>) => {
+    if ((e.target as Element).closest('button')) return
+    e.preventDefault()
+    e.currentTarget.setPointerCapture(e.pointerId)
+    const r = e.currentTarget.getBoundingClientRect()
+    const area = field!.getBoundingClientRect()
+    barDrag.current = { startX: e.clientX, startY: e.clientY, x: r.left - area.left, y: r.top - area.top }
+  }
+
   const move = (e: React.PointerEvent) => {
+    const b = barDrag.current
+    if (b) {
+      setBarAt({ x: b.x + e.clientX - b.startX, y: b.y + e.clientY - b.startY })
+      return
+    }
     const d = drag.current
     if (!d || !field) return
     const area = field.getBoundingClientRect()
@@ -89,6 +106,7 @@ export default function HudEditor({ field, layout, onChange, onDone, onCancel }:
   }
 
   const end = () => {
+    barDrag.current = null
     drag.current = null
   }
 
@@ -113,7 +131,13 @@ export default function HudEditor({ field, layout, onChange, onDone, onCancel }:
           <span className="hud-editor-handle" onPointerDown={start(box, 'size')} aria-hidden="true" />
         </div>
       ))}
-      <div className="hud-editor-bar modal">
+      <div
+        className="hud-editor-bar modal"
+        style={barAt ? { left: barAt.x, top: barAt.y, bottom: 'auto', transform: 'none' } : undefined}
+        onPointerDown={startBar}
+        onPointerMove={move}
+        onPointerUp={end}
+      >
         <strong>Move anything</strong>
         <span>Arrastrá cada parte para moverla. Rueda del mouse o la esquina para el tamaño.</span>
         <div className="hud-editor-actions">

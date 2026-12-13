@@ -22,8 +22,6 @@ export type SoundId =
   | 'critico'
   // Enemigos
   | 'golpe'
-  | 'cuervo-muere'
-  | 'zombi-muere'
   | 'oleada'
   // Jugador
   | 'jugador-herido'
@@ -81,9 +79,6 @@ export const SOUNDS: Record<SoundId, SoundDef> = {
   'antorcha-impacto': { files: sfx('antorcha-impacto'), volume: 0.4, gap: 0.08, voices: 2, pitch: 0.06 },
   critico: { files: sfx('critico'), volume: 0.4, gap: 0.08, voices: 2, pitch: 0.05 },
   golpe: { files: sfx('golpe'), volume: 0.3, gap: 0.05, voices: 3, pitch: 0.1 },
-  // El cuervo cansa si grazna cada uno que muere: suena uno de cada cuatro, bajito y nunca más de uno a la vez
-  'cuervo-muere': { files: sfx('cuervo-muere', 4), volume: 0.16, gap: 0.25, voices: 1, pitch: 0.08, chance: 0.25 },
-  'zombi-muere': { files: sfx('zombi-muere', 2), volume: 0.28, gap: 0.18, voices: 2, pitch: 0.08 },
   oleada: { files: sfx('oleada'), volume: 0.6 },
   'jugador-herido': { files: sfx('herido-hombre', 3), volume: 0.5, gap: 1.7, voices: 1 },
   'jugadora-herida': { files: sfx('herida-mujer', 3), volume: 0.5, gap: 1.7, voices: 1 },

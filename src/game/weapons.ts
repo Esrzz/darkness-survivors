@@ -229,7 +229,7 @@ export const ANTORCHA = {
   burn: 1,
   tick: 0.5,
   /** Segundos que dura el fuego en el suelo */
-  duration: 2.5,
+  duration: 3.5,
   /** Medio ancho del fuego en el primer nivel: unos 3 personajes de ancho en total */
   radius: 78,
   radiusStep: 10,
@@ -244,7 +244,7 @@ export const ANTORCHA = {
   /** Vueltas por segundo en el aire (en radianes) */
   spin: 13,
   /** Lo que dura el estallido antes de que el fuego empiece a quemar */
-  impactTime: 0.28,
+  impactTime: 0.45,
 }
 
 /** Lo que mejora la antorcha por nivel: se tira más seguido, cada 2 niveles el estallido pega más y el fuego crece y dura más, cada 3 quema más. */
