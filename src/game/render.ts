@@ -1,3 +1,5 @@
+import { createGround, drawGround, type Ground } from './ground'
+import { MAPS } from './maps'
 import { maxHealth, type EnemyKind, type Game } from './engine'
 import { FRAME_HEIGHT, FRAME_WIDTH, WALK_FRAMES } from './sprite'
 import { LEVEL_FLASH_TIME, RAYO, SLASH, type Strike, type WeaponId } from './weapons'
@@ -6,9 +8,6 @@ import { LEVEL_FLASH_TIME, RAYO, SLASH, type Strike, type WeaponId } from './wea
 // fuera de pantalla, los enemigos vienen de una hoja) y cada cuadro solo se copia con drawImage: es lo que permite
 // cientos de enemigos a la frecuencia del monitor.
 
-const BACKGROUND = '#f4f1e9'
-const GRID = 128 // separación de las líneas del suelo, para que se note que la cámara se mueve
-const GRID_COLOR = 'rgba(52, 44, 38, 0.07)'
 const PAD = 8 // margen para que entre la sombra dentro del sprite
 
 // Medidas del jugador en pantalla; el origen es el centro de colisión: PLAYER_AXIS es el eje del cuerpo (la capa
@@ -51,6 +50,7 @@ export interface Sprites {
   /** Hoja del jugador ya teñida; null mientras carga */
   player: HTMLCanvasElement | null
   sword: HTMLImageElement
+  ground: Ground
 }
 
 function makeSprite(size: number, dpr: number, paint: (ctx: CanvasRenderingContext2D) => void): HTMLCanvasElement {
@@ -102,7 +102,7 @@ export function createSprites(dpr: number): Sprites {
   kunai.src = '/game/kunai.png'
   const rayo = new Image()
   rayo.src = '/game/rayo.png'
-  return { dpr, zombie, ghost, raven, gem, arrow, kunai, rayo, player: null, sword }
+  return { dpr, zombie, ghost, raven, gem, arrow, kunai, rayo, player: null, sword, ground: createGround(MAPS.pradera) }
 }
 
 // Hoja del rayo: cada cuadro mide RAYO_FRAME_WIDTH × RAYO_FRAME_HEIGHT; el punto donde cae está en RAYO_GROUND (línea del
@@ -252,26 +252,15 @@ function drawLevelFlash(ctx: CanvasRenderingContext2D, x: number, y: number, wea
   ctx.restore()
 }
 
-/** Líneas tenues del suelo, solo las que caen dentro de la pantalla. */
-function drawGrid(ctx: CanvasRenderingContext2D, game: Game, x: number, y: number) {
-  ctx.fillStyle = GRID_COLOR
-  const right = x + game.width
-  const bottom = y + game.height
-  for (let gx = Math.ceil(x / GRID) * GRID; gx < right; gx += GRID) ctx.fillRect(gx - 0.5, y, 1, game.height)
-  for (let gy = Math.ceil(y / GRID) * GRID; gy < bottom; gy += GRID) ctx.fillRect(x, gy - 0.5, game.width, 1)
-}
-
 export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites): void {
   const { dpr } = sprites
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-  ctx.fillStyle = BACKGROUND
-  ctx.fillRect(0, 0, game.width, game.height)
-
   // Todo lo que sigue se dibuja en coordenadas del mapa; la cámara se redondea a píxeles de pantalla para que no tiemble
   const camX = Math.round(game.camera.x * dpr) / dpr
   const camY = Math.round(game.camera.y * dpr) / dpr
   ctx.translate(-camX, -camY)
-  drawGrid(ctx, game, camX, camY)
+  ctx.imageSmoothingQuality = 'high'
+  drawGround(ctx, sprites.ground, camX, camY, game.width, game.height)
 
   // Gemas de experiencia, por debajo de los enemigos
   const gems = game.gems
