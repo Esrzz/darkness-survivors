@@ -2,7 +2,7 @@
 // que necesita para dibujar (los jugadores completos y, de enemigos y gemas, solo lo que está cerca de él). El invitado
 // la vuelca en su propia copia de `Game` y la dibuja igual que si la corriera él.
 import type { SoundId } from '../lib/audio'
-import { followCamera, type EnemyKind, type Game, type Player } from './engine'
+import { ENEMY_CONTACT, enemySpeed, followCamera, ravenExtraSpeed, type EnemyKind, type Game, type Player } from './engine'
 
 const KINDS: EnemyKind[] = ['cuervo', 'zombie', 'ghost']
 
@@ -122,8 +122,10 @@ export function makeSnapshot(game: Game, to: Player, n: number, sounds: SoundId[
  * Vuelca la foto en la copia del invitado. `myId` es el jugador de esta pantalla: su posición, hacia dónde mira y su
  * destino de clic son de esta pantalla (se mueve acá y se lo avisa al anfitrión), así que la foto no los pisa.
  */
-export function applySnapshot(game: Game, snap: Snapshot, myId: string): void {
+export function applySnapshot(game: Game, snap: Snapshot, myId: string): { x: number; y: number } | null {
   const mine = game.players.find((p) => p.id === myId)
+  /** Dónde cree el anfitrión que está este jugador (atrasado por la red): desde ahí salieron sus disparos */
+  let hostMe: { x: number; y: number } | null = null
   game.clock = snap.clock
   game.worldWidth = snap.worldWidth
   game.worldHeight = snap.worldHeight
@@ -142,6 +144,7 @@ export function applySnapshot(game: Game, snap: Snapshot, myId: string): void {
       kunais: s.kunais.map((k) => ({ ...k, hit: [] })),
     }
     if (s.id === myId && mine) {
+      hostMe = { x: s.x, y: s.y }
       p.x = mine.x
       p.y = mine.y
       p.facing = mine.facing
@@ -169,6 +172,7 @@ export function applySnapshot(game: Game, snap: Snapshot, myId: string): void {
     const a = snap.dying
     game.dying.push({ kind: KINDS[a[i]], x: a[i + 1], y: a[i + 2], phase: a[i + 3], at: a[i + 4] })
   }
+  return hostMe
 }
 
 /**
@@ -178,6 +182,11 @@ export function applySnapshot(game: Game, snap: Snapshot, myId: string): void {
 const RENDER_DELAY = 0.02
 /** Hasta cuánto se adelanta el movimiento sin foto nueva (si se pierden varias, todo se queda quieto después de esto) */
 const MAX_EXTRAPOLATE = 0.1
+/** Los enemigos se dibujan en el presente: como mucho tanto más adelante que la última foto */
+const MAX_AHEAD = 0.3
+/** Ritmo con que un enemigo se desliza a la posición corregida (por segundo) y distancia desde la que salta directo */
+const CORRECTION = 18
+const SNAP_DISTANCE = 120
 /** Fotos que se guardan para interpolar */
 const BUFFER = 8
 /** Si la diferencia de relojes cambia más que esto (una pausa, una foto muy atrasada), se vuelve a medir de cero */
@@ -200,9 +209,18 @@ export class Smoother {
   /** Reloj de la partida menos el de esta pantalla (en segundos), medido y suavizado */
   private offset: number | null = null
   private base = new WeakMap<object, { x: number; y: number }>()
+  /** Ida y vuelta con el anfitrión (segundos), medida con pings */
+  private rtt = 0.06
+  /** Enemigos: dónde se dibujó cada uno el cuadro anterior (para corregir de a poco al llegar cada foto) */
+  private shown = new Map<number, { x: number; y: number }>()
+  private lastApply = 0
 
-  /** Recién aplicada una foto (con `applySnapshot`) */
-  onSnapshot(game: Game, now: number): void {
+  setRtt(seconds: number): void {
+    this.rtt = Math.max(0, Math.min(1, seconds))
+  }
+
+  /** Recién aplicada una foto (con `applySnapshot`); `hostMe` es dónde el anfitrión cree que está este jugador */
+  onSnapshot(game: Game, now: number, hostMe: { x: number; y: number } | null): void {
     const o = game.clock - now / 1000
     if (this.offset === null || Math.abs(o - this.offset) > RESYNC) this.offset = o
     // Las fotos que llegan tarde no adelantan el reloj: se toma la más adelantada, con un leve retroceso
@@ -214,38 +232,102 @@ export class Smoother {
     if (this.frames.length && this.frames[this.frames.length - 1].clock >= game.clock) this.frames.pop()
     this.frames.push({ clock: game.clock, at })
     if (this.frames.length > BUFFER) this.frames.shift()
+    // Los disparos propios salieron de donde el anfitrión creía que estaba este jugador: se corren a donde está en esta
+    // pantalla (si no, salen desde atrás al caminar)
+    const me = game.player
+    const shiftX = hostMe ? me.x - hostMe.x : 0
+    const shiftY = hostMe ? me.y - hostMe.y : 0
     for (const p of game.players) {
-      for (const d of p.projectiles) this.base.set(d, { x: d.x, y: d.y })
-      for (const k of p.kunais) this.base.set(k, { x: k.x, y: k.y })
+      const own = p === me
+      for (const d of p.projectiles) this.base.set(d, own ? { x: d.x + shiftX, y: d.y + shiftY } : { x: d.x, y: d.y })
+      for (const k of p.kunais) this.base.set(k, own ? { x: k.x + shiftX, y: k.y + shiftY } : { x: k.x, y: k.y })
+      if (own) {
+        for (const t of p.torches) {
+          t.fromX += shiftX
+          t.fromY += shiftY
+        }
+      }
     }
+    // Los que ya no están en la foto se olvidan
+    const alive = new Set(game.enemies.map((e) => e.id))
+    for (const id of this.shown.keys()) if (!alive.has(id)) this.shown.delete(id)
   }
 
-  /** Cada cuadro, antes de dibujar */
-  apply(game: Game, now: number): void {
+  /**
+   * Cada cuadro, antes de dibujar. Los compañeros se dibujan un poco en el pasado (interpolados entre fotos). Los
+   * enemigos, en el presente: caminan derecho hacia el jugador más cercano a una velocidad conocida, así que se los hace
+   * avanzar desde la última foto lo que caminaron desde entonces (más la demora de la red) y se corrige de a poco al
+   * llegar cada foto. El reloj (animaciones, tajos, flechas y kunais) también es el presente. `paused`: la partida está
+   * quieta y nada avanza.
+   */
+  apply(game: Game, now: number, paused = false): void {
     const frames = this.frames
     if (!frames.length || this.offset === null) return
     const latest = frames[frames.length - 1]
-    // Momento que se dibuja: no antes de la foto más vieja ni más adelante de lo que se puede adelantar
-    const time = Math.max(frames[0].clock, Math.min(latest.clock + MAX_EXTRAPOLATE, now / 1000 + this.offset - RENDER_DELAY))
+    const frameDt = this.lastApply ? Math.min(0.1, (now - this.lastApply) / 1000) : 0
+    this.lastApply = now
+
+    // Compañeros: un momento un poco anterior, interpolado entre las dos fotos que lo rodean
+    const delayed = paused ? latest.clock : Math.max(frames[0].clock, Math.min(latest.clock + MAX_EXTRAPOLATE, now / 1000 + this.offset - RENDER_DELAY))
     let i = frames.length - 1
-    while (i > 0 && frames[i - 1].clock > time) i--
+    while (i > 0 && frames[i - 1].clock > delayed) i--
     const a = frames[Math.max(0, i - 1)]
     const b = frames[i]
     const span = b.clock - a.clock
-    // Pasada la última foto, alpha sigue de largo (más de 1): se sigue la dirección de las dos últimas
-    const alpha = span > 0 ? Math.max(0, (time - a.clock) / span) : 1
-    const place = (key: string, o: { x: number; y: number }) => {
+    const alpha = span > 0 ? Math.max(0, (delayed - a.clock) / span) : 1
+    for (const p of game.players) {
+      if (p === game.player) continue
+      const key = `p${p.id}`
       const to = b.at.get(key)
       const from = a.at.get(key) ?? to
-      // Lo que no está en la foto que se dibuja (apareció después) se ve donde dice la última
-      if (!to || !from) return
-      o.x = from.x + (to.x - from.x) * alpha
-      o.y = from.y + (to.y - from.y) * alpha
+      if (!to || !from) continue
+      p.x = from.x + (to.x - from.x) * alpha
+      p.y = from.y + (to.y - from.y) * alpha
     }
-    for (const p of game.players) if (p !== game.player) place(`p${p.id}`, p)
-    for (const e of game.enemies) place(`e${e.id}`, e)
-    game.clock = time
-    const t = time - latest.clock
+
+    // El presente del anfitrión: su reloj de la última foto más lo que pasó desde entonces y la ida de la red
+    const present = paused ? latest.clock : Math.max(latest.clock, Math.min(latest.clock + MAX_AHEAD, now / 1000 + this.offset + this.rtt / 2))
+    const ahead = present - latest.clock
+    const targets = game.players.filter((p) => !p.down)
+    const walk = enemySpeed(present)
+    const ravenWalk = walk + ravenExtraSpeed(present)
+    const ease = 1 - Math.exp(-CORRECTION * frameDt)
+    for (const e of game.enemies) {
+      const from = latest.at.get(`e${e.id}`)
+      if (!from) continue
+      // Hacia el jugador más cercano, sin pasar del contacto
+      let x = from.x
+      let y = from.y
+      let best: Player | null = null
+      let bestD = Infinity
+      for (const p of targets) {
+        const d = (p.x - x) ** 2 + (p.y - y) ** 2
+        if (d < bestD) {
+          bestD = d
+          best = p
+        }
+      }
+      if (best && ahead > 0) {
+        const d = Math.sqrt(bestD)
+        const step = Math.min(Math.max(0, d - ENEMY_CONTACT), (e.kind === 'cuervo' ? ravenWalk : walk) * ahead)
+        if (d > 0) {
+          x += ((best.x - x) / d) * step
+          y += ((best.y - y) / d) * step
+        }
+      }
+      // Corrección suave: si la foto nueva lo pone en otro lado, se desliza hasta ahí (salvo que esté muy lejos)
+      const was = this.shown.get(e.id)
+      if (was && Math.hypot(x - was.x, y - was.y) < SNAP_DISTANCE && !paused) {
+        was.x += (x - was.x) * ease
+        was.y += (y - was.y) * ease
+      } else this.shown.set(e.id, { x, y })
+      const shown = this.shown.get(e.id)!
+      e.x = shown.x
+      e.y = shown.y
+    }
+
+    game.clock = present
+    const t = present - latest.clock
     for (const p of game.players) {
       for (const d of p.projectiles) {
         const o = this.base.get(d)
@@ -272,6 +354,11 @@ export type GuestMessage =
   | { t: 'pick'; i: number }
   /** Abrió o cerró un menú (cuenta para la pausa compartida) */
   | { t: 'menu'; open: boolean }
+  /** Para medir la demora: el anfitrión lo devuelve tal cual como `pong` */
+  | { t: 'ping'; c: number }
+
+/** Del anfitrión al invitado, aparte de las fotos */
+export type HostMessage = { t: 'pong'; c: number }
 
 // ---------- Fotos en binario ----------
 // La foto viaja como bytes: un JSON chico con los jugadores y el estado general, y después los enemigos, las gemas y los

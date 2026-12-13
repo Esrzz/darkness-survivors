@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { choosing, createGame, devAdvance, devLevelUp, removePlayer, resizeGame, step, walk, xpForNext, type Game, type PlayerSeed } from '../game/engine'
+import { choosing, createGame, GEM_PICKUP, devAdvance, devLevelUp, removePlayer, resizeGame, step, walk, xpForNext, type Game, type PlayerSeed } from '../game/engine'
 import type { ActionId, KeyBinds } from '../lib/settings'
 import { getSettings, updateSettings, useSettings } from '../lib/settingsStore'
 import type { HudLayout, HudPart } from '../lib/settings'
@@ -10,7 +10,7 @@ import { COLORS } from '../lib/color'
 import { playMusic, playSound, preloadSounds, type SoundId } from '../lib/audio'
 import { CHARACTERS, loadPlayerSheet, WALK_FRAMES } from '../game/sprite'
 import { applyChoice, type Choice } from '../game/upgrades'
-import { applySnapshot, decodeSnapshot, encodeSnapshot, makeSnapshot, Smoother, type GuestMessage, type Snapshot } from '../game/netsync'
+import { applySnapshot, decodeSnapshot, encodeSnapshot, makeSnapshot, Smoother, type GuestMessage, type HostMessage, type Snapshot } from '../game/netsync'
 import type { NetSession } from './RoomModal'
 import GameSlots, { slotsOf, type Slots } from './GameSlots'
 
@@ -59,6 +59,12 @@ const SNAPSHOT_EVERY = 1000 / 45
 const INPUT_EVERY = 1000 / 60
 /** En red, con la pestaña oculta el navegador casi no dibuja: un reloj aparte sigue moviendo la partida a este ritmo */
 const BACKGROUND_EVERY = 1000 / 60
+/** Invitado: cada cuánto mide la demora, y las gemas que juntó (cuánto se las recuerda y a qué distancia se las reconoce) */
+const PING_EVERY = 1000
+const TAKEN_MEMORY = 1500
+const TAKEN_RADIUS = 60
+/** Las gemas se juntan apenas tocan al jugador, con este margen (en la pantalla del invitado) */
+const GEM_SLACK = 4
 
 function readMinimap(): boolean {
   try {
@@ -197,6 +203,10 @@ export default function GameScreen({ accountId, character, color, name, net, men
     let netPausedBy: string[] = []
     let inputNumber = 0
     let lastInputAt = 0
+    /** Invitado: demora de ida y vuelta con el anfitrión (segundos), cuándo se midió por última vez y gemas recién juntadas */
+    let rtt: number | null = null
+    let lastPing = 0
+    const taken: { x: number; y: number; at: number }[] = []
     const smoother = new Smoother()
     if (net) {
       const hostName = net.state.players.find((p) => p.id === net.state.hostId)?.name ?? 'El anfitrión'
@@ -209,15 +219,26 @@ export default function GameScreen({ accountId, character, color, name, net, men
         onChange: () => undefined,
         onMessage: (from, data) => {
           if (isGuest) {
+            if (!(data instanceof ArrayBuffer) && (data as HostMessage)?.t === 'pong') {
+              const sample = (performance.now() - (data as HostMessage).c) / 1000
+              rtt = rtt === null ? sample : rtt * 0.8 + sample * 0.2
+              smoother.setRtt(rtt)
+              return
+            }
             const snap = data instanceof ArrayBuffer ? decodeSnapshot(data) : (data as Snapshot)
             if (snap?.t !== 's' || snap.n <= lastSnap) return
             lastSnap = snap.n
             const wasOver = game.over
-            applySnapshot(game, snap, accountId)
-            smoother.onSnapshot(game, performance.now())
+            const hostMe = applySnapshot(game, snap, accountId)
+            // Las gemas que este jugador ya juntó en su pantalla no vuelven a aparecer mientras el anfitrión se entera
+            const t = performance.now()
+            while (taken.length && t - taken[0].at > TAKEN_MEMORY) taken.shift()
+            if (taken.length) game.gems = game.gems.filter((g) => !taken.some((k) => Math.hypot(g.x - k.x, g.y - k.y) < TAKEN_RADIUS))
+            smoother.onSnapshot(game, t, hostMe)
             netPaused = snap.paused
             netPausedBy = snap.pausedBy
-            for (const id of snap.sounds) playSound(id)
+            // El sonido de la gema ya sonó al juntarla en esta pantalla
+            for (const id of snap.sounds) if (id !== 'gema') playSound(id)
             dirty = true
             if (snap.over && !wasOver) setOver('')
             return
@@ -242,6 +263,8 @@ export default function GameScreen({ accountId, character, color, name, net, men
           } else if (msg.t === 'menu') {
             if (msg.open) menus.add(from)
             else menus.delete(from)
+          } else if (msg.t === 'ping') {
+            net.mesh.send(from, { t: 'pong', c: msg.c } satisfies HostMessage)
           }
         },
         onClose: (id) => {
@@ -411,13 +434,31 @@ export default function GameScreen({ accountId, character, color, name, net, men
         const running = !netPaused && !game.over
         if (running && !me.down && !me.choices && lastSnap >= 0) walk(game, me, dt)
         else me.moving = false
+        // Gemas: se juntan en el acto en esta pantalla (la experiencia la suma el anfitrión al enterarse)
+        if (running && !me.down) {
+          const gems = game.gems
+          let kept = 0
+          for (let i = 0; i < gems.length; i++) {
+            const g = gems[i]
+            if (Math.hypot(g.x - me.x, g.y - me.y) <= GEM_PICKUP + GEM_SLACK) {
+              taken.push({ x: g.x, y: g.y, at: now })
+              playSound('gema')
+            } else gems[kept++] = g
+          }
+          gems.length = kept
+        }
+        // Demora con el anfitrión: un ping por segundo
+        if (now - lastPing > PING_EVERY) {
+          lastPing = now
+          net!.mesh.broadcast({ t: 'ping', c: now } satisfies GuestMessage)
+        }
         // Su posición, 60 veces por segundo (con un monitor más rápido no se manda en cada cuadro)
         if (now - lastInputAt >= INPUT_EVERY - 1) {
           lastInputAt = Math.max(lastInputAt + INPUT_EVERY, now - INPUT_EVERY)
           net!.mesh.broadcast({ t: 'in', n: ++inputNumber, x: me.x, y: me.y, moving: me.moving, facing: me.facing, dirX: me.dirX, dirY: me.dirY, w: me.view.width, h: me.view.height } satisfies GuestMessage, true)
         }
         pausedBy = netPausedBy
-        smoother.apply(game, now)
+        smoother.apply(game, now, netPaused || game.over)
         dirty = true
       }
 

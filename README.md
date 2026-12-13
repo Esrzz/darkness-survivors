@@ -39,8 +39,10 @@ que va creciendo de a poco (primero con armas). Viene de _Into the darkness_, de
   Worker con `npx wrangler secret put TURN_KEY_ID` y `npx wrangler secret put TURN_KEY_API_TOKEN`. Sin eso, solo STUN.
 - La partida la corre el navegador del anfitrión. Cada invitado se mueve en su propio navegador (sin demora) y le avisa
   dónde está 60 veces por segundo; también le manda sus elecciones y si abrió un menú. Recibe 45 veces por segundo una
-  foto en binario de lo que tiene cerca y la dibuja 20 ms atrasada, interpolando entre fotos (y siguiendo el movimiento
-  un poco hacia adelante si la próxima se atrasa) para que compañeros y enemigos se muevan parejo (`src/game/netsync.ts`).
+  foto en binario de lo que tiene cerca. Los compañeros se dibujan 20 ms atrasados, interpolando entre fotos; los
+  enemigos, en el presente: se los hace caminar hacia el jugador más cercano desde la última foto (más la demora medida
+  con pings) y se corrigen de a poco. Sus disparos salen de donde está en su pantalla y las gemas se juntan en el acto
+  (el anfitrión suma la experiencia al enterarse) (`src/game/netsync.ts`).
 - En red la partida no se frena con la pestaña oculta: un Worker del navegador marca el ritmo cuando el navegador deja
   de dibujar, y perder el foco solo suelta las teclas (jugando solo, sí pausa).
 
