@@ -28,6 +28,8 @@ const ENEMY_FRAMES = 11
 const ENEMY_LOOKS: Record<EnemyKind, { frameWidth: number; frameHeight: number; width: number; height: number; feet: number }> = {
   zombie: { frameWidth: 256, frameHeight: 352, width: 60, height: 82, feet: 30 },
   ghost: { frameWidth: 132, frameHeight: 173, width: 59, height: 77, feet: 32 },
+  // Cuervo: 11 cuadros de 132 × 182; el cuerpo queda a la altura del centro de colisión
+  cuervo: { frameWidth: 132, frameHeight: 182, width: 55, height: 76, feet: 34 },
 }
 const ENEMY_FPS = 9
 /** Altura de la barra de vida de un enemigo, arriba de su cabeza (que queda a unos 44 px sobre el centro de colisión) */
@@ -38,6 +40,7 @@ export interface Sprites {
   /** Hojas de animación de los enemigos */
   zombie: HTMLImageElement
   ghost: HTMLImageElement
+  raven: HTMLImageElement
   gem: HTMLCanvasElement
   /** La flecha del arco, horizontal y con la punta a la derecha */
   arrow: HTMLImageElement
@@ -63,6 +66,8 @@ export function createSprites(dpr: number): Sprites {
   zombie.src = '/game/zombie-cartoon.png'
   const ghost = new Image()
   ghost.src = '/game/ghost.png'
+  const raven = new Image()
+  raven.src = '/game/raven.png'
   // Gema: rombo azul violáceo con una cara más clara
   const gem = makeSprite(14 + PAD * 2, dpr, (ctx) => {
     const c = PAD + 7
@@ -93,7 +98,7 @@ export function createSprites(dpr: number): Sprites {
   arrow.src = '/game/arrow.png'
   const rayo = new Image()
   rayo.src = '/game/rayo.png'
-  return { dpr, zombie, ghost, gem, arrow, rayo, player: null, sword }
+  return { dpr, zombie, ghost, raven, gem, arrow, rayo, player: null, sword }
 }
 
 // Hoja del rayo: cada cuadro mide RAYO_FRAME_WIDTH × RAYO_FRAME_HEIGHT; el punto donde cae está en RAYO_GROUND (línea del
@@ -274,7 +279,7 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   ctx.imageSmoothingQuality = 'high'
   for (let i = 0; i < enemies.length; i++) {
     const e = enemies[i]
-    const sheet = e.kind === 'ghost' ? sprites.ghost : sprites.zombie
+    const sheet = e.kind === 'ghost' ? sprites.ghost : e.kind === 'cuervo' ? sprites.raven : sprites.zombie
     if (!sheet.complete || !sheet.naturalWidth) continue
     const look = ENEMY_LOOKS[e.kind]
     const frame = Math.floor(game.clock * ENEMY_FPS + e.phase * ENEMY_FRAMES) % ENEMY_FRAMES
@@ -287,12 +292,14 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
     ctx.restore()
   }
   ctx.restore()
+  // Barras de vida (los cuervos, de un solo golpe, no llevan)
+  const bars = enemies.filter((e) => e.maxHp > 1)
   ctx.fillStyle = '#453a33'
-  for (let i = 0; i < enemies.length; i++) ctx.fillRect(enemies[i].x - 17, enemies[i].y + ENEMY_BAR_Y, 34, 4)
+  for (let i = 0; i < bars.length; i++) ctx.fillRect(bars[i].x - 17, bars[i].y + ENEMY_BAR_Y, 34, 4)
   ctx.fillStyle = '#c9c1b4'
-  for (let i = 0; i < enemies.length; i++) ctx.fillRect(enemies[i].x - 16, enemies[i].y + ENEMY_BAR_Y + 1, 32, 2)
+  for (let i = 0; i < bars.length; i++) ctx.fillRect(bars[i].x - 16, bars[i].y + ENEMY_BAR_Y + 1, 32, 2)
   ctx.fillStyle = '#731a20'
-  for (let i = 0; i < enemies.length; i++) ctx.fillRect(enemies[i].x - 16, enemies[i].y + ENEMY_BAR_Y + 1, (32 * Math.max(0, enemies[i].hp)) / enemies[i].maxHp, 2)
+  for (let i = 0; i < bars.length; i++) ctx.fillRect(bars[i].x - 16, bars[i].y + ENEMY_BAR_Y + 1, (32 * Math.max(0, bars[i].hp)) / bars[i].maxHp, 2)
 
   // Flechas en vuelo, giradas hacia donde van
   const arrow = sprites.arrow

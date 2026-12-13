@@ -15,6 +15,17 @@ export const MAX_HEALTH = 100
 /** Velocidad de los enemigos al empezar (la mitad que la del jugador) y cuánto suma por minuto de partida, sin tope */
 export const ENEMY_SPEED = 110
 const ENEMY_SPEED_PER_MINUTE = 5
+/** Cuervo: el enemigo inicial. Muere de un golpe (su vida no escala) y vuela 110 px/s más rápido que los demás */
+export const RAVEN_HP = 1
+const RAVEN_EXTRA_SPEED = 110
+/** Oleadas de cuervos: cada 90 s una bandada junta por un borde, de 25 y +5 por cada oleada que pasó */
+const WAVE_INTERVAL = 90
+const WAVE_BASE = 25
+const WAVE_GROWTH = 5
+/** Zombis y fantasmas entran de a poco: nada hasta el minuto 1 y a los 4 minutos son el 60 % de los que aparecen */
+const OTHERS_START = 60
+const OTHERS_RAMP = 180
+const OTHERS_SHARE = 0.6
 /** Velocidad de los enemigos a los `clock` segundos de partida */
 export const enemySpeed = (clock: number): number => ENEMY_SPEED + (ENEMY_SPEED_PER_MINUTE * clock) / 60
 export const ENEMY_HP = 3
@@ -70,7 +81,7 @@ export interface Projectile {
   hit: Enemy[]
 }
 
-export type EnemyKind = 'zombie' | 'ghost'
+export type EnemyKind = 'zombie' | 'ghost' | 'cuervo'
 
 export interface Enemy {
   kind: EnemyKind
@@ -127,6 +138,8 @@ export interface Game {
   /** Destino de un clic (movimiento con el mouse); las teclas lo cancelan */
   target: { x: number; y: number } | null
   spawnTimer: number
+  /** Reloj en que cae la próxima oleada de cuervos */
+  nextWave: number
   over: boolean
   rng: () => number
 }
@@ -151,6 +164,7 @@ export function createGame(width: number, height: number, rng: () => number = Ma
     choices: null,
     target: null,
     spawnTimer: SPAWN_INTERVAL,
+    nextWave: WAVE_INTERVAL,
     over: false,
     rng,
   }
@@ -191,9 +205,40 @@ function spawnEnemy(game: Game): void {
     const x = edge < 2 ? (edge === 0 ? cx - m : cx + game.width + m) : cx + game.rng() * game.width
     const y = edge >= 2 ? (edge === 2 ? cy - m : cy + game.height + m) : cy + game.rng() * game.height
     if (x < 0 || y < 0 || x > game.worldWidth || y > game.worldHeight) continue
-    const kind: EnemyKind = game.rng() < 0.35 ? 'ghost' : 'zombie'
-    const hp = enemyHp(game.clock)
-    game.enemies.push({ kind, x, y, hp, maxHp: hp, hitCooldown: 0, phase: game.rng() })
+    addEnemy(game, pickKind(game), x, y)
+    return
+  }
+}
+
+/** Qué enemigo toca: al empezar solo cuervos; desde el minuto 1 van entrando zombis (65 %) y fantasmas (35 %). */
+function pickKind(game: Game): EnemyKind {
+  const share = Math.min(1, Math.max(0, (game.clock - OTHERS_START) / OTHERS_RAMP)) * OTHERS_SHARE
+  if (game.rng() >= share) return 'cuervo'
+  return game.rng() < 0.35 ? 'ghost' : 'zombie'
+}
+
+function addEnemy(game: Game, kind: EnemyKind, x: number, y: number): void {
+  const hp = kind === 'cuervo' ? RAVEN_HP : enemyHp(game.clock)
+  game.enemies.push({ kind, x, y, hp, maxHp: hp, hitCooldown: 0, phase: game.rng() })
+}
+
+/** Oleada: una bandada de cuervos aparece junta, repartida a lo largo de un borde de la pantalla, por afuera. */
+function spawnWave(game: Game, number: number): void {
+  const count = WAVE_BASE + WAVE_GROWTH * (number - 1)
+  const { x: cx, y: cy } = game.camera
+  const first = Math.floor(game.rng() * 4)
+  for (let i = 0; i < 4; i++) {
+    const edge = (first + i) % 4
+    const horizontal = edge >= 2 // arriba o abajo: la bandada se reparte a lo ancho
+    const line = edge === 0 ? cx - SPAWN_MARGIN : edge === 1 ? cx + game.width + SPAWN_MARGIN : edge === 2 ? cy - SPAWN_MARGIN : cy + game.height + SPAWN_MARGIN
+    if (line < 0 || line > (horizontal ? game.worldHeight : game.worldWidth)) continue
+    for (let k = 0; k < count; k++) {
+      const along = ((k + game.rng()) / count) * (horizontal ? game.width : game.height)
+      const depth = game.rng() * 70 * (edge % 2 === 0 ? -1 : 1) // se escalonan hacia afuera
+      const x = horizontal ? cx + along : line + depth
+      const y = horizontal ? line + depth : cy + along
+      addEnemy(game, 'cuervo', Math.max(0, Math.min(game.worldWidth, x)), Math.max(0, Math.min(game.worldHeight, y)))
+    }
     return
   }
 }
@@ -400,10 +445,17 @@ export function step(game: Game, dx: number, dy: number, dt: number): void {
     spawnEnemy(game)
   }
 
+  // Oleadas de cuervos (si se salta tiempo con la tecla de desarrollo, cae una sola y la próxima sigue el calendario)
+  if (game.clock >= game.nextWave) {
+    const number = Math.floor(game.clock / WAVE_INTERVAL)
+    spawnWave(game, number)
+    game.nextWave = (number + 1) * WAVE_INTERVAL
+  }
+
   // Enemigos: persiguen y, al tocar, golpean con su propio cooldown (no depende del ataque del jugador)
   const enemies = game.enemies
   const despawn = Math.hypot(game.width, game.height) + DESPAWN_EXTRA
-  const speed = enemySpeed(game.clock)
+  const baseSpeed = enemySpeed(game.clock)
   let alive = 0
   for (let i = 0; i < enemies.length; i++) {
     const e = enemies[i]
@@ -414,6 +466,7 @@ export function step(game: Game, dx: number, dy: number, dt: number): void {
     if (distance > despawn) continue
     enemies[alive++] = e
     if (distance > ENEMY_CONTACT) {
+      const speed = e.kind === 'cuervo' ? baseSpeed + RAVEN_EXTRA_SPEED : baseSpeed
       e.x += (ex / distance) * speed * dt
       e.y += (ey / distance) * speed * dt
     } else if (e.hitCooldown <= 0) {
