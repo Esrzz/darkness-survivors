@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createGame, devAdvance, devLevelUp, resizeGame, step, xpForNext, type Game } from '../game/engine'
-import { useSettings } from '../lib/settingsStore'
+import { getSettings, useSettings } from '../lib/settingsStore'
 import { createSprites, draw } from '../game/render'
 import { loadPlayerSheet } from '../game/sprite'
 import { applyChoice, type Choice } from '../game/upgrades'
@@ -143,7 +143,18 @@ export default function GameScreen({ character, color, name, onExit }: Props) {
     // Cuadros dibujados desde la última vez que se actualizó el contador
     let fpsFrames = 0
     let fpsSince = last
+    // Con límite de cuadros: cuándo toca el próximo
+    let due = last
     const tick = (now: number) => {
+      const cap = getSettings().video.fpsCap
+      if (cap) {
+        // El margen evita saltear un cuadro que llega apenas antes de tiempo
+        if (now < due - 1) {
+          frame = requestAnimationFrame(tick)
+          return
+        }
+        due = Math.max(due + 1000 / cap, now)
+      }
       fpsFrames++
       if (now - fpsSince >= 500) {
         if (fpsRef.current) fpsRef.current.textContent = `${Math.round((fpsFrames * 1000) / (now - fpsSince))} FPS`
