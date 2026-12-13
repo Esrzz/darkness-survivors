@@ -1,6 +1,6 @@
 /**
  * Configuraciones del jugador: atajos de teclado, video, sonido, interfaz y jugabilidad. Reglas puras (sin React).
- * Por ahora no hay juego que las use: el guardado está en settingsStore.ts y el bucle del juego va a leerlas de ahí.
+ * El guardado está en settingsStore.ts; la partida las lee de ahí con getSettings().
  */
 
 export type ActionId = 'up' | 'down' | 'left' | 'right'

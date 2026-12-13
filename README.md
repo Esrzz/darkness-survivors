@@ -11,12 +11,12 @@ que va creciendo de a poco (primero con armas). Viene de _Into the darkness_, de
 - Configuración (`SettingsModal`, la tuerca del encabezado), rescatada de _Into the darkness_: Video, Jugabilidad (zoom,
   sonido, tamaño de la interfaz), Atajos (movimiento), Cuenta (contraseña) y Otros. Se guarda en este navegador
   (`localStorage['ds-settings']`, `settingsStore.ts`). La partida ya usa algunas opciones (límite de FPS, mostrar FPS,
-  tamaño del HUD y del minimapa, volumen); las demás todavía no se aplican.
+  tamaño del HUD y del minimapa, volumen, atajos de movimiento); las demás todavía no se aplican.
 - Antes de jugar se elige personaje (`CharacterSelectModal`): Kirian (Espada de combate), Luna (Arco de novato), Miles
   (Kunai) y Aaron (Sigilo sagrado), cada uno con su color desbloqueable (`ColorModal`).
 - La partida (`GameScreen` + `src/game/`): mapa Pradera, enemigos (cuervos en bandadas, zombis, fantasmas), gemas de
   experiencia, subida de nivel con 6 armas (las 4 iniciales más Rayo y Antorcha) y 8 pasivas, signos de pregunta, HUD con
-  minimapa y reloj, pausa y derrota. Movimiento con WASD o flechas.
+  minimapa y reloj, pausa y derrota. Movimiento con los atajos de Configuración (WASD de fábrica) y las flechas.
 - Colección (`CollectionModal`): Bestiario y Logros. El progreso se guarda por cuenta en este navegador
   (`localStorage['ds-progress:<id>']`, `progress.ts`).
 

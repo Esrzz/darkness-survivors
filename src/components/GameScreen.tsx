@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createGame, devAdvance, devLevelUp, resizeGame, step, xpForNext, type Game } from '../game/engine'
+import type { ActionId, KeyBinds } from '../lib/settings'
 import { getSettings, useSettings } from '../lib/settingsStore'
 import { createSprites, draw, drawMinimap } from '../game/render'
 import { COLOR_UNLOCK_LEVEL, discoverEnemies, unlockNextColor } from '../lib/progress'
@@ -17,7 +18,19 @@ interface Props {
   onExit: () => void
 }
 
-const MOVE_KEYS = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright']
+/** Las flechas mueven siempre, además de los atajos de Configuración, salvo que una esté asignada a otra dirección. */
+const ARROWS: KeyBinds = { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' }
+
+/** Teclas que mueven hacia cada dirección con los atajos actuales. */
+function moveKeys(binds: KeyBinds): Record<ActionId, string[]> {
+  const bound = new Set(Object.values(binds))
+  const out = {} as Record<ActionId, string[]>
+  for (const a of Object.keys(ARROWS) as ActionId[]) {
+    out[a] = [binds[a]]
+    if (!bound.has(ARROWS[a])) out[a].push(ARROWS[a])
+  }
+  return out
+}
 const MAX_DT = 0.05
 /** Diámetro base del minimapa redondo (la escala de Interfaz → Minimapa lo agranda o achica) */
 const MINIMAP_SIZE = 170
@@ -138,6 +151,13 @@ export default function GameScreen({ accountId, character, color, name, onExit }
         pause()
         return
       }
+      // Movimiento (atajos de Configuración); va antes que las demás teclas para que una tecla asignada no haga otra cosa
+      if (Object.values(moveKeys(getSettings().keys)).some((list) => list.includes(event.code))) {
+        event.preventDefault()
+        keys.add(event.code)
+        game.target = null
+        return
+      }
       // V muestra u oculta el minimapa
       if (event.code === 'KeyV') {
         event.preventDefault()
@@ -160,15 +180,9 @@ export default function GameScreen({ accountId, character, color, name, onExit }
         dirty = true
         return
       }
-      const key = event.key.toLowerCase()
-      if (MOVE_KEYS.includes(key)) {
-        event.preventDefault()
-        keys.add(key)
-        game.target = null
-      }
     }
     const onKeyUp = (event: KeyboardEvent) => {
-      keys.delete(event.key.toLowerCase())
+      keys.delete(event.code)
     }
     // Al perder el foco se sueltan las teclas (si no, el personaje sigue caminando) y se pausa
     const onBlur = () => {
@@ -212,8 +226,10 @@ export default function GameScreen({ accountId, character, color, name, onExit }
       if (window.devicePixelRatio !== dpr) fit()
 
       if (!pausedRef.current && !game.over) {
-        const dx = Number(keys.has('d') || keys.has('arrowright')) - Number(keys.has('a') || keys.has('arrowleft'))
-        const dy = Number(keys.has('s') || keys.has('arrowdown')) - Number(keys.has('w') || keys.has('arrowup'))
+        const move = moveKeys(getSettings().keys)
+        const held = (a: ActionId) => Number(move[a].some((code) => keys.has(code)))
+        const dx = held('right') - held('left')
+        const dy = held('down') - held('up')
         step(game, dx, dy, dt)
         dirty = true
         // Pasos: uno cada tanto mientras camina
