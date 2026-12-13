@@ -8,7 +8,7 @@ import { createSprites, draw, drawBigMap, drawMinimap, WALK_FPS } from '../game/
 import { COLOR_UNLOCK_LEVEL, discoverEnemies, unlockNextColor } from '../lib/progress'
 import { COLORS } from '../lib/color'
 import { playMusic, playSound, preloadSounds, type SoundId } from '../lib/audio'
-import { CHARACTERS, loadPlayerSheet, WALK_FRAMES } from '../game/sprite'
+import { CHARACTERS, FRAME_HEIGHT, FRAME_WIDTH, loadPlayerSheet, PREVIEW_WIDTH, WALK_FRAMES } from '../game/sprite'
 import { applyChoice, type Choice } from '../game/upgrades'
 import { applySnapshot, decodeSnapshot, encodeSnapshot, makeSnapshot, Smoother, type GuestMessage, type HostMessage, type Snapshot } from '../game/netsync'
 import type { NetSession } from './RoomModal'
@@ -75,6 +75,27 @@ function readMinimap(): boolean {
   }
 }
 
+/** Retrato del personaje propio en el tablero: el cuadro quieto de su hoja, con su color */
+function BoardPortrait({ character, color }: { character: string; color: string }) {
+  const canvas = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    let cancelled = false
+    loadPlayerSheet(character, color)
+      .then((sheet) => {
+        const ctx = canvas.current?.getContext('2d')
+        if (!ctx || cancelled) return
+        ctx.clearRect(0, 0, PREVIEW_WIDTH, FRAME_HEIGHT)
+        ctx.imageSmoothingQuality = 'high'
+        ctx.drawImage(sheet, 0, 0, FRAME_WIDTH, FRAME_HEIGHT, 0, 0, PREVIEW_WIDTH, FRAME_HEIGHT)
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [character, color])
+  return <canvas ref={canvas} className="game-board-portrait" width={PREVIEW_WIDTH} height={FRAME_HEIGHT} aria-hidden="true" />
+}
+
 /** Fila del tablero */
 interface BoardRow {
   id: string
@@ -119,6 +140,8 @@ export default function GameScreen({ accountId, character, color, name, net, men
   boardRef.current = board
   const [boardRows, setBoardRows] = useState<BoardRow[]>([])
   const [myStats, setMyStats] = useState<[string, string][]>([])
+  /** Personaje y color propios (en red pueden no ser los del menú): para su retrato en el tablero */
+  const [myLook, setMyLook] = useState<{ character: string; color: string } | null>(null)
   const bigMapRef = useRef<HTMLCanvasElement>(null)
   /** En red, el invitado avisa cuando abre o cierra un menú (para la pausa compartida) */
   const sendMenuRef = useRef<(open: boolean) => void>(() => undefined)
@@ -613,6 +636,7 @@ export default function GameScreen({ accountId, character, color, name, net, men
             drawBigMap(bctx, game, w, h, dpr)
           }
           setMyStats(playerStats(game.player))
+          setMyLook((look) => (look?.character === game.player.character && look.color === game.player.color ? look : { character: game.player.character, color: game.player.color }))
           const span = Math.min(game.clock, DPS_WINDOW)
           setBoardRows(
             game.players.map((q) => {
@@ -756,7 +780,12 @@ export default function GameScreen({ accountId, character, color, name, net, men
           <table className="game-board-stats game-board-me">
             <thead>
               <tr>
-                <th colSpan={2}>{CHARACTERS.find((c) => c.id === character)?.name ?? name}</th>
+                <th colSpan={2}>
+                  <div className="game-board-hero">
+                    {myLook && <BoardPortrait character={myLook.character} color={myLook.color} />}
+                    <span>{CHARACTERS.find((c) => c.id === (myLook?.character ?? character))?.name ?? name}</span>
+                  </div>
+                </th>
               </tr>
             </thead>
             <tbody>

@@ -497,3 +497,5 @@ img { -webkit-user-drag: none; }
 .game-board-side .game-board-stats { min-width: 0; width: 100%; }
 .game-board-me th { text-align: left; }
 .game-board-map { flex: 1; min-width: 0; height: 100%; }
+.game-board-hero { display: flex; align-items: center; gap: 12px; font: 600 16px var(--serif); letter-spacing: 0.1em; text-transform: uppercase; color: #f6ead0; }
+.game-board-portrait { width: 62px; height: 84px; flex: none; }
