@@ -336,24 +336,24 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
 
   // Jugador: barra de vida y sprite (solo camina; las armas se dibujan aparte)
   const p = game.player
-  const barY = p.y + PLAYER_FEET - PLAYER_HEIGHT - 8
+  // El personaje y su barra se ajustan a la misma grilla de píxeles que la cámara: si no, tiemblan al caminar en diagonal
+  const px = camX + Math.round((p.x - game.camera.x) * dpr) / dpr
+  const py = camY + Math.round((p.y - game.camera.y) * dpr) / dpr
+  const barY = py + PLAYER_FEET - PLAYER_HEIGHT - 8
   ctx.fillStyle = '#263b2a'
-  ctx.fillRect(p.x - 26, barY, 52, 7)
+  ctx.fillRect(px - 26, barY, 52, 7)
   ctx.fillStyle = '#c9c1b4'
-  ctx.fillRect(p.x - 25, barY + 1, 50, 5)
+  ctx.fillRect(px - 25, barY + 1, 50, 5)
   const fill = (50 * p.health) / maxHealth(p)
   if (fill > 0) {
-    const g = ctx.createLinearGradient(p.x - 25, 0, p.x - 25 + fill, 0)
+    const g = ctx.createLinearGradient(px - 25, 0, px - 25 + fill, 0)
     g.addColorStop(0, '#218447')
     g.addColorStop(1, '#57c76f')
     ctx.fillStyle = g
-    ctx.fillRect(p.x - 25, barY + 1, fill, 5)
+    ctx.fillRect(px - 25, barY + 1, fill, 5)
   }
 
   if (!sprites.player) return
-  // Los pies se ajustan a la misma grilla de píxeles que la cámara: si no, el dibujo tiembla al caminar en diagonal
-  const px = camX + Math.round((p.x - game.camera.x) * dpr) / dpr
-  const py = camY + Math.round((p.y - game.camera.y) * dpr) / dpr
   const frame = p.moving ? 1 + (Math.floor(game.clock * WALK_FPS) % WALK_FRAMES) : 0
   ctx.save()
   ctx.translate(px, py + PLAYER_FEET)

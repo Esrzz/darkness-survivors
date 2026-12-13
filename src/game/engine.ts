@@ -379,11 +379,20 @@ function incomingDamage(game: Game): Map<Enemy, number> {
     }
   }
   for (const k of game.kunais) {
-    for (const enemy of along(k.x, k.y, k.angle, k.left, KUNAI.radius, k.hit)) add(enemy, k.damage)
+    // De ida, si todavía no tocó a nadie, va a girar poco después del primero que cruce
+    let range = k.left
+    if (k.phase === 'out' && !k.hit.length) {
+      for (const enemy of game.enemies) {
+        const ahead = (enemy.x - k.x) * Math.cos(k.angle) + (enemy.y - k.y) * Math.sin(k.angle)
+        const aside = Math.abs((enemy.y - k.y) * Math.cos(k.angle) - (enemy.x - k.x) * Math.sin(k.angle))
+        if (enemy.hp > 0 && ahead >= 0 && aside <= ENEMY_RADIUS + KUNAI.radius - PREDICT_SLACK) range = Math.min(range, ahead + KUNAI.overshoot)
+      }
+    }
+    for (const enemy of along(k.x, k.y, k.angle, range, KUNAI.radius, k.hit)) add(enemy, k.damage)
     if (k.phase !== 'out') continue
     // La vuelta: desde donde va a girar, hacia donde está el jugador
-    const x = k.x + Math.cos(k.angle) * k.left
-    const y = k.y + Math.sin(k.angle) * k.left
+    const x = k.x + Math.cos(k.angle) * range
+    const y = k.y + Math.sin(k.angle) * range
     const dx = p.x - x
     const dy = p.y + SLASH.originY - y
     for (const enemy of along(x, y, Math.atan2(dy, dx), Math.hypot(dx, dy) + KUNAI.beyond, KUNAI.radius, [])) add(enemy, k.damage)
@@ -468,11 +477,17 @@ function updateKunais(game: Game, dt: number): void {
     k.x += Math.cos(k.angle) * move
     k.y += Math.sin(k.angle) * move
     k.left -= move
+    const firstHit = k.phase === 'out' && !k.hit.length
     for (const enemy of game.enemies) {
       if (enemy.hp <= 0 || k.hit.includes(enemy)) continue
       if (Math.hypot(enemy.x - k.x, enemy.y - k.y) <= ENEMY_RADIUS + KUNAI.radius) {
         enemy.hp -= k.damage
         k.hit.push(enemy)
+        // El primer enemigo que toca marca dónde da la vuelta
+        if (firstHit) {
+          const ahead = (enemy.x - k.x) * Math.cos(k.angle) + (enemy.y - k.y) * Math.sin(k.angle)
+          k.left = Math.min(k.left, ahead + KUNAI.overshoot)
+        }
       }
     }
     if (k.left <= 0 && k.phase === 'out') {

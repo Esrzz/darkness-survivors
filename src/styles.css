@@ -263,13 +263,14 @@ img { -webkit-user-drag: none; }
   position: relative; z-index: 1; width: 100%; height: 100vh; min-height: 420px;
   overflow: hidden; background: #f4f1e9; cursor: crosshair; touch-action: none;
 }
-.game-hud { position: absolute; z-index: 3; top: 16px; left: 50%; display: flex; align-items: center; gap: 10px; transform: translateX(-50%); color: #342c26; font: 12px var(--serif); }
-.game-timer { position: absolute; z-index: 3; top: 40px; left: 50%; transform: translateX(-50%); color: #342c26; font: 700 18px var(--serif); letter-spacing: 0.06em; text-shadow: 0 1px 0 #f4f1e9; pointer-events: none; font-variant-numeric: tabular-nums; }
-.game-health-track { width: min(220px, 42vw); height: 12px; overflow: hidden; border: 1px solid #344b37; background: #c9c1b4; }
-.game-xp-track { position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; height: 8px; overflow: hidden; border-top: 1px solid #2d3a6b; background: #c9c1b4; pointer-events: none; }
+.game-timer { position: absolute; z-index: 3; top: 16px; left: 50%; transform: translateX(-50%); color: #342c26; font: 700 18px var(--serif); letter-spacing: 0.06em; text-shadow: 0 1px 0 #f4f1e9; pointer-events: none; font-variant-numeric: tabular-nums; }
+/* La zona que responde al mouse es más alta que la barra, para que no haga falta apuntarle justo */
+.game-xp { position: absolute; z-index: 4; left: 0; right: 0; top: 0; height: 14px; }
+.game-xp-track { height: 8px; overflow: hidden; border-bottom: 1px solid #2d3a6b; background: #c9c1b4; }
+.game-xp-text { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); padding: 1px 8px; border: 1px solid #2d3a6b; background: #f4f1e9; color: #241c18; font: 13px var(--serif); white-space: nowrap; font-variant-numeric: tabular-nums; visibility: hidden; pointer-events: none; }
+.game-xp:hover .game-xp-text { visibility: visible; }
 .game-xp-fill { display: block; height: 100%; background: linear-gradient(90deg, #3d4a8a, #8fa0e0); transition: width 120ms linear; }
 .game-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
-.game-health-fill { display: block; height: 100%; background: linear-gradient(90deg, #218447, #57c76f); transition: width 120ms linear; }
 .game-identity { position: absolute; z-index: 2; top: 0; left: 0; width: 0; height: 0; pointer-events: none; will-change: transform; }
 .game-player-identity { position: absolute; left: 0; bottom: 55px; display: flex; align-items: center; width: max-content; max-width: 240px; transform: translateX(-50%); color: #241c18; font: 13px var(--serif); text-shadow: 0 1px 2px #fff, 0 0 5px #fff; }
 .game-player-identity span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -298,7 +299,6 @@ img { -webkit-user-drag: none; }
 .game-choice .game-choice-text { margin-top: 6px; font: 15.5px/1.35 var(--body); letter-spacing: 0; text-transform: none; text-align: left; color: var(--text); opacity: 0.85; }
 @media (max-width: 600px) {
   .game-field { height: 100dvh; }
-  .game-hud { top: 58px; }
   .game-timer { top: 56px; left: auto; right: 10px; transform: none; }
   .game-slots { --slot: 30px; top: 84px; left: 8px; }
 }

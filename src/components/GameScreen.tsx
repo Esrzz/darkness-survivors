@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { createGame, devAdvance, devLevelUp, maxHealth, resizeGame, step, xpForNext, type Game } from '../game/engine'
+import { createGame, devAdvance, devLevelUp, resizeGame, step, xpForNext, type Game } from '../game/engine'
 import { createSprites, draw } from '../game/render'
 import { loadPlayerSheet } from '../game/sprite'
 import { applyChoice, type Choice } from '../game/upgrades'
@@ -18,8 +18,8 @@ const MAX_DT = 0.05
 export default function GameScreen({ character, color, name, onExit }: Props) {
   const fieldRef = useRef<HTMLElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const healthRef = useRef<HTMLDivElement>(null)
   const xpRef = useRef<HTMLDivElement>(null)
+  const xpTextRef = useRef<HTMLSpanElement>(null)
   const timerRef = useRef<HTMLDivElement>(null)
   const identityRef = useRef<HTMLDivElement>(null)
   const gameRef = useRef<Game | null>(null)
@@ -34,11 +34,11 @@ export default function GameScreen({ character, color, name, onExit }: Props) {
   useEffect(() => {
     const field = fieldRef.current
     const canvas = canvasRef.current
-    const healthFill = healthRef.current
     const xpFill = xpRef.current
+    const xpText = xpTextRef.current
     const identity = identityRef.current
     const timerLabel = timerRef.current
-    if (!field || !canvas || !healthFill || !xpFill || !identity || !timerLabel) return
+    if (!field || !canvas || !xpFill || !xpText || !identity || !timerLabel) return
     const ctx = canvas.getContext('2d', { alpha: false })
     if (!ctx) return
 
@@ -55,8 +55,7 @@ export default function GameScreen({ character, color, name, onExit }: Props) {
       sprites.player = sheet
       redraw()
     })
-    let shownHealth = -1
-    let shownXp = -1
+    let shownXp = ''
     let shownSeconds = -1
     let shownX = NaN
     let shownY = NaN
@@ -176,20 +175,17 @@ export default function GameScreen({ character, color, name, onExit }: Props) {
           shownY = screenY
           identity.style.transform = `translate3d(${screenX}px, ${screenY}px, 0)`
         }
-        const healthShare = p.health / maxHealth(p)
-        if (healthShare !== shownHealth) {
-          shownHealth = healthShare
-          healthFill.style.width = `${healthShare * 100}%`
-        }
         const seconds = Math.floor(game.clock)
         if (seconds !== shownSeconds) {
           shownSeconds = seconds
           timerLabel.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
         }
-        const xpShare = p.xp / xpForNext(p.level)
-        if (xpShare !== shownXp) {
-          shownXp = xpShare
-          xpFill.style.width = `${xpShare * 100}%`
+        const next = xpForNext(p.level)
+        const xp = `${Math.floor(p.xp)} / ${next}`
+        if (xp !== shownXp) {
+          shownXp = xp
+          xpFill.style.width = `${(p.xp / next) * 100}%`
+          xpText.textContent = xp
         }
       }
       frame = requestAnimationFrame(tick)
@@ -225,17 +221,14 @@ export default function GameScreen({ character, color, name, onExit }: Props) {
   return (
     <main ref={fieldRef} className="game-field" aria-label="Campo de juego">
       <canvas ref={canvasRef} className="game-canvas" onPointerDown={moveTo} />
-      <div className="game-hud" aria-label="Vida del jugador">
-        <span>Vida</span>
-        <div className="game-health-track">
-          <div ref={healthRef} className="game-health-fill" style={{ width: '100%' }} />
+      <div className="game-xp" aria-label="Experiencia del jugador">
+        <div className="game-xp-track">
+          <div ref={xpRef} className="game-xp-fill" style={{ width: '0%' }} />
         </div>
+        <span ref={xpTextRef} className="game-xp-text" />
       </div>
       <div ref={timerRef} className="game-timer" aria-label="Tiempo de partida">0:00</div>
       <GameSlots weapons={slots.weapons} passives={slots.passives} />
-      <div className="game-xp-track" aria-label="Experiencia del jugador">
-        <div ref={xpRef} className="game-xp-fill" style={{ width: '0%' }} />
-      </div>
       <div ref={identityRef} className="game-identity">
         <div className="game-player-identity">
           <span>{name}</span>
