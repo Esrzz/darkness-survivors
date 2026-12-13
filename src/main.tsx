@@ -6,6 +6,9 @@ import '@fontsource/cinzel/latin-700.css'
 import '@fontsource/crimson-pro/latin-400.css'
 import '@fontsource/crimson-pro/latin-600.css'
 import './styles.css'
+import { installAudio } from './lib/audio'
+
+installAudio()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

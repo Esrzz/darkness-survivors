@@ -4,6 +4,7 @@ import { getSettings, useSettings } from '../lib/settingsStore'
 import { createSprites, draw, drawMinimap } from '../game/render'
 import { COLOR_UNLOCK_LEVEL, discoverEnemies, unlockNextColor } from '../lib/progress'
 import { COLORS } from '../lib/color'
+import { playMusic, playSound, preloadSounds } from '../lib/audio'
 import { loadPlayerSheet } from '../game/sprite'
 import { applyChoice, type Choice } from '../game/upgrades'
 import GameSlots, { slotsOf, type Slots } from './GameSlots'
@@ -85,6 +86,8 @@ export default function GameScreen({ accountId, character, color, name, onExit }
     let shownRevision = 0
     let shownSeen = 0
     let colorUnlocked = false
+    preloadSounds()
+    playMusic('pradera')
     let shownSeconds = -1
     let shownX = NaN
     let shownY = NaN
@@ -110,6 +113,7 @@ export default function GameScreen({ accountId, character, color, name, onExit }
     const pause = () => {
       if (game.over || game.choices || pausedRef.current) return
       pausedRef.current = true
+      playSound('pausa')
       keys.clear()
       game.target = null
       setPaused(true)
@@ -215,6 +219,12 @@ export default function GameScreen({ accountId, character, color, name, onExit }
         }
       }
 
+      // Sonidos que dejó el motor en este cuadro
+      if (game.sounds.length) {
+        for (const id of game.sounds) playSound(id)
+        game.sounds.length = 0
+      }
+
       if (game.choices !== shownChoices) {
         shownChoices = game.choices
         if (shownChoices) {
@@ -240,7 +250,10 @@ export default function GameScreen({ accountId, character, color, name, onExit }
         colorUnlocked = true
         const unlocked = unlockNextColor(accountId, character)
         const label = COLORS.find((c) => c.id === unlocked)?.label
-        if (label) setNotice(`Nuevo color desbloqueado: ${label}`)
+        if (label) {
+          setNotice(`Nuevo color desbloqueado: ${label}`)
+          playSound('logro')
+        }
       }
 
       if (dirty) {

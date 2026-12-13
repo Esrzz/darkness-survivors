@@ -1,0 +1,213 @@
+/**
+ * Sonido del juego. Los efectos van con Web Audio (se decodifican una vez y se pueden superponer muchos); la música,
+ * con un <audio> en bucle. El volumen sale de Configuración → Sonido (música y efectos) y se aplica al instante.
+ *
+ * Para sumar un sonido: dejar el archivo en public/sfx/ (o public/music/) con el nombre que figura acá. Si un archivo
+ * todavía no existe, ese sonido simplemente no suena (se intenta cargar una sola vez). Para tener variantes de un mismo
+ * sonido (que no canse cuando se repite), agregar más archivos a su lista: se elige uno al azar cada vez.
+ */
+import { getSettings, subscribeSettings } from './settingsStore'
+
+export type SoundId =
+  // Armas
+  | 'espada'
+  | 'arco'
+  | 'kunai'
+  | 'rayo'
+  | 'sigilo'
+  | 'sigilo-pulso'
+  | 'critico'
+  // Enemigos
+  | 'golpe'
+  | 'cuervo-muere'
+  | 'zombi-muere'
+  | 'oleada'
+  // Jugador
+  | 'jugador-herido'
+  | 'derrota'
+  // Progreso
+  | 'gema'
+  | 'nivel'
+  | 'elegir'
+  | 'mejora'
+  | 'cofre'
+  | 'logro'
+  // Interfaz
+  | 'boton-hover'
+  | 'boton-clic'
+  | 'pausa'
+
+export type MusicId = 'menu' | 'pradera'
+
+interface SoundDef {
+  /** Archivos en public/sfx/; con varios, se elige uno al azar */
+  files: string[]
+  /** Volumen propio de este sonido (0 a 1), antes del volumen de efectos */
+  volume: number
+  /** Segundos mínimos entre dos veces seguidas (los que pueden pasar cientos de veces por segundo) */
+  gap?: number
+  /** Cuántos de este sonido pueden estar sonando a la vez */
+  voices?: number
+  /** Variación de tono al azar (0.05 = ±5 %): hace que los repetidos no suenen idénticos */
+  pitch?: number
+}
+
+const sfx = (name: string) => [`/sfx/${name}.ogg`]
+
+export const SOUNDS: Record<SoundId, SoundDef> = {
+  espada: { files: sfx('espada'), volume: 0.6, gap: 0.05, pitch: 0.06 },
+  arco: { files: sfx('arco'), volume: 0.55, gap: 0.05, pitch: 0.05 },
+  kunai: { files: sfx('kunai'), volume: 0.45, gap: 0.06, pitch: 0.08 },
+  rayo: { files: sfx('rayo'), volume: 0.6, gap: 0.08, voices: 3 },
+  sigilo: { files: sfx('sigilo'), volume: 0.55 },
+  'sigilo-pulso': { files: sfx('sigilo-pulso'), volume: 0.3, gap: 0.2 },
+  critico: { files: sfx('critico'), volume: 0.5, gap: 0.06, pitch: 0.05 },
+  golpe: { files: sfx('golpe'), volume: 0.35, gap: 0.045, voices: 4, pitch: 0.1 },
+  'cuervo-muere': { files: sfx('cuervo-muere'), volume: 0.35, gap: 0.06, voices: 3, pitch: 0.1 },
+  'zombi-muere': { files: sfx('zombi-muere'), volume: 0.45, gap: 0.08, voices: 3, pitch: 0.08 },
+  oleada: { files: sfx('oleada'), volume: 0.7 },
+  'jugador-herido': { files: sfx('jugador-herido'), volume: 0.6, gap: 0.25 },
+  derrota: { files: sfx('derrota'), volume: 0.8 },
+  gema: { files: sfx('gema'), volume: 0.3, gap: 0.035, voices: 4, pitch: 0.08 },
+  nivel: { files: sfx('nivel'), volume: 0.7 },
+  elegir: { files: sfx('elegir'), volume: 0.6 },
+  mejora: { files: sfx('mejora'), volume: 0.5 },
+  cofre: { files: sfx('cofre'), volume: 0.7 },
+  logro: { files: sfx('logro'), volume: 0.8 },
+  'boton-hover': { files: sfx('boton-hover'), volume: 0.25, gap: 0.04 },
+  'boton-clic': { files: sfx('boton-clic'), volume: 0.5, gap: 0.04 },
+  pausa: { files: sfx('pausa'), volume: 0.5 },
+}
+
+export const MUSIC: Record<MusicId, string> = {
+  menu: '/music/menu.ogg',
+  pradera: '/music/pradera.ogg',
+}
+
+// ---------- Efectos ----------
+
+let context: AudioContext | null = null
+let effectsGain: GainNode | null = null
+/** Archivo → sonido decodificado (null si no existe o no se pudo decodificar; no se reintenta) */
+const buffers = new Map<string, AudioBuffer | null>()
+const loading = new Map<string, Promise<void>>()
+const lastPlayed = new Map<SoundId, number>()
+const playing = new Map<SoundId, number>()
+
+function ensureContext(): AudioContext | null {
+  if (context) return context
+  const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+  if (!Ctor) return null
+  context = new Ctor()
+  effectsGain = context.createGain()
+  effectsGain.connect(context.destination)
+  applyVolumes()
+  return context
+}
+
+function load(file: string): Promise<void> {
+  const ctx = ensureContext()
+  if (!ctx || buffers.has(file)) return Promise.resolve()
+  let pending = loading.get(file)
+  if (!pending) {
+    pending = fetch(file)
+      .then((res) => (res.ok ? res.arrayBuffer() : Promise.reject(new Error(String(res.status)))))
+      .then((data) => ctx.decodeAudioData(data))
+      .then((buffer) => void buffers.set(file, buffer))
+      .catch(() => void buffers.set(file, null))
+      .finally(() => loading.delete(file))
+    loading.set(file, pending)
+  }
+  return pending
+}
+
+/** Descarga y decodifica de antemano (al empezar la partida), para que el primer disparo ya suene. */
+export function preloadSounds(ids: SoundId[] = Object.keys(SOUNDS) as SoundId[]): void {
+  for (const id of ids) for (const file of SOUNDS[id].files) void load(file)
+}
+
+/** Reproduce un efecto. Si todavía no cargó, lo carga y esta vez no suena (para no sonar tarde). */
+export function playSound(id: SoundId): void {
+  const ctx = ensureContext()
+  const def = SOUNDS[id]
+  if (!ctx || !effectsGain || !def || getSettings().audio.effects <= 0) return
+  const now = ctx.currentTime
+  if (def.gap && now - (lastPlayed.get(id) ?? -Infinity) < def.gap) return
+  if ((playing.get(id) ?? 0) >= (def.voices ?? 6)) return
+  const file = def.files[Math.floor(Math.random() * def.files.length)]
+  const buffer = buffers.get(file)
+  if (buffer === undefined) {
+    void load(file)
+    return
+  }
+  if (!buffer) return
+  lastPlayed.set(id, now)
+  const source = ctx.createBufferSource()
+  source.buffer = buffer
+  if (def.pitch) source.playbackRate.value = 1 + (Math.random() * 2 - 1) * def.pitch
+  const gain = ctx.createGain()
+  gain.gain.value = def.volume
+  source.connect(gain).connect(effectsGain)
+  playing.set(id, (playing.get(id) ?? 0) + 1)
+  source.onended = () => playing.set(id, Math.max(0, (playing.get(id) ?? 1) - 1))
+  source.start()
+}
+
+// ---------- Música ----------
+
+let music: HTMLAudioElement | null = null
+let musicId: MusicId | null = null
+/** Pistas que no existen (no se reintentan) */
+const missingMusic = new Set<MusicId>()
+
+/** Cambia la música (null la apaga). Si ya suena esa pista, no la reinicia. */
+export function playMusic(id: MusicId | null): void {
+  if (id === musicId) return
+  musicId = id
+  music?.pause()
+  music = null
+  if (!id || missingMusic.has(id)) return
+  const audio = new Audio(MUSIC[id])
+  audio.loop = true
+  audio.preload = 'auto'
+  audio.onerror = () => {
+    missingMusic.add(id)
+    if (music === audio) music = null
+  }
+  music = audio
+  applyVolumes()
+  // Sin un clic o una tecla antes, el navegador no deja sonar: se vuelve a intentar con el primer gesto (ver `unlockAudio`)
+  audio.play().catch(() => undefined)
+}
+
+// ---------- Volumen y desbloqueo ----------
+
+function applyVolumes(): void {
+  const { music: musicVolume, effects } = getSettings().audio
+  if (effectsGain) effectsGain.gain.value = effects / 100
+  if (music) music.volume = Math.min(1, musicVolume / 100)
+}
+subscribeSettings(applyVolumes)
+
+/**
+ * Los navegadores no dejan sonar nada hasta que la persona hace clic o toca una tecla. Esto se engancha una vez (desde
+ * main.tsx): con el primer gesto se activa el audio y arranca la música que estaba pedida. También pone el sonido de los
+ * botones de toda la interfaz (pasar el mouse y hacer clic).
+ */
+export function installAudio(): void {
+  const unlock = () => {
+    const ctx = ensureContext()
+    if (ctx && ctx.state === 'suspended') void ctx.resume()
+    if (music?.paused) music.play().catch(() => undefined)
+  }
+  window.addEventListener('pointerdown', unlock, true)
+  window.addEventListener('keydown', unlock, true)
+  document.addEventListener('click', (event) => {
+    if ((event.target as Element | null)?.closest?.('button:not(:disabled)')) playSound('boton-clic')
+  }, true)
+  document.addEventListener('pointerover', (event) => {
+    const button = (event.target as Element | null)?.closest?.('button:not(:disabled)')
+    const from = (event.relatedTarget as Element | null)?.closest?.('button')
+    if (button && button !== from) playSound('boton-hover')
+  }, true)
+}

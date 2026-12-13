@@ -33,3 +33,35 @@ npm run worker:deploy  # arma el juego y lo publica en Cloudflare (la primera ve
 - `src/components/`: pantallas (login, inicio, encabezado, contraseña, fondo).
 - `src/lib/`: `auth.ts` (sesión), `members.ts` (perfiles de Gaming Zone), `password.ts`, `profile.ts`.
 - `public/ui/menu/`: catedral, ilustración de Survivors y marco de hierro.
+
+## Sonidos
+
+Los efectos van en `public/sfx/` y la música en `public/music/`, en `.ogg`. Si falta un archivo, ese sonido no suena (no
+rompe nada). El volumen de cada uno, cuánto se puede repetir y las variantes se ajustan en `src/lib/audio.ts`.
+
+| Archivo | Cuándo suena |
+| --- | --- |
+| `sfx/espada.ogg` | Tajo de la espada |
+| `sfx/arco.ogg` | Disparo del arco |
+| `sfx/kunai.ogg` | Sale un kunai |
+| `sfx/rayo.ogg` | El rayo toca el suelo |
+| `sfx/sigilo.ogg` | Se lanza el sigilo |
+| `sfx/sigilo-pulso.ogg` | Cada golpe del sigilo después del primero |
+| `sfx/critico.ogg` | Golpe crítico |
+| `sfx/golpe.ogg` | Un enemigo recibe un golpe |
+| `sfx/cuervo-muere.ogg` | Muere un cuervo |
+| `sfx/zombi-muere.ogg` | Muere un zombi |
+| `sfx/oleada.ogg` | Llega una bandada de cuervos |
+| `sfx/jugador-herido.ogg` | El jugador recibe daño |
+| `sfx/derrota.ogg` | Fin de la partida |
+| `sfx/gema.ogg` | Recoger una gema |
+| `sfx/nivel.ogg` | Subir de nivel |
+| `sfx/elegir.ogg` | Elegir una mejora |
+| `sfx/mejora.ogg` | Destello de arma nueva o mejorada |
+| `sfx/cofre.ogg` | Tocar un signo de pregunta |
+| `sfx/logro.ogg` | Color desbloqueado |
+| `sfx/boton-hover.ogg` | Pasar el mouse por un botón |
+| `sfx/boton-clic.ogg` | Clic en un botón |
+| `sfx/pausa.ogg` | Pausa |
+| `music/menu.ogg` | Música del menú (en bucle) |
+| `music/pradera.ogg` | Música de la pradera (en bucle) |

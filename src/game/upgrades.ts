@@ -1,6 +1,7 @@
 // Mejoras que se eligen al subir de nivel: armas (nuevas o subir una que ya se tiene) y pasivas.
 // Para agregar otra arma o pasiva: su entrada en WEAPONS / PASSIVES y el efecto donde se usa.
 import type { Game } from './engine'
+import { sound } from './sound'
 import { createWeapon, arcoStats, kunaiStats, rayoStats, sigiloStats, slashStats, type WeaponId } from './weapons'
 
 export type PassiveId = 'reloj' | 'guantelete' | 'botas' | 'iman' | 'corazon' | 'lente' | 'pluma' | 'biblia'
@@ -214,6 +215,7 @@ export function applyChoice(game: Game, index: number): void {
     else p.weapons.push(createWeapon(choice.id as WeaponId))
     // Destello: el anillo de luz y el arma que sube sobre el jugador (se dibuja en render.ts)
     game.flashes.push({ weapon: choice.id as WeaponId, at: game.clock })
+    sound(game, 'mejora')
   } else {
     const owned = p.passives.find((x) => x.id === choice.id)
     if (owned) owned.level = choice.level
@@ -221,6 +223,7 @@ export function applyChoice(game: Game, index: number): void {
     // Amuleto del enamorado: además de subir el máximo, cura lo que sumó (si no, la barra quedaría más vacía que antes)
     if (choice.id === 'corazon') p.health += HEALTH_PER_LEVEL
   }
+  sound(game, 'elegir')
   game.choices = null
   game.pendingLevels--
   offerChoices(game)

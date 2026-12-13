@@ -3,6 +3,8 @@
 import { offerChoices, passiveBonus, WEAPONS, type Choice, type Passive } from './upgrades'
 import { growthAt, statsOf } from './characters'
 import { MAP_RULES } from './maps'
+import type { SoundId } from '../lib/audio'
+import { sound } from './sound'
 import { createWeapon, KNOCKBACK, ARCO, arcoStats, KUNAI, kunaiStats, LEVEL_FLASH_TIME, RAYO_DELAY, RAYO_TIME, rayoStats, sigilHits, SIGILO, sigiloStats, SLASH, slashHits, slashStats, SWING_DELAY, type Kunai, type LevelFlash, type Strike, type Weapon } from './weapons'
 
 /** Velocidad base del jugador (la pasiva Botas la multiplica) */
@@ -219,6 +221,8 @@ export interface Game {
   revision: number
   /** Probabilidad de crítico de este paso (sale del personaje y su nivel) */
   crit: number
+  /** Sonidos que pasaron en este paso: la pantalla los reproduce y vacía la lista (el motor no toca el audio) */
+  sounds: SoundId[]
   over: boolean
   rng: () => number
 }
@@ -250,6 +254,7 @@ export function createGame(width: number, height: number, rng: () => number = Ma
     seen: new Set(),
     revision: 0,
     crit: 0,
+    sounds: [],
     over: false,
     rng,
   }
@@ -288,6 +293,7 @@ function openChest(game: Game): void {
   else p.weapons.push(createWeapon(id))
   game.flashes.push({ weapon: id, at: game.clock })
   game.revision++
+  sound(game, 'cofre')
 }
 
 /**
@@ -295,8 +301,10 @@ function openChest(game: Game): void {
  * (no hace falta que venga normalizada). Devuelve el daño hecho.
  */
 function hurt(game: Game, enemy: Enemy, damage: number, dirX: number, dirY: number, knock: number): number {
-  const dealt = game.crit > 0 && game.rng() < game.crit ? damage * CRIT_MULTIPLIER : damage
+  const crit = game.crit > 0 && game.rng() < game.crit
+  const dealt = crit ? damage * CRIT_MULTIPLIER : damage
   enemy.hp -= dealt
+  sound(game, crit ? 'critico' : 'golpe')
   enemy.hurtAt = game.clock
   const length = Math.hypot(dirX, dirY)
   if (knock > 0 && length > 0) {
@@ -361,6 +369,7 @@ function addEnemy(game: Game, kind: EnemyKind, x: number, y: number): void {
 
 /** Oleada: una bandada de cuervos aparece junta, repartida a lo largo de un borde de la pantalla, por afuera. */
 function spawnWave(game: Game, number: number): void {
+  sound(game, 'oleada')
   const count = WAVE_BASE + WAVE_GROWTH * (number - 1)
   const { x: cx, y: cy } = game.camera
   const first = Math.floor(game.rng() * 4)
@@ -396,6 +405,8 @@ function reap(game: Game): void {
     else {
       game.gems.push({ x: enemy.x, y: enemy.y, value: GEM_VALUE })
       game.dying.push({ kind: enemy.kind, x: enemy.x, y: enemy.y, phase: enemy.phase, at: game.clock })
+      if (enemy.kind === 'cuervo') sound(game, 'cuervo-muere')
+      else if (enemy.kind === 'zombie') sound(game, 'zombi-muere')
     }
   }
   enemies.length = kept
@@ -429,6 +440,7 @@ function updateSwings(game: Game): void {
     for (const swing of weapon.swings) {
       if (swing.done || game.clock < swing.at) continue
       swing.done = true
+      sound(game, 'espada')
       const x = p.x + SLASH.originX * swing.facing
       const y = p.y + SLASH.originY
       for (const enemy of game.enemies) {
@@ -446,6 +458,7 @@ function castSigil(game: Game, weapon: Weapon, bonus: Bonus): boolean {
   weapon.cooldown += stats.interval * bonus.cooldown
   weapon.firedAt = game.clock
   weapon.sigil = { at: game.clock, damage: stats.damage * bonus.damage, radius: stats.radius * bonus.size, ticks: 0 }
+  sound(game, 'sigilo')
   return true
 }
 
@@ -458,6 +471,7 @@ function updateSigils(game: Game): void {
     const age = game.clock - sigil.at
     if (sigil.ticks * SIGILO.tick < SIGILO.duration && age >= sigil.ticks * SIGILO.tick) {
       sigil.ticks++
+      if (sigil.ticks > 1) sound(game, 'sigilo-pulso')
       for (const enemy of game.enemies) {
         if (sigilHits(enemy.x - p.x, enemy.y - p.y, sigil.radius, ENEMY_RADIUS)) hurt(game, enemy, sigil.damage, enemy.x - p.x, enemy.y - p.y - SIGILO.offsetY, KNOCKBACK.sigilo)
       }
@@ -477,6 +491,7 @@ function fireArco(game: Game, weapon: Weapon, bonus: Bonus): boolean {
   weapon.firedAt = game.clock
   const base = Math.atan2(target.y - (p.y + SLASH.originY), target.x - p.x)
   const count = stats.count + 2 * bonus.extra // el Lente suma una flecha a cada costado por nivel
+  sound(game, 'arco')
   for (let i = 0; i < count; i++) {
     const angle = base + (i - (count - 1) / 2) * ARCO.spread
     game.projectiles.push({
@@ -636,6 +651,7 @@ function launchKunais(game: Game): void {
       const target = pickVisibleTarget(game) ?? q.target
       const dx = target.x - x
       const dy = target.y - y
+      sound(game, 'kunai')
       game.kunais.push({ x, y, angle: Math.atan2(dy, dx), speed: q.speed, damage: q.damage, phase: 'out', left: Math.hypot(dx, dy) + KUNAI.overshoot, hit: [] })
     }
     weapon.queue = waiting
@@ -700,6 +716,7 @@ function updateStrikes(game: Game): void {
   for (const s of list) {
     if (!s.hit && game.clock - s.at >= RAYO_DELAY) {
       s.hit = true
+      sound(game, 'rayo')
       for (const enemy of game.enemies) {
         if (Math.hypot(enemy.x - s.x, enemy.y - s.y) <= s.radius + ENEMY_RADIUS) hurt(game, enemy, s.damage, enemy.x - s.x, enemy.y - s.y, KNOCKBACK.rayo)
       }
@@ -756,6 +773,7 @@ function gainXp(game: Game, amount: number): void {
     p.xp -= xpForNext(p.level)
     p.level++
     game.pendingLevels++
+    sound(game, 'nivel')
     // Lo que el personaje gana de vida por nivel también cura (si no, la barra quedaría más vacía que antes)
     p.health += statsOf(p.character).growth.health ?? 0
   }
@@ -859,6 +877,7 @@ export function step(game: Game, dx: number, dy: number, dt: number): void {
     } else if (e.hitCooldown <= 0) {
       p.health = Math.max(0, p.health - ENEMY_DAMAGE)
       p.hurtAt = game.clock
+      sound(game, 'jugador-herido')
       e.hitCooldown = ENEMY_HIT_INTERVAL
     }
   }
@@ -887,6 +906,7 @@ export function step(game: Game, dx: number, dy: number, dt: number): void {
     const distance = Math.hypot(gx, gy)
     if (distance <= GEM_PICKUP) {
       gainXp(game, gem.value)
+      sound(game, 'gema')
       continue
     }
     if (distance <= GEM_MAGNET * bonus.magnet) {
@@ -910,6 +930,7 @@ export function step(game: Game, dx: number, dy: number, dt: number): void {
 
   if (p.health <= 0) {
     game.over = true
+    sound(game, 'derrota')
     game.target = null
   }
 }

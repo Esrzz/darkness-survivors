@@ -16,6 +16,7 @@ import { readColor, storeColor } from './lib/color'
 import { unlockedColors } from './lib/progress'
 import { useMembers } from './lib/members'
 import { pwHasPassword } from './lib/password'
+import { playMusic } from './lib/audio'
 
 export default function App() {
   const [token, setToken] = useState<string | null>(() => readToken())
@@ -42,6 +43,11 @@ export default function App() {
   // Si la cuenta todavía no eligió color, se usa el del personaje por defecto
   // (y si el color guardado no está desbloqueado para este personaje, también)
   const activeColor = color && session && unlockedColors(session.id, character).includes(color) ? color : defaultColorOf(character)
+
+  // Música del menú fuera de la partida (la de la partida la pone GameScreen)
+  useEffect(() => {
+    if (!playing) playMusic('menu')
+  }, [playing])
 
   // Al volver de Discord
   useEffect(() => {
