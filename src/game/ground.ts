@@ -1,17 +1,33 @@
 import type { MapLook } from './maps'
 
 // Dibujo del suelo de un mapa: el mosaico repetido y los adornos. Solo se dibuja lo que cae en la pantalla.
+// El mosaico y cada adorno se escalan una sola vez al tamaño real de la pantalla y después se copian tal cual:
+// reescalar el suelo en cada cuadro hunde la cantidad de cuadros por segundo.
 
 export interface Ground {
   look: MapLook
   tile: HTMLImageElement
   atlas: HTMLImageElement
-  pattern: CanvasPattern | null
+  /** Píxeles de pantalla por píxel de juego */
+  dpr: number
+  /** El mosaico y los adornos ya escalados; null mientras cargan las imágenes */
+  scaledTile: HTMLCanvasElement | null
+  scaledDecorations: HTMLCanvasElement[] | null
 }
 
-export function createGround(look: MapLook): Ground {
+export function createGround(look: MapLook, dpr: number): Ground {
   const image = (src: string) => Object.assign(new Image(), { src })
-  return { look, tile: image(look.ground), atlas: image(look.atlas), pattern: null }
+  return { look, tile: image(look.ground), atlas: image(look.atlas), dpr, scaledTile: null, scaledDecorations: null }
+}
+
+function scaled(source: CanvasImageSource, sx: number, sy: number, sw: number, sh: number, width: number, height: number): HTMLCanvasElement {
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.round(width))
+  canvas.height = Math.max(1, Math.round(height))
+  const ctx = canvas.getContext('2d')!
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(source, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height)
+  return canvas
 }
 
 /** Número entre 0 y 1 que depende solo de la celda: así cada adorno queda siempre en el mismo lugar. */
@@ -23,29 +39,47 @@ function hash(x: number, y: number, salt: number): number {
 
 /** `x`, `y` son la esquina de la cámara; el contexto ya está en coordenadas del mapa. */
 export function drawGround(ctx: CanvasRenderingContext2D, ground: Ground, x: number, y: number, width: number, height: number): void {
-  const { look, tile, atlas } = ground
-  if (!ground.pattern && tile.complete && tile.naturalWidth) {
-    ground.pattern = ctx.createPattern(tile, 'repeat')
-    ground.pattern?.setTransform(new DOMMatrix().scale(look.tile / tile.naturalWidth))
+  const { look, tile, atlas, dpr } = ground
+  if (!ground.scaledTile && tile.complete && tile.naturalWidth) {
+    ground.scaledTile = scaled(tile, 0, 0, tile.naturalWidth, tile.naturalHeight, look.tile * dpr, look.tile * dpr)
   }
-  ctx.fillStyle = ground.pattern ?? look.color
-  ctx.fillRect(x, y, width, height)
-  if (!atlas.complete || !atlas.naturalWidth) return
+  // Todo se copia al mismo tamaño y en píxeles enteros: no hace falta suavizar
+  ctx.imageSmoothingEnabled = false
+  const ready = ground.scaledTile
+  if (ready) {
+    const size = ready.width / dpr
+    for (let tx = Math.floor(x / size) * size; tx < x + width; tx += size) {
+      for (let ty = Math.floor(y / size) * size; ty < y + height; ty += size) ctx.drawImage(ready, tx, ty, size, size)
+    }
+  } else {
+    ctx.fillStyle = look.color
+    ctx.fillRect(x, y, width, height)
+  }
+  if (!ground.scaledDecorations && atlas.complete && atlas.naturalWidth) {
+    ground.scaledDecorations = look.decorations.map(({ source: [sx, sy, sw, sh] }) => scaled(atlas, sx, sy, sw, sh, sw * look.scale * dpr, sh * look.scale * dpr))
+  }
+  const sprites = ground.scaledDecorations
+  if (!sprites) {
+    ctx.imageSmoothingEnabled = true
+    return
+  }
 
-  const { cell, density, decorations, scale } = look
+  const { cell, density, decorations } = look
   const total = decorations.reduce((sum, item) => sum + item.weight, 0)
   // Una celda de más a cada lado: un adorno puede asomar desde la de al lado
   for (let i = Math.floor(x / cell) - 1; i <= Math.floor((x + width) / cell) + 1; i++) {
     for (let j = Math.floor(y / cell) - 1; j <= Math.floor((y + height) / cell) + 1; j++) {
       if (hash(i, j, 1) >= density) continue
       let pick = hash(i, j, 2) * total
-      const item = decorations.find((candidate) => (pick -= candidate.weight) < 0) ?? decorations[0]
-      const [sx, sy, sw, sh] = item.source
-      const w = sw * scale
-      const h = sh * scale
-      const left = i * cell + hash(i, j, 3) * (cell - w)
-      const top = j * cell + hash(i, j, 4) * (cell - h)
-      ctx.drawImage(atlas, sx, sy, sw, sh, left, top, w, h)
+      const index = Math.max(0, decorations.findIndex((candidate) => (pick -= candidate.weight) < 0))
+      const sprite = sprites[index]
+      const w = sprite.width / dpr
+      const h = sprite.height / dpr
+      // En píxeles de pantalla enteros, para que se copie sin suavizado
+      const left = Math.round((i * cell + hash(i, j, 3) * (cell - w)) * dpr) / dpr
+      const top = Math.round((j * cell + hash(i, j, 4) * (cell - h)) * dpr) / dpr
+      ctx.drawImage(sprite, left, top, w, h)
     }
   }
+  ctx.imageSmoothingEnabled = true
 }

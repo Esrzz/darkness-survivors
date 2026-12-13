@@ -102,7 +102,7 @@ export function createSprites(dpr: number): Sprites {
   kunai.src = '/game/kunai.png'
   const rayo = new Image()
   rayo.src = '/game/rayo.png'
-  return { dpr, zombie, ghost, raven, gem, arrow, kunai, rayo, player: null, sword, ground: createGround(MAPS.pradera) }
+  return { dpr, zombie, ghost, raven, gem, arrow, kunai, rayo, player: null, sword, ground: createGround(MAPS.pradera, dpr) }
 }
 
 // Hoja del rayo: cada cuadro mide RAYO_FRAME_WIDTH × RAYO_FRAME_HEIGHT; el punto donde cae está en RAYO_GROUND (línea del
@@ -275,7 +275,6 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   const camX = Math.round(game.camera.x * dpr) / dpr
   const camY = Math.round(game.camera.y * dpr) / dpr
   ctx.translate(-camX, -camY)
-  ctx.imageSmoothingQuality = 'high'
   drawGround(ctx, sprites.ground, camX, camY, game.width, game.height)
 
   // Gemas de experiencia, por debajo de los enemigos
