@@ -101,7 +101,8 @@ export function makeSnapshot(game: Game, to: Player, n: number, sounds: SoundId[
   return {
     t: 's',
     n,
-    clock: r2(game.clock),
+    // Al milisegundo: con 45 fotos por segundo, redondear a centésimas haría temblar la interpolación
+    clock: Math.round(game.clock * 1000) / 1000,
     worldWidth: game.worldWidth,
     worldHeight: game.worldHeight,
     paused,
@@ -170,8 +171,13 @@ export function applySnapshot(game: Game, snap: Snapshot, myId: string): void {
   }
 }
 
-/** El invitado dibuja este tanto atrás del anfitrión (dos fotos): así siempre tiene una foto antes y otra después */
-const RENDER_DELAY = 0.1
+/**
+ * El invitado dibuja este tanto atrás del anfitrión. Es menos que el tiempo entre fotos (~22 ms), así que a veces no hay
+ * una foto "después": entonces se sigue el movimiento de las dos últimas un poco hacia adelante (`MAX_EXTRAPOLATE`).
+ */
+const RENDER_DELAY = 0.02
+/** Hasta cuánto se adelanta el movimiento sin foto nueva (si se pierden varias, todo se queda quieto después de esto) */
+const MAX_EXTRAPOLATE = 0.1
 /** Fotos que se guardan para interpolar */
 const BUFFER = 8
 /** Si la diferencia de relojes cambia más que esto (una pausa, una foto muy atrasada), se vuelve a medir de cero */
@@ -219,14 +225,15 @@ export class Smoother {
     const frames = this.frames
     if (!frames.length || this.offset === null) return
     const latest = frames[frames.length - 1]
-    // Momento que se dibuja: no antes de la foto más vieja ni después de la última
-    const time = Math.max(frames[0].clock, Math.min(latest.clock, now / 1000 + this.offset - RENDER_DELAY))
+    // Momento que se dibuja: no antes de la foto más vieja ni más adelante de lo que se puede adelantar
+    const time = Math.max(frames[0].clock, Math.min(latest.clock + MAX_EXTRAPOLATE, now / 1000 + this.offset - RENDER_DELAY))
     let i = frames.length - 1
     while (i > 0 && frames[i - 1].clock > time) i--
     const a = frames[Math.max(0, i - 1)]
     const b = frames[i]
     const span = b.clock - a.clock
-    const alpha = span > 0 ? Math.max(0, Math.min(1, (time - a.clock) / span)) : 1
+    // Pasada la última foto, alpha sigue de largo (más de 1): se sigue la dirección de las dos últimas
+    const alpha = span > 0 ? Math.max(0, (time - a.clock) / span) : 1
     const place = (key: string, o: { x: number; y: number }) => {
       const to = b.at.get(key)
       const from = a.at.get(key) ?? to
@@ -265,3 +272,100 @@ export type GuestMessage =
   | { t: 'pick'; i: number }
   /** Abrió o cerró un menú (cuenta para la pausa compartida) */
   | { t: 'menu'; open: boolean }
+
+// ---------- Fotos en binario ----------
+// La foto viaja como bytes: un JSON chico con los jugadores y el estado general, y después los enemigos, las gemas y los
+// recién muertos empaquetados (10, 4 y 7 bytes cada uno, en vez de ~40 en texto). Las posiciones van al píxel, que la
+// interpolación suaviza; los tiempos de golpe y muerte, como milisegundos desde la foto. Del enemigo viaja lo que hace
+// falta para dibujarlo: su id (los 16 bits de abajo alcanzan para distinguir a los vivos), tipo y fase de animación en
+// un byte, la vida como fracción (para la barra) y la vida máxima (hasta 255).
+
+const VERSION = 2
+const NO_TIME = 255
+const u16 = (n: number) => Math.max(0, Math.min(65535, Math.round(n)))
+/** Cuánto pasó desde `at` hasta `clock`, en ms (0-254); 255 si fue hace más o nunca */
+const age = (clock: number, at: number) => {
+  const ms = Math.round((clock - at) * 1000)
+  return ms >= 0 && ms < NO_TIME ? ms : NO_TIME
+}
+
+export function encodeSnapshot(snap: Snapshot): ArrayBuffer {
+  const { enemies, gems, dying, ...rest } = snap
+  const json = new TextEncoder().encode(JSON.stringify(rest))
+  const ne = enemies.length / 8
+  const ng = gems.length / 2
+  const nd = dying.length / 5
+  const buffer = new ArrayBuffer(1 + 4 + json.length + 2 + ne * 10 + 2 + ng * 4 + 2 + nd * 7)
+  const view = new DataView(buffer)
+  let o = 0
+  view.setUint8(o, VERSION)
+  view.setUint32(o + 1, json.length)
+  o += 5
+  new Uint8Array(buffer, o, json.length).set(json)
+  o += json.length
+  view.setUint16(o, ne)
+  o += 2
+  for (let i = 0; i < enemies.length; i += 8) {
+    const maxHp = Math.max(1, enemies[i + 5])
+    view.setUint16(o, enemies[i] & 0xffff)
+    // Tipo en los 2 bits de arriba, fase de animación (0-1) en los 6 de abajo
+    view.setUint8(o + 2, (enemies[i + 1] << 6) | Math.round(Math.min(1, Math.max(0, enemies[i + 6])) * 63))
+    view.setUint16(o + 3, u16(enemies[i + 2]))
+    view.setUint16(o + 5, u16(enemies[i + 3]))
+    view.setUint8(o + 7, Math.round(Math.min(1, Math.max(0, enemies[i + 4] / maxHp)) * 255))
+    view.setUint8(o + 8, Math.min(255, Math.round(maxHp)))
+    view.setUint8(o + 9, age(snap.clock, enemies[i + 7]))
+    o += 10
+  }
+  view.setUint16(o, ng)
+  o += 2
+  for (let i = 0; i < gems.length; i += 2) {
+    view.setUint16(o, u16(gems[i]))
+    view.setUint16(o + 2, u16(gems[i + 1]))
+    o += 4
+  }
+  view.setUint16(o, nd)
+  o += 2
+  for (let i = 0; i < dying.length; i += 5) {
+    view.setUint8(o, dying[i])
+    view.setUint16(o + 1, u16(dying[i + 1]))
+    view.setUint16(o + 3, u16(dying[i + 2]))
+    view.setUint8(o + 5, Math.round(Math.min(1, Math.max(0, dying[i + 3])) * 255))
+    view.setUint8(o + 6, age(snap.clock, dying[i + 4]))
+    o += 7
+  }
+  return buffer
+}
+
+/** null si no es una foto (o es de otra versión) */
+export function decodeSnapshot(buffer: ArrayBuffer): Snapshot | null {
+  try {
+    const view = new DataView(buffer)
+    if (view.getUint8(0) !== VERSION) return null
+    const length = view.getUint32(1)
+    let o = 5
+    const rest = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, o, length))) as Omit<Snapshot, 'enemies' | 'gems' | 'dying'>
+    o += length
+    const clock = rest.clock
+    const time = (ms: number) => (ms === NO_TIME ? -1e9 : clock - ms / 1000)
+    const enemies: number[] = []
+    const ne = view.getUint16(o)
+    o += 2
+    for (let i = 0; i < ne; i++, o += 10) {
+      const kindPhase = view.getUint8(o + 2)
+      const maxHp = view.getUint8(o + 8)
+      enemies.push(view.getUint16(o), kindPhase >> 6, view.getUint16(o + 3), view.getUint16(o + 5), (view.getUint8(o + 7) / 255) * maxHp, maxHp, (kindPhase & 63) / 63, time(view.getUint8(o + 9)))
+    }
+    const gems: number[] = []
+    const ng = view.getUint16(o)
+    o += 2
+    for (let i = 0; i < ng; i++, o += 4) gems.push(view.getUint16(o), view.getUint16(o + 2))
+    const dying: number[] = []
+    const nd = view.getUint16(o)
+    o += 2
+    for (let i = 0; i < nd; i++, o += 7) dying.push(view.getUint8(o), view.getUint16(o + 1), view.getUint16(o + 3), view.getUint8(o + 5) / 255, time(view.getUint8(o + 6)))
+    return { ...rest, enemies, gems, dying }
+  } catch {
+    return null
+  }
+}

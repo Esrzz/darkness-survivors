@@ -32,12 +32,17 @@ que va creciendo de a poco (primero con armas). Viene de _Into the darkness_, de
 - `worker/index.ts`: además de servir `dist/`, atiende `/api/rooms`. Cada sala es un Durable Object (`Room`, con SQLite:
   entra en el plan gratuito) que solo presenta a los jugadores: quién está, personaje, votos, pausa compartida, y les
   pasa los mensajes para conectarse directo entre ellos. Lo que comparten el Worker y el juego está en `shared/room.ts`.
-- `src/net/`: `room.ts` (la conexión con la sala) y `peers.ts` (WebRTC en estrella: el anfitrión con cada invitado, con
-  el STUN gratuito de Cloudflare). No hay TURN: si dos redes no se pueden ver directo, no conectan.
+- `src/net/`: `room.ts` (la conexión con la sala) y `peers.ts` (WebRTC en estrella: el anfitrión con cada invitado).
+  Los servidores para conectarse los da el Worker en `/api/ice`: el STUN gratuito de Cloudflare y, si el Worker tiene
+  la llave, TURN de Cloudflare como respaldo para quien no puede conectarse directo (CGNAT, redes que bloquean).
+- TURN (opcional): crear una llave de TURN en el panel de Cloudflare (Realtime → TURN) y guardarla como secretos del
+  Worker con `npx wrangler secret put TURN_KEY_ID` y `npx wrangler secret put TURN_KEY_API_TOKEN`. Sin eso, solo STUN.
 - La partida la corre el navegador del anfitrión. Cada invitado se mueve en su propio navegador (sin demora) y le avisa
-  dónde está; también le manda sus elecciones y si abrió un menú. Recibe 20 veces por segundo una foto de lo que tiene
-  cerca y la dibuja unos 100 ms atrasada, interpolando entre fotos para que compañeros y enemigos se muevan parejo
-  (`src/game/netsync.ts`).
+  dónde está 60 veces por segundo; también le manda sus elecciones y si abrió un menú. Recibe 45 veces por segundo una
+  foto en binario de lo que tiene cerca y la dibuja 20 ms atrasada, interpolando entre fotos (y siguiendo el movimiento
+  un poco hacia adelante si la próxima se atrasa) para que compañeros y enemigos se muevan parejo (`src/game/netsync.ts`).
+- En red la partida no se frena con la pestaña oculta: un Worker del navegador marca el ritmo cuando el navegador deja
+  de dibujar, y perder el foco solo suelta las teclas (jugando solo, sí pausa).
 
 ## Cómo funciona el login
 La sesión la firma el Worker de Gaming Zone (`https://gaming-zone-api.gamingzone.workers.dev`). Al volver de Discord

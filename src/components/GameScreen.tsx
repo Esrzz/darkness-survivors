@@ -10,7 +10,7 @@ import { COLORS } from '../lib/color'
 import { playMusic, playSound, preloadSounds, type SoundId } from '../lib/audio'
 import { CHARACTERS, loadPlayerSheet, WALK_FRAMES } from '../game/sprite'
 import { applyChoice, type Choice } from '../game/upgrades'
-import { applySnapshot, makeSnapshot, Smoother, type GuestMessage, type Snapshot } from '../game/netsync'
+import { applySnapshot, decodeSnapshot, encodeSnapshot, makeSnapshot, Smoother, type GuestMessage, type Snapshot } from '../game/netsync'
 import type { NetSession } from './RoomModal'
 import GameSlots, { slotsOf, type Slots } from './GameSlots'
 
@@ -54,8 +54,11 @@ const MINIMAP_KEY = 'ds-minimap'
 const STEP_FRAMES = WALK_FRAMES / 2
 /** El DPS del tablero es el promedio de los últimos tantos segundos */
 const DPS_WINDOW = 10
-/** En red: el anfitrión manda la foto de la partida cada tantos milisegundos */
-const SNAPSHOT_EVERY = 50
+/** En red: el anfitrión manda 45 fotos de la partida por segundo y cada invitado avisa su posición 60 veces por segundo */
+const SNAPSHOT_EVERY = 1000 / 45
+const INPUT_EVERY = 1000 / 60
+/** En red, con la pestaña oculta el navegador casi no dibuja: un reloj aparte sigue moviendo la partida a este ritmo */
+const BACKGROUND_EVERY = 1000 / 60
 
 function readMinimap(): boolean {
   try {
@@ -193,6 +196,7 @@ export default function GameScreen({ accountId, character, color, name, net, men
     let netPaused = false
     let netPausedBy: string[] = []
     let inputNumber = 0
+    let lastInputAt = 0
     const smoother = new Smoother()
     if (net) {
       const hostName = net.state.players.find((p) => p.id === net.state.hostId)?.name ?? 'El anfitrión'
@@ -205,7 +209,7 @@ export default function GameScreen({ accountId, character, color, name, net, men
         onChange: () => undefined,
         onMessage: (from, data) => {
           if (isGuest) {
-            const snap = data as Snapshot
+            const snap = data instanceof ArrayBuffer ? decodeSnapshot(data) : (data as Snapshot)
             if (snap?.t !== 's' || snap.n <= lastSnap) return
             lastSnap = snap.n
             const wasOver = game.over
@@ -325,7 +329,9 @@ export default function GameScreen({ accountId, character, color, name, net, men
     // Al perder el foco se sueltan las teclas (si no, el personaje sigue caminando) y se abre Configuración
     const onBlur = () => {
       setBoard(false)
-      openSettings()
+      // En red la partida sigue (otros juegan): solo se sueltan las teclas. Jugando solo, se pausa con Configuración
+      if (net) keys.clear()
+      else openSettings()
     }
     const onVisibility = () => {
       if (document.hidden) onBlur()
@@ -356,9 +362,10 @@ export default function GameScreen({ accountId, character, color, name, net, men
     let dpsSecond = -1
     /** Daño hecho por cada jugador al empezar cada uno de los últimos segundos (para el DPS) */
     const dpsSamples = new Map<string, number[]>()
-    const tick = (now: number) => {
+    /** `background`: lo llama el reloj aparte con la pestaña oculta (se simula y se manda, pero no se dibuja) */
+    const tick = (now: number, background = false) => {
       const cap = getSettings().video.fpsCap
-      if (cap) {
+      if (cap && !background) {
         // El margen evita saltear un cuadro que llega apenas antes de tiempo
         if (now < due - 1) {
           frame = requestAnimationFrame(tick)
@@ -404,7 +411,11 @@ export default function GameScreen({ accountId, character, color, name, net, men
         const running = !netPaused && !game.over
         if (running && !me.down && !me.choices && lastSnap >= 0) walk(game, me, dt)
         else me.moving = false
-        net!.mesh.broadcast({ t: 'in', n: ++inputNumber, x: me.x, y: me.y, moving: me.moving, facing: me.facing, dirX: me.dirX, dirY: me.dirY, w: me.view.width, h: me.view.height } satisfies GuestMessage, true)
+        // Su posición, 60 veces por segundo (con un monitor más rápido no se manda en cada cuadro)
+        if (now - lastInputAt >= INPUT_EVERY - 1) {
+          lastInputAt = Math.max(lastInputAt + INPUT_EVERY, now - INPUT_EVERY)
+          net!.mesh.broadcast({ t: 'in', n: ++inputNumber, x: me.x, y: me.y, moving: me.moving, facing: me.facing, dirX: me.dirX, dirY: me.dirY, w: me.view.width, h: me.view.height } satisfies GuestMessage, true)
+        }
         pausedBy = netPausedBy
         smoother.apply(game, now)
         dirty = true
@@ -429,12 +440,13 @@ export default function GameScreen({ accountId, character, color, name, net, men
         }
         game.sounds.length = 0
         // Fotos para los invitados
-        if (net && now - lastSnapshot >= SNAPSHOT_EVERY) {
-          lastSnapshot = now
+        // Fotos para los invitados: al ritmo pedido aunque los cuadros no caigan justo (se recupera el atraso, sin acumularlo)
+        if (net && now - lastSnapshot >= SNAPSHOT_EVERY - 1) {
+          lastSnapshot = Math.max(lastSnapshot + SNAPSHOT_EVERY, now - SNAPSHOT_EVERY)
           const stopped = pausedBy.length > 0 || choosing(game)
           for (const p of game.players) {
             if (p === me) continue
-            net.mesh.send(p.id, makeSnapshot(game, p, ++snapshotNumber, guestSounds.get(p.id) ?? [], stopped, pausedBy), true)
+            net.mesh.send(p.id, encodeSnapshot(makeSnapshot(game, p, ++snapshotNumber, guestSounds.get(p.id) ?? [], stopped, pausedBy)), true)
             guestSounds.set(p.id, [])
           }
         }
@@ -497,6 +509,7 @@ export default function GameScreen({ accountId, character, color, name, net, men
 
       // Con el tablero abierto se redibuja siempre (aunque la partida esté quieta eligiendo mejora)
       if (boardRef.current) dirty = true
+      if (background) return
       if (dirty) {
         dirty = false
         draw(ctx, game, sprites)
@@ -554,14 +567,29 @@ export default function GameScreen({ accountId, character, color, name, net, men
           xpText.textContent = xp
         }
       }
-      frame = requestAnimationFrame(tick)
+      frame = requestAnimationFrame((t) => tick(t))
     }
     let shownOver = false
-    frame = requestAnimationFrame(tick)
+    frame = requestAnimationFrame((now) => tick(now))
+    // En red, con la pestaña oculta el navegador deja de llamar a requestAnimationFrame y frena los relojes comunes; un
+    // Worker (cuyo reloj no se frena) avisa a ritmo parejo y la partida sigue: el anfitrión simula y manda fotos, el
+    // invitado avisa su posición. Con la pestaña a la vista no hace nada (manda requestAnimationFrame).
+    let ticker: Worker | null = null
+    if (net) {
+      const source = `setInterval(() => postMessage(0), ${BACKGROUND_EVERY})`
+      ticker = new Worker(URL.createObjectURL(new Blob([source], { type: 'text/javascript' })))
+      ticker.onmessage = () => {
+        // Oculta, o con los cuadros frenados (en segundo plano algunos navegadores bajan requestAnimationFrame a pocos
+        // por segundo sin marcarla oculta): si el último cuadro ya se atrasó, lo completa este
+        const now = performance.now()
+        if (document.hidden || now - last > BACKGROUND_EVERY * 1.25) tick(now, true)
+      }
+    }
 
     return () => {
       disposed = true
       cancelAnimationFrame(frame)
+      ticker?.terminate()
       observer.disconnect()
       window.removeEventListener('keydown', onKeyDown)
       window.removeEventListener('keyup', onKeyUp)

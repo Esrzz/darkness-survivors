@@ -4,7 +4,22 @@
 // que se manda muchas veces por segundo y solo importa el último).
 import type { RoomLink } from './room'
 
-const ICE_SERVERS: RTCIceServer[] = [{ urls: 'stun:stun.cloudflare.com:3478' }]
+const STUN: RTCIceServer[] = [{ urls: 'stun:stun.cloudflare.com:3478' }]
+
+/**
+ * Servidores para conectarse: el STUN y, si el Worker tiene la llave de TURN de Cloudflare, también TURN. El TURN es el
+ * respaldo para quien no puede conectarse directo (CGNAT, redes que bloquean): el tráfico pasa por Cloudflare. Se piden
+ * una vez por partida; si el Worker no responde, se sigue solo con STUN.
+ */
+let iceServers: Promise<RTCIceServer[]> | null = null
+function getIceServers(): Promise<RTCIceServer[]> {
+  iceServers ??= fetch('/api/ice')
+    .then((res) => (res.ok ? (res.json() as Promise<{ iceServers?: RTCIceServer[] }>) : { iceServers: [] }))
+    .then((data) => (data.iceServers?.length ? data.iceServers : STUN))
+    .catch(() => STUN)
+  return iceServers
+}
+
 
 type Signal = { sdp: RTCSessionDescriptionInit } | { candidate: RTCIceCandidateInit }
 
@@ -15,6 +30,8 @@ interface Peer {
   open: boolean
   /** Candidatos que llegaron antes que la descripción remota */
   pending: RTCIceCandidateInit[]
+  /** Se cumple cuando `pc` ya existe (se crea después de tener los servidores ICE) */
+  ready: Promise<void>
 }
 
 export interface MeshHandlers {
@@ -35,6 +52,8 @@ export class Mesh {
     this.myId = myId
     this.hostId = hostId
     this.handlers = handlers
+    // Los servidores ICE se piden ya (al entrar a la sala), así no demoran la primera conexión
+    void getIceServers()
   }
 
   get isHost(): boolean {
@@ -60,8 +79,10 @@ export class Mesh {
     if (!peer) {
       // Solo el anfitrión llama: un invitado acepta la llamada del anfitrión y nada más
       if (this.isHost || from !== this.hostId || !('sdp' in signal)) return
-      peer = this.create(from)
+      peer = await this.create(from)
     }
+    await peer.ready
+    if (this.peers.get(from) !== peer) return
     try {
       if ('sdp' in signal) {
         await peer.pc.setRemoteDescription(signal.sdp)
@@ -77,12 +98,14 @@ export class Mesh {
     }
   }
 
+  /** Manda un mensaje: un objeto viaja como JSON y un ArrayBuffer (las fotos), como bytes */
   send(to: string, msg: unknown, fast = false): void {
     const peer = this.peers.get(to)
     const channel = fast ? peer?.fast : peer?.ctrl
     if (channel?.readyState !== 'open') return
     try {
-      channel.send(JSON.stringify(msg))
+      if (msg instanceof ArrayBuffer) channel.send(msg)
+      else channel.send(JSON.stringify(msg))
     } catch {
       /* el canal se está cerrando */
     }
@@ -97,10 +120,15 @@ export class Mesh {
     for (const id of [...this.peers.keys()]) this.drop(id)
   }
 
-  private create(id: string): Peer {
-    const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS })
-    const peer: Peer = { pc, ctrl: null, fast: null, open: false, pending: [] }
+  private async create(id: string): Promise<Peer> {
+    // Se reserva el lugar antes de esperar los servidores, así una señal que llega mientras tanto no crea otra conexión
+    // (espera a `ready` en vez de usar la conexión a medio armar)
+    let done = () => {}
+    const peer: Peer = { pc: null as unknown as RTCPeerConnection, ctrl: null, fast: null, open: false, pending: [], ready: new Promise<void>((r) => (done = r)) }
     this.peers.set(id, peer)
+    const pc = new RTCPeerConnection({ iceServers: await getIceServers() })
+    peer.pc = pc
+    done()
     pc.onicecandidate = (event) => {
       if (event.candidate) this.link.send({ t: 'signal', to: id, data: { candidate: event.candidate.toJSON() } })
     }
@@ -112,7 +140,7 @@ export class Mesh {
   }
 
   private async call(id: string): Promise<void> {
-    const peer = this.create(id)
+    const peer = await this.create(id)
     this.attach(id, peer, peer.pc.createDataChannel('ctrl'))
     this.attach(id, peer, peer.pc.createDataChannel('fast', { ordered: false, maxRetransmits: 0 }))
     await peer.pc.setLocalDescription(await peer.pc.createOffer())
@@ -134,9 +162,10 @@ export class Mesh {
       check()
       if (this.peers.get(id) === peer) this.drop(id)
     }
+    channel.binaryType = 'arraybuffer'
     channel.onmessage = (event) => {
       try {
-        this.handlers.onMessage(id, JSON.parse(String(event.data)))
+        this.handlers.onMessage(id, event.data instanceof ArrayBuffer ? event.data : JSON.parse(String(event.data)))
       } catch {
         /* mensaje roto: se ignora */
       }
@@ -147,7 +176,7 @@ export class Mesh {
     const peer = this.peers.get(id)
     if (!peer) return
     this.peers.delete(id)
-    peer.pc.close()
+    peer.pc?.close()
     this.handlers.onChange()
     this.handlers.onClose(id)
   }

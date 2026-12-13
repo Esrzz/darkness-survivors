@@ -19,6 +19,38 @@ import {
 interface Env {
   ASSETS: Fetcher
   ROOMS: DurableObjectNamespace<Room>
+  /** TURN de Cloudflare (opcional, como secretos del Worker): sin ellos, /api/ice devuelve solo el STUN */
+  TURN_KEY_ID?: string
+  TURN_KEY_API_TOKEN?: string
+}
+
+const STUN = [{ urls: 'stun:stun.cloudflare.com:3478' }]
+/** Lo que duran las credenciales de TURN que se reparten (una partida larga entra de sobra) */
+const TURN_TTL = 6 * 60 * 60
+
+/**
+ * Servidores ICE para conectarse entre navegadores: STUN y, si hay llave de TURN, credenciales temporales de TURN de
+ * Cloudflare (el respaldo para quien no puede conectarse directo). La llave nunca sale del Worker.
+ */
+async function iceServers(env: Env): Promise<unknown[]> {
+  if (!env.TURN_KEY_ID || !env.TURN_KEY_API_TOKEN) return STUN
+  try {
+    const res = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${env.TURN_KEY_ID}/credentials/generate-ice-servers`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${env.TURN_KEY_API_TOKEN}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ttl: TURN_TTL }),
+    })
+    if (!res.ok) return STUN
+    const data = (await res.json()) as { iceServers?: { urls: string | string[]; username?: string; credential?: string } | { urls: string | string[]; username?: string; credential?: string }[] }
+    const list = Array.isArray(data.iceServers) ? data.iceServers : data.iceServers ? [data.iceServers] : []
+    // El puerto 53 lo bloquean los navegadores: se saca para no esperar a que venza
+    const servers = list
+      .map((s) => ({ ...s, urls: (Array.isArray(s.urls) ? s.urls : [s.urls]).filter((u) => !/:53(\?|$)/.test(u)) }))
+      .filter((s) => s.urls.length)
+    return servers.length ? [...STUN, ...servers] : STUN
+  } catch {
+    return STUN
+  }
 }
 
 /** Lo que la sala guarda (sobrevive a que el objeto se duerma entre mensajes) */
@@ -61,6 +93,7 @@ export default {
       }
       return json({ error: 'No se pudo crear la sala.' }, 503)
     }
+    if (url.pathname === '/api/ice') return new Response(JSON.stringify({ iceServers: await iceServers(env) }), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } })
     const match = url.pathname.match(/^\/api\/rooms\/([A-Z]+)\/ws$/)
     if (match) {
       if (request.headers.get('Upgrade') !== 'websocket') return new Response('Se espera un WebSocket', { status: 426 })
