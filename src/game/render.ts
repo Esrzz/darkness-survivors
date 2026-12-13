@@ -351,9 +351,12 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   }
 
   if (!sprites.player) return
+  // Los pies se ajustan a la misma grilla de píxeles que la cámara: si no, el dibujo tiembla al caminar en diagonal
+  const px = camX + Math.round((p.x - game.camera.x) * dpr) / dpr
+  const py = camY + Math.round((p.y - game.camera.y) * dpr) / dpr
   const frame = p.moving ? 1 + (Math.floor(game.clock * WALK_FPS) % WALK_FRAMES) : 0
   ctx.save()
-  ctx.translate(p.x, p.y + PLAYER_FEET)
+  ctx.translate(px, py + PLAYER_FEET)
   ctx.scale(p.facing, 1)
   ctx.imageSmoothingQuality = 'high'
   ctx.drawImage(sprites.player, frame * FRAME_WIDTH, 0, FRAME_WIDTH, FRAME_HEIGHT, -PLAYER_AXIS, -PLAYER_HEIGHT, PLAYER_WIDTH, PLAYER_HEIGHT)
