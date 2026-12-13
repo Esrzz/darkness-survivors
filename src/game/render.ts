@@ -2,7 +2,7 @@ import { createGround, drawGround, type Ground } from './ground'
 import { MAPS } from './maps'
 import { drawSigil } from './sigil'
 import { drawFires, drawTorches } from './torch'
-import { DEATH_TIME, ENEMY_HURT_TIME, maxHealth, PLAYER_HURT_TIME, type EnemyKind, type Game, type Player } from './engine'
+import { DEATH_TIME, ENEMY_HURT_TIME, maxHealth, PLAYER_HURT_TIME, type EnemyKind, type Game, type Player, ENEMY_SPEED, ENEMY_SPEED_PER_MINUTE } from './engine'
 import { FRAME_HEIGHT, FRAME_WIDTH, WALK_FRAMES } from './sprite'
 import { LEVEL_FLASH_TIME, RAYO, SLASH, type Strike, type WeaponId } from './weapons'
 
@@ -32,6 +32,9 @@ const ENEMY_LOOKS: Record<EnemyKind, { frameWidth: number; frameHeight: number; 
   // Cuervo: 11 cuadros de 132 × 182; el cuerpo queda a la altura del centro de colisión
   cuervo: { frameWidth: 132, frameHeight: 182, width: 55, height: 76, feet: 34 },
 }
+/** Corrimiento del cuerpo del zombi en cada cuadro de su hoja (px de la hoja): se descuenta para que no tiemble */
+const ZOMBIE_SHIFT = [0, 0, 0, 2.3, 0.9, 1.7, 2.2, 2.9, 4.4, 2.6, 0]
+
 /** Cuadros por segundo de cada enemigo: el cuervo aletea rápido; el zombi arrastra los pies */
 const ENEMY_FPS: Record<EnemyKind, number> = { zombie: 9, ghost: 9, cuervo: 17 }
 /** Altura de la barra de vida de un enemigo, arriba de su cabeza (que queda a unos 44 px sobre el centro de colisión) */
@@ -458,23 +461,39 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   const right = camX + view.width + 60
   const top = camY - 40
   const bottom = camY + view.height + 100
+  // Cuadros de caminata del zombi: su velocidad crece parejo con los minutos, así que lo caminado (en "segundos a velocidad
+  // inicial") es t + a·t²/2; la animación avanza a ese ritmo y nunca salta
+  const accel = ENEMY_SPEED_PER_MINUTE / 60 / ENEMY_SPEED
+  const walkTime = (game.clock + (accel * game.clock * game.clock) / 2) * ENEMY_FPS.zombie
   for (let i = 0; i < enemies.length; i++) {
     const e = enemies[i]
     if (e.x < left || e.x > right || e.y < top || e.y > bottom) continue
     const sheet = enemySheet(sprites, e.kind)
     if (!sheet) continue
     const look = ENEMY_LOOKS[e.kind]
-    const frame = Math.floor(game.clock * ENEMY_FPS[e.kind] + e.phase * ENEMY_FRAMES) % ENEMY_FRAMES
     const source = game.clock - e.hurtAt < ENEMY_HURT_TIME ? sheet.hurt : sheet.normal
     const g = sheet.gutter / dpr
     const cw = sheet.cellWidth / dpr
     const ch = sheet.cellHeight / dpr
     // Las hojas miran a la derecha: si el jugador que persigue está a la izquierda se espejan
-    if (chasedX(players, e.x, e.y) < e.x) {
-      ctx.setTransform(-dpr, 0, 0, dpr, (e.x - camX) * dpr, (e.y + look.feet - camY) * dpr)
-    } else {
-      ctx.setTransform(dpr, 0, 0, dpr, (e.x - camX) * dpr, (e.y + look.feet - camY) * dpr)
+    const mirror = chasedX(players, e.x, e.y) < e.x ? -1 : 1
+    if (e.kind === 'zombie') {
+      // Zombi: la animación va al ritmo de lo que camina (acelera con los minutos, como su velocidad), cada cuadro se
+      // centra (la hoja tiene el cuerpo corrido unos px en algunos cuadros) y, en cada paso, baja un poco y se bambolea
+      const cycle = walkTime + e.phase * ENEMY_FRAMES
+      const frame = Math.floor(cycle) % ENEMY_FRAMES
+      const step = (cycle / ENEMY_FRAMES) * Math.PI * 2 // dos pasos por vuelta
+      const lean = 0.045 * Math.sin(step * 2)
+      const bob = 1.6 * Math.abs(Math.sin(step))
+      const cos = Math.cos(lean) * dpr
+      const sin = Math.sin(lean) * dpr
+      ctx.setTransform(mirror * cos, mirror * sin, -sin, cos, (e.x - camX) * dpr, (e.y + look.feet + bob - camY) * dpr)
+      const shift = (ZOMBIE_SHIFT[frame] * look.width) / look.frameWidth
+      ctx.drawImage(source, frame * sheet.cellWidth, 0, sheet.cellWidth, sheet.cellHeight, -look.width / 2 - g - shift, -look.height - g, cw, ch)
+      continue
     }
+    const frame = Math.floor(game.clock * ENEMY_FPS[e.kind] + e.phase * ENEMY_FRAMES) % ENEMY_FRAMES
+    ctx.setTransform(mirror * dpr, 0, 0, dpr, (e.x - camX) * dpr, (e.y + look.feet - camY) * dpr)
     ctx.drawImage(source, frame * sheet.cellWidth, 0, sheet.cellWidth, sheet.cellHeight, -look.width / 2 - g, -look.height - g, cw, ch)
   }
   // Recién muertos: quedan un instante en rojo y se apagan

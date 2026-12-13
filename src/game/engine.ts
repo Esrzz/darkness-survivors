@@ -18,7 +18,7 @@ export const MAX_HEALTH = 100
 
 /** Velocidad de los enemigos al empezar (la mitad que la del jugador) y cuánto suma por minuto de partida, sin tope */
 export const ENEMY_SPEED = 110
-const ENEMY_SPEED_PER_MINUTE = 5
+export const ENEMY_SPEED_PER_MINUTE = 5
 /** Cuervo: el enemigo inicial. Muere de un golpe al empezar y vuela más rápido que los demás: al principio 60 px/s más
  * y, a lo largo de los primeros 4 minutos, va subiendo hasta 110 px/s más */
 export const RAVEN_HP = 1

@@ -177,37 +177,95 @@ export function playSound(id: SoundId): void {
 
 // ---------- Música ----------
 
-let music: HTMLAudioElement | null = null
+/** Al cambiar de pista: lo que tarda la que suena en apagarse y la nueva en llegar a su volumen */
+const MUSIC_FADE_OUT = 1.2
+const MUSIC_FADE_IN = 1.8
+
+interface Track {
+  audio: HTMLAudioElement
+  /** 0 a 1: cuánto del volumen de música de Configuración tiene ahora (sube o baja en los fundidos) */
+  level: number
+  /** Hacia dónde va `level` y a qué ritmo (por segundo); al llegar a 0 bajando, la pista se detiene */
+  target: number
+  rate: number
+}
+
+let music: Track | null = null
 let musicId: MusicId | null = null
+/** Pistas que se están apagando */
+const fading: Track[] = []
+let fadeTimer = 0
+let lastFade = 0
 /** Pistas que no existen (no se reintentan) */
 const missingMusic = new Set<MusicId>()
 
-/** Cambia la música (null la apaga). Si ya suena esa pista, no la reinicia. */
+const musicVolume = () => Math.min(1, getSettings().audio.music / 100)
+
+function setVolume(track: Track): void {
+  track.audio.volume = Math.max(0, Math.min(1, track.level * musicVolume()))
+}
+
+/** Avanza los fundidos (unas 30 veces por segundo mientras haya alguno en curso). */
+function stepFades(): void {
+  const now = performance.now()
+  const dt = Math.min(0.2, (now - lastFade) / 1000)
+  lastFade = now
+  for (const track of [...fading, ...(music ? [music] : [])]) {
+    if (track.level === track.target) continue
+    const delta = track.rate * dt
+    track.level = track.level < track.target ? Math.min(track.target, track.level + delta) : Math.max(track.target, track.level - delta)
+    setVolume(track)
+  }
+  for (let i = fading.length - 1; i >= 0; i--) {
+    if (fading[i].level > 0) continue
+    fading[i].audio.pause()
+    fading.splice(i, 1)
+  }
+  if (!fading.length && (!music || music.level === music.target)) {
+    window.clearInterval(fadeTimer)
+    fadeTimer = 0
+  }
+}
+
+function startFades(): void {
+  if (fadeTimer) return
+  lastFade = performance.now()
+  fadeTimer = window.setInterval(stepFades, 33)
+}
+
+/** Cambia la música (null la apaga) con un fundido: la que suena baja de a poco y la nueva sube. Si ya suena esa pista, no la reinicia. */
 export function playMusic(id: MusicId | null): void {
   if (id === musicId) return
   musicId = id
-  music?.pause()
-  music = null
-  if (!id || missingMusic.has(id)) return
-  const audio = new Audio(MUSIC[id])
-  audio.loop = true
-  audio.preload = 'auto'
-  audio.onerror = () => {
-    missingMusic.add(id)
-    if (music === audio) music = null
+  if (music) {
+    music.target = 0
+    music.rate = 1 / MUSIC_FADE_OUT
+    fading.push(music)
+    music = null
   }
-  music = audio
-  applyVolumes()
-  // Sin un clic o una tecla antes, el navegador no deja sonar: se vuelve a intentar con el primer gesto (ver `unlockAudio`)
-  audio.play().catch(() => undefined)
+  if (id && !missingMusic.has(id)) {
+    const audio = new Audio(MUSIC[id])
+    audio.loop = true
+    audio.preload = 'auto'
+    const track: Track = { audio, level: 0, target: 1, rate: 1 / MUSIC_FADE_IN }
+    audio.onerror = () => {
+      missingMusic.add(id)
+      if (music === track) music = null
+    }
+    music = track
+    setVolume(track)
+    // Sin un clic o una tecla antes, el navegador no deja sonar: se vuelve a intentar con el primer gesto (ver `installAudio`)
+    audio.play().catch(() => undefined)
+  }
+  startFades()
 }
 
 // ---------- Volumen y desbloqueo ----------
 
 function applyVolumes(): void {
-  const { music: musicVolume, effects } = getSettings().audio
+  const { effects } = getSettings().audio
   if (effectsGain) effectsGain.gain.value = effects / 100
-  if (music) music.volume = Math.min(1, musicVolume / 100)
+  for (const track of [...fading, ...(music ? [music] : [])]) setVolume(track)
 }
 subscribeSettings(applyVolumes)
 
@@ -220,7 +278,7 @@ export function installAudio(): void {
   const unlock = () => {
     const ctx = ensureContext()
     if (ctx && ctx.state === 'suspended') void ctx.resume()
-    if (music?.paused) music.play().catch(() => undefined)
+    if (music?.audio.paused) music.audio.play().catch(() => undefined)
   }
   window.addEventListener('pointerdown', unlock, true)
   window.addEventListener('keydown', unlock, true)

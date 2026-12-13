@@ -244,7 +244,7 @@ export const ANTORCHA = {
   /** Vueltas por segundo en el aire (en radianes) */
   spin: 13,
   /** Lo que dura el estallido antes de que el fuego empiece a quemar */
-  impactTime: 0.45,
+  impactTime: 0.5,
 }
 
 /** Lo que mejora la antorcha por nivel: se tira más seguido, cada 2 niveles el estallido pega más y el fuego crece y dura más, cada 3 quema más. */

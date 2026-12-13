@@ -1,19 +1,20 @@
 import { ANTORCHA, type Fire, type Torch } from './weapons'
 
 // Dibujo de la Antorcha: la antorcha girando en el aire y el fuego que deja en el suelo.
-// La hoja del fuego (public/game/antorcha/fuego.png) tiene 11 cuadros de 320 × 320: 0-3 el estallido, 4-7 el fuego (se
-// repiten mientras dura) y 8-10 cómo se apaga. En todos, el fuego está centrado en x = 160 y su base en y = 292; a
-// escala 1 mide 230 px de ancho. Se escala una sola vez por tamaño de fuego (hacerlo en cada cuadro es caro).
+// La hoja del fuego (public/game/antorcha/fuego.png) tiene 13 cuadros de 320 × 320: 0-2 la antorcha clavándose y
+// estallando (al tamaño de la antorcha en vuelo), 3-5 el fuego que se enciende, 6-9 el fuego (se repiten mientras dura)
+// y 10-12 cómo se apaga. En todos, el fuego está centrado en x = 160 y su base en y = 292; a escala 1 mide 230 px de
+// ancho (el alto ya viene achicado en la hoja). Se escala una sola vez por tamaño de fuego (hacerlo en cada cuadro es caro).
 
 const CELL = 320
 const CENTER_X = 160
 const BASE_Y = 292
 const FIRE_WIDTH = 230
-const FRAMES = 11
-const IMPACT_FRAMES = 4
-const LOOP_FIRST = 4
+const FRAMES = 13
+const IMPACT_FRAMES = 6
+const LOOP_FIRST = 6
 const LOOP_FRAMES = 4
-const FADE_FIRST = 8
+const FADE_FIRST = 10
 const FADE_FRAMES = 3
 const LOOP_FPS = 10
 const FADE_TIME = 0.3
