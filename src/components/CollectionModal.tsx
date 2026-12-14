@@ -4,6 +4,9 @@ import { CHARACTERS, defaultColorOf } from '../game/sprite'
 import { COLORS } from '../lib/color'
 import { COLOR_UNLOCK_LEVEL, onProgress, readProgress, unlockedColors } from '../lib/progress'
 import { Portrait } from './CharacterSelectModal'
+import { ACHIEVEMENT_GROUPS, ACHIEVEMENTS, metricValue } from '../lib/achievements'
+import { formatTime } from '../lib/ranking'
+import type { Progress } from '../lib/progress'
 
 export type CollectionTab = 'bestiario' | 'logros' | 'cosmeticos'
 
@@ -78,6 +81,47 @@ function Bestiary({ known }: { known: EnemyKind[] }) {
   )
 }
 
+/** Logros por grupo: los ganados con su fecha; los demás en gris, con cuánto falta */
+function Achievements({ progress }: { progress: Progress }) {
+  const won = ACHIEVEMENTS.filter((a) => progress.achievements[a.id]).length
+  return (
+    <div className="achievements">
+      <p className="st-hint">{won} de {ACHIEVEMENTS.length} logros. Las partidas de prueba (teclas de desarrollo) no cuentan.</p>
+      {ACHIEVEMENT_GROUPS.map((group) => (
+        <section key={group.id} className="achievement-group">
+          <h3>{group.label}</h3>
+          <ul>
+            {ACHIEVEMENTS.filter((a) => a.group === group.id).map((a) => {
+              const at = progress.achievements[a.id]
+              const value = Math.min(a.goal, metricValue(progress.stats, a.metric))
+              const isTime = a.metric === 'bestTime' || a.metric === 'bestGroupTime'
+              const show = (v: number) => (isTime ? formatTime(v) : number(v))
+              return (
+                <li key={a.id} className={`achievement${at ? ' won' : ''}`}>
+                  <img src={group.icon} alt="" draggable={false} />
+                  <div className="achievement-body">
+                    <strong>{a.name}</strong>
+                    <small>{a.description}</small>
+                    {!at && a.goal > 1 && (
+                      <span className="achievement-progress">
+                        <i style={{ width: `${(value / a.goal) * 100}%` }} />
+                        <em>{show(value)} / {show(a.goal)}</em>
+                      </span>
+                    )}
+                  </div>
+                  <span className="achievement-state">
+                    {at ? new Date(at).toLocaleDateString('es-AR', { day: 'numeric', month: 'short', year: 'numeric' }) : '🔒'}
+                  </span>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      ))}
+    </div>
+  )
+}
+
 /** Colores de cada personaje: los desbloqueados se ven puestos; los que faltan, en sombra con candado. */
 function Cosmetics({ accountId }: { accountId: string }) {
   return (
@@ -145,7 +189,7 @@ export default function CollectionModal({ accountId, tab: initialTab, onClose }:
           ))}
         </div>
         {tab === 'bestiario' && <Bestiary known={progress.bestiary} />}
-        {tab === 'logros' && <p className="st-hint collection-empty">Todavía no hay logros.</p>}
+        {tab === 'logros' && <Achievements progress={progress} />}
         {tab === 'cosmeticos' && <Cosmetics accountId={accountId} />}
       </section>
     </div>

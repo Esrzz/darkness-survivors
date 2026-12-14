@@ -4,6 +4,7 @@ import type { WeaponId } from '../game/weapons'
 import { COLORS } from '../lib/color'
 import { formatTime } from '../lib/ranking'
 import { Portrait } from './CharacterSelectModal'
+import { ACHIEVEMENT_GROUPS, type Achievement } from '../lib/achievements'
 
 /** Cómo le fue a un jugador (se arma al terminar, con lo que llevó el motor) */
 export interface PlayerSummary {
@@ -41,6 +42,8 @@ interface Props {
   /** Daño acumulado de cada jugador, una muestra cada `HISTORY_STEP` segundos */
   history: { times: number[]; series: Record<string, number[]> }
   record: RecordInfo
+  /** Logros ganados en esta partida */
+  achievements: Achievement[]
   onRanking: () => void
   onExit: () => void
 }
@@ -82,7 +85,7 @@ function DamageChart({ players, history }: { players: PlayerSummary[]; history: 
 }
 
 /** Final de partida: tiempo, récord, nivel, enemigos, armas y (en red) cómo le fue a cada uno. */
-export default function GameOver({ note, time, mapName, me, players, history, record, onRanking, onExit }: Props) {
+export default function GameOver({ note, time, mapName, me, players, history, record, achievements, onRanking, onExit }: Props) {
   const killsTotal = players.reduce((sum, p) => sum + p.kills, 0)
   const byKind = (kind: EnemyKind) => players.reduce((sum, p) => sum + (p.killsByKind[kind] ?? 0), 0)
   const group = players.length > 1
@@ -102,7 +105,7 @@ export default function GameOver({ note, time, mapName, me, players, history, re
             {record.status === 'dev' && <span className="over-badge muted">Partida de prueba: no cuenta para el récord</span>}
             {(record.status === 'ok' || record.status === 'guest' || record.status === 'offline') && record.newBest && <span className="over-badge gold">¡Nuevo récord!</span>}
             {record.status !== 'dev' && record.status !== 'none' && !record.newBest && record.previousBest !== null && (
-              <span>Tu récord: <b>{formatTime(record.previousBest)}</b> <small>(te faltaron {formatTime(record.previousBest - time)})</small></span>
+              <span>Tu récord: <b>{formatTime(record.previousBest)}</b> <small>(te faltaron {formatTime(Math.max(1, Math.ceil(record.previousBest - time)))})</small></span>
             )}
             {record.status === 'guest' && <span className="over-badge muted">Los invitados no entran al ranking</span>}
             {record.status === 'ok' && record.loading && <span className="muted">Mandando el tiempo al ranking…</span>}
@@ -113,6 +116,20 @@ export default function GameOver({ note, time, mapName, me, players, history, re
             )}
           </div>
         </div>
+
+        {achievements.length > 0 && (
+          <div className="over-achievements">
+            <h3 className="over-section">Logros ganados</h3>
+            <ul>
+              {achievements.map((a) => (
+                <li key={a.id}>
+                  <img src={ACHIEVEMENT_GROUPS.find((g) => g.id === a.group)?.icon} alt="" draggable={false} />
+                  <span><b>{a.name}</b> <small>{a.description}</small></span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         <div className="over-grid">
           <div className="over-box">

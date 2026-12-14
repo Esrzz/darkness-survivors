@@ -695,3 +695,27 @@ img { -webkit-user-drag: none; }
   .over-weapons li { grid-template-columns: 28px 1fr 60px; } .over-weapon-bar { display: none; }
   .over-team li { grid-template-columns: 30px 1fr 90px; } .over-team li > span:nth-child(3), .over-team li > span:nth-child(4) { display: none; }
 }
+
+/* ---------- Logros ---------- */
+.achievements { display: flex; flex-direction: column; gap: 12px; }
+.achievement-group h3 { font-size: 13px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--ember); margin-bottom: 6px; }
+.achievement-group ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.achievement { display: grid; grid-template-columns: 40px 1fr auto; align-items: center; gap: 12px; padding: 6px 10px; background: #0b090a; border: 1px solid var(--line-soft); }
+.achievement img { width: 36px; height: 36px; object-fit: contain; filter: grayscale(1) brightness(0.55); }
+.achievement.won { background: linear-gradient(90deg, #2a1d12, #0b090a 70%); border-color: #8a6a2a; }
+.achievement.won img { filter: drop-shadow(0 0 6px #d8a94a88); }
+.achievement-body { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.achievement-body strong { font: 500 15px var(--serif); letter-spacing: 0.06em; color: var(--muted); }
+.achievement.won .achievement-body strong { color: #ffe39a; }
+.achievement-body small { color: var(--muted); font-size: 14px; }
+.achievement-progress { position: relative; display: block; height: 14px; margin-top: 4px; background: #1a0d0d; border: 1px solid #000; overflow: hidden; }
+.achievement-progress i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #5a1a14, #a8452f); }
+.achievement-progress em { position: relative; display: block; text-align: center; font: 600 10px/14px var(--serif); font-style: normal; color: #f6ead0; text-shadow: 0 1px 1px #000; font-variant-numeric: tabular-nums; }
+.achievement-state { color: var(--muted); font-size: 13px; white-space: nowrap; }
+.achievement.won .achievement-state { color: var(--ember); }
+/* Final de partida: logros ganados */
+.over-achievements ul { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.over-achievements li { display: flex; align-items: center; gap: 10px; padding: 4px 10px; background: linear-gradient(90deg, #2a1d12, #0b090a 70%); border: 1px solid #8a6a2a; animation: modal-in 0.3s ease-out both; }
+.over-achievements img { width: 28px; height: 28px; object-fit: contain; filter: drop-shadow(0 0 6px #d8a94a88); }
+.over-achievements b { font: 500 15px var(--serif); color: #ffe39a; letter-spacing: 0.05em; }
+.over-achievements small { color: var(--muted); }

@@ -1,6 +1,6 @@
 /**
  * Progreso de la cuenta en este navegador (no hay servidor): colores desbloqueados de cada personaje y enemigos
- * descubiertos para el Bestiario. Más adelante acá se van a sumar armas, evoluciones y demás desbloqueables.
+ * descubiertos para el Bestiario, logros ganados y las cifras que miran (ver `achievements.ts`).
  */
 import { CHARACTERS, defaultColorOf } from '../game/sprite'
 import type { EnemyKind } from '../game/engine'
@@ -14,14 +14,40 @@ export interface Progress {
   colors: Record<string, string[]>
   /** Enemigos que ya aparecieron alguna vez */
   bestiary: EnemyKind[]
+  /** Logros ganados: id → cuándo (ms desde 1970) */
+  achievements: Record<string, number>
+  /** Cifras acumuladas de las partidas (sin las de prueba) */
+  stats: AchievementStats
 }
+
+/** Lo que miran los logros: mejores marcas de una partida, sumas de todas y cosas que pasaron alguna vez */
+export interface AchievementStats {
+  /** Segundos de la partida más larga */
+  bestTime: number
+  killsTotal: number
+  bestKills: number
+  bestLevel: number
+  /** 1 si alguna vez un arma llegó a su nivel máximo */
+  weaponMax: number
+  /** Más armas tenidas a la vez */
+  bestWeapons: number
+  /** Personajes con los que jugó */
+  characters: string[]
+  groupGames: number
+  /** Compañeros que revivió */
+  revives: number
+  /** Segundos de la partida en grupo más larga */
+  bestGroupTime: number
+}
+
+const emptyStats = (): AchievementStats => ({ bestTime: 0, killsTotal: 0, bestKills: 0, bestLevel: 0, weaponMax: 0, bestWeapons: 0, characters: [], groupGames: 0, revives: 0, bestGroupTime: 0 })
 
 const KINDS: EnemyKind[] = ['cuervo', 'zombie', 'ghost']
 const key = (accountId: string) => `ds-progress:${accountId}`
 const listeners = new Set<() => void>()
 
 export function readProgress(accountId: string): Progress {
-  const progress: Progress = { colors: {}, bestiary: [] }
+  const progress: Progress = { colors: {}, bestiary: [], achievements: {}, stats: emptyStats() }
   try {
     const data = JSON.parse(localStorage.getItem(key(accountId)) ?? '{}') as Partial<Progress>
     if (data.colors && typeof data.colors === 'object') {
@@ -30,13 +56,23 @@ export function readProgress(accountId: string): Progress {
       }
     }
     if (Array.isArray(data.bestiary)) progress.bestiary = data.bestiary.filter((k): k is EnemyKind => KINDS.includes(k))
+    if (data.achievements && typeof data.achievements === 'object') {
+      for (const [id, at] of Object.entries(data.achievements)) if (Number.isFinite(at)) progress.achievements[id] = Number(at)
+    }
+    if (data.stats && typeof data.stats === 'object') {
+      const st = data.stats as Partial<AchievementStats>
+      for (const k of Object.keys(progress.stats) as (keyof AchievementStats)[]) {
+        if (k === 'characters') progress.stats.characters = Array.isArray(st.characters) ? st.characters.filter((c) => CHARACTERS.some((x) => x.id === c)) : []
+        else if (Number.isFinite(st[k])) progress.stats[k] = Math.max(0, Number(st[k]))
+      }
+    }
   } catch {
     /* guardado roto o sin almacenamiento: se empieza de cero */
   }
   return progress
 }
 
-function save(accountId: string, progress: Progress) {
+export function saveProgress(accountId: string, progress: Progress) {
   try {
     localStorage.setItem(key(accountId), JSON.stringify(progress))
   } catch {
@@ -65,7 +101,7 @@ export function unlockNextColor(accountId: string, characterId: string): string 
   if (!next) return null
   const progress = readProgress(accountId)
   progress.colors[characterId] = [...(progress.colors[characterId] ?? []), next.id]
-  save(accountId, progress)
+  saveProgress(accountId, progress)
   return next.id
 }
 
@@ -82,6 +118,6 @@ export function discoverEnemies(accountId: string, kinds: Iterable<EnemyKind>): 
   }
   if (!added) return false
   progress.bestiary = KINDS.filter((k) => known.has(k))
-  save(accountId, progress)
+  saveProgress(accountId, progress)
   return true
 }

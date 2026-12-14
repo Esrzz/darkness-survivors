@@ -25,7 +25,8 @@ que va creciendo de a poco (primero con armas). Viene de _Into the darkness_, de
 - Ranking (`RankingModal`, botón «Ranking» del inicio): los 10 tiempos más largos de cada mapa, Solo y Grupo. Lo guarda
   el Worker para todos (Durable Object `Ranking`, con SQLite; `/api/ranking/<mapa>`). Solo o el anfitrión mandan el
   tiempo; no entran partidas de prueba, cortadas ni con invitados. El Worker no valida la sesión: confía en el juego.
-- Colección (`CollectionModal`): Bestiario, Logros (todavía vacío) y Cosméticos (los colores de cada personaje). El progreso se guarda por cuenta en este navegador
+- Colección (`CollectionModal`): Bestiario, Logros (16, en `src/lib/achievements.ts`: supervivencia, matanza, armas y
+  nivel, multijugador; con barra de progreso, aviso en partida y lista en el final; las partidas de prueba no cuentan) y Cosméticos (los colores de cada personaje). El progreso se guarda por cuenta en este navegador
   (`localStorage['ds-progress:<id>']`, `progress.ts`).
 
 - Jugar con amigos (`RoomModal`): «Multijugador» crea una sala con un código de 5 letras; el amigo lo escribe en

@@ -70,6 +70,7 @@ function snapPlayer(p: Player): PlayerSnap {
     damageDone: r1(p.damageDone),
     weaponDamage: Object.fromEntries(Object.entries(p.weaponDamage).map(([k, v]) => [k, Math.round(v ?? 0)])),
     killsByKind: p.killsByKind,
+    revives: p.revives,
     down: p.down,
     revive: r2(p.revive),
     passives: p.passives,

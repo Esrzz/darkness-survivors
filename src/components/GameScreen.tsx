@@ -16,6 +16,7 @@ import GameSlots, { slotsOf, type Slots } from './GameSlots'
 import { playerStats } from '../game/stats'
 import PartyFrames, { partyKey, partyOf, type PartyMember } from './PartyFrames'
 import GameOver, { type PlayerSummary, type RecordInfo } from './GameOver'
+import { checkAchievements, runOf, type Achievement } from '../lib/achievements'
 import RankingModal from './RankingModal'
 import { fetchRanking, readBest, storeBest, submitRun } from '../lib/ranking'
 import { ROOM_MAPS } from '../../shared/room'
@@ -85,6 +86,8 @@ interface Finish {
   me: PlayerSummary
   players: PlayerSummary[]
   history: { times: number[]; series: Record<string, number[]> }
+  /** Logros ganados en esta partida */
+  achievements: Achievement[]
 }
 /** En red: el anfitrión manda 45 fotos de la partida por segundo y cada invitado avisa su posición 60 veces por segundo */
 const SNAPSHOT_EVERY = 1000 / 45
@@ -275,6 +278,8 @@ export default function GameScreen({ accountId, character, color, name, net, men
     let rtt: number | null = null
     /** Anfitrión: demora con cada invitado (segundos) */
     const guestRtt = new Map<string, number>()
+    /** Logros ganados en esta partida (se muestran al final) */
+    const runAchievements: Achievement[] = []
     /** La partida terminó porque se fue el anfitrión: no cuenta para el récord */
     let interrupted = false
     // Daño acumulado de cada jugador cada HISTORY_STEP segundos (para el gráfico del final)
@@ -609,7 +614,9 @@ export default function GameScreen({ accountId, character, color, name, net, men
         keys.clear()
         sampleHistory(game.clock)
         const players = game.players.map(summaryOf)
-        setFinish({ time: game.clock, me: summaryOf(me), players, history })
+        // La partida se suma a las cifras de los logros (y se revisan por última vez)
+        if (!game.dev) runAchievements.push(...checkAchievements(accountId, runOf(me, game.clock, !!net), true))
+        setFinish({ time: game.clock, me: summaryOf(me), players, history, achievements: [...runAchievements] })
         finishRun(game.clock, game.dev, interrupted, game.players)
         setOver((current) => current || '')
       }
@@ -664,6 +671,15 @@ export default function GameScreen({ accountId, character, color, name, net, men
       const second = Math.floor(game.clock)
       if (second !== dpsSecond) {
         dpsSecond = second
+        // Logros: una revisión por segundo de partida (las de prueba no ganan logros)
+        if (!game.dev && !game.over) {
+          const gained = checkAchievements(accountId, runOf(me, game.clock, !!net), false)
+          if (gained.length) {
+            runAchievements.push(...gained)
+            setNotice(`Logro: ${gained.map((a) => a.name).join(', ')}`)
+            playSound('logro')
+          }
+        }
         for (const p of game.players) {
           const list = dpsSamples.get(p.id) ?? []
           list.push(p.damageDone)
@@ -755,6 +771,8 @@ export default function GameScreen({ accountId, character, color, name, net, men
 
     return () => {
       disposed = true
+      // Salir a mitad de partida: lo jugado igual suma a las cifras de los logros
+      if (!game.over && !game.dev && game.clock > 0) checkAchievements(accountId, runOf(game.player, game.clock, !!net), true)
       cancelAnimationFrame(frame)
       ticker?.terminate()
       observer.disconnect()
@@ -1001,6 +1019,7 @@ export default function GameScreen({ accountId, character, color, name, net, men
           me={finish.me}
           players={finish.players}
           history={finish.history}
+          achievements={finish.achievements}
           record={record}
           onRanking={() => setRankingOpen(true)}
           onExit={onExit}

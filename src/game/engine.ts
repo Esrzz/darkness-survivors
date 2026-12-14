@@ -242,6 +242,8 @@ export interface Player {
   weaponDamage: Partial<Record<WeaponId, number>>
   /** Enemigos que mató, por tipo */
   killsByKind: Partial<Record<EnemyKind, number>>
+  /** Compañeros que revivió (para los logros) */
+  revives: number
   /** Caído: sin vida, quieto y sin atacar hasta que un compañero lo reviva */
   down: boolean
   /** Cuánto lleva de revivir (0 a 1) */
@@ -326,6 +328,7 @@ function createPlayer(seed: PlayerSeed, x: number, y: number, width: number, hei
     damageDone: 0,
     weaponDamage: {},
     killsByKind: {},
+    revives: 0,
     down: false,
     revive: 0,
     sounds: [],
@@ -1202,9 +1205,10 @@ export function step(game: Game, dt: number): void {
       if (game.players.some((q) => !q.down && q.health > 0)) sound(p, 'derrota')
     }
     if (!p.down) continue
-    const helped = game.players.some((q) => q !== p && !q.down && !q.moving && Math.hypot(q.x - p.x, q.y - p.y) <= REVIVE_RADIUS)
-    p.revive = Math.max(0, p.revive + (helped ? dt : -dt) / REVIVE_TIME)
+    const helpers = game.players.filter((q) => q !== p && !q.down && !q.moving && Math.hypot(q.x - p.x, q.y - p.y) <= REVIVE_RADIUS)
+    p.revive = Math.max(0, p.revive + (helpers.length ? dt : -dt) / REVIVE_TIME)
     if (p.revive >= 1) {
+      for (const q of helpers) q.revives++
       p.down = false
       p.revive = 0
       p.health = maxHealth(p) * REVIVE_HEALTH
