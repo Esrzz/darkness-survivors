@@ -15,10 +15,13 @@ import {
   type RoomState,
   type ServerMessage,
 } from '../shared/room'
+import { isRankingMap, RANKING_MAX_TIME, RANKING_SIZE, type RankingBoard, type RankingEntry, type RankingMode, type RankingResult, type RankingSubmit } from '../shared/ranking'
 
 interface Env {
   ASSETS: Fetcher
   ROOMS: DurableObjectNamespace<Room>
+  /** Uno solo para todo el juego: los tiempos de cada mapa */
+  RANKING: DurableObjectNamespace<Ranking>
   /** TURN de Cloudflare (opcional, como secretos del Worker): sin ellos, /api/ice devuelve solo el STUN */
   TURN_KEY_ID?: string
   TURN_KEY_API_TOKEN?: string
@@ -99,6 +102,17 @@ export default {
     if (match) {
       if (request.headers.get('Upgrade') !== 'websocket') return new Response('Se espera un WebSocket', { status: 426 })
       return env.ROOMS.get(env.ROOMS.idFromName(match[1])).fetch(request)
+    }
+    const ranking = url.pathname.match(/^\/api\/ranking\/([a-z0-9-]+)$/)
+    if (ranking) {
+      const board = env.RANKING.get(env.RANKING.idFromName('global'))
+      if (!isRankingMap(ranking[1])) return json({ error: 'Ese mapa no existe.' }, 404)
+      if (request.method === 'GET') return json(await board.top(ranking[1]))
+      if (request.method === 'POST') {
+        const body = (await request.json().catch(() => null)) as Partial<RankingSubmit> | null
+        const result = body ? await board.submit({ ...body, map: ranking[1] } as RankingSubmit) : null
+        return result ? json(result) : json({ error: 'Tiempo inválido.' }, 400)
+      }
     }
     if (url.pathname.startsWith('/api/')) return new Response('No existe', { status: 404 })
     return env.ASSETS.fetch(request)
@@ -252,5 +266,52 @@ export class Room extends DurableObject<Env> {
 
   private broadcast(except?: WebSocket): void {
     this.state(except).then((state) => this.send({ t: 'state', state }, except))
+  }
+}
+
+/** Se guardan hasta tantos tiempos por mapa y modo (el resto se borra) */
+const RANKING_KEEP = 100
+
+/**
+ * Ranking de tiempos de todo el juego (un solo Durable Object, con SQLite). El juego manda el tiempo al terminar una
+ * partida que cuenta (sin teclas de desarrollo y sin invitados); acá solo se revisa que tenga sentido.
+ */
+export class Ranking extends DurableObject<Env> {
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env)
+    ctx.storage.sql.exec(
+      'CREATE TABLE IF NOT EXISTS runs (id INTEGER PRIMARY KEY AUTOINCREMENT, map TEXT NOT NULL, mode TEXT NOT NULL, time REAL NOT NULL, players TEXT NOT NULL, at INTEGER NOT NULL)',
+    )
+    ctx.storage.sql.exec('CREATE INDEX IF NOT EXISTS runs_board ON runs (map, mode, time DESC)')
+  }
+
+  private list(map: string, mode: RankingMode): RankingEntry[] {
+    return this.ctx.storage.sql
+      .exec<{ time: number; players: string; at: number }>('SELECT time, players, at FROM runs WHERE map = ? AND mode = ? ORDER BY time DESC, at ASC LIMIT ?', map, mode, RANKING_SIZE)
+      .toArray()
+      .map((row) => ({ time: row.time, players: JSON.parse(row.players), at: row.at }))
+  }
+
+  async top(map: string): Promise<RankingBoard> {
+    return { solo: this.list(map, 'solo'), grupo: this.list(map, 'grupo') }
+  }
+
+  async submit(run: RankingSubmit): Promise<RankingResult | null> {
+    const mode = run.mode
+    const time = Math.round(Number(run.time) * 10) / 10
+    const players = Array.isArray(run.players) ? run.players : []
+    const size = mode === 'solo' ? players.length === 1 : mode === 'grupo' ? players.length >= 2 && players.length <= ROOM_MAX_PLAYERS : false
+    if (!isRankingMap(run.map) || !size || !Number.isFinite(time) || time <= 0 || time > RANKING_MAX_TIME) return null
+    const cleanPlayers = players.map((p) => ({ name: clean(String(p?.name ?? ''), 32), character: clean(String(p?.character ?? ''), 24), color: clean(String(p?.color ?? ''), 24), id: clean(String(p?.id ?? ''), 64) }))
+    if (cleanPlayers.some((p) => !p.name || !p.id || p.id.startsWith('guest-'))) return null
+    const shown = cleanPlayers.map(({ name, character, color }) => ({ name, character, color }))
+    const at = Date.now()
+    this.ctx.storage.sql.exec('INSERT INTO runs (map, mode, time, players, at) VALUES (?, ?, ?, ?, ?)', run.map, mode, time, JSON.stringify(shown), at)
+    const better = this.ctx.storage.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM runs WHERE map = ? AND mode = ? AND (time > ? OR (time = ? AND at < ?))', run.map, mode, time, time, at).one().n
+    this.ctx.storage.sql.exec(
+      'DELETE FROM runs WHERE map = ? AND mode = ? AND id NOT IN (SELECT id FROM runs WHERE map = ? AND mode = ? ORDER BY time DESC, at ASC LIMIT ?)',
+      run.map, mode, run.map, mode, RANKING_KEEP,
+    )
+    return { position: better < RANKING_SIZE ? better + 1 : null, top: this.list(run.map, mode) }
   }
 }

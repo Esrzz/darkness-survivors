@@ -1,0 +1,49 @@
+// Récord propio (en este navegador) y ranking de tiempos de todo el juego (el Worker, ver shared/ranking.ts).
+import type { RankingBoard, RankingMode, RankingResult, RankingSubmit } from '../../shared/ranking'
+
+/** 754 segundos → «12:34» (y con horas, «1:02:03») */
+export function formatTime(seconds: number): string {
+  const total = Math.max(0, Math.floor(seconds))
+  const h = Math.floor(total / 3600)
+  const m = Math.floor((total % 3600) / 60)
+  const s = String(total % 60).padStart(2, '0')
+  return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`
+}
+
+const bestKey = (accountId: string, map: string, mode: RankingMode) => `ds-best:${accountId}:${map}:${mode}`
+
+/** Mejor tiempo propio en ese mapa y modo, o null si todavía no hay */
+export function readBest(accountId: string, map: string, mode: RankingMode): number | null {
+  try {
+    const v = Number(localStorage.getItem(bestKey(accountId, map, mode)))
+    return Number.isFinite(v) && v > 0 ? v : null
+  } catch {
+    return null
+  }
+}
+
+export function storeBest(accountId: string, map: string, mode: RankingMode, time: number) {
+  try {
+    localStorage.setItem(bestKey(accountId, map, mode), String(time))
+  } catch {
+    /* sin almacenamiento: no se guarda */
+  }
+}
+
+export async function fetchRanking(map: string): Promise<RankingBoard | null> {
+  try {
+    const res = await fetch(`/api/ranking/${map}`, { cache: 'no-store' })
+    return res.ok ? ((await res.json()) as RankingBoard) : null
+  } catch {
+    return null
+  }
+}
+
+export async function submitRun(run: RankingSubmit): Promise<RankingResult | null> {
+  try {
+    const res = await fetch(`/api/ranking/${run.map}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(run) })
+    return res.ok ? ((await res.json()) as RankingResult) : null
+  } catch {
+    return null
+  }
+}

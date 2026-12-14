@@ -17,6 +17,15 @@ run_worker_first = ["/api/*"]
 name = "ROOMS"
 class_name = "Room"
 
+[[durable_objects.bindings]]
+name = "RANKING"
+class_name = "Ranking"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Room"]
+
+# el ranking de tiempos (uno solo para todo el juego)
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Ranking"]

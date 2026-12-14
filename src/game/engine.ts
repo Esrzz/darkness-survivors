@@ -5,7 +5,7 @@ import { growthAt, statsOf } from './characters'
 import { MAP_RULES } from './maps'
 import type { SoundId } from '../lib/audio'
 import { sound } from './sound'
-import { ANTORCHA, antorchaStats, fireHits, type Fire, type Torch, createWeapon, KNOCKBACK, ARCO, arcoStats, KUNAI, kunaiStats, LEVEL_FLASH_TIME, RAYO_DELAY, RAYO_TIME, rayoStats, sigilHits, SIGILO, sigiloStats, SLASH, slashHits, slashStats, SWING_DELAY, type Kunai, type LevelFlash, type Strike, type Weapon } from './weapons'
+import { ANTORCHA, antorchaStats, fireHits, type Fire, type Torch, createWeapon, KNOCKBACK, ARCO, arcoStats, KUNAI, kunaiStats, LEVEL_FLASH_TIME, RAYO_DELAY, RAYO_TIME, rayoStats, sigilHits, SIGILO, sigiloStats, SLASH, slashHits, slashStats, SWING_DELAY, type Kunai, type LevelFlash, type Strike, type Weapon, type WeaponId } from './weapons'
 
 /** Velocidad base del jugador (la pasiva Botas la multiplica) */
 export const PLAYER_SPEED = 230
@@ -226,6 +226,10 @@ export interface Player {
   /** Enemigos que mató y daño que hizo (sin contar lo que sobra al matar: sirve para el DPS) */
   kills: number
   damageDone: number
+  /** Daño hecho con cada arma (para el final de partida) */
+  weaponDamage: Partial<Record<WeaponId, number>>
+  /** Enemigos que mató, por tipo */
+  killsByKind: Partial<Record<EnemyKind, number>>
   /** Caído: sin vida, quieto y sin atacar hasta que un compañero lo reviva */
   down: boolean
   /** Cuánto lleva de revivir (0 a 1) */
@@ -269,6 +273,8 @@ export interface Game {
   /** Sonidos de la partida que escuchan todos (oleadas, nivel, derrota); los de cada jugador van en `player.sounds` */
   sounds: SoundId[]
   over: boolean
+  /** Se usaron las teclas de desarrollo (0 o 9): la partida no cuenta para el récord ni el ranking */
+  dev: boolean
   rng: () => number
 }
 
@@ -306,6 +312,8 @@ function createPlayer(seed: PlayerSeed, x: number, y: number, width: number, hei
     crit: 0,
     kills: 0,
     damageDone: 0,
+    weaponDamage: {},
+    killsByKind: {},
     down: false,
     revive: 0,
     sounds: [],
@@ -341,6 +349,7 @@ export function createGame(seeds: PlayerSeed[], width: number, height: number, r
     revision: 0,
     sounds: [],
     over: false,
+    dev: false,
     rng,
   }
   placeChests(game)
@@ -392,10 +401,14 @@ function openChest(game: Game, p: Player): void {
  * Daña a un enemigo: tira el crítico, marca el destello rojo y lo empuja `knock` píxeles en la dirección (`dirX`, `dirY`)
  * (no hace falta que venga normalizada). Devuelve el daño hecho.
  */
-function hurt(game: Game, p: Player, enemy: Enemy, damage: number, dirX: number, dirY: number, knock: number): number {
+function hurt(game: Game, p: Player, enemy: Enemy, damage: number, dirX: number, dirY: number, knock: number, weapon: WeaponId): number {
   const crit = p.crit > 0 && game.rng() < p.crit
   const dealt = crit ? damage * CRIT_MULTIPLIER : damage
-  if (enemy.hp > 0) p.damageDone += Math.min(dealt, enemy.hp)
+  if (enemy.hp > 0) {
+    const done = Math.min(dealt, enemy.hp)
+    p.damageDone += done
+    p.weaponDamage[weapon] = (p.weaponDamage[weapon] ?? 0) + done
+  }
   enemy.hp -= dealt
   sound(p, crit ? 'critico' : 'golpe')
   enemy.hurtAt = game.clock
@@ -497,6 +510,7 @@ function reap(game: Game, p: Player): void {
     if (enemy.hp > 0) enemies[kept++] = enemy
     else {
       p.kills++
+      p.killsByKind[enemy.kind] = (p.killsByKind[enemy.kind] ?? 0) + 1
       game.gems.push({ x: enemy.x, y: enemy.y, value: GEM_VALUE / game.players.length })
       game.dying.push({ kind: enemy.kind, x: enemy.x, y: enemy.y, phase: enemy.phase, at: game.clock })
     }
@@ -535,7 +549,7 @@ function updateSwings(game: Game, p: Player): void {
       const x = p.x + SLASH.originX * swing.facing
       const y = p.y + SLASH.originY
       for (const enemy of game.enemies) {
-        if (slashHits((enemy.x - x) * swing.facing, enemy.y - y, ENEMY_RADIUS)) hurt(game, p, enemy, swing.damage, enemy.x - p.x, enemy.y - p.y, KNOCKBACK.tajo)
+        if (slashHits((enemy.x - x) * swing.facing, enemy.y - y, ENEMY_RADIUS)) hurt(game, p, enemy, swing.damage, enemy.x - p.x, enemy.y - p.y, KNOCKBACK.tajo, 'tajo')
       }
       reap(game, p)
     }
@@ -563,7 +577,7 @@ function updateSigils(game: Game, p: Player): void {
       sigil.ticks++
       if (sigil.ticks > 1) sound(p, 'sigilo-pulso')
       for (const enemy of game.enemies) {
-        if (sigilHits(enemy.x - p.x, enemy.y - p.y, sigil.radius, ENEMY_RADIUS)) hurt(game, p, enemy, sigil.damage, enemy.x - p.x, enemy.y - p.y - SIGILO.offsetY, KNOCKBACK.sigilo)
+        if (sigilHits(enemy.x - p.x, enemy.y - p.y, sigil.radius, ENEMY_RADIUS)) hurt(game, p, enemy, sigil.damage, enemy.x - p.x, enemy.y - p.y - SIGILO.offsetY, KNOCKBACK.sigilo, 'sigilo')
       }
       reap(game, p)
     }
@@ -756,7 +770,7 @@ function updateKunais(game: Game, p: Player, dt: number): void {
     for (const enemy of game.enemies) {
       if (enemy.hp <= 0 || k.hit.includes(enemy)) continue
       if (Math.hypot(enemy.x - k.x, enemy.y - k.y) <= ENEMY_RADIUS + KUNAI.radius) {
-        hurt(game, p, enemy, k.damage, Math.cos(k.angle), Math.sin(k.angle), KNOCKBACK.kunai)
+        hurt(game, p, enemy, k.damage, Math.cos(k.angle), Math.sin(k.angle), KNOCKBACK.kunai, 'kunai')
         k.hit.push(enemy)
         // El primer enemigo que toca marca dónde da la vuelta
         if (firstHit) {
@@ -857,7 +871,7 @@ function updateTorches(game: Game, p: Player): void {
       continue
     }
     for (const enemy of game.enemies) {
-      if (enemy.hp > 0 && fireHits(enemy.x - t.toX, enemy.y - t.toY, t.radius, ENEMY_RADIUS)) hurt(game, p, enemy, t.damage, enemy.x - t.toX, enemy.y - t.toY, KNOCKBACK.antorcha)
+      if (enemy.hp > 0 && fireHits(enemy.x - t.toX, enemy.y - t.toY, t.radius, ENEMY_RADIUS)) hurt(game, p, enemy, t.damage, enemy.x - t.toX, enemy.y - t.toY, KNOCKBACK.antorcha, 'antorcha')
     }
     p.fires.push({ x: t.toX, y: t.toY, at: game.clock, burn: t.burn, duration: t.duration, radius: t.radius, ticks: 0 })
     sound(p, 'antorcha-impacto')
@@ -871,7 +885,7 @@ function updateTorches(game: Game, p: Player): void {
     if (age >= nextTick && nextTick < f.duration) {
       f.ticks++
       for (const enemy of game.enemies) {
-        if (enemy.hp > 0 && fireHits(enemy.x - f.x, enemy.y - f.y, f.radius, ENEMY_RADIUS)) hurt(game, p, enemy, f.burn, 0, 0, 0)
+        if (enemy.hp > 0 && fireHits(enemy.x - f.x, enemy.y - f.y, f.radius, ENEMY_RADIUS)) hurt(game, p, enemy, f.burn, 0, 0, 0, 'antorcha')
       }
     }
     if (age < f.duration) p.fires[kept++] = f
@@ -889,7 +903,7 @@ function updateStrikes(game: Game, p: Player): void {
       s.hit = true
       sound(p, 'rayo')
       for (const enemy of game.enemies) {
-        if (Math.hypot(enemy.x - s.x, enemy.y - s.y) <= s.radius + ENEMY_RADIUS) hurt(game, p, enemy, s.damage, enemy.x - s.x, enemy.y - s.y, KNOCKBACK.rayo)
+        if (Math.hypot(enemy.x - s.x, enemy.y - s.y) <= s.radius + ENEMY_RADIUS) hurt(game, p, enemy, s.damage, enemy.x - s.x, enemy.y - s.y, KNOCKBACK.rayo, 'rayo')
       }
       reap(game, p)
     }
@@ -924,7 +938,7 @@ function moveProjectiles(game: Game, p: Player, dt: number): void {
       if (d.damage <= 1e-9) break
       // Atraviesa mientras le quede daño: a cada enemigo le saca como mucho lo que le queda de vida
       const dealt = Math.min(d.damage, enemy.hp)
-      hurt(game, p, enemy, dealt, d.vx, d.vy, KNOCKBACK.arco)
+      hurt(game, p, enemy, dealt, d.vx, d.vy, KNOCKBACK.arco, 'arco')
       d.damage -= dealt
       d.hit.push(enemy)
     }
@@ -956,13 +970,16 @@ function gainXp(game: Game, amount: number): void {
 /** Herramienta de desarrollo: sube un nivel al instante (y ofrece la mejora). */
 export function devLevelUp(game: Game): void {
   if (game.over || choosing(game)) return
+  game.dev = true
   gainXp(game, xpForNext(game.player.level) - game.player.xp)
   for (const p of game.players) offerChoices(game, p)
 }
 
 /** Herramienta de desarrollo: adelanta el reloj de la partida (y con él la dificultad). */
 export function devAdvance(game: Game, seconds: number): void {
-  if (!game.over) game.clock += seconds
+  if (game.over) return
+  game.dev = true
+  game.clock += seconds
 }
 
 /** ¿Alguien está eligiendo mejora? Mientras tanto la partida queda quieta para todos. */

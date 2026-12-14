@@ -8,6 +8,7 @@ import LoginScreen from './components/LoginScreen'
 import PasswordModal from './components/PasswordModal'
 import SettingsModal from './components/SettingsModal'
 import RoomModal, { type NetSession } from './components/RoomModal'
+import RankingModal from './components/RankingModal'
 import StartScreen from './components/StartScreen'
 import {
   checkSession,
@@ -49,6 +50,7 @@ export default function App() {
   const [collection, setCollection] = useState<CollectionTab | null>(null)
   // Jugar con amigos: la sala abierta y, al comenzar, la partida en red
   const [roomOpen, setRoomOpen] = useState(false)
+  const [rankingOpen, setRankingOpen] = useState(false)
   const [net, setNet] = useState<NetSession | null>(null)
   const color = !session ? null : chosen?.id === session.id ? chosen.color : readColor(session.id)
   const character = !session
@@ -116,6 +118,7 @@ export default function App() {
     setHudEditing(false)
     setCharacterSelectOpen(false)
     setCollection(null)
+    setRankingOpen(false)
     setPlaying(false)
   }
 
@@ -139,7 +142,7 @@ export default function App() {
         <>
           {!playing && <Header name={name} avatar={member?.avatar ?? null} onLogout={logout} onSettings={() => setSettingsOpen(true)} />}
           {!playing ? (
-            <StartScreen onPlay={() => setCharacterSelectOpen(true)} onCollection={setCollection} onInvite={() => setRoomOpen(true)} />
+            <StartScreen onPlay={() => setCharacterSelectOpen(true)} onCollection={setCollection} onInvite={() => setRoomOpen(true)} onRanking={() => setRankingOpen(true)} />
           ) : (
             <GameScreen
               accountId={session.id}
@@ -192,6 +195,7 @@ export default function App() {
               }}
             />
           )}
+          {rankingOpen && !playing && <RankingModal onClose={() => setRankingOpen(false)} />}
           {collection && !playing && <CollectionModal accountId={session.id} tab={collection} onClose={() => setCollection(null)} />}
           {characterSelectOpen && (
             <CharacterSelectModal

@@ -1,0 +1,42 @@
+// Ranking de tiempos (lo comparten el Worker y el juego). Sin dependencias.
+import { ROOM_MAPS, type RoomMapId } from './room'
+
+/** Puestos que se muestran por mapa y modo */
+export const RANKING_SIZE = 10
+/** Solo: un jugador. Grupo: partida en red (2 a 4) */
+export type RankingMode = 'solo' | 'grupo'
+/** Tope de tiempo que se acepta (10 horas) */
+export const RANKING_MAX_TIME = 36000
+
+export interface RankingPlayer {
+  name: string
+  character: string
+  /** Color del personaje (ver src/lib/color.ts) */
+  color: string
+}
+
+export interface RankingEntry {
+  /** Segundos sobrevividos */
+  time: number
+  players: RankingPlayer[]
+  /** Cuándo (ms desde 1970) */
+  at: number
+}
+
+export type RankingBoard = Record<RankingMode, RankingEntry[]>
+
+/** Lo que manda el juego al terminar una partida que cuenta */
+export interface RankingSubmit {
+  map: RoomMapId
+  mode: RankingMode
+  time: number
+  players: (RankingPlayer & { id: string })[]
+}
+
+/** Respuesta al mandar un tiempo: el puesto que sacó (null si quedó fuera del top) y el top de su mapa y modo */
+export interface RankingResult {
+  position: number | null
+  top: RankingEntry[]
+}
+
+export const isRankingMap = (map: unknown): map is RoomMapId => ROOM_MAPS.some((m) => m.id === map)

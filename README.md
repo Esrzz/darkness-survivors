@@ -19,6 +19,12 @@ que va creciendo de a poco (primero con armas). Viene de _Into the darkness_, de
 - La partida (`GameScreen` + `src/game/`): mapa Pradera, enemigos (cuervos en bandadas, zombis, fantasmas), gemas de
   experiencia, subida de nivel con 6 armas (las 4 iniciales más Rayo y Antorcha) y 8 pasivas, signos de pregunta, HUD con
   minimapa y reloj, pausa y derrota. Movimiento con los atajos de Configuración (WASD de fábrica) y las flechas.
+- Final de partida (`GameOver`): tiempo sobrevivido, récord propio (en este navegador) y del mapa, puesto en el ranking,
+  nivel, enemigos eliminados (total y por tipo), daño de cada arma y, en red, un gráfico del daño de cada jugador.
+  Las teclas de desarrollo (0 sube un nivel, 9 adelanta un minuto) marcan la partida como de prueba: no cuenta.
+- Ranking (`RankingModal`, botón «Ranking» del inicio): los 10 tiempos más largos de cada mapa, Solo y Grupo. Lo guarda
+  el Worker para todos (Durable Object `Ranking`, con SQLite; `/api/ranking/<mapa>`). Solo o el anfitrión mandan el
+  tiempo; no entran partidas de prueba, cortadas ni con invitados. El Worker no valida la sesión: confía en el juego.
 - Colección (`CollectionModal`): Bestiario, Logros (todavía vacío) y Cosméticos (los colores de cada personaje). El progreso se guarda por cuenta en este navegador
   (`localStorage['ds-progress:<id>']`, `progress.ts`).
 

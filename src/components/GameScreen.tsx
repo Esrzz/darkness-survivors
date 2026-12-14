@@ -15,6 +15,14 @@ import type { NetSession } from './RoomModal'
 import GameSlots, { slotsOf, type Slots } from './GameSlots'
 import { playerStats } from '../game/stats'
 import PartyFrames, { partyKey, partyOf, type PartyMember } from './PartyFrames'
+import GameOver, { type PlayerSummary, type RecordInfo } from './GameOver'
+import RankingModal from './RankingModal'
+import { fetchRanking, readBest, storeBest, submitRun } from '../lib/ranking'
+import { ROOM_MAPS } from '../../shared/room'
+import type { RankingMode, RankingSubmit } from '../../shared/ranking'
+
+type RankingSubmitMap = RankingSubmit['map']
+import type { Player } from '../game/engine'
 
 interface Props {
   accountId: string
@@ -56,6 +64,28 @@ const MINIMAP_KEY = 'ds-minimap'
 const STEP_FRAMES = WALK_FRAMES / 2
 /** El DPS del tablero es el promedio de los últimos tantos segundos */
 const DPS_WINDOW = 10
+/** Gráfico de daño del final de partida: una muestra del daño acumulado cada tantos segundos de partida */
+const HISTORY_STEP = 5
+
+const summaryOf = (p: Player): PlayerSummary => ({
+  id: p.id,
+  name: p.name,
+  character: p.character,
+  color: p.color,
+  level: p.level,
+  kills: p.kills,
+  killsByKind: { ...p.killsByKind },
+  damage: p.damageDone,
+  weapons: p.weapons.map((w) => ({ id: w.id, level: w.level, damage: p.weaponDamage[w.id] ?? 0 })),
+})
+
+/** Lo que muestra el final de partida */
+interface Finish {
+  time: number
+  me: PlayerSummary
+  players: PlayerSummary[]
+  history: { times: number[]; series: Record<string, number[]> }
+}
 /** En red: el anfitrión manda 45 fotos de la partida por segundo y cada invitado avisa su posición 60 veces por segundo */
 const SNAPSHOT_EVERY = 1000 / 45
 const INPUT_EVERY = 1000 / 60
@@ -129,6 +159,14 @@ export default function GameScreen({ accountId, character, color, name, net, men
   const pausedRef = useRef(false)
   const [paused, setPaused] = useState(false)
   const [over, setOver] = useState<string | false>(false)
+  // Final de partida: estadísticas, récord y ranking
+  const [finish, setFinish] = useState<Finish | null>(null)
+  const [record, setRecord] = useState<RecordInfo>({ status: 'none', previousBest: null, newBest: false, mapBest: null, position: null, loading: false })
+  const [rankingOpen, setRankingOpen] = useState(false)
+  // Se usaron las teclas de desarrollo: se avisa que la partida no cuenta
+  const [devMode, setDevMode] = useState(false)
+  const mapId = net?.map ?? ROOM_MAPS[0].id
+  const mode: RankingMode = net ? 'grupo' : 'solo'
   const [choices, setChoices] = useState<Choice[] | null>(null)
   const [slots, setSlots] = useState<Slots>({ weapons: [], passives: [] })
   // Marcos del grupo (solo en red)
@@ -188,6 +226,7 @@ export default function GameScreen({ accountId, character, color, name, net, men
     let shownLevel = 0
     let shownSlots = ''
     let shownParty = ''
+    let shownDev = false
     let shownSeen = 0
     let shownNote: string | null = null
     let shownChoices: Choice[] | null = null
@@ -236,6 +275,19 @@ export default function GameScreen({ accountId, character, color, name, net, men
     let rtt: number | null = null
     /** Anfitrión: demora con cada invitado (segundos) */
     const guestRtt = new Map<string, number>()
+    /** La partida terminó porque se fue el anfitrión: no cuenta para el récord */
+    let interrupted = false
+    // Daño acumulado de cada jugador cada HISTORY_STEP segundos (para el gráfico del final)
+    const history = { times: [0] as number[], series: {} as Record<string, number[]> }
+    let historyStep = 0
+    const sampleHistory = (clock: number) => {
+      history.times.push(Math.round(clock))
+      for (const p of game.players) {
+        // Quien no tenía muestras (no debería pasar) arranca en 0 en las anteriores
+        const list = (history.series[p.id] ??= history.times.slice(0, -1).map(() => 0))
+        list.push(Math.round(p.damageDone))
+      }
+    }
     let lastPing = 0
     const taken: { x: number; y: number; at: number }[] = []
     const smoother = new Smoother()
@@ -243,6 +295,7 @@ export default function GameScreen({ accountId, character, color, name, net, men
       const hostName = net.state.players.find((p) => p.id === net.state.hostId)?.name ?? 'El anfitrión'
       const hostLeft = () => {
         if (disposed || game.over) return
+        interrupted = true
         game.over = true
         setOver(`${hostName} salió de la partida.`)
       }
@@ -541,9 +594,23 @@ export default function GameScreen({ accountId, character, color, name, net, men
         }
       }
 
+      if (game.dev && !shownDev) {
+        shownDev = true
+        setDevMode(true)
+      }
+      // Muestra del daño de cada uno para el gráfico del final
+      if (!game.over && Math.floor(game.clock / HISTORY_STEP) > historyStep) {
+        historyStep = Math.floor(game.clock / HISTORY_STEP)
+        sampleHistory(game.clock)
+      }
+
       if (game.over && !shownOver) {
         shownOver = true
         keys.clear()
+        sampleHistory(game.clock)
+        const players = game.players.map(summaryOf)
+        setFinish({ time: game.clock, me: summaryOf(me), players, history })
+        finishRun(game.clock, game.dev, interrupted, game.players)
         setOver((current) => current || '')
       }
 
@@ -734,6 +801,44 @@ export default function GameScreen({ accountId, character, color, name, net, men
     return style
   }
 
+  /**
+   * Récord al terminar: el propio (en este navegador) y el ranking del Worker. Solo o el anfitrión mandan el tiempo; los
+   * demás del grupo lo buscan en el ranking un momento después. No cuentan las partidas con teclas de desarrollo, las
+   * cortadas (se fue el anfitrión) ni las de invitados (estas sí guardan el récord propio).
+   */
+  const finishRun = (time: number, dev: boolean, interrupted: boolean, players: Player[]) => {
+    const none: RecordInfo = { status: 'none', previousBest: null, newBest: false, mapBest: null, position: null, loading: false }
+    if (interrupted) return setRecord(none)
+    if (dev) return setRecord({ ...none, status: 'dev' })
+    const previousBest = readBest(accountId, mapId, mode)
+    const newBest = previousBest === null || time > previousBest
+    if (newBest) storeBest(accountId, mapId, mode, time)
+    const guest = players.some((p) => p.id.startsWith('guest-'))
+    const base = { ...none, previousBest, newBest }
+    const bestOf = (entry: { time: number; players: { name: string }[] } | undefined) => (entry ? { time: entry.time, names: entry.players.map((p) => p.name) } : null)
+    if (guest) {
+      setRecord({ ...base, status: 'guest' })
+      fetchRanking(mapId).then((board) => setRecord((r) => ({ ...r, mapBest: bestOf(board?.[mode][0]) })))
+      return
+    }
+    setRecord({ ...base, status: 'ok', loading: true })
+    if (!net || net.mesh.isHost) {
+      submitRun({ map: mapId as RankingSubmitMap, mode, time, players: players.map((p) => ({ id: p.id, name: p.name, character: p.character, color: p.color })) }).then((result) =>
+        setRecord((r) => (result ? { ...r, loading: false, position: result.position, mapBest: bestOf(result.top[0]) } : { ...r, loading: false, status: 'offline' })),
+      )
+      return
+    }
+    // Invitado del grupo: el anfitrión ya lo mandó; se busca la fila de esta partida
+    window.setTimeout(() => {
+      fetchRanking(mapId).then((board) => {
+        if (!board) return setRecord((r) => ({ ...r, loading: false, status: 'offline' }))
+        const names = players.map((p) => p.name).sort().join('|')
+        const index = board[mode].findIndex((e) => Math.abs(e.time - time) < 1 && e.players.map((p) => p.name).sort().join('|') === names)
+        setRecord((r) => ({ ...r, loading: false, position: index >= 0 ? index + 1 : null, mapBest: bestOf(board[mode][0]) }))
+      })
+    }, 2500)
+  }
+
   const moveTo = (event: React.PointerEvent<HTMLCanvasElement>) => {
     const game = gameRef.current
     if (!game || game.over || game.player.choices || game.player.down || pausedRef.current || menuRef.current) return
@@ -765,6 +870,7 @@ export default function GameScreen({ accountId, character, color, name, net, men
         0:00
       </div>
       {notice && <div className="game-notice" role="status">{notice}</div>}
+      {devMode && <div className="game-dev" role="status">Modo de prueba: esta partida no cuenta para el récord</div>}
       {netNote && <div className="game-net-note" role="status">{netNote}</div>}
       <GameSlots weapons={slots.weapons} passives={slots.passives} style={spot('armas')} />
       {net && party.length > 0 && <PartyFrames party={party} meId={accountId} style={spot('grupo')} />}
@@ -887,7 +993,20 @@ export default function GameScreen({ accountId, character, color, name, net, men
           </div>
         </div>
       )}
-      {over !== false && (
+      {over !== false && finish && (
+        <GameOver
+          note={over}
+          time={finish.time}
+          mapName={ROOM_MAPS.find((m) => m.id === mapId)?.name ?? ''}
+          me={finish.me}
+          players={finish.players}
+          history={finish.history}
+          record={record}
+          onRanking={() => setRankingOpen(true)}
+          onExit={onExit}
+        />
+      )}
+      {over !== false && !finish && (
         <div className="modal-backdrop game-pause-backdrop" role="presentation">
           <div className="modal game-pause-modal" role="dialog" aria-modal="true">
             {over && <p className="room-note">{over}</p>}
@@ -895,6 +1014,7 @@ export default function GameScreen({ accountId, character, color, name, net, men
           </div>
         </div>
       )}
+      {rankingOpen && <RankingModal map={mapId} mode={mode} highlight={record.position} onClose={() => setRankingOpen(false)} />}
     </main>
   )
 }

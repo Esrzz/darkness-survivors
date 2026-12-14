@@ -1,0 +1,172 @@
+import { ENEMY_INFO, type EnemyKind } from '../game/engine'
+import { WEAPONS } from '../game/upgrades'
+import type { WeaponId } from '../game/weapons'
+import { COLORS } from '../lib/color'
+import { formatTime } from '../lib/ranking'
+import { Portrait } from './CharacterSelectModal'
+
+/** Cómo le fue a un jugador (se arma al terminar, con lo que llevó el motor) */
+export interface PlayerSummary {
+  id: string
+  name: string
+  character: string
+  color: string
+  level: number
+  kills: number
+  killsByKind: Partial<Record<EnemyKind, number>>
+  damage: number
+  weapons: { id: WeaponId; level: number; damage: number }[]
+}
+
+/** Récord: el propio y el del mapa, y si el tiempo entró al ranking */
+export interface RecordInfo {
+  /** dev: teclas de desarrollo; guest: hay invitados; ok: cuenta; offline: no se pudo mandar; none: no aplica (partida cortada) */
+  status: 'dev' | 'guest' | 'ok' | 'offline' | 'none'
+  previousBest: number | null
+  newBest: boolean
+  /** Primer puesto del ranking del mapa (con este tiempo incluido) */
+  mapBest: { time: number; names: string[] } | null
+  position: number | null
+  loading: boolean
+}
+
+interface Props {
+  /** Aviso arriba (alguien se fue de la partida) */
+  note: string
+  time: number
+  mapName: string
+  me: PlayerSummary
+  /** Todos (en red, más de uno) */
+  players: PlayerSummary[]
+  /** Daño acumulado de cada jugador, una muestra cada `HISTORY_STEP` segundos */
+  history: { times: number[]; series: Record<string, number[]> }
+  record: RecordInfo
+  onRanking: () => void
+  onExit: () => void
+}
+
+const KINDS: EnemyKind[] = ['cuervo', 'zombie', 'ghost']
+const number = (v: number) => Math.round(v).toLocaleString('es-AR')
+const swatchOf = (color: string) => COLORS.find((c) => c.id === color)?.swatch ?? '#c9b98f'
+/** El negro no se ve sobre el fondo oscuro del gráfico */
+const lineColor = (color: string) => (color === 'negro' ? '#8d93a0' : swatchOf(color))
+
+/** Gráfico de líneas: daño acumulado de cada jugador a lo largo de la partida */
+function DamageChart({ players, history }: { players: PlayerSummary[]; history: Props['history'] }) {
+  const W = 460
+  const H = 170
+  const PAD = { left: 46, right: 10, top: 10, bottom: 22 }
+  const times = history.times
+  const end = Math.max(1, times[times.length - 1] ?? 1)
+  const top = Math.max(1, ...players.map((p) => Math.max(0, ...(history.series[p.id] ?? [0]))))
+  const x = (t: number) => PAD.left + (t / end) * (W - PAD.left - PAD.right)
+  const y = (v: number) => H - PAD.bottom - (v / top) * (H - PAD.top - PAD.bottom)
+  const ticks = [0, 0.5, 1].map((f) => f * top)
+  return (
+    <svg className="over-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Daño acumulado de cada jugador">
+      {ticks.map((v) => (
+        <g key={v}>
+          <line x1={PAD.left} x2={W - PAD.right} y1={y(v)} y2={y(v)} className="over-chart-grid" />
+          <text x={PAD.left - 6} y={y(v) + 4} textAnchor="end" className="over-chart-label">{v >= 1000 ? `${Math.round(v / 1000)}k` : Math.round(v)}</text>
+        </g>
+      ))}
+      <text x={PAD.left} y={H - 4} className="over-chart-label">0:00</text>
+      <text x={W - PAD.right} y={H - 4} textAnchor="end" className="over-chart-label">{formatTime(end)}</text>
+      {players.map((p) => {
+        const values = history.series[p.id] ?? []
+        const points = values.map((v, i) => `${x(times[i] ?? 0).toFixed(1)},${y(v).toFixed(1)}`).join(' ')
+        return <polyline key={p.id} points={points} fill="none" stroke={lineColor(p.color)} strokeWidth={2.5} strokeLinejoin="round" />
+      })}
+    </svg>
+  )
+}
+
+/** Final de partida: tiempo, récord, nivel, enemigos, armas y (en red) cómo le fue a cada uno. */
+export default function GameOver({ note, time, mapName, me, players, history, record, onRanking, onExit }: Props) {
+  const killsTotal = players.reduce((sum, p) => sum + p.kills, 0)
+  const byKind = (kind: EnemyKind) => players.reduce((sum, p) => sum + (p.killsByKind[kind] ?? 0), 0)
+  const group = players.length > 1
+  const weaponTotal = Math.max(1, me.weapons.reduce((sum, w) => sum + w.damage, 0))
+  const teamDamage = Math.max(1, players.reduce((sum, p) => sum + p.damage, 0))
+
+  return (
+    <div className="modal-backdrop game-pause-backdrop over-backdrop" role="presentation">
+      <section className="modal over-modal" role="dialog" aria-modal="true" aria-labelledby="over-title">
+        <h2 id="over-title">Fin de la partida</h2>
+        {note && <p className="room-note">{note}</p>}
+
+        <div className="over-hero">
+          <span className="over-kicker">{mapName} · tiempo sobrevivido</span>
+          <strong className="over-time">{formatTime(time)}</strong>
+          <div className="over-record">
+            {record.status === 'dev' && <span className="over-badge muted">Partida de prueba: no cuenta para el récord</span>}
+            {(record.status === 'ok' || record.status === 'guest' || record.status === 'offline') && record.newBest && <span className="over-badge gold">¡Nuevo récord!</span>}
+            {record.status !== 'dev' && record.status !== 'none' && !record.newBest && record.previousBest !== null && (
+              <span>Tu récord: <b>{formatTime(record.previousBest)}</b> <small>(te faltaron {formatTime(record.previousBest - time)})</small></span>
+            )}
+            {record.status === 'guest' && <span className="over-badge muted">Los invitados no entran al ranking</span>}
+            {record.status === 'ok' && record.loading && <span className="muted">Mandando el tiempo al ranking…</span>}
+            {record.status === 'offline' && <span className="muted">No se pudo mandar el tiempo al ranking.</span>}
+            {record.position !== null && <span className="over-badge">Puesto {record.position} del ranking</span>}
+            {record.mapBest && (
+              <span>Récord del mapa: <b>{formatTime(record.mapBest.time)}</b> <small>({record.mapBest.names.join(', ')})</small></span>
+            )}
+          </div>
+        </div>
+
+        <div className="over-grid">
+          <div className="over-box">
+            <h3>Nivel alcanzado</h3>
+            <strong className="over-big">{me.level}</strong>
+          </div>
+          <div className="over-box">
+            <h3>Enemigos eliminados{group ? ' (grupo)' : ''}</h3>
+            <strong className="over-big">{number(killsTotal)}</strong>
+            <ul className="over-kinds">
+              {KINDS.map((kind) => (
+                <li key={kind}><span>{ENEMY_INFO[kind].name}</span><b>{number(byKind(kind))}</b></li>
+              ))}
+            </ul>
+          </div>
+        </div>
+
+        <h3 className="over-section">{group ? 'Tus armas' : 'Armas'}</h3>
+        <ul className="over-weapons">
+          {me.weapons.map((w) => (
+            <li key={w.id}>
+              <img src={WEAPONS[w.id].icon} alt="" draggable={false} />
+              <span className="over-weapon-name">{WEAPONS[w.id].name} <small>Nv. {w.level}</small></span>
+              <span className="over-weapon-bar"><i style={{ width: `${(w.damage / weaponTotal) * 100}%` }} /></span>
+              <b>{number(w.damage)}</b>
+            </li>
+          ))}
+        </ul>
+
+        {group && (
+          <>
+            <h3 className="over-section">Daño del grupo</h3>
+            <DamageChart players={players} history={history} />
+            <ul className="over-team">
+              {[...players].sort((a, b) => b.damage - a.damage).map((p) => (
+                <li key={p.id} className={p.id === me.id ? 'me' : ''}>
+                  <span className="over-team-portrait" style={{ borderColor: swatchOf(p.color) }}>
+                    <Portrait character={p.character} color={p.color} size="mini" />
+                  </span>
+                  <span className="over-team-name"><i style={{ backgroundColor: lineColor(p.color) }} />{p.name}</span>
+                  <span>Nv. {p.level}</span>
+                  <span>{number(p.kills)} enemigos</span>
+                  <b>{number(p.damage)} <small>{Math.round((p.damage / teamDamage) * 100)} %</small></b>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+
+        <div className="over-actions">
+          <button type="button" className="btn" onClick={onRanking}>Ranking</button>
+          <button type="button" className="btn primary" autoFocus onClick={onExit}>Salir</button>
+        </div>
+      </section>
+    </div>
+  )
+}
