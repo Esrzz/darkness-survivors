@@ -5,7 +5,7 @@ import { getSettings, updateSettings, useSettings } from '../lib/settingsStore'
 import type { HudLayout, HudPart } from '../lib/settings'
 import HudEditor from './HudEditor'
 import { createSprites, draw, drawBigMap, drawMinimap, WALK_FPS } from '../game/render'
-import { COLOR_UNLOCK_LEVEL, discoverEnemies, unlockNextColor } from '../lib/progress'
+import { COLOR_UNLOCK_LEVEL, discoverEnemies, discoverWeapons, unlockNextColor } from '../lib/progress'
 import { COLORS } from '../lib/color'
 import { playMusic, playSound, preloadSounds, type SoundId } from '../lib/audio'
 import { CHARACTERS, FRAME_HEIGHT, FRAME_WIDTH, loadPlayerSheet, PREVIEW_WIDTH, WALK_FRAMES } from '../game/sprite'
@@ -245,6 +245,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
     let shownParty = ''
     let shownDev = false
     let shownSeen = 0
+    let shownWeaponIds = ''
     let shownNote: string | null = null
     let shownChoices: Choice[] | null = null
     /** Qué se está eligiendo: las opciones y lo que ya tiene el jugador (cambia con cada elección, así dos ofertas iguales seguidas no se confunden) */
@@ -693,6 +694,12 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         }
       }
       // Bestiario: cada enemigo nuevo que aparece se guarda en el progreso de la cuenta
+      // Desbloqueados: las armas que va teniendo (las evoluciones, al conseguirlas)
+      const weaponIds = me.weapons.map((w) => w.id).join()
+      if (weaponIds !== shownWeaponIds) {
+        shownWeaponIds = weaponIds
+        discoverWeapons(accountId, me.weapons.map((w) => w.id))
+      }
       if (game.seen.size !== shownSeen) {
         shownSeen = game.seen.size
         discoverEnemies(accountId, game.seen)
@@ -732,7 +739,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
       // Con el tablero abierto se redibuja siempre (aunque la partida esté quieta eligiendo mejora)
       if (boardRef.current) dirty = true
       if (background) return
-      // Reloj de espera de las armas lentas (Pentagrama, Luna carmesí): la parte oscura es lo que falta
+      // Reloj de espera de las armas lentas (Pentagrama, Profecía sangrienta): la parte oscura es lo que falta
       for (const el of document.querySelectorAll<HTMLElement>('.game-slots [data-cd]')) {
         const weapon = game.player.weapons[Number(el.dataset.cd)]
         const wait = weapon && eraserWait(game.player, weapon, game.clock)

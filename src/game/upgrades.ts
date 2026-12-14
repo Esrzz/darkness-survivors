@@ -2,7 +2,7 @@
 // Para agregar otra arma o pasiva: su entrada en WEAPONS / PASSIVES y el efecto donde se usa.
 import type { Game, Player } from './engine'
 import { sound } from './sound'
-import { createWeapon, ESPINAS, espinasStats, alabardaStats, antorchaStats, pentagramaStats, arcoStats, kunaiStats, rayoStats, sigiloStats, slashStats, type WeaponId } from './weapons'
+import { createWeapon, ESPINAS, espinasStats, orbitalStats, alabardaStats, antorchaStats, pentagramaStats, arcoStats, kunaiStats, rayoStats, sigiloStats, slashStats, type WeaponId } from './weapons'
 
 export type PassiveId =
   | 'reloj' | 'guantelete' | 'botas' | 'iman' | 'corazon' | 'lente' | 'pluma' | 'biblia' | 'sabiduria'
@@ -29,16 +29,20 @@ export const WEAPONS: Record<WeaponId, { name: string; maxLevel: number; icon: s
   antorcha: { name: 'Antorcha', maxLevel: 8, icon: '/game/icons/antorcha.png' },
   alabarda: { name: 'Alabarda', maxLevel: 8, icon: '/game/icons/alabarda.png' },
   pentagrama: { name: 'Pentagrama', maxLevel: 8, icon: '/game/icons/pentagrama.png' },
-  luna: { name: 'Luna carmesí', maxLevel: 1, icon: '/game/icons/luna.png' },
+  luna: { name: 'Profecía sangrienta', maxLevel: 1, icon: '/game/icons/luna.png' },
   espinas: { name: 'Espinas', maxLevel: 8, icon: '/game/icons/espinas.png' },
+  sol: { name: 'Sol', maxLevel: 8, icon: '/game/icons/sol.png' },
+  lunar: { name: 'Luna', maxLevel: 8, icon: '/game/icons/lunar.png' },
+  eclipse: { name: 'Eclipse', maxLevel: 1, icon: '/game/icons/eclipse.png' },
 }
 
 /**
- * Evoluciones: con el arma `from` al máximo y la pasiva `passive` (al menos nivel 1), en cada subida de nivel aparece la
- * evolución entre las opciones; al elegirla reemplaza al arma en su casillero. No se ofrecen de otro modo.
+ * Evoluciones: con las armas `from` al máximo y la pasiva `passive` (al menos nivel 1), en cada subida de nivel aparece la
+ * evolución entre las opciones; al elegirla ocupa el casillero de la primera y las demás se van. No se ofrecen de otro modo.
  */
-export const EVOLUTIONS: Partial<Record<WeaponId, { from: WeaponId; passive: PassiveId }>> = {
-  luna: { from: 'pentagrama', passive: 'sabiduria' },
+export const EVOLUTIONS: Partial<Record<WeaponId, { from: WeaponId[]; passive: PassiveId }>> = {
+  luna: { from: ['pentagrama'], passive: 'sabiduria' },
+  eclipse: { from: ['sol', 'lunar'], passive: 'iman' },
 }
 
 /** Armas que se consiguen sin evolucionar */
@@ -66,8 +70,9 @@ export const PASSIVES: Record<PassiveId, { name: string; maxLevel: number; icon:
 }
 
 /** Armas a las que les cambia algo cada pasiva (las que no figuran, como Botas o Imán, son del personaje). Ver `bonus` en engine.ts. */
-const HITTING: WeaponId[] = ['tajo', 'arco', 'rayo', 'kunai', 'sigilo', 'antorcha', 'alabarda', 'espinas']
-const FIRING: WeaponId[] = ['tajo', 'arco', 'rayo', 'kunai', 'sigilo', 'antorcha', 'alabarda', 'pentagrama', 'luna']
+const ORBITING: WeaponId[] = ['sol', 'lunar', 'eclipse']
+const HITTING: WeaponId[] = ['tajo', 'arco', 'rayo', 'kunai', 'sigilo', 'antorcha', 'alabarda', 'espinas', ...ORBITING]
+const FIRING: WeaponId[] = ['tajo', 'arco', 'rayo', 'kunai', 'sigilo', 'antorcha', 'alabarda', 'pentagrama', 'luna', ...ORBITING]
 export const PASSIVE_WEAPONS: Partial<Record<PassiveId, WeaponId[]>> = {
   reloj: FIRING,
   guantelete: HITTING,
@@ -77,9 +82,9 @@ export const PASSIVE_WEAPONS: Partial<Record<PassiveId, WeaponId[]>> = {
   ejecutor: HITTING,
   colmillo: HITTING,
   mancuernas: HITTING,
-  lente: ['tajo', 'arco', 'rayo', 'kunai', 'antorcha', 'alabarda'],
-  pluma: ['arco', 'kunai', 'antorcha', 'alabarda'],
-  biblia: ['tajo', 'rayo', 'sigilo', 'antorcha', 'alabarda'],
+  lente: ['tajo', 'arco', 'rayo', 'kunai', 'antorcha', 'alabarda', ...ORBITING],
+  pluma: ['arco', 'kunai', 'antorcha', 'alabarda', ...ORBITING],
+  biblia: ['tajo', 'rayo', 'sigilo', 'antorcha', 'alabarda', ...ORBITING],
 }
 
 /** De lo que ya tiene el jugador, lo que se relaciona con la opción: para una pasiva, las armas que mejora; para un arma, las pasivas que la mejoran. */
@@ -150,6 +155,9 @@ const INTRO: Record<WeaponId | PassiveId, string> = {
   alabarda: 'Barre hacia donde mirás y suelta un eco que sigue de largo y golpea a todo lo que cruza.',
   pentagrama: 'Cada tanto borra a todos los enemigos de la pantalla, y quizás también las gemas y los signos de pregunta.',
   luna: 'Evolución del Pentagrama: mata a todos los enemigos de la pantalla y atrae toda la experiencia del mapa.',
+  sol: 'Un sol sale a girar a tu alrededor y quema a los enemigos que toca.',
+  lunar: 'Una luna sale a girar cerca tuyo y golpea a los enemigos que toca.',
+  eclipse: 'Evolución del Sol y la Luna: un eclipse gira lejos a tu alrededor, empuja y quema a los enemigos, y te trae la experiencia y los objetos que toca.',
   espinas: `Cuando un enemigo te golpea, recibe ${ESPINAS.damage} de daño y sale despedido.`,
   sabiduria: `Ganás un ${XP_PERCENT} % más de experiencia.`,
   armadura: `Recibís un ${pc(ARMOR_PER_LEVEL)} % menos de daño.`,
@@ -177,6 +185,15 @@ const fasterBy = (before: number, after: number) => Math.round((1 - after / befo
 
 /** Lo que suma subir `id` al nivel `level` (2 o más). Los números salen de las mismas reglas que usa el juego. */
 function upgradeText(id: WeaponId | PassiveId, level: number): string {
+  if (id === 'sol' || id === 'lunar') {
+    const before = orbitalStats(id, level - 1)
+    const after = orbitalStats(id, level)
+    const parts: string[] = []
+    if (after.count > before.count) parts.push(id === 'sol' ? 'Sale un sol más.' : 'Sale una luna más.')
+    if (after.damage > before.damage) parts.push(`Pega ${plural(after.damage - before.damage, 'punto', 'puntos')} más fuerte.`)
+    parts.push('Gira más tiempo y descansa menos.')
+    return parts.join(' ')
+  }
   if (id === 'espinas') return `Las espinas pegan ${plural(espinasStats(level).damage - espinasStats(level - 1).damage, 'punto', 'puntos')} más fuerte.`
   if (id === 'tajo') {
     const before = slashStats(level - 1)
@@ -279,6 +296,8 @@ function upgradeText(id: WeaponId | PassiveId, level: number): string {
 }
 
 const describe = (id: WeaponId | PassiveId, level: number) => (level <= 1 ? INTRO[id] : upgradeText(id, level))
+/** Qué hace un arma o pasiva (el texto de cuando se elige por primera vez) */
+export const introOf = (id: WeaponId | PassiveId): string => INTRO[id]
 
 const passiveLevel = (passives: Passive[], id: PassiveId) => passives.find((p) => p.id === id)?.level ?? 0
 
@@ -345,9 +364,9 @@ export function buildChoices(game: Game, player: Player): Choice[] {
   const pool: Choice[] = []
   // Evoluciones listas: van siempre entre las opciones
   const evolutions: Choice[] = []
-  for (const [id, rule] of Object.entries(EVOLUTIONS) as [WeaponId, { from: WeaponId; passive: PassiveId }][]) {
-    const base = weapons.find((w) => w.id === rule.from)
-    if (base && base.level >= WEAPONS[rule.from].maxLevel && passiveLevel(passives, rule.passive) >= 1 && !weapons.some((w) => w.id === id)) {
+  for (const [id, rule] of Object.entries(EVOLUTIONS) as [WeaponId, { from: WeaponId[]; passive: PassiveId }][]) {
+    const ready = rule.from.every((from) => weapons.some((w) => w.id === from && w.level >= WEAPONS[from].maxLevel))
+    if (ready && passiveLevel(passives, rule.passive) >= 1 && !weapons.some((w) => w.id === id)) {
       evolutions.push({ kind: 'weapon', id, name: WEAPONS[id].name, icon: WEAPONS[id].icon, level: 1, description: describe(id, 1) })
     }
   }
@@ -393,11 +412,13 @@ export function applyChoice(game: Game, player: Player, index: number): void {
   if (choice.kind === 'weapon') {
     const owned = p.weapons.find((w) => w.id === choice.id)
     const evolution = EVOLUTIONS[choice.id as WeaponId]
-    const base = evolution && p.weapons.findIndex((w) => w.id === evolution.from)
+    const base = evolution ? p.weapons.findIndex((w) => evolution.from.includes(w.id)) : -1
     if (owned) owned.level = choice.level
-    // La evolución ocupa el casillero del arma que evoluciona
-    else if (base !== undefined && base >= 0) p.weapons[base] = createWeapon(choice.id as WeaponId)
-    else p.weapons.push(createWeapon(choice.id as WeaponId))
+    // La evolución ocupa el casillero de la primera de las armas que evolucionan; las otras se van
+    else if (evolution && base >= 0) {
+      p.weapons[base] = createWeapon(choice.id as WeaponId)
+      p.weapons = p.weapons.filter((w) => !evolution.from.includes(w.id))
+    } else p.weapons.push(createWeapon(choice.id as WeaponId))
     // Destello: el anillo de luz y el arma que sube sobre el jugador (se dibuja en render.ts)
     p.flashes.push({ weapon: choice.id as WeaponId, at: game.clock })
     sound(p, 'mejora')

@@ -4,7 +4,7 @@ import { drawSigil } from './sigil'
 import { drawFires, drawTorches } from './torch'
 import { DEATH_TIME, ENEMY_HURT_TIME, maxHealth, PLAYER_HURT_TIME, type EnemyKind, type Game, type Player, ENEMY_SPEED, ENEMY_SPEED_PER_MINUTE } from './engine'
 import { FRAME_HEIGHT, FRAME_WIDTH, WALK_FRAMES } from './sprite'
-import { ALABARDA, LEVEL_FLASH_TIME, LUNA, PENTAGRAMA, RAYO, SLASH, type Echo, type Strike, type Swing, type WeaponId } from './weapons'
+import { ALABARDA, isOrbital, LEVEL_FLASH_TIME, LUNA, ORBIT_OFFSET_Y, ORBITALS, orbPosition, orbScale, PENTAGRAMA, RAYO, SLASH, type Echo, type OrbitalId, type Strike, type Swing, type WeaponId } from './weapons'
 
 // Dibujo del juego en un <canvas>. Los sprites se preparan una sola vez (las gemas se pre-dibujan en un canvas
 // fuera de pantalla, los enemigos vienen de una hoja) y cada cuadro solo se copia con drawImage: es lo que permite
@@ -60,7 +60,7 @@ export interface Sprites {
   sword: HTMLImageElement
   /** La alabarda, horizontal, con la punta a la derecha y la hoja abajo */
   halberd: HTMLImageElement
-  /** Hojas de la activación del Pentagrama y de la Luna carmesí (luz sobre negro) y sus íconos */
+  /** Hojas de la activación del Pentagrama y de la Profecía sangrienta (luz sobre negro) y sus íconos */
   pentagram: HTMLImageElement
   moon: HTMLImageElement
   pentagramIcon: HTMLImageElement
@@ -71,6 +71,9 @@ export interface Sprites {
   sigil: HTMLImageElement
   sigilIcon: HTMLImageElement
   thornsIcon: HTMLImageElement
+  /** Sol, Luna y Eclipse (el dibujo que gira) y la manzana del suelo */
+  orbs: Record<OrbitalId, HTMLImageElement>
+  apple: HTMLImageElement
   /** Antorcha: en vuelo, la hoja del fuego del suelo y su ícono */
   torch: HTMLImageElement
   fire: HTMLImageElement
@@ -233,7 +236,9 @@ export function createSprites(dpr: number, map: MapId = 'pradera'): Sprites {
   fire.src = '/game/antorcha/fuego.png'
   const torchIcon = new Image()
   torchIcon.src = '/game/icons/antorcha.png'
-  return { dpr, zombie, ghost, raven, gem, arrow, kunai, rayo, rayoIcon, sigil, sigilIcon, thornsIcon, torch, fire, torchIcon, player: null, others: {}, sword, halberd, pentagram, moon, pentagramIcon, moonIcon, ground: createGround(MAPS[map], dpr), enemySheets: {}, playerHurt: new Map(), chest: makeChest(dpr) }
+  const orbs = { sol: image('/game/sol.png'), lunar: image('/game/lunar.png'), eclipse: image('/game/eclipse.png') }
+  const apple = image('/game/manzana.png')
+  return { dpr, zombie, ghost, raven, gem, arrow, kunai, rayo, rayoIcon, sigil, sigilIcon, thornsIcon, orbs, apple, torch, fire, torchIcon, player: null, others: {}, sword, halberd, pentagram, moon, pentagramIcon, moonIcon, ground: createGround(MAPS[map], dpr), enemySheets: {}, playerHurt: new Map(), chest: makeChest(dpr) }
 }
 
 /** Signo de pregunta del suelo: un medallón dorado que brilla, con el signo en el medio. */
@@ -489,7 +494,7 @@ function drawEcho(ctx: CanvasRenderingContext2D, echo: Echo) {
   ctx.restore()
 }
 
-/** Tamaño de un cuadro de las hojas del Pentagrama y de la Luna carmesí, y el diámetro del círculo dentro de cada cuadro */
+/** Tamaño de un cuadro de las hojas del Pentagrama y de la Profecía sangrienta, y el diámetro del círculo dentro de cada cuadro */
 const PENTA_FRAME = { width: 200, height: 250, circle: 150 }
 const MOON_FRAME = { width: 167, height: 360, circle: 125 }
 
@@ -497,7 +502,7 @@ const MOON_FRAME = { width: 167, height: 360, circle: 125 }
 const ERASE_FLASH = 0.45
 
 /**
- * Pentagrama o Luna carmesí activándose: la animación llena la pantalla, centrada en quien la lanzó. Se dibuja sumando luz
+ * Pentagrama o Profecía sangrienta activándose: la animación llena la pantalla, centrada en quien la lanzó. Se dibuja sumando luz
  * (`screen`) y algo transparente, así el mapa y los enemigos se siguen viendo debajo. Los cuadros se funden entre sí (si
  * no, a pocos cuadros por segundo se ve a saltos), aparece acercándose y, el Pentagrama, girando despacio; al borrar,
  * un destello rojo y una onda que sale de quien la lanzó hasta los bordes.
@@ -587,7 +592,7 @@ function drawLevelFlash(ctx: CanvasRenderingContext2D, x: number, y: number, wea
 
   // Arma que sube: aparece rápido, se queda y se apaga al final
   // El rayo y el sigilo no tienen un arma que dibujar: sube su ícono
-  const icon = weapon === 'rayo' ? sprites.rayoIcon : weapon === 'sigilo' ? sprites.sigilIcon : weapon === 'antorcha' ? sprites.torchIcon : weapon === 'pentagrama' ? sprites.pentagramIcon : weapon === 'luna' ? sprites.moonIcon : weapon === 'espinas' ? sprites.thornsIcon : null
+  const icon = weapon === 'rayo' ? sprites.rayoIcon : weapon === 'sigilo' ? sprites.sigilIcon : weapon === 'antorcha' ? sprites.torchIcon : weapon === 'pentagrama' ? sprites.pentagramIcon : weapon === 'luna' ? sprites.moonIcon : weapon === 'espinas' ? sprites.thornsIcon : isOrbital(weapon) ? sprites.orbs[weapon] : null
   const image = icon ?? (weapon === 'arco' ? sprites.arrow : weapon === 'kunai' ? sprites.kunai : weapon === 'alabarda' ? sprites.halberd : sprites.sword)
   if (image.complete && image.naturalWidth) {
     const length = weapon === 'arco' ? 62 : weapon === 'kunai' || icon ? 44 : weapon === 'alabarda' ? 70 : 56
@@ -677,6 +682,17 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
     const gem = gems[i]
     if (gem.x < gemLeft || gem.x > gemRight || gem.y < gemTop || gem.y > gemBottom) continue
     ctx.drawImage(sprites.gem, gem.x - gw / 2, gem.y - gw / 2, gw, gw)
+  }
+
+  // Manzanas: un poco más grandes que las gemas y flotando apenas
+  const apple = sprites.apple
+  if (apple.complete && apple.naturalWidth) {
+    for (const a of game.apples) {
+      if (a.x < gemLeft - 20 || a.x > gemRight + 20 || a.y < gemTop - 20 || a.y > gemBottom + 20) continue
+      drawShadow(ctx, a.x, a.y + 12)
+      const bob = Math.sin(game.clock * 3 + a.x) * 2
+      ctx.drawImage(apple, a.x - APPLE_SIZE / 2, a.y - APPLE_SIZE / 2 - 6 + bob, APPLE_SIZE, APPLE_SIZE)
+    }
   }
 
   // Enemigos: cuerpos y después sus barras de vida
@@ -783,6 +799,8 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   for (const q of players) if (q !== game.player) drawPlayer(ctx, game, sprites, q, sprites.others[q.id] ?? null, camX, camY, true)
   drawPlayer(ctx, game, sprites, game.player, sprites.player, camX, camY, false)
 
+  for (const q of players) drawOrbits(ctx, game, q, sprites)
+
   for (const q of players) {
     for (const weapon of q.weapons) {
       if (weapon.id === 'tajo') for (const swing of weapon.swings) drawSlash(ctx, q.x, q.y, swing.facing, game.clock - swing.at, sprites.sword, swing.size ?? 1)
@@ -796,6 +814,35 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
     if (sprites.rayo.complete && sprites.rayo.naturalWidth) for (const strike of q.strikes) drawStrike(ctx, strike, game.clock, sprites.rayo)
     drawTorches(ctx, sprites.torch, q.torches, game.clock)
     for (const flash of q.flashes) drawLevelFlash(ctx, q.x, q.y, flash.weapon, game.clock - flash.at, sprites)
+  }
+}
+
+/** Lado de la manzana en pantalla */
+const APPLE_SIZE = 30
+/** Lo que mide el dibujo de cada orbe respecto de su radio de golpe (el Sol y el Eclipse tienen rayos alrededor) */
+const ORB_ART: Record<OrbitalId, number> = { sol: 3.2, lunar: 3.1, eclipse: 3.2 }
+
+/** Sol, Luna y Eclipse girando alrededor del jugador: crecen al salir y se achican al terminar la vuelta */
+function drawOrbits(ctx: CanvasRenderingContext2D, game: Game, p: Player, sprites: Sprites) {
+  for (const weapon of p.weapons) {
+    const orbit = weapon.orbit
+    if (!orbit || !isOrbital(weapon.id)) continue
+    const age = game.clock - weapon.firedAt
+    const scale = orbScale(orbit, age)
+    if (scale <= 0) continue
+    const image = sprites.orbs[weapon.id]
+    if (!image.complete || !image.naturalWidth) continue
+    const side = orbit.size * ORB_ART[weapon.id] * scale
+    const spin = age * ORBITALS[weapon.id].spin
+    for (let i = 0; i < orbit.count; i++) {
+      const at = orbPosition(orbit, i, age)
+      ctx.save()
+      ctx.imageSmoothingQuality = 'high'
+      ctx.translate(p.x + at.x, p.y + ORBIT_OFFSET_Y + at.y)
+      if (spin) ctx.rotate(spin)
+      ctx.drawImage(image, -side / 2, -side / 2, side, side)
+      ctx.restore()
+    }
   }
 }
 

@@ -7,13 +7,15 @@ import { Portrait } from './CharacterSelectModal'
 import { ACHIEVEMENT_GROUPS, ACHIEVEMENTS, metricValue } from '../lib/achievements'
 import { formatTime } from '../lib/ranking'
 import type { Progress } from '../lib/progress'
+import { BASE_WEAPONS, EVOLUTIONS, introOf, PASSIVES, WEAPONS } from '../game/upgrades'
+import type { WeaponId } from '../game/weapons'
 
-export type CollectionTab = 'bestiario' | 'logros' | 'cosmeticos'
+export type CollectionTab = 'bestiario' | 'logros' | 'desbloqueados'
 
 const TABS: { id: CollectionTab; label: string }[] = [
   { id: 'bestiario', label: 'Bestiario' },
   { id: 'logros', label: 'Logros' },
-  { id: 'cosmeticos', label: 'Cosméticos' },
+  { id: 'desbloqueados', label: 'Desbloqueados' },
 ]
 
 interface Props {
@@ -122,10 +124,66 @@ function Achievements({ progress }: { progress: Progress }) {
   )
 }
 
+/**
+ * Armas que ya se usaron (las demás, en sombra) y evoluciones descubiertas con lo que hace falta para conseguirlas (las que
+ * no se descubrieron no aparecen). Más adelante algunas armas se desbloquearán con logros.
+ */
+function Arsenal({ known }: { known: WeaponId[] }) {
+  const evolutions = (Object.keys(EVOLUTIONS) as WeaponId[]).filter((id) => known.includes(id))
+  const used = BASE_WEAPONS.filter((id) => known.includes(id)).length
+  return (
+    <>
+      <section className="unlocked-section">
+        <h3>Armas <small>{used} / {BASE_WEAPONS.length}</small></h3>
+        <div className="unlocked-grid">
+          {BASE_WEAPONS.map((id) => {
+            const has = known.includes(id)
+            return (
+              <article key={id} className={`unlocked-card${has ? '' : ' locked'}`}>
+                <img src={WEAPONS[id].icon} alt="" draggable={false} />
+                <div>
+                  <strong>{has ? WEAPONS[id].name : '???'}</strong>
+                  <small>{has ? introOf(id) : 'Todavía no la usaste.'}</small>
+                </div>
+              </article>
+            )
+          })}
+        </div>
+      </section>
+      <section className="unlocked-section">
+        <h3>Evoluciones <small>{evolutions.length} / {Object.keys(EVOLUTIONS).length}</small></h3>
+        {evolutions.length === 0 && <p className="st-hint">Todavía no descubriste ninguna evolución.</p>}
+        <div className="unlocked-grid">
+          {evolutions.map((id) => {
+            const rule = EVOLUTIONS[id]!
+            return (
+              <article key={id} className="unlocked-card evolution">
+                <img src={WEAPONS[id].icon} alt="" draggable={false} />
+                <div>
+                  <strong>{WEAPONS[id].name}</strong>
+                  <small>{introOf(id)}</small>
+                  <span className="unlocked-recipe">
+                    {rule.from.map((from) => (
+                      <img key={from} src={WEAPONS[from].icon} alt={WEAPONS[from].name} title={`${WEAPONS[from].name} al máximo`} draggable={false} />
+                    ))}
+                    <b>+</b>
+                    <img className="passive" src={PASSIVES[rule.passive].icon} alt={PASSIVES[rule.passive].name} title={PASSIVES[rule.passive].name} draggable={false} />
+                  </span>
+                </div>
+              </article>
+            )
+          })}
+        </div>
+      </section>
+    </>
+  )
+}
+
 /** Colores de cada personaje: los desbloqueados se ven puestos; los que faltan, en sombra con candado. */
 function Cosmetics({ accountId }: { accountId: string }) {
   return (
     <div className="cosmetics">
+      <h3 className="unlocked-title">Colores</h3>
       <p className="st-hint">Cada vez que un personaje llega al nivel {COLOR_UNLOCK_LEVEL} en una partida, desbloquea un color nuevo.</p>
       {CHARACTERS.map((character) => {
         const owned = unlockedColors(accountId, character.id)
@@ -157,7 +215,7 @@ function Cosmetics({ accountId }: { accountId: string }) {
   )
 }
 
-/** Bestiario, Logros y Cosméticos, en tres pestañas. Lo que todavía no se descubrió se ve tapado (como en Vampire Survivors). */
+/** Bestiario, Logros y Desbloqueados (armas, evoluciones y colores), en tres pestañas. Lo que todavía no se descubrió se ve tapado (como en Vampire Survivors). */
 export default function CollectionModal({ accountId, tab: initialTab, onClose }: Props) {
   const [tab, setTab] = useState<CollectionTab>(initialTab)
   // Se vuelve a leer si el progreso cambia mientras está abierto
@@ -190,7 +248,12 @@ export default function CollectionModal({ accountId, tab: initialTab, onClose }:
         </div>
         {tab === 'bestiario' && <Bestiary known={progress.bestiary} />}
         {tab === 'logros' && <Achievements progress={progress} />}
-        {tab === 'cosmeticos' && <Cosmetics accountId={accountId} />}
+        {tab === 'desbloqueados' && (
+          <div className="unlocked">
+            <Arsenal known={progress.weapons} />
+            <Cosmetics accountId={accountId} />
+          </div>
+        )}
       </section>
     </div>
   )

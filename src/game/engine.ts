@@ -5,7 +5,7 @@ import { growthAt, statsOf } from './characters'
 import { MAP_RULES, type MapId } from './maps'
 import type { SoundId } from '../lib/audio'
 import { sound } from './sound'
-import { ANTORCHA, antorchaStats, espinasStats, fireHits, type Fire, type Torch, createWeapon, KNOCKBACK, ARCO, arcoStats, KUNAI, kunaiStats, LEVEL_FLASH_TIME, RAYO_DELAY, RAYO_TIME, rayoStats, sigilHits, SIGILO, sigiloStats, SLASH, slashStats, swingHits, ALABARDA, alabardaStats, echoHits, type Echo, eraseDelay, ERASER_RELOJ_PER_LEVEL, LUNA, pentagramaStats, SWING_DELAY, type Kunai, type LevelFlash, type Sigil, type Strike, type Weapon, type WeaponId } from './weapons'
+import { ANTORCHA, antorchaStats, espinasStats, fireHits, type Fire, type Torch, createWeapon, KNOCKBACK, ARCO, arcoStats, KUNAI, kunaiStats, LEVEL_FLASH_TIME, RAYO_DELAY, RAYO_TIME, rayoStats, sigilHits, SIGILO, sigiloStats, SLASH, slashStats, swingHits, ALABARDA, alabardaStats, echoHits, type Echo, eraseDelay, ERASER_RELOJ_PER_LEVEL, LUNA, pentagramaStats, SWING_DELAY, ECLIPSE_BURN, isOrbital, ORBIT_HIT_EVERY, ORBIT_OFFSET_Y, ORBITALS, orbHits, orbitalStats, orbPosition, orbScale, type OrbitalId, type Kunai, type LevelFlash, type Sigil, type Strike, type Weapon, type WeaponId } from './weapons'
 
 /** Velocidad base del jugador (la pasiva Botas la multiplica) */
 export const PLAYER_SPEED = 230
@@ -105,7 +105,7 @@ const MAX_GEMS = 400
 /** Radio base con que se atraen las gemas (la pasiva Imán lo multiplica) */
 export const GEM_MAGNET = 90
 export const GEM_SPEED = 340
-/** Velocidad de las gemas que atrae la Luna carmesí */
+/** Velocidad de las gemas que atrae la Profecía sangrienta */
 const GEM_PULL_SPEED = 1300
 export const GEM_PICKUP = PLAYER_RADIUS
 /** Experiencia que hace falta para pasar del nivel `level` al siguiente */
@@ -158,9 +158,20 @@ export interface Gem {
   x: number
   y: number
   value: number
-  /** La Luna carmesí la atrae: va hacia el jugador en pie más cercano esté donde esté */
+  /** La Profecía sangrienta la atrae: va hacia el jugador en pie más cercano esté donde esté */
   pull?: boolean
 }
+
+/** Manzana: la suelta muy de vez en cuando un enemigo al morir; cura al que la toca */
+export interface Apple {
+  x: number
+  y: number
+  /** El Eclipse la tocó: va hacia el jugador en pie más cercano */
+  pull?: boolean
+}
+/** Probabilidad de que un enemigo suelte una manzana al morir, y cuánto cura */
+export const APPLE_CHANCE = 0.003
+export const APPLE_HEAL = 20
 
 /** Flecha en vuelo */
 export interface Projectile {
@@ -197,6 +208,8 @@ export interface Enemy {
   ky: number
   /** Reloj del juego del último golpe recibido (para el destello rojo) */
   hurtAt: number
+  /** Quemadura del Eclipse: cuánto pega, cuándo pega la próxima, hasta cuándo dura y quién la dejó (no viaja en red) */
+  dot?: { damage: number; next: number; until: number; by: Player }
 }
 
 /** Lo que ve un jugador: la esquina superior izquierda (en coordenadas del mapa) y el tamaño de su pantalla */
@@ -306,6 +319,7 @@ export interface Game {
   player: Player
   enemies: Enemy[]
   gems: Gem[]
+  apples: Apple[]
   spawnTimer: number
   /** Reloj en que cae la próxima oleada de cuervos */
   nextWave: number
@@ -394,6 +408,7 @@ export function createGame(seeds: PlayerSeed[], width: number, height: number, r
     player: players.find((p) => p.id === localId) ?? players[0],
     enemies: [],
     gems: [],
+    apples: [],
     spawnTimer: SPAWN_INTERVAL,
     nextWave: WAVE_INTERVAL,
     chests: [],
@@ -584,7 +599,10 @@ function reap(game: Game, p: Player): void {
     else {
       p.kills++
       p.killsByKind[enemy.kind] = (p.killsByKind[enemy.kind] ?? 0) + 1
-      if (!enemy.erased) dropGem(game, enemy.x, enemy.y, GEM_VALUE / game.players.length)
+      if (!enemy.erased) {
+        dropGem(game, enemy.x, enemy.y, GEM_VALUE / game.players.length)
+        if (game.rng() < APPLE_CHANCE) game.apples.push({ x: enemy.x, y: enemy.y })
+      }
       game.dying.push({ kind: enemy.kind, x: enemy.x, y: enemy.y, phase: enemy.phase, at: game.clock })
     }
   }
@@ -617,6 +635,7 @@ function fire(game: Game, p: Player, weapon: Weapon, bonus: Bonus): boolean {
   if (weapon.id === 'sigilo') return castSigil(game, p, weapon, bonus)
   if (weapon.id === 'antorcha') return throwTorch(game, p, weapon, bonus)
   if (weapon.id === 'alabarda') return swingHalberd(game, p, weapon, bonus)
+  if (isOrbital(weapon.id)) return launchOrbit(game, weapon, weapon.id, bonus)
   if (weapon.id === 'pentagrama' || weapon.id === 'luna') {
     // Solo los afecta la espera entre ataques (ver `eraserWait`); el borrado se hace al llegar la animación a su cuadro más brillante
     weapon.firedAt = game.clock
@@ -634,31 +653,15 @@ function fire(game: Game, p: Player, weapon: Weapon, bonus: Bonus): boolean {
   return true
 }
 
-/** Alabarda: un barrido hacia donde mira el jugador; el eco sale al terminar (ver `updateSwings`). */
-/** Ángulo hacia el enemigo más cercano que se ve (desde el centro del abanico de la alabarda); null si no hay ninguno */
-function halberdAim(game: Game, p: Player): number | null {
-  const { x: left, y: top, width, height } = p.view
-  let best: Enemy | null = null
-  let bestDistance = Infinity
-  for (const enemy of game.enemies) {
-    if (enemy.hp <= 0 || enemy.x < left || enemy.x > left + width || enemy.y < top || enemy.y > top + height) continue
-    const d = (enemy.x - p.x) ** 2 + (enemy.y - p.y) ** 2
-    if (d < bestDistance) {
-      bestDistance = d
-      best = enemy
-    }
-  }
-  return best ? Math.atan2(best.y - (p.y + ALABARDA.originY), best.x - p.x) : null
-}
+/** Alabarda: hacia donde mira el jugador (la última dirección en que caminó) */
+const halberdAim = (p: Player): number => Math.atan2(p.dirY, p.dirX)
 
 /**
- * Alabarda: aparece apuntando al enemigo más cercano que se ve y, `ALABARDA.windup` segundos después, barre (mientras
- * tanto sigue apuntando al más cercano). El eco sale al terminar el barrido (ver `updateSwings`). Sin enemigos a la vista
- * espera.
+ * Alabarda: aparece apuntando hacia donde mira el jugador y, `ALABARDA.windup` segundos después, barre (mientras tanto
+ * sigue su mirada). El eco sale al terminar el barrido (ver `updateSwings`). Ataca haya o no enemigos.
  */
 function swingHalberd(game: Game, p: Player, weapon: Weapon, bonus: Bonus): boolean {
-  const angle = halberdAim(game, p)
-  if (angle === null) return false
+  const angle = halberdAim(p)
   const stats = alabardaStats(weapon.level)
   weapon.cooldown += stats.interval * bonus.cooldown
   weapon.firedAt = game.clock
@@ -675,19 +678,96 @@ function swingHalberd(game: Game, p: Player, weapon: Weapon, bonus: Bonus): bool
   return true
 }
 
+/** Último golpe de cada orbe a cada enemigo (por arma; no viaja en red) */
+const orbitHitAt = new WeakMap<Weapon, WeakMap<Enemy, number>>()
+
+/** Sol, Luna o Eclipse: sale una vuelta con lo que dan ahora las pasivas (el Lente suma uno por nivel, la Pluma acelera, la Biblia agranda y aleja). */
+function launchOrbit(game: Game, weapon: Weapon, id: OrbitalId, bonus: Bonus): boolean {
+  const base = ORBITALS[id]
+  const stats = orbitalStats(id, weapon.level)
+  weapon.firedAt = game.clock
+  weapon.orbit = {
+    count: stats.count + bonus.extra,
+    radius: base.orbit * bonus.size,
+    size: base.size * bonus.size,
+    speed: base.speed * bonus.shot,
+    duration: stats.duration,
+    damage: stats.damage * bonus.damage,
+  }
+  weapon.cooldown += stats.duration + stats.rest * bonus.cooldown
+  orbitHitAt.set(weapon, new WeakMap())
+  return true
+}
+
+/**
+ * Golpes de los orbes: cada uno pega al enemigo que toca (como mucho cada `ORBIT_HIT_EVERY`) y lo empuja hacia afuera. El
+ * Eclipse además deja una quemadura y hace que la experiencia y las manzanas que toca vayan hacia el jugador.
+ */
+function updateOrbits(game: Game, p: Player): void {
+  for (const weapon of p.weapons) {
+    const orbit = weapon.orbit
+    if (!orbit || !isOrbital(weapon.id)) continue
+    const age = game.clock - weapon.firedAt
+    if (orbScale(orbit, age) <= 0) continue
+    const id = weapon.id
+    let hits = orbitHitAt.get(weapon)
+    if (!hits) orbitHitAt.set(weapon, (hits = new WeakMap()))
+    const cy = p.y + ORBIT_OFFSET_Y
+    let killed = false
+    for (let i = 0; i < orbit.count; i++) {
+      const at = orbPosition(orbit, i, age)
+      const ox = p.x + at.x
+      const oy = cy + at.y
+      for (const enemy of game.enemies) {
+        if (enemy.hp <= 0 || !orbHits(ox, oy, orbit.size, enemy.x, enemy.y, ENEMY_RADIUS)) continue
+        const last = hits.get(enemy)
+        if (last !== undefined && game.clock - last < ORBIT_HIT_EVERY) continue
+        hits.set(enemy, game.clock)
+        hurt(game, p, enemy, orbit.damage, enemy.x - p.x, enemy.y - cy, KNOCKBACK[id], id)
+        if (id === 'eclipse' && enemy.hp > 0) {
+          // Quemadura: 1/4 del daño base, una vez por segundo durante 2 s (se renueva si lo vuelve a tocar)
+          const damage = ORBITALS.eclipse.damage * ECLIPSE_BURN.part * p.mods.damage
+          enemy.dot = { damage, next: game.clock + ECLIPSE_BURN.every, until: game.clock + ECLIPSE_BURN.time, by: p }
+        }
+        killed = true
+      }
+      if (id === 'eclipse') {
+        const reach = orbit.size + 14
+        for (const gem of game.gems) if (!gem.pull && (gem.x - ox) ** 2 + (gem.y - oy) ** 2 <= reach * reach) gem.pull = true
+        for (const apple of game.apples) if (!apple.pull && (apple.x - ox) ** 2 + (apple.y - oy) ** 2 <= reach * reach) apple.pull = true
+      }
+    }
+    if (killed) reap(game, p)
+  }
+}
+
+/** Quemaduras del Eclipse: pegan cada segundo mientras duran */
+function updateDots(game: Game): void {
+  const killers = new Set<Player>()
+  for (const enemy of game.enemies) {
+    const dot = enemy.dot
+    if (!dot || enemy.hp <= 0) continue
+    if (game.clock >= dot.next) {
+      dot.next += ECLIPSE_BURN.every
+      hurt(game, dot.by, enemy, dot.damage, 0, 0, 0, 'eclipse')
+      if (enemy.hp <= 0) killers.add(dot.by)
+    }
+    if (game.clock >= dot.until) enemy.dot = undefined
+  }
+  for (const p of killers) if (game.players.includes(p)) reap(game, p)
+}
+
 /** Da los golpes de espada y alabarda que ya les toca, suelta los ecos de la alabarda y descarta los que terminaron de dibujarse. */
 function updateSwings(game: Game, p: Player): void {
   for (const weapon of p.weapons) {
     if (weapon.id !== 'tajo' && weapon.id !== 'alabarda') continue
     const id = weapon.id
     for (const swing of weapon.swings) {
-      // Alabarda esperando el golpe: sigue apuntando al más cercano
+      // Alabarda esperando el golpe: sigue la mirada del jugador
       if (swing.angle !== undefined && !swing.done) {
-        const aim = halberdAim(game, p)
-        if (aim !== null) {
-          swing.angle = aim
-          swing.facing = Math.cos(aim) < 0 ? -1 : 1
-        }
+        const aim = halberdAim(p)
+        swing.angle = aim
+        swing.facing = Math.cos(aim) < 0 ? -1 : 1
       }
       if (game.clock < swing.at) continue
       if (!swing.done) {
@@ -718,7 +798,7 @@ function updateSwings(game: Game, p: Player): void {
 const inView = (p: Player, x: number, y: number) => x >= p.view.x && x <= p.view.x + p.view.width && y >= p.view.y && y <= p.view.y + p.view.height
 
 /**
- * Pentagrama y Luna carmesí, al llegar al cuadro más brillante: el Pentagrama borra a los enemigos de la pantalla (sin
+ * Pentagrama y Profecía sangrienta, al llegar al cuadro más brillante: el Pentagrama borra a los enemigos de la pantalla (sin
  * gemas) y a las gemas y signos de pregunta que no se salven por azar; la Luna los mata (sueltan sus gemas) y atrae toda la
  * experiencia del mapa.
  */
@@ -1208,7 +1288,7 @@ function gainXp(game: Game, amount: number): void {
 }
 
 /**
- * Pentagrama y Luna carmesí (esperas largas): cuántos segundos le faltan para activarse y cuánto es la espera entera.
+ * Pentagrama y Profecía sangrienta (esperas largas): cuántos segundos le faltan para activarse y cuánto es la espera entera.
  * Decide cuándo se activan y lo muestra el reloj del casillero. Se calcula siempre con las mejoras actuales, así que subir
  * el Reloj de arena o el arma acorta también la espera que ya está corriendo. Sale de `firedAt`, que también llega en red.
  * null para las demás armas.
@@ -1423,7 +1503,29 @@ export function step(game: Game, dt: number): void {
     moveProjectiles(game, p, dt)
     updateStrikes(game, p)
     updateTorches(game, p)
+    updateOrbits(game, p)
     if (!p.down && bonus.regen > 0) p.health = Math.min(maxHealth(p), p.health + bonus.regen * dt)
+  }
+
+  updateDots(game)
+
+  // Manzanas: curan al primero que las toca (no las atrae el Imán; sí el Eclipse)
+  const apples = game.apples
+  for (let i = apples.length - 1; i >= 0; i--) {
+    const apple = apples[i]
+    const near = nearestAlive(game, apple.x, apple.y)
+    if (!near) continue
+    if (near.distance <= GEM_PICKUP + 8) {
+      apples.splice(i, 1)
+      near.player.health = Math.min(maxHealth(near.player), near.player.health + APPLE_HEAL)
+      sound(near.player, 'mejora')
+      continue
+    }
+    if (apple.pull) {
+      const move = Math.min(near.distance, GEM_PULL_SPEED * dt)
+      apple.x += ((near.player.x - apple.x) / near.distance) * move
+      apple.y += ((near.player.y - apple.y) / near.distance) * move
+    }
   }
 
   // Gemas: se acercan al jugador en pie más cercano si está a tiro de su imán y dan experiencia (a todos) al tocarlo

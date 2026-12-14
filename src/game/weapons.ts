@@ -1,7 +1,7 @@
 // Armas del jugador. Cada una ataca sola cuando se cumple su tiempo de recarga; para agregar otra: su id acá, sus
 // datos, su golpe en `fire` y su dibujo en render.ts.
 
-export type WeaponId = 'tajo' | 'arco' | 'rayo' | 'kunai' | 'sigilo' | 'antorcha' | 'alabarda' | 'pentagrama' | 'luna' | 'espinas'
+export type WeaponId = 'tajo' | 'arco' | 'rayo' | 'kunai' | 'sigilo' | 'antorcha' | 'alabarda' | 'pentagrama' | 'luna' | 'espinas' | 'sol' | 'lunar' | 'eclipse'
 
 export interface Weapon {
   id: WeaponId
@@ -16,8 +16,72 @@ export interface Weapon {
   queue: QueuedKunai[]
   /** El suelo santificado que está activo (solo el sigilo lo usa) */
   sigil: Sigil | null
-  /** Pentagrama y Luna carmesí: el último borrado ya se hizo (se hace en el cuadro más brillante de la animación) */
+  /** Pentagrama y Profecía sangrienta: el último borrado ya se hizo (se hace en el cuadro más brillante de la animación) */
   erased: boolean
+  /** Sol, Luna y Eclipse: la vuelta en curso (o la última), desde `firedAt` */
+  orbit?: Orbit | null
+}
+
+/**
+ * Armas que giran alrededor del jugador (Sol, Luna y su evolución, el Eclipse): salen, giran `duration` segundos y
+ * descansan `rest` (el Reloj de arena acorta el descanso). Las afectan todas las pasivas de armas: daño, espera, Lente (uno
+ * más por nivel, repartidos parejos), Pluma (giran más rápido), Biblia (más grandes y más lejos), empuje y críticos.
+ * La Luna gira más cerca y el Sol más lejos (sin pisarse); el Eclipse, más lejos que los dos.
+ */
+export const ORBITALS = {
+  sol: { damage: 2, orbit: 150, size: 30, speed: 2.4, duration: 3.5, rest: 3.5, spin: 0.6 },
+  /** La mitad de tamaño que el Sol, más cerca y girando al revés */
+  lunar: { damage: 2, orbit: 92, size: 15, speed: -3.2, duration: 3.5, rest: 3.5, spin: 0 },
+  /** Evolución: más grande y más lejos, el triple del daño del Sol al máximo; empuja, quema y junta experiencia y objetos */
+  eclipse: { damage: 15, orbit: 215, size: 42, speed: 1.9, duration: 6, rest: 3, spin: -0.5 },
+}
+export type OrbitalId = keyof typeof ORBITALS
+export const isOrbital = (id: WeaponId): id is OrbitalId => id === 'sol' || id === 'lunar' || id === 'eclipse'
+/** Cada cuánto puede golpear un mismo orbe al mismo enemigo */
+export const ORBIT_HIT_EVERY = 0.6
+/** El centro de la órbita: a la altura del cuerpo del jugador, no de sus pies */
+export const ORBIT_OFFSET_Y = -14
+/** Eclipse: quemadura que deja (1/4 del daño base, una vez por segundo durante 2 segundos) */
+export const ECLIPSE_BURN = { part: 0.25, every: 1, time: 2 }
+
+/** Una vuelta: lo que se calculó al salir (así el invitado en red la dibuja igual que el anfitrión) */
+export interface Orbit {
+  count: number
+  /** Radio de la órbita y del orbe */
+  radius: number
+  size: number
+  /** Radianes por segundo (negativo: al revés) */
+  speed: number
+  duration: number
+  damage: number
+}
+
+/** Lo que mejoran el Sol y la Luna por nivel: pega 1 más cada 2 niveles, sale uno más en los niveles 4 y 7, gira más tiempo y descansa menos. */
+export function orbitalStats(id: OrbitalId, level: number): { damage: number; count: number; duration: number; rest: number } {
+  const base = ORBITALS[id]
+  if (id === 'eclipse') return { damage: base.damage, count: 3, duration: base.duration, rest: base.rest }
+  const n = Math.max(0, level - 1)
+  return { damage: base.damage + Math.floor(n / 2), count: 1 + Math.floor(n / 3), duration: base.duration + 0.25 * n, rest: base.rest * 0.95 ** n }
+}
+
+/** Dónde está el orbe `i` de una vuelta, `age` segundos después de salir, respecto del centro de la órbita */
+export function orbPosition(orbit: Orbit, i: number, age: number): { x: number; y: number } {
+  const angle = age * orbit.speed + (i * Math.PI * 2) / orbit.count
+  return { x: Math.cos(angle) * orbit.radius, y: Math.sin(angle) * orbit.radius }
+}
+
+/** Escala del orbe: crece al salir y se achica al terminar la vuelta (0 si no está) */
+export function orbScale(orbit: Orbit, age: number): number {
+  if (age < 0 || age > orbit.duration) return 0
+  return Math.min(1, age / 0.25, (orbit.duration - age) / 0.25)
+}
+
+/** ¿El orbe de radio `size` en (`ox`, `oy`) toca el cuerpo de un enemigo de radio `r` en (`ex`, `ey`)? */
+export function orbHits(ox: number, oy: number, size: number, ex: number, ey: number, r: number): boolean {
+  const half = r + ENEMY_BODY_EXTRA
+  const cx = Math.max(ex - half, Math.min(ox, ex + half))
+  const cy = Math.max(ey - ENEMY_HEAD, Math.min(oy, ey + ENEMY_FEET))
+  return (cx - ox) ** 2 + (cy - oy) ** 2 <= size * size
 }
 
 /** Un golpe de espada: hacia qué lado, cuándo cae y con cuánto daño. Con el Lente partido, un tajo es una cadena de golpes. */
@@ -406,7 +470,7 @@ export function espinasStats(level: number): { damage: number } {
 export const PENTAGRAMA = { interval: 90, frames: 9, fps: 20, hitFrame: 4 }
 
 /**
- * Reloj de arena en el Pentagrama y la Luna carmesí: cada nivel les acorta la espera más que a las otras armas. Con el
+ * Reloj de arena en el Pentagrama y la Profecía sangrienta: cada nivel les acorta la espera más que a las otras armas. Con el
  * Reloj al máximo (5): el Pentagrama a nivel 8 (60 s) queda en 15 s y la Luna (60 s), en 12 s.
  */
 export const ERASER_RELOJ_PER_LEVEL = { pentagrama: 0.15, luna: 0.16 }
@@ -417,7 +481,7 @@ export function pentagramaStats(level: number): { interval: number; spare: numbe
 }
 
 /**
- * Luna carmesí (evolución del Pentagrama, con Sabiduría): cada 60 s mata a todos los enemigos que se ven (sí sueltan sus
+ * Profecía sangrienta (id `luna`; evolución del Pentagrama, con Sabiduría): cada 60 s mata a todos los enemigos que se ven (sí sueltan sus
  * gemas) y atrae toda la experiencia del mapa. No borra objetos.
  */
 export const LUNA = { interval: 60, frames: 12, fps: 17, hitFrame: 8 }
@@ -451,6 +515,10 @@ export const KNOCKBACK: Record<WeaponId, number> = {
   /** Borran: no empujan */
   pentagrama: 0,
   luna: 0,
+  sol: 12,
+  lunar: 10,
+  /** El Eclipse empuja fuerte */
+  eclipse: 44,
 }
 
 export const createWeapon = (id: WeaponId): Weapon => ({ id, level: 1, cooldown: 0, firedAt: -Infinity, swings: [], queue: [], sigil: null, erased: true })

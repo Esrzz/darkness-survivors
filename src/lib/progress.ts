@@ -4,6 +4,8 @@
  */
 import { CHARACTERS, defaultColorOf } from '../game/sprite'
 import type { EnemyKind } from '../game/engine'
+import type { WeaponId } from '../game/weapons'
+import { WEAPONS } from '../game/upgrades'
 import { COLORS } from './color'
 
 /** Nivel de partida que hay que alcanzar con un personaje para desbloquearle un color nuevo */
@@ -14,6 +16,8 @@ export interface Progress {
   colors: Record<string, string[]>
   /** Enemigos que ya aparecieron alguna vez */
   bestiary: EnemyKind[]
+  /** Armas que tuvo alguna vez (las evoluciones, desde que se consiguieron) */
+  weapons: WeaponId[]
   /** Logros ganados: id → cuándo (ms desde 1970) */
   achievements: Record<string, number>
   /** Cifras acumuladas de las partidas (sin las de prueba) */
@@ -47,7 +51,7 @@ const key = (accountId: string) => `ds-progress:${accountId}`
 const listeners = new Set<() => void>()
 
 export function readProgress(accountId: string): Progress {
-  const progress: Progress = { colors: {}, bestiary: [], achievements: {}, stats: emptyStats() }
+  const progress: Progress = { colors: {}, bestiary: [], weapons: [], achievements: {}, stats: emptyStats() }
   try {
     const data = JSON.parse(localStorage.getItem(key(accountId)) ?? '{}') as Partial<Progress>
     if (data.colors && typeof data.colors === 'object') {
@@ -55,6 +59,7 @@ export function readProgress(accountId: string): Progress {
         if (Array.isArray(list)) progress.colors[character] = list.filter((id) => COLORS.some((c) => c.id === id))
       }
     }
+    if (Array.isArray(data.weapons)) progress.weapons = data.weapons.filter((id): id is WeaponId => id in WEAPONS)
     if (Array.isArray(data.bestiary)) progress.bestiary = data.bestiary.filter((k): k is EnemyKind => KINDS.includes(k))
     if (data.achievements && typeof data.achievements === 'object') {
       for (const [id, at] of Object.entries(data.achievements)) if (Number.isFinite(at)) progress.achievements[id] = Number(at)
@@ -118,6 +123,23 @@ export function discoverEnemies(accountId: string, kinds: Iterable<EnemyKind>): 
   }
   if (!added) return false
   progress.bestiary = KINDS.filter((k) => known.has(k))
+  saveProgress(accountId, progress)
+  return true
+}
+
+/** Suma a Desbloqueados las armas que tiene ahora; devuelve true si había alguna nueva. */
+export function discoverWeapons(accountId: string, ids: Iterable<WeaponId>): boolean {
+  const progress = readProgress(accountId)
+  const known = new Set(progress.weapons)
+  let added = false
+  for (const id of ids) {
+    if (!known.has(id) && id in WEAPONS) {
+      known.add(id)
+      added = true
+    }
+  }
+  if (!added) return false
+  progress.weapons = [...known]
   saveProgress(accountId, progress)
   return true
 }

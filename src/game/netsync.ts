@@ -42,6 +42,8 @@ export interface Snapshot {
   enemies: number[]
   /** De a 2: x, y */
   gems: number[]
+  /** Manzanas cerca de su pantalla: x, y de cada una */
+  apples?: number[]
   /** De a 2: x, y */
   chests: number[]
   /** De a 5: tipo, x, y, fase, cuándo murió */
@@ -78,7 +80,7 @@ function snapPlayer(p: Player): PlayerSnap {
     down: p.down,
     revive: r2(p.revive),
     passives: p.passives,
-    weapons: p.weapons.map((w) => ({ id: w.id, level: w.level, firedAt: time(w.firedAt), swings: w.swings, sigil: w.sigil })),
+    weapons: p.weapons.map((w) => ({ id: w.id, level: w.level, firedAt: time(w.firedAt), swings: w.swings, sigil: w.sigil, orbit: w.orbit })),
     projectiles: p.projectiles.map((d) => ({ x: r1(d.x), y: r1(d.y), vx: r1(d.vx), vy: r1(d.vy), angle: r2(d.angle), damage: d.damage })),
     kunais: p.kunais.map((k) => ({ x: r1(k.x), y: r1(k.y), angle: r2(k.angle), speed: k.speed, damage: k.damage, phase: k.phase, left: r1(k.left) })),
     echoes: p.echoes.map((e) => ({ x: r1(e.x), y: r1(e.y), angle: r2(e.angle), speed: e.speed, damage: e.damage, size: r2(e.size), left: r1(e.left), range: e.range })),
@@ -121,6 +123,7 @@ export function makeSnapshot(game: Game, to: Player, n: number, sounds: SoundId[
     enemies,
     gems,
     chests: game.chests.flatMap((c) => [r1(c.x), r1(c.y)]),
+    apples: game.apples.filter((a) => near(a.x, a.y)).flatMap((a) => [r1(a.x), r1(a.y)]),
     dying,
     sounds,
   }
@@ -175,6 +178,9 @@ export function applySnapshot(game: Game, snap: Snapshot, myId: string): { x: nu
   }
   game.gems = []
   for (let i = 0; i < snap.gems.length; i += 2) game.gems.push({ x: snap.gems[i], y: snap.gems[i + 1], value: 0 })
+  game.apples = []
+  const apples = snap.apples ?? []
+  for (let i = 0; i < apples.length; i += 2) game.apples.push({ x: apples[i], y: apples[i + 1] })
   game.chests = []
   for (let i = 0; i < snap.chests.length; i += 2) game.chests.push({ x: snap.chests[i], y: snap.chests[i + 1] })
   game.dying = []

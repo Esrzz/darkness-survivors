@@ -4,7 +4,7 @@
  * o si algo pasó alguna vez. Por ahora no dan premio.
  */
 import { CHARACTERS } from '../game/sprite'
-import { BASE_WEAPONS, WEAPONS } from '../game/upgrades'
+import { MAX_WEAPONS, WEAPONS } from '../game/upgrades'
 import type { Player } from '../game/engine'
 import type { WeaponId } from '../game/weapons'
 import { readProgress, saveProgress, type AchievementStats } from './progress'
@@ -28,7 +28,8 @@ export const ACHIEVEMENT_GROUPS: { id: AchievementGroup; label: string; icon: st
   { id: 'grupo', label: 'Multijugador', icon: '/game/icons/corazon.png' },
 ]
 
-const WEAPON_COUNT = BASE_WEAPONS.length
+/** Hay más armas que casilleros: el logro pide llenarlos todos */
+const WEAPON_COUNT = MAX_WEAPONS
 
 export const ACHIEVEMENTS: Achievement[] = [
   { id: 'sobrevivir-5', group: 'supervivencia', name: 'Superviviente', description: 'Sobreviví 5 minutos en una partida.', metric: 'bestTime', goal: 5 * 60 },
@@ -42,7 +43,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'nivel-25', group: 'armas', name: 'Veterano', description: 'Llegá a nivel 25 en una partida.', metric: 'bestLevel', goal: 25 },
   { id: 'nivel-50', group: 'armas', name: 'Leyenda', description: 'Llegá a nivel 50 en una partida.', metric: 'bestLevel', goal: 50 },
   { id: 'arma-maxima', group: 'armas', name: 'Maestro de armas', description: 'Llevá un arma a su nivel máximo.', metric: 'weaponMax', goal: 1 },
-  { id: 'arsenal', group: 'armas', name: 'Arsenal completo', description: `Tené las ${WEAPON_COUNT} armas a la vez.`, metric: 'bestWeapons', goal: WEAPON_COUNT },
+  { id: 'arsenal', group: 'armas', name: 'Arsenal completo', description: `Tené ${WEAPON_COUNT} armas a la vez.`, metric: 'bestWeapons', goal: WEAPON_COUNT },
   { id: 'personajes', group: 'armas', name: 'Polifacético', description: 'Jugá una partida con cada personaje.', metric: 'characters', goal: CHARACTERS.length },
   { id: 'grupo', group: 'grupo', name: 'Compañía', description: 'Jugá una partida en grupo.', metric: 'groupGames', goal: 1 },
   { id: 'revivir', group: 'grupo', name: 'Ángel guardián', description: 'Reviví a un compañero.', metric: 'revives', goal: 1 },
