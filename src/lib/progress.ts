@@ -26,21 +26,19 @@ export interface CharacterStats {
 export const emptyCharacterStats = (): CharacterStats => ({ kills: 0, levels: 0, healed: 0, crit: 0, time: 0, apples: 0, chests: 0, ghosts: 0 })
 
 /**
- * Tarea de cada color: una cifra del personaje que hay que llevar hasta `goal`. Cada partida suma como mucho un tercio de
- * la meta (`RUN_SHARE`), así que hacen falta al menos 3 partidas. El color con el que empieza cada personaje ya lo tiene.
+ * Tarea de cada color: una cifra del personaje, sumando sus partidas, que hay que llevar hasta `goal`. El color con el que
+ * empieza cada personaje ya lo tiene.
  */
 export const COLOR_TASKS: Record<string, { stat: keyof CharacterStats; goal: number; text: string; unit?: 'time' }> = {
-  rojo: { stat: 'kills', goal: 30000, text: 'Matá 30.000 enemigos' },
-  dorado: { stat: 'levels', goal: 300, text: 'Subí 300 niveles' },
-  verde: { stat: 'healed', goal: 6000, text: 'Curate 6.000 de vida' },
-  naranja: { stat: 'crit', goal: 300000, text: 'Hacé 300.000 de daño crítico' },
-  violeta: { stat: 'time', goal: 90 * 60, text: 'Sobreviví 90 minutos', unit: 'time' },
-  rosa: { stat: 'apples', goal: 30, text: 'Comé 30 manzanas' },
-  plateado: { stat: 'chests', goal: 18, text: 'Abrí 18 signos de pregunta' },
-  negro: { stat: 'ghosts', goal: 5000, text: 'Matá 5.000 fantasmas' },
+  rojo: { stat: 'kills', goal: 60000, text: 'Matá 60.000 enemigos' },
+  dorado: { stat: 'levels', goal: 600, text: 'Subí 600 niveles' },
+  verde: { stat: 'healed', goal: 12000, text: 'Curate 12.000 de vida' },
+  naranja: { stat: 'crit', goal: 600000, text: 'Hacé 600.000 de daño crítico' },
+  violeta: { stat: 'time', goal: 180 * 60, text: 'Sobreviví 180 minutos', unit: 'time' },
+  rosa: { stat: 'apples', goal: 60, text: 'Comé 60 manzanas' },
+  plateado: { stat: 'chests', goal: 36, text: 'Abrí 36 signos de pregunta' },
+  negro: { stat: 'ghosts', goal: 10000, text: 'Matá 10.000 fantasmas' },
 }
-/** Lo más que suma una sola partida a cada tarea, en parte de la meta */
-export const RUN_SHARE = 1 / 3
 
 export interface Progress {
   /** Colores desbloqueados de cada personaje (el color por defecto siempre lo está) */
@@ -53,7 +51,7 @@ export interface Progress {
   achievements: Record<string, number>
   /** Cifras acumuladas de las partidas (sin las de prueba) */
   stats: AchievementStats
-  /** Lo hecho con cada personaje para las tareas de los colores (cada partida, recortada a `RUN_SHARE` de cada meta) */
+  /** Lo hecho con cada personaje, sumando sus partidas, para las tareas de los colores */
   characterStats: Record<string, CharacterStats>
 }
 
@@ -142,12 +140,11 @@ export function unlockedColors(accountId: string, characterId: string): string[]
   return COLORS.filter((c) => owned.has(c.id)).map((c) => c.id)
 }
 
-/** Lo que suma una partida a las cifras del personaje: cada tarea, recortada a `RUN_SHARE` de su meta */
+/** Las cifras del personaje más las de una partida */
 export function addRun(saved: CharacterStats | undefined, run: CharacterStats): CharacterStats {
   const total = { ...(saved ?? emptyCharacterStats()) }
   for (const k of Object.keys(total) as (keyof CharacterStats)[]) {
-    const task = Object.values(COLOR_TASKS).find((t) => t.stat === k)
-    total[k] += task ? Math.min(run[k], task.goal * RUN_SHARE) : run[k]
+    total[k] += run[k]
   }
   return total
 }

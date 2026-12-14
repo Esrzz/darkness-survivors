@@ -190,7 +190,7 @@ function Cosmetics({ accountId, progress }: { accountId: string; progress: Progr
   return (
     <div className="cosmetics">
       <h3 className="unlocked-title">Colores</h3>
-      <p className="st-hint">Cada color se gana cumpliendo su tarea con ese personaje, en varias partidas: cada partida suma como mucho un tercio de la meta.</p>
+      <p className="st-hint">Cada color se gana cumpliendo su tarea con ese personaje, sumando sus partidas.</p>
       {CHARACTERS.map((character) => {
         const owned = unlockedColors(accountId, character.id)
         const base = defaultColorOf(character.id)
