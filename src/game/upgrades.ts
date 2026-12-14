@@ -45,6 +45,10 @@ export const EVOLUTIONS: Partial<Record<WeaponId, { from: WeaponId[]; passive: P
   eclipse: { from: ['sol', 'lunar'], passive: 'iman' },
 }
 
+/** ¿El arma ya se gastó en una evolución que el jugador tiene? (entonces no se vuelve a ofrecer) */
+export const evolvedAway = (weapons: { id: WeaponId }[], id: WeaponId): boolean =>
+  weapons.some((w) => EVOLUTIONS[w.id]?.from.includes(id))
+
 /** Armas que se consiguen sin evolucionar */
 export const BASE_WEAPONS = (Object.keys(WEAPONS) as WeaponId[]).filter((id) => !EVOLUTIONS[id])
 
@@ -192,6 +196,7 @@ function upgradeText(id: WeaponId | PassiveId, level: number): string {
     if (after.count > before.count) parts.push(id === 'sol' ? 'Sale un sol más.' : 'Sale una luna más.')
     if (after.damage > before.damage) parts.push(`Pega ${plural(after.damage - before.damage, 'punto', 'puntos')} más fuerte.`)
     parts.push('Gira más tiempo y descansa menos.')
+    if (level >= WEAPONS[id].maxLevel) parts.push('Ahora junta la experiencia que toca.')
     return parts.join(' ')
   }
   if (id === 'espinas') return `Las espinas pegan ${plural(espinasStats(level).damage - espinasStats(level - 1).damage, 'punto', 'puntos')} más fuerte.`
@@ -371,6 +376,7 @@ export function buildChoices(game: Game, player: Player): Choice[] {
     }
   }
   for (const id of BASE_WEAPONS) {
+    if (evolvedAway(weapons, id)) continue
     const owned = weapons.find((w) => w.id === id)
     if (owned ? owned.level < WEAPONS[id].maxLevel : weapons.length < MAX_WEAPONS) {
       const level = (owned?.level ?? 0) + 1

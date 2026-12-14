@@ -1,6 +1,6 @@
 // Simulación del juego: sin React ni DOM, solo datos y reglas. El tiempo del juego (`clock`) solo avanza dentro de
 // `step`, así que pausar (no llamar a `step`) congela también los cooldowns.
-import { LUCKY_CHEST, luckyExtras, offerChoices, passiveBonus, WEAPONS, type Choice, type Passive, type PassiveBonus } from './upgrades'
+import { evolvedAway, LUCKY_CHEST, luckyExtras, offerChoices, passiveBonus, WEAPONS, type Choice, type Passive, type PassiveBonus } from './upgrades'
 import { growthAt, statsOf } from './characters'
 import { MAP_RULES, type MapId } from './maps'
 import type { SoundId } from '../lib/audio'
@@ -459,6 +459,7 @@ function openChest(game: Game, p: Player): void {
 
 function openChestOnce(game: Game, p: Player): void {
   const pool = MAP_RULES[game.map].floorWeapons.filter((id) => {
+    if (evolvedAway(p.weapons, id)) return false
     const owned = p.weapons.find((w) => w.id === id)
     return !owned || owned.level < WEAPONS[id].maxLevel
   })
@@ -678,6 +679,9 @@ function swingHalberd(game: Game, p: Player, weapon: Weapon, bonus: Bonus): bool
   return true
 }
 
+/** Margen con que un orbe junta lo que toca, además de su radio */
+const ORBIT_PICKUP = 14
+
 /** Último golpe de cada orbe a cada enemigo (por arma; no viaja en red) */
 const orbitHitAt = new WeakMap<Weapon, WeakMap<Enemy, number>>()
 
@@ -731,10 +735,12 @@ function updateOrbits(game: Game, p: Player): void {
         }
         killed = true
       }
-      if (id === 'eclipse') {
-        const reach = orbit.size + 14
+      // Juntan lo que tocan: el Eclipse, la experiencia y las manzanas (el Imán le agranda el alcance); el Sol y la Luna,
+      // solo la experiencia y solo al nivel máximo
+      if (id === 'eclipse' || weapon.level >= WEAPONS[id].maxLevel) {
+        const reach = (orbit.size + ORBIT_PICKUP) * (id === 'eclipse' ? p.mods.magnet : 1)
         for (const gem of game.gems) if (!gem.pull && (gem.x - ox) ** 2 + (gem.y - oy) ** 2 <= reach * reach) gem.pull = true
-        for (const apple of game.apples) if (!apple.pull && (apple.x - ox) ** 2 + (apple.y - oy) ** 2 <= reach * reach) apple.pull = true
+        if (id === 'eclipse') for (const apple of game.apples) if (!apple.pull && (apple.x - ox) ** 2 + (apple.y - oy) ** 2 <= reach * reach) apple.pull = true
       }
     }
     if (killed) reap(game, p)
