@@ -144,7 +144,7 @@ export function applySnapshot(game: Game, snap: Snapshot, myId: string): { x: nu
       target: null,
       sounds: [],
       crit: 0,
-      weapons: s.weapons.map((w) => ({ ...w, cooldown: 0, queue: [] })),
+      weapons: s.weapons.map((w) => ({ ...w, cooldown: 0, queue: [], erased: true })),
       projectiles: s.projectiles.map((d) => ({ ...d, hit: [] })),
       kunais: s.kunais.map((k) => ({ ...k, hit: [] })),
       echoes: s.echoes.map((e) => ({ ...e, hit: [] })),

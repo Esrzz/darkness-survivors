@@ -5,7 +5,7 @@ import { growthAt, statsOf } from './characters'
 import { MAP_RULES, type MapId } from './maps'
 import type { SoundId } from '../lib/audio'
 import { sound } from './sound'
-import { ANTORCHA, antorchaStats, fireHits, type Fire, type Torch, createWeapon, KNOCKBACK, ARCO, arcoStats, KUNAI, kunaiStats, LEVEL_FLASH_TIME, RAYO_DELAY, RAYO_TIME, rayoStats, sigilHits, SIGILO, sigiloStats, SLASH, slashStats, swingHits, ALABARDA, alabardaStats, echoHits, type Echo, SWING_DELAY, type Kunai, type LevelFlash, type Strike, type Weapon, type WeaponId } from './weapons'
+import { ANTORCHA, antorchaStats, fireHits, type Fire, type Torch, createWeapon, KNOCKBACK, ARCO, arcoStats, KUNAI, kunaiStats, LEVEL_FLASH_TIME, RAYO_DELAY, RAYO_TIME, rayoStats, sigilHits, SIGILO, sigiloStats, SLASH, slashStats, swingHits, ALABARDA, alabardaStats, echoHits, type Echo, eraseDelay, LUNA, pentagramaStats, SWING_DELAY, type Kunai, type LevelFlash, type Strike, type Weapon, type WeaponId } from './weapons'
 
 /** Velocidad base del jugador (la pasiva Botas la multiplica) */
 export const PLAYER_SPEED = 230
@@ -97,6 +97,8 @@ export const GEM_VALUE = 1
 /** Radio base con que se atraen las gemas (la pasiva Imán lo multiplica) */
 export const GEM_MAGNET = 90
 export const GEM_SPEED = 340
+/** Velocidad de las gemas que atrae la Luna carmesí */
+const GEM_PULL_SPEED = 1300
 export const GEM_PICKUP = PLAYER_RADIUS
 /** Experiencia que hace falta para pasar del nivel `level` al siguiente */
 export const xpForNext = (level: number) => 3 + 2 * level
@@ -137,6 +139,8 @@ export interface Gem {
   x: number
   y: number
   value: number
+  /** La Luna carmesí la atrae: va hacia el jugador en pie más cercano esté donde esté */
+  pull?: boolean
 }
 
 /** Flecha en vuelo */
@@ -157,6 +161,8 @@ export type EnemyKind = 'zombie' | 'ghost' | 'cuervo'
 export interface Enemy {
   /** Único en la partida (en red, para seguir a cada enemigo entre una foto y la siguiente) */
   id: number
+  /** Lo borró el Pentagrama: al sacarlo no suelta gema */
+  erased?: boolean
   kind: EnemyKind
   x: number
   y: number
@@ -532,7 +538,7 @@ function reap(game: Game, p: Player): void {
     else {
       p.kills++
       p.killsByKind[enemy.kind] = (p.killsByKind[enemy.kind] ?? 0) + 1
-      game.gems.push({ x: enemy.x, y: enemy.y, value: GEM_VALUE / game.players.length })
+      if (!enemy.erased) game.gems.push({ x: enemy.x, y: enemy.y, value: GEM_VALUE / game.players.length })
       game.dying.push({ kind: enemy.kind, x: enemy.x, y: enemy.y, phase: enemy.phase, at: game.clock })
     }
   }
@@ -550,6 +556,14 @@ function fire(game: Game, p: Player, weapon: Weapon, bonus: Bonus): boolean {
   if (weapon.id === 'sigilo') return castSigil(game, p, weapon, bonus)
   if (weapon.id === 'antorcha') return throwTorch(game, p, weapon, bonus)
   if (weapon.id === 'alabarda') return swingHalberd(game, p, weapon, bonus)
+  if (weapon.id === 'pentagrama' || weapon.id === 'luna') {
+    // Solo los afecta la espera entre ataques; el borrado se hace al llegar la animación a su cuadro más brillante
+    weapon.cooldown += (weapon.id === 'luna' ? LUNA.interval : pentagramaStats(weapon.level).interval) * bonus.cooldown
+    weapon.firedAt = game.clock
+    weapon.erased = false
+    sound(p, 'oleada')
+    return true
+  }
   const stats = slashStats(weapon.level)
   weapon.cooldown += stats.interval * bonus.cooldown
   weapon.firedAt = game.clock
@@ -606,6 +620,44 @@ function updateSwings(game: Game, p: Player): void {
     }
     const time = id === 'tajo' ? SLASH.time : ALABARDA.time
     weapon.swings = weapon.swings.filter((swing) => !swing.done || game.clock - swing.at < time)
+  }
+}
+
+/** ¿El punto se ve en la pantalla del jugador? */
+const inView = (p: Player, x: number, y: number) => x >= p.view.x && x <= p.view.x + p.view.width && y >= p.view.y && y <= p.view.y + p.view.height
+
+/**
+ * Pentagrama y Luna carmesí, al llegar al cuadro más brillante: el Pentagrama borra a los enemigos de la pantalla (sin
+ * gemas) y a las gemas y signos de pregunta que no se salven por azar; la Luna los mata (sueltan sus gemas) y atrae toda la
+ * experiencia del mapa.
+ */
+function updateErasers(game: Game, p: Player): void {
+  for (const weapon of p.weapons) {
+    if (weapon.erased || (weapon.id !== 'pentagrama' && weapon.id !== 'luna')) continue
+    if (game.clock < weapon.firedAt + eraseDelay(weapon.id)) continue
+    weapon.erased = true
+    const moon = weapon.id === 'luna'
+    for (const enemy of game.enemies) {
+      if (enemy.hp <= 0 || !inView(p, enemy.x, enemy.y)) continue
+      p.weaponDamage[weapon.id] = (p.weaponDamage[weapon.id] ?? 0) + enemy.hp
+      p.damageDone += enemy.hp
+      enemy.hp = 0
+      // Borrado: no suelta gema (se cuenta igual como muerto)
+      if (!moon) enemy.erased = true
+    }
+    reap(game, p)
+    if (moon) {
+      for (const gem of game.gems) gem.pull = true
+      continue
+    }
+    const { spare } = pentagramaStats(weapon.level)
+    const keep = <T extends { x: number; y: number }>(list: T[]) => {
+      let kept = 0
+      for (const item of list) if (!inView(p, item.x, item.y) || game.rng() < spare) list[kept++] = item
+      list.length = kept
+    }
+    keep(game.gems)
+    keep(game.chests)
   }
 }
 
@@ -1023,7 +1075,8 @@ function moveProjectiles(game: Game, p: Player, dt: number): void {
 function gainXp(game: Game, amount: number): void {
   let leveled = false
   for (const p of game.players) {
-    p.xp += amount
+    // Sabiduría: más experiencia para quien la tiene
+    p.xp += amount * passiveBonus(p.passives).xp
     while (p.xp >= xpForNext(p.level)) {
       p.xp -= xpForNext(p.level)
       p.level++
@@ -1214,6 +1267,7 @@ export function step(game: Game, dt: number): void {
     launchKunais(game, p)
     updateKunais(game, p, dt)
     updateEchoes(game, p, dt)
+    updateErasers(game, p)
     moveProjectiles(game, p, dt)
     updateStrikes(game, p)
     updateTorches(game, p)
@@ -1231,9 +1285,9 @@ export function step(game: Game, dt: number): void {
       sound(near.player, 'gema')
       continue
     }
-    if (near && near.distance <= GEM_MAGNET * bonuses.get(near.player)!.magnet) {
+    if (near && (gem.pull || near.distance <= GEM_MAGNET * bonuses.get(near.player)!.magnet)) {
       const p = near.player
-      const move = Math.min(near.distance, GEM_SPEED * dt)
+      const move = Math.min(near.distance, (gem.pull ? GEM_PULL_SPEED : GEM_SPEED) * dt)
       gem.x += ((p.x - gem.x) / near.distance) * move
       gem.y += ((p.y - gem.y) / near.distance) * move
     }

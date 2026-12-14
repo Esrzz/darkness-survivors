@@ -4,7 +4,7 @@
  * o si algo pasó alguna vez. Por ahora no dan premio.
  */
 import { CHARACTERS } from '../game/sprite'
-import { WEAPONS } from '../game/upgrades'
+import { BASE_WEAPONS, WEAPONS } from '../game/upgrades'
 import type { Player } from '../game/engine'
 import type { WeaponId } from '../game/weapons'
 import { readProgress, saveProgress, type AchievementStats } from './progress'
@@ -28,7 +28,7 @@ export const ACHIEVEMENT_GROUPS: { id: AchievementGroup; label: string; icon: st
   { id: 'grupo', label: 'Multijugador', icon: '/game/icons/corazon.png' },
 ]
 
-const WEAPON_COUNT = Object.keys(WEAPONS).length
+const WEAPON_COUNT = BASE_WEAPONS.length
 
 export const ACHIEVEMENTS: Achievement[] = [
   { id: 'sobrevivir-5', group: 'supervivencia', name: 'Superviviente', description: 'Sobreviví 5 minutos en una partida.', metric: 'bestTime', goal: 5 * 60 },

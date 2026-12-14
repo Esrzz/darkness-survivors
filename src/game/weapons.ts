@@ -1,7 +1,7 @@
 // Armas del jugador. Cada una ataca sola cuando se cumple su tiempo de recarga; para agregar otra: su id acá, sus
 // datos, su golpe en `fire` y su dibujo en render.ts.
 
-export type WeaponId = 'tajo' | 'arco' | 'rayo' | 'kunai' | 'sigilo' | 'antorcha' | 'alabarda'
+export type WeaponId = 'tajo' | 'arco' | 'rayo' | 'kunai' | 'sigilo' | 'antorcha' | 'alabarda' | 'pentagrama' | 'luna'
 
 export interface Weapon {
   id: WeaponId
@@ -16,6 +16,8 @@ export interface Weapon {
   queue: QueuedKunai[]
   /** El suelo santificado que está activo (solo el sigilo lo usa) */
   sigil: Sigil | null
+  /** Pentagrama y Luna carmesí: el último borrado ya se hizo (se hace en el cuadro más brillante de la animación) */
+  erased: boolean
 }
 
 /** Un golpe de espada: hacia qué lado, cuándo cae y con cuánto daño. Con el Lente partido, un tajo es una cadena de golpes. */
@@ -126,9 +128,16 @@ export interface Sigil {
   ticks: number
 }
 
-/** ¿El círculo de radio `radius` alcanza a un enemigo de radio `r`? `dx`/`dy` se miden desde el jugador. */
+/** De la posición de un enemigo (el centro de su cuerpo) a sus pies, en vertical */
+export const ENEMY_FEET = 28
+
+/**
+ * ¿El círculo de radio `radius` alcanza a un enemigo de radio `r`? `dx`/`dy` se miden desde el jugador hasta el enemigo.
+ * El círculo está en el suelo: se mide hasta los pies del enemigo (si no, los de arriba del círculo no recibían el golpe
+ * aunque lo pisaran, y los de abajo sí aunque estuvieran afuera), con un margen del ancho de su pisada.
+ */
 export function sigilHits(dx: number, dy: number, radius: number, r: number): boolean {
-  return Math.hypot(dx / (radius + r), (dy - SIGILO.offsetY) / (radius * SIGILO.squash + r)) <= 1
+  return Math.hypot(dx / (radius + r * 0.6), (dy + ENEMY_FEET - SIGILO.offsetY) / (radius * SIGILO.squash + r * 0.4)) <= 1
 }
 
 /** Segundos entre un golpe y el siguiente de la cadena */
@@ -136,7 +145,7 @@ export const SWING_DELAY = 0.12
 
 /** Tajo al frente: la espada barre un abanico delante del jugador y golpea a todo lo que alcanza. */
 export const SLASH = {
-  interval: 1.15,
+  interval: 1.4,
   damage: 1,
   /** Lo que dura el barrido en pantalla (el halo se queda un poco más que la espada) */
   time: 0.3,
@@ -150,7 +159,7 @@ export const SLASH = {
 }
 
 /** Lo que mejora el tajo por nivel: ataca más seguido y, cada 3 niveles, pega un punto más fuerte. */
-const SLASH_MIN_INTERVAL = 0.5
+const SLASH_MIN_INTERVAL = 0.6
 export function slashStats(level: number): { interval: number; damage: number } {
   const n = Math.max(0, level - 1)
   return { interval: Math.max(SLASH_MIN_INTERVAL, SLASH.interval * 0.92 ** n), damage: SLASH.damage + Math.floor(n / 3) }
@@ -307,25 +316,27 @@ export function fireHits(dx: number, dy: number, radius: number, r: number): boo
  * espera entre ataques y el área (el barrido y el eco); la velocidad y la cantidad de proyectiles, solo al eco.
  */
 export const ALABARDA = {
-  interval: 1.8,
-  minInterval: 0.8,
+  /** El doble de espera que el tajo, y el doble de alcance */
+  interval: SLASH.interval * 2,
+  minInterval: 1.2,
   damage: 2,
-  /** Lo que dura el barrido en pantalla (el halo se queda un poco más) y lo que tarda en barrer */
-  time: 0.36,
-  swingTime: 0.22,
+  /** Lo que dura el barrido en pantalla (el polvo se queda un poco más) y lo que tarda en barrer: es pesada, barre más lento */
+  time: 0.55,
+  swingTime: 0.3,
   /** Centro del abanico respecto del jugador, en vertical */
   originY: -6,
-  radius: 96,
+  radius: SLASH.radius * 2,
   /** Grados a cada lado de hacia donde mira */
   from: -70,
   to: 70,
   /** Eco: velocidad (px/s), hasta dónde llega desde donde sale, dónde sale (desde el jugador) y su forma */
-  echoSpeed: 430,
-  echoRange: 230,
-  echoStart: 70,
-  /** Medio ancho de la media luna y su grosor (para medir a quién alcanza) */
-  echoWidth: 62,
-  echoDepth: 18,
+  echoSpeed: 480,
+  echoRange: 260,
+  /** Sale cerca de la punta del barrido */
+  echoStart: SLASH.radius * 2 * 0.8,
+  /** Medio ancho de la onda y su grosor (para medir a quién alcanza) */
+  echoWidth: 96,
+  echoDepth: 20,
   /** Separación entre ecos cuando salen varios (radianes) */
   echoSpread: 0.42,
 }
@@ -364,6 +375,28 @@ export function echoHits(echo: Echo, dx: number, dy: number, r: number): boolean
   return Math.abs(forward) <= ALABARDA.echoDepth + r && Math.abs(side) <= ALABARDA.echoWidth * echo.size + r
 }
 
+/**
+ * Pentagrama: cada tanto borra a todos los enemigos que se ven en pantalla (no sueltan gemas), y también las gemas y los
+ * signos de pregunta que se ven, salvo los que se salven por azar. Solo lo afecta la espera entre ataques (como en el juego
+ * en que se inspira): espera 90 s, que bajan a 60 s al nivel 8; los objetos se salvan un 10 %, 25 %, 45 % o 65 % de las veces.
+ * La animación ocupa la pantalla: `frames` cuadros a `fps`, y borra en el cuadro `hitFrame` (el más brillante).
+ */
+export const PENTAGRAMA = { interval: 90, frames: 9, fps: 12, hitFrame: 4 }
+
+export function pentagramaStats(level: number): { interval: number; spare: number } {
+  const less = (level >= 2 ? 10 : 0) + (level >= 4 ? 10 : 0) + (level >= 6 ? 5 : 0) + (level >= 8 ? 5 : 0)
+  return { interval: PENTAGRAMA.interval - less, spare: level >= 7 ? 0.65 : level >= 5 ? 0.45 : level >= 3 ? 0.25 : 0.1 }
+}
+
+/**
+ * Luna carmesí (evolución del Pentagrama, con Sabiduría): cada 60 s mata a todos los enemigos que se ven (sí sueltan sus
+ * gemas) y atrae toda la experiencia del mapa. No borra objetos.
+ */
+export const LUNA = { interval: 60, frames: 12, fps: 12, hitFrame: 8 }
+
+/** Segundos de la animación hasta el borrado */
+export const eraseDelay = (id: WeaponId) => (id === 'luna' ? LUNA.hitFrame / LUNA.fps : PENTAGRAMA.hitFrame / PENTAGRAMA.fps)
+
 /** Destello al mejorar un arma: lo que dura en pantalla, en segundos de juego */
 export const LEVEL_FLASH_TIME = 0.9
 
@@ -382,13 +415,16 @@ export const KNOCKBACK: Record<WeaponId, number> = {
   tajo: 20,
   rayo: 14,
   kunai: 8,
-  sigilo: 4,
+  sigilo: 16,
   /** Solo el estallido al caer empuja; el fuego del suelo no */
   antorcha: 18,
   alabarda: 26,
+  /** Borran: no empujan */
+  pentagrama: 0,
+  luna: 0,
 }
 
-export const createWeapon = (id: WeaponId): Weapon => ({ id, level: 1, cooldown: 0, firedAt: -Infinity, swings: [], queue: [], sigil: null })
+export const createWeapon = (id: WeaponId): Weapon => ({ id, level: 1, cooldown: 0, firedAt: -Infinity, swings: [], queue: [], sigil: null, erased: true })
 
 /** ¿Un abanico de radio `radius`, de `from` a `to` grados, alcanza un círculo de radio `r`? `forward` y `down` se miden desde su centro. */
 function fanHits(forward: number, down: number, r: number, radius: number, from: number, to: number): boolean {

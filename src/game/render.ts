@@ -4,7 +4,7 @@ import { drawSigil } from './sigil'
 import { drawFires, drawTorches } from './torch'
 import { DEATH_TIME, ENEMY_HURT_TIME, maxHealth, PLAYER_HURT_TIME, type EnemyKind, type Game, type Player, ENEMY_SPEED, ENEMY_SPEED_PER_MINUTE } from './engine'
 import { FRAME_HEIGHT, FRAME_WIDTH, WALK_FRAMES } from './sprite'
-import { ALABARDA, LEVEL_FLASH_TIME, RAYO, SLASH, type Echo, type Strike, type Swing, type WeaponId } from './weapons'
+import { ALABARDA, LEVEL_FLASH_TIME, LUNA, PENTAGRAMA, RAYO, SLASH, type Echo, type Strike, type Swing, type WeaponId } from './weapons'
 
 // Dibujo del juego en un <canvas>. Los sprites se preparan una sola vez (las gemas se pre-dibujan en un canvas
 // fuera de pantalla, los enemigos vienen de una hoja) y cada cuadro solo se copia con drawImage: es lo que permite
@@ -60,6 +60,11 @@ export interface Sprites {
   sword: HTMLImageElement
   /** La alabarda, horizontal, con la punta a la derecha y la hoja abajo */
   halberd: HTMLImageElement
+  /** Hojas de la activación del Pentagrama y de la Luna carmesí (luz sobre negro) y sus íconos */
+  pentagram: HTMLImageElement
+  moon: HTMLImageElement
+  pentagramIcon: HTMLImageElement
+  moonIcon: HTMLImageElement
   /** Ícono del rayo, para el destello al mejorarlo */
   rayoIcon: HTMLImageElement
   /** El círculo del Sigilo sagrado y su ícono */
@@ -208,6 +213,11 @@ export function createSprites(dpr: number, map: MapId = 'pradera'): Sprites {
   sword.src = '/game/sword.png'
   const halberd = new Image()
   halberd.src = '/game/alabarda.png'
+  const image = (src: string) => Object.assign(new Image(), { src })
+  const pentagram = image('/game/pentagrama/pentagrama.webp')
+  const moon = image('/game/pentagrama/luna.webp')
+  const pentagramIcon = image('/game/icons/pentagrama.png')
+  const moonIcon = image('/game/icons/luna.png')
   const arrow = new Image()
   arrow.src = '/game/arrow.png'
   const kunai = new Image()
@@ -220,7 +230,7 @@ export function createSprites(dpr: number, map: MapId = 'pradera'): Sprites {
   fire.src = '/game/antorcha/fuego.png'
   const torchIcon = new Image()
   torchIcon.src = '/game/icons/antorcha.png'
-  return { dpr, zombie, ghost, raven, gem, arrow, kunai, rayo, rayoIcon, sigil, sigilIcon, torch, fire, torchIcon, player: null, others: {}, sword, halberd, ground: createGround(MAPS[map], dpr), enemySheets: {}, playerHurt: new Map(), chest: makeChest(dpr) }
+  return { dpr, zombie, ghost, raven, gem, arrow, kunai, rayo, rayoIcon, sigil, sigilIcon, torch, fire, torchIcon, player: null, others: {}, sword, halberd, pentagram, moon, pentagramIcon, moonIcon, ground: createGround(MAPS[map], dpr), enemySheets: {}, playerHurt: new Map(), chest: makeChest(dpr) }
 }
 
 /** Signo de pregunta del suelo: un medallón dorado que brilla, con el signo en el medio. */
@@ -346,12 +356,48 @@ function drawSlash(ctx: CanvasRenderingContext2D, x: number, y: number, facing: 
   ctx.restore()
 }
 
-/** Largo de la alabarda al barrer */
-const HALBERD_LENGTH = 92
+/** Largo de la alabarda al barrer (el doble que la espada, como su alcance) */
+const HALBERD_LENGTH = 168
 
 /**
- * Barrido de la alabarda: como el tajo, pero hacia donde mira el jugador (girado a ese ángulo) y más amplio. Hacia la
- * izquierda se espeja para que barra de arriba hacia abajo, igual que hacia la derecha.
+ * Golpe pesado de la alabarda: en vez de la media luna fina del tajo, un abanico lleno que se va llenando detrás de la
+ * hoja, de luz ámbar que se apaga hacia el centro, con un filo dorado en el borde de afuera. `head` es el ángulo de la hoja.
+ */
+function drawCleave(ctx: CanvasRenderingContext2D, head: number, fade: number) {
+  const from = toRadians(ALABARDA.from)
+  if (head - from < 0.02 || fade <= 0) return
+  const outer = ALABARDA.radius
+  const inner = outer * 0.35
+  ctx.save()
+  ctx.globalCompositeOperation = 'lighter'
+  const glow = ctx.createRadialGradient(0, 0, inner, 0, 0, outer)
+  glow.addColorStop(0, 'rgba(255, 150, 60, 0)')
+  glow.addColorStop(0.7, `rgba(255, 150, 60, ${0.16 * fade})`)
+  glow.addColorStop(1, `rgba(255, 190, 90, ${0.42 * fade})`)
+  ctx.fillStyle = glow
+  ctx.beginPath()
+  ctx.arc(0, 0, outer, from, head)
+  ctx.arc(0, 0, inner, head, from, true)
+  ctx.closePath()
+  ctx.fill()
+  // Filo: más grueso y brillante cerca de la hoja
+  const steps = 16
+  for (let i = 0; i < steps; i++) {
+    const a0 = from + ((head - from) * i) / steps
+    const a1 = from + ((head - from) * (i + 1)) / steps
+    const k = (i + 1) / steps
+    ctx.strokeStyle = `rgba(255, 225, 150, ${0.85 * fade * k})`
+    ctx.lineWidth = 2 + 6 * k
+    ctx.beginPath()
+    ctx.arc(0, 0, outer - 3, a0, a1)
+    ctx.stroke()
+  }
+  ctx.restore()
+}
+
+/**
+ * Barrido de la alabarda: hacia donde mira el jugador (girado a ese ángulo). Hacia la izquierda se espeja para que barra de
+ * arriba hacia abajo, igual que hacia la derecha.
  */
 function drawHalberd(ctx: CanvasRenderingContext2D, x: number, y: number, swing: Swing, since: number, image: HTMLImageElement) {
   if (since < 0 || since >= ALABARDA.time) return
@@ -363,39 +409,70 @@ function drawHalberd(ctx: CanvasRenderingContext2D, x: number, y: number, swing:
   ctx.translate(x, y + ALABARDA.originY)
   ctx.rotate(direction)
   ctx.scale(swing.size, Math.cos(direction) < 0 ? -swing.size : swing.size)
-  drawTrail(ctx, angle, t, 1 - linger, ALABARDA.radius, ALABARDA.from)
-  if (image.complete && image.naturalWidth && t < 1.35) {
+  drawCleave(ctx, angle, 1 - linger)
+  if (image.complete && image.naturalWidth && t < 1.4) {
     const height = (HALBERD_LENGTH * image.naturalHeight) / image.naturalWidth
-    ctx.globalAlpha = t < 1 ? 1 : Math.max(0, 1 - (t - 1) / 0.35)
+    ctx.globalAlpha = t < 1 ? 1 : Math.max(0, 1 - (t - 1) / 0.4)
     ctx.rotate(angle)
     ctx.imageSmoothingQuality = 'high'
-    ctx.drawImage(image, ALABARDA.radius + 4 - HALBERD_LENGTH, -height / 2, HALBERD_LENGTH, height)
+    ctx.drawImage(image, ALABARDA.radius + 6 - HALBERD_LENGTH, -height / 2, HALBERD_LENGTH, height)
   }
   ctx.restore()
 }
 
-/** Eco de la alabarda: una media luna de luz que avanza, se enciende al salir y se apaga al final de su recorrido. */
+/**
+ * Eco de la alabarda: una onda de choque ámbar (un arco de anillo, abierto hacia el jugador) con una réplica más tenue
+ * detrás; se enciende al salir y se apaga al final de su recorrido.
+ */
 function drawEcho(ctx: CanvasRenderingContext2D, echo: Echo) {
   const travelled = echo.range - echo.left
   const alpha = Math.min(1, travelled / 30) * Math.min(1, echo.left / (echo.range * 0.4))
   if (alpha <= 0) return
   const w = ALABARDA.echoWidth * echo.size
-  const d = ALABARDA.echoDepth * echo.size
-  const crescent = (grow: number, color: string, a: number) => {
-    ctx.fillStyle = `rgba(${color}, ${a * alpha})`
-    ctx.beginPath()
-    ctx.moveTo(-d * 0.6, -w * grow)
-    ctx.quadraticCurveTo(d * 2.2 * grow, 0, -d * 0.6, w * grow)
-    ctx.quadraticCurveTo(d * 0.7, 0, -d * 0.6, -w * grow)
-    ctx.fill()
+  const bend = w * 1.6
+  const span = Math.asin(w / bend)
+  const ring = (back: number, strength: number) => {
+    for (const [width, color, a] of [[16, '255, 140, 50', 0.22], [7, '255, 200, 110', 0.7], [2.5, '255, 250, 225', 0.9]] as const) {
+      ctx.strokeStyle = `rgba(${color}, ${a * alpha * strength})`
+      ctx.lineWidth = width * echo.size
+      ctx.beginPath()
+      ctx.arc(-bend - back, 0, bend, -span, span)
+      ctx.stroke()
+    }
   }
   ctx.save()
   ctx.translate(echo.x, echo.y)
   ctx.rotate(echo.angle)
   ctx.globalCompositeOperation = 'lighter'
-  crescent(1.15, '120, 150, 230', 0.25) // resplandor
-  crescent(1, '150, 175, 235', 0.6) // filo azul acero
-  crescent(0.85, '255, 255, 255', 0.55) // brillo
+  ctx.lineCap = 'round'
+  ring(16 * echo.size, 0.4)
+  ring(0, 1)
+  ctx.restore()
+}
+
+/** Tamaño de un cuadro de las hojas del Pentagrama y de la Luna carmesí, y el diámetro del círculo dentro de cada cuadro */
+const PENTA_FRAME = { width: 200, height: 250, circle: 150 }
+const MOON_FRAME = { width: 167, height: 360, circle: 125 }
+
+/**
+ * Pentagrama o Luna carmesí activándose: la animación ocupa la pantalla, centrada en quien la lanzó. Se dibuja sumando luz
+ * (`screen`) y algo transparente, así el mapa y los enemigos se siguen viendo debajo.
+ */
+function drawEraser(ctx: CanvasRenderingContext2D, game: Game, q: Player, moon: boolean, since: number, sheet: HTMLImageElement) {
+  const { frames, fps } = moon ? LUNA : PENTAGRAMA
+  const frame = Math.floor(since * fps)
+  if (since < 0 || frame >= frames || !sheet.complete || !sheet.naturalWidth) return
+  const look = moon ? MOON_FRAME : PENTA_FRAME
+  // El círculo llena la pantalla de quien mira (en pantallas anchas, casi todo el ancho; se corta un poco arriba y abajo)
+  const scale = Math.max(game.player.view.height * 1.15, game.player.view.width * 0.75) / look.circle
+  const w = look.width * scale
+  const h = look.height * scale
+  const fade = Math.min(1, (frames - since * fps) / 1.5)
+  ctx.save()
+  ctx.globalCompositeOperation = 'screen'
+  ctx.globalAlpha = 0.75 * fade
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(sheet, frame * look.width, 0, look.width, look.height, q.x - w / 2, q.y - h / 2, w, h)
   ctx.restore()
 }
 
@@ -426,7 +503,7 @@ function drawLevelFlash(ctx: CanvasRenderingContext2D, x: number, y: number, wea
 
   // Arma que sube: aparece rápido, se queda y se apaga al final
   // El rayo y el sigilo no tienen un arma que dibujar: sube su ícono
-  const icon = weapon === 'rayo' ? sprites.rayoIcon : weapon === 'sigilo' ? sprites.sigilIcon : weapon === 'antorcha' ? sprites.torchIcon : null
+  const icon = weapon === 'rayo' ? sprites.rayoIcon : weapon === 'sigilo' ? sprites.sigilIcon : weapon === 'antorcha' ? sprites.torchIcon : weapon === 'pentagrama' ? sprites.pentagramIcon : weapon === 'luna' ? sprites.moonIcon : null
   const image = icon ?? (weapon === 'arco' ? sprites.arrow : weapon === 'kunai' ? sprites.kunai : weapon === 'alabarda' ? sprites.halberd : sprites.sword)
   if (image.complete && image.naturalWidth) {
     const length = weapon === 'arco' ? 62 : weapon === 'kunai' || icon ? 44 : weapon === 'alabarda' ? 70 : 56
@@ -620,6 +697,10 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
       if (weapon.id === 'alabarda') for (const swing of weapon.swings) drawHalberd(ctx, q.x, q.y, swing, game.clock - swing.at, sprites.halberd)
     }
     for (const echo of q.echoes) drawEcho(ctx, echo)
+    for (const weapon of q.weapons) {
+      if (weapon.id === 'pentagrama') drawEraser(ctx, game, q, false, game.clock - weapon.firedAt, sprites.pentagram)
+      if (weapon.id === 'luna') drawEraser(ctx, game, q, true, game.clock - weapon.firedAt, sprites.moon)
+    }
     if (sprites.rayo.complete && sprites.rayo.naturalWidth) for (const strike of q.strikes) drawStrike(ctx, strike, game.clock, sprites.rayo)
     drawTorches(ctx, sprites.torch, q.torches, game.clock)
     for (const flash of q.flashes) drawLevelFlash(ctx, q.x, q.y, flash.weapon, game.clock - flash.at, sprites)

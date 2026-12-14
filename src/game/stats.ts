@@ -23,6 +23,7 @@ export function playerStats(p: Player): [string, string][] {
     ['Área', pct(bonus.size * (1 + growth.area))],
     ['Velocidad de proyectil', pct(bonus.shot * (1 + growth.shot))],
     ['Proyectiles extra', `+${bonus.extra}`],
+    ['Experiencia', pct(bonus.xp)],
     ['Imán', `${Math.round(GEM_MAGNET * bonus.magnet)} px`],
   ]
 }

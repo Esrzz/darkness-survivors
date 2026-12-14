@@ -2,9 +2,9 @@
 // Para agregar otra arma o pasiva: su entrada en WEAPONS / PASSIVES y el efecto donde se usa.
 import type { Game, Player } from './engine'
 import { sound } from './sound'
-import { createWeapon, alabardaStats, antorchaStats, arcoStats, kunaiStats, rayoStats, sigiloStats, slashStats, type WeaponId } from './weapons'
+import { createWeapon, alabardaStats, antorchaStats, pentagramaStats, arcoStats, kunaiStats, rayoStats, sigiloStats, slashStats, type WeaponId } from './weapons'
 
-export type PassiveId = 'reloj' | 'guantelete' | 'botas' | 'iman' | 'corazon' | 'lente' | 'pluma' | 'biblia'
+export type PassiveId = 'reloj' | 'guantelete' | 'botas' | 'iman' | 'corazon' | 'lente' | 'pluma' | 'biblia' | 'sabiduria'
 
 export interface Passive {
   id: PassiveId
@@ -26,7 +26,20 @@ export const WEAPONS: Record<WeaponId, { name: string; maxLevel: number; icon: s
   sigilo: { name: 'Sigilo sagrado', maxLevel: 8, icon: '/game/icons/sigilo.png' },
   antorcha: { name: 'Antorcha', maxLevel: 8, icon: '/game/icons/antorcha.png' },
   alabarda: { name: 'Alabarda', maxLevel: 8, icon: '/game/icons/alabarda.png' },
+  pentagrama: { name: 'Pentagrama', maxLevel: 8, icon: '/game/icons/pentagrama.png' },
+  luna: { name: 'Luna carmesí', maxLevel: 1, icon: '/game/icons/luna.png' },
 }
+
+/**
+ * Evoluciones: con el arma `from` al máximo y la pasiva `passive` (al menos nivel 1), en cada subida de nivel aparece la
+ * evolución entre las opciones; al elegirla reemplaza al arma en su casillero. No se ofrecen de otro modo.
+ */
+export const EVOLUTIONS: Partial<Record<WeaponId, { from: WeaponId; passive: PassiveId }>> = {
+  luna: { from: 'pentagrama', passive: 'sabiduria' },
+}
+
+/** Armas que se consiguen sin evolucionar */
+export const BASE_WEAPONS = (Object.keys(WEAPONS) as WeaponId[]).filter((id) => !EVOLUTIONS[id])
 
 export const PASSIVES: Record<PassiveId, { name: string; maxLevel: number; icon: string }> = {
   reloj: { name: 'Reloj de arena', maxLevel: 5, icon: '/game/icons/reloj.png' },
@@ -37,6 +50,7 @@ export const PASSIVES: Record<PassiveId, { name: string; maxLevel: number; icon:
   lente: { name: 'Lente partido', maxLevel: 4, icon: '/game/icons/lente.png' },
   pluma: { name: 'Pluma mágica', maxLevel: 5, icon: '/game/icons/pluma.png' },
   biblia: { name: 'Biblia', maxLevel: 5, icon: '/game/icons/biblia.png' },
+  sabiduria: { name: 'Sabiduría', maxLevel: 5, icon: '/game/icons/sabiduria.png' },
 }
 
 /** Qué da cada nivel de pasiva */
@@ -46,6 +60,7 @@ const SPEED_PER_LEVEL = 0.08 // Botas: cada nivel suma un 8 % de velocidad de mo
 const MAGNET_PER_LEVEL = 0.3 // Imán: cada nivel suma un 30 % de radio para atraer gemas
 const SHOT_PER_LEVEL = 0.1 // Pluma mágica: cada nivel suma un 10 % de velocidad a flechas y kunais
 const SIZE_PER_LEVEL = 0.1 // Biblia: cada nivel agranda los hechizos un 10 %
+const XP_PER_LEVEL = 0.08 // Sabiduría: cada nivel suma un 8 % de experiencia
 const HEALTH_PER_LEVEL = 20 // Amuleto del enamorado (`corazon`): cada nivel suma 20 puntos de vida máxima (y te cura esa cantidad al elegirlo)
 const REGEN_PER_STEP = 2 // Amuleto del enamorado: cada 2 niveles suma 2 puntos de vida regenerados por segundo
 
@@ -64,6 +79,7 @@ export interface Choice {
 const COOLDOWN_PERCENT = Math.round(COOLDOWN_PER_LEVEL * 100)
 const SPEED_PERCENT = Math.round(SPEED_PER_LEVEL * 100)
 const MAGNET_PERCENT = Math.round(MAGNET_PER_LEVEL * 100)
+const XP_PERCENT = Math.round(XP_PER_LEVEL * 100)
 
 /** Texto de cada mejora al elegirla por primera vez */
 const INTRO: Record<WeaponId | PassiveId, string> = {
@@ -74,6 +90,9 @@ const INTRO: Record<WeaponId | PassiveId, string> = {
   sigilo: 'Santifica el suelo debajo tuyo.',
   antorcha: 'Arroja una antorcha al enemigo más cercano que, al caer, estalla y prende fuego el suelo.',
   alabarda: 'Barre hacia donde mirás y suelta un eco que sigue de largo y golpea a todo lo que cruza.',
+  pentagrama: 'Cada tanto borra a todos los enemigos de la pantalla, y quizás también las gemas y los signos de pregunta.',
+  luna: 'Evolución del Pentagrama: mata a todos los enemigos de la pantalla y atrae toda la experiencia del mapa.',
+  sabiduria: `Ganás un ${XP_PERCENT} % más de experiencia.`,
   biblia: 'Aumenta el tamaño de tus hechizos.',
   reloj: `Tus armas atacan un ${COOLDOWN_PERCENT} % más seguido.`,
   guantelete: 'Aumenta el daño de tus armas y hechizos.',
@@ -151,6 +170,15 @@ function upgradeText(id: WeaponId | PassiveId, level: number): string {
     if (after.range > before.range) parts.push('El eco llega más lejos.')
     return parts.join(' ')
   }
+  if (id === 'pentagrama') {
+    const before = pentagramaStats(level - 1)
+    const after = pentagramaStats(level)
+    const parts: string[] = []
+    if (after.interval < before.interval) parts.push(`Se activa ${before.interval - after.interval} segundos antes.`)
+    if (after.spare > before.spare) parts.push(`Las gemas y los signos de pregunta se salvan un ${Math.round(after.spare * 100)} % de las veces.`)
+    return parts.join(' ')
+  }
+  if (id === 'sabiduria') return `Un ${XP_PERCENT} % más de experiencia (en total, ${XP_PERCENT * level} %).`
   if (id === 'reloj') return `Un ${COOLDOWN_PERCENT} % menos de espera entre ataques (en total, ${COOLDOWN_PERCENT * level} %).`
   if (id === 'guantelete') return 'Aumenta el daño de tus armas y hechizos.'
   if (id === 'biblia') return 'Aumenta el tamaño de tus hechizos.'
@@ -180,8 +208,9 @@ const passiveLevel = (passives: Passive[], id: PassiveId) => passives.find((p) =
  * Lo que dan las pasivas: `damage` y `cooldown` son multiplicadores de todas las armas; `speed` y `magnet`, del movimiento
  * del jugador y del radio con que atrae gemas; `health` son puntos que se suman a la vida máxima y `regen` los que se recuperan por segundo y `extra` los proyectiles que el Lente suma a cada arma; `shot` multiplica la velocidad de flechas y kunais y `size`, el tamaño de los hechizos.
  */
-export function passiveBonus(passives: Passive[]): { damage: number; cooldown: number; speed: number; magnet: number; health: number; regen: number; extra: number; shot: number; size: number } {
+export function passiveBonus(passives: Passive[]): { damage: number; cooldown: number; speed: number; magnet: number; health: number; regen: number; extra: number; shot: number; size: number; xp: number } {
   return {
+    xp: 1 + XP_PER_LEVEL * passiveLevel(passives, 'sabiduria'),
     damage: 1 + DAMAGE_PER_LEVEL * passiveLevel(passives, 'guantelete'),
     cooldown: Math.max(0.2, 1 - COOLDOWN_PER_LEVEL * passiveLevel(passives, 'reloj')),
     speed: 1 + SPEED_PER_LEVEL * passiveLevel(passives, 'botas'),
@@ -198,7 +227,15 @@ export function passiveBonus(passives: Passive[]): { damage: number; cooldown: n
 export function buildChoices(game: Game, player: Player): Choice[] {
   const { weapons, passives } = player
   const pool: Choice[] = []
-  for (const id of Object.keys(WEAPONS) as WeaponId[]) {
+  // Evoluciones listas: van siempre entre las opciones
+  const evolutions: Choice[] = []
+  for (const [id, rule] of Object.entries(EVOLUTIONS) as [WeaponId, { from: WeaponId; passive: PassiveId }][]) {
+    const base = weapons.find((w) => w.id === rule.from)
+    if (base && base.level >= WEAPONS[rule.from].maxLevel && passiveLevel(passives, rule.passive) >= 1 && !weapons.some((w) => w.id === id)) {
+      evolutions.push({ kind: 'weapon', id, name: WEAPONS[id].name, icon: WEAPONS[id].icon, level: 1, description: describe(id, 1) })
+    }
+  }
+  for (const id of BASE_WEAPONS) {
     const owned = weapons.find((w) => w.id === id)
     if (owned ? owned.level < WEAPONS[id].maxLevel : weapons.length < MAX_WEAPONS) {
       const level = (owned?.level ?? 0) + 1
@@ -216,7 +253,7 @@ export function buildChoices(game: Game, player: Player): Choice[] {
     const j = Math.floor(game.rng() * (i + 1))
     ;[pool[i], pool[j]] = [pool[j], pool[i]]
   }
-  return pool.slice(0, CHOICES_PER_LEVEL)
+  return [...evolutions, ...pool].slice(0, Math.max(CHOICES_PER_LEVEL, evolutions.length))
 }
 
 /** Ofrece las opciones del próximo nivel pendiente; si no queda nada para ofrecer, descarta los niveles que faltan. */
@@ -237,7 +274,11 @@ export function applyChoice(game: Game, player: Player, index: number): void {
   const p = player
   if (choice.kind === 'weapon') {
     const owned = p.weapons.find((w) => w.id === choice.id)
+    const evolution = EVOLUTIONS[choice.id as WeaponId]
+    const base = evolution && p.weapons.findIndex((w) => w.id === evolution.from)
     if (owned) owned.level = choice.level
+    // La evolución ocupa el casillero del arma que evoluciona
+    else if (base !== undefined && base >= 0) p.weapons[base] = createWeapon(choice.id as WeaponId)
     else p.weapons.push(createWeapon(choice.id as WeaponId))
     // Destello: el anillo de luz y el arma que sube sobre el jugador (se dibuja en render.ts)
     p.flashes.push({ weapon: choice.id as WeaponId, at: game.clock })
