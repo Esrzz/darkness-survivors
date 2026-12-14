@@ -247,6 +247,12 @@ export default function GameScreen({ accountId, character, color, name, net, sol
     let shownSeen = 0
     let shownNote: string | null = null
     let shownChoices: Choice[] | null = null
+    /** Qué se está eligiendo: las opciones y lo que ya tiene el jugador (cambia con cada elección, así dos ofertas iguales seguidas no se confunden) */
+    const choiceKey = (p: Player): string | null =>
+      p.choices && `${p.choices.map((c) => `${c.id}:${c.level}`).join()}|${p.weapons.map((w) => `${w.id}:${w.level}`).join()}|${p.passives.map((x) => `${x.id}:${x.level}`).join()}`
+    let shownKey: string | null = null
+    /** Invitado: lo que acaba de elegir. Hasta que el anfitrión lo aplique, las fotos que llegan todavía traen esas opciones y no se vuelven a mostrar */
+    let pickedKey: string | null = null
     let colorUnlocked = false
     let lastStep = -1
     preloadSounds()
@@ -409,14 +415,15 @@ export default function GameScreen({ accountId, character, color, name, net, sol
     const onKeyDown = (event: KeyboardEvent) => {
       // Eligiendo mejora: el juego está quieto; las teclas 1, 2 y 3 eligen la opción de esa posición, arriba/abajo (W/S o
       // flechas) mueven la marca (en dos columnas, izquierda/derecha también) y espacio o Enter eligen la marcada
-      if (game.player.choices) {
-        const count = game.player.choices.length
+      if (shownChoices) {
+        const count = shownChoices.length
         const index = Number(event.key) - 1
         if (Number.isInteger(index) && index >= 0 && index < count) pickChoice(index)
         const move = moveKeys(getSettings().keys)
         const columns = count > 4 ? 2 : 1
         const shift = move.up.includes(event.code) ? -columns : move.down.includes(event.code) ? columns : columns > 1 && move.left.includes(event.code) ? -1 : columns > 1 && move.right.includes(event.code) ? 1 : 0
-        if (shift) setSelected((current) => Math.min(count - 1, Math.max(0, current + shift)))
+        // Sin repetición: una tecla que ya venía apretada (caminando) no hace correr la marca
+        if (shift && !event.repeat) setSelected((current) => Math.min(count - 1, Math.max(0, current + shift)))
         if ((event.code === 'Space' || event.code === 'Enter' || event.code === 'NumpadEnter') && !event.repeat) pickChoice(Math.min(selectedRef.current, count - 1))
         if (event.code !== 'Tab') {
           event.preventDefault()
@@ -466,6 +473,8 @@ export default function GameScreen({ accountId, character, color, name, net, sol
     const onKeyUp = (event: KeyboardEvent) => {
       keys.delete(event.code)
       if (event.code === 'Tab') setBoard(false)
+      // El espacio ya eligió al apretarse: que al soltarlo no "haga clic" en el botón que quedó con el foco
+      if (shownChoices && event.code === 'Space') event.preventDefault()
     }
     // Al perder el foco se sueltan las teclas (si no, el personaje sigue caminando) y se abre Configuración
     const onBlur = () => {
@@ -484,8 +493,10 @@ export default function GameScreen({ accountId, character, color, name, net, sol
 
     /** Elegir mejora: el anfitrión (o solo) la aplica; el invitado se la pide al anfitrión */
     const pickChoice = (index: number) => {
+      if (!shownChoices) return
       if (isGuest) {
         net!.mesh.broadcast({ t: 'pick', i: index } satisfies GuestMessage)
+        pickedKey = choiceKey(game.player)
         game.player.choices = null
       } else applyChoice(game, game.player, index)
       dirty = true
@@ -643,15 +654,23 @@ export default function GameScreen({ accountId, character, color, name, net, sol
       }
 
       // Mejoras: las de este jugador en pantalla; si las tiene otro, un aviso
-      if (me.choices !== shownChoices) {
+      // Las fotos del invitado traen las opciones como una lista nueva cada vez: se comparan por contenido, si no la marca
+      // volvía a la primera en cada foto. Lo recién elegido no se vuelve a mostrar mientras el anfitrión no lo aplique.
+      let key = choiceKey(me)
+      if (key && key === pickedKey) {
+        me.choices = null
+        key = null
+      } else if (key) pickedKey = null
+      if (key !== shownKey) {
+        shownKey = key
         shownChoices = me.choices
-        if (shownChoices) {
-          keys.clear()
-          me.target = null
-        }
+        // Al abrirse y al cerrarse se sueltan las teclas: lo que se apretó o soltó con el menú encima no queda "pegado"
+        // (si se sigue apretando algo, la repetición del teclado lo vuelve a tomar)
+        keys.clear()
+        if (shownChoices) me.target = null
         setChoices(shownChoices)
         setSelected(0)
-      }
+      } else if (shownChoices !== me.choices) shownChoices = me.choices
       const choosingNames = game.players.filter((p) => p.choices && p !== me).map((p) => p.name)
       const note = pausedBy.length ? `Pausa: ${pausedBy.join(', ')}` : !me.choices && choosingNames.length ? `Eligiendo mejora: ${choosingNames.join(', ')}` : null
       if (note !== shownNote) {
