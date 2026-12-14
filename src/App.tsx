@@ -9,6 +9,8 @@ import PasswordModal from './components/PasswordModal'
 import SettingsModal from './components/SettingsModal'
 import RoomModal, { type NetSession } from './components/RoomModal'
 import RankingModal from './components/RankingModal'
+import MapSelectModal, { readLastMap, storeLastMap } from './components/MapSelectModal'
+import type { MapId } from './game/maps'
 import StartScreen from './components/StartScreen'
 import {
   checkSession,
@@ -39,6 +41,9 @@ export default function App() {
   const { members } = useMembers()
   const [playing, setPlaying] = useState(false)
   const [characterSelectOpen, setCharacterSelectOpen] = useState(false)
+  // Jugar solo: primero el mapa (se recuerda el último) y después el personaje
+  const [mapSelectOpen, setMapSelectOpen] = useState(false)
+  const [soloMap, setSoloMap] = useState<MapId>(readLastMap)
   // Contraseña del perfil: se crea tras el primer ingreso con Discord y se puede cambiar desde el encabezado
   const [pwModal, setPwModal] = useState<'create' | 'change' | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -117,6 +122,7 @@ export default function App() {
     setSettingsOpen(false)
     setHudEditing(false)
     setCharacterSelectOpen(false)
+    setMapSelectOpen(false)
     setCollection(null)
     setRankingOpen(false)
     setPlaying(false)
@@ -142,7 +148,7 @@ export default function App() {
         <>
           {!playing && <Header name={name} avatar={member?.avatar ?? null} onLogout={logout} onSettings={() => setSettingsOpen(true)} />}
           {!playing ? (
-            <StartScreen onPlay={() => setCharacterSelectOpen(true)} onCollection={setCollection} onInvite={() => setRoomOpen(true)} onRanking={() => setRankingOpen(true)} />
+            <StartScreen onPlay={() => setMapSelectOpen(true)} onCollection={setCollection} onInvite={() => setRoomOpen(true)} onRanking={() => setRankingOpen(true)} />
           ) : (
             <GameScreen
               accountId={session.id}
@@ -150,6 +156,7 @@ export default function App() {
               color={activeColor}
               name={name}
               net={net ?? undefined}
+              soloMap={soloMap}
               menuOpen={settingsOpen || hudEditing || pwModal !== null}
               editingHud={hudEditing}
               onEditHudDone={() => setHudEditing(false)}
@@ -197,12 +204,28 @@ export default function App() {
           )}
           {rankingOpen && !playing && <RankingModal onClose={() => setRankingOpen(false)} />}
           {collection && !playing && <CollectionModal accountId={session.id} tab={collection} onClose={() => setCollection(null)} />}
+          {mapSelectOpen && !playing && (
+            <MapSelectModal
+              accountId={session.id}
+              current={soloMap}
+              onCancel={() => setMapSelectOpen(false)}
+              onChoose={(map) => {
+                setSoloMap(map)
+                storeLastMap(map)
+                setMapSelectOpen(false)
+                setCharacterSelectOpen(true)
+              }}
+            />
+          )}
           {characterSelectOpen && (
             <CharacterSelectModal
               accountId={session.id}
               currentCharacter={character}
               currentColor={activeColor}
-              onCancel={() => setCharacterSelectOpen(false)}
+              onCancel={() => {
+                setCharacterSelectOpen(false)
+                setMapSelectOpen(true)
+              }}
               onConfirm={(characterId, colorId) => {
                 storeCharacter(session.id, characterId)
                 setChosenCharacter({ id: session.id, character: characterId })

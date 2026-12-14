@@ -1,5 +1,5 @@
 import { createGround, drawGround, type Ground } from './ground'
-import { MAPS } from './maps'
+import { MAPS, type MapId } from './maps'
 import { drawSigil } from './sigil'
 import { drawFires, drawTorches } from './torch'
 import { DEATH_TIME, ENEMY_HURT_TIME, maxHealth, PLAYER_HURT_TIME, type EnemyKind, type Game, type Player, ENEMY_SPEED, ENEMY_SPEED_PER_MINUTE } from './engine'
@@ -165,7 +165,7 @@ function makeSprite(size: number, dpr: number, paint: (ctx: CanvasRenderingConte
   return canvas
 }
 
-export function createSprites(dpr: number): Sprites {
+export function createSprites(dpr: number, map: MapId = 'pradera'): Sprites {
   const zombie = new Image()
   zombie.src = '/game/zombie-cartoon.png'
   const ghost = new Image()
@@ -216,7 +216,7 @@ export function createSprites(dpr: number): Sprites {
   fire.src = '/game/antorcha/fuego.png'
   const torchIcon = new Image()
   torchIcon.src = '/game/icons/antorcha.png'
-  return { dpr, zombie, ghost, raven, gem, arrow, kunai, rayo, rayoIcon, sigil, sigilIcon, torch, fire, torchIcon, player: null, others: {}, sword, ground: createGround(MAPS.pradera, dpr), enemySheets: {}, playerHurt: new Map(), chest: makeChest(dpr) }
+  return { dpr, zombie, ghost, raven, gem, arrow, kunai, rayo, rayoIcon, sigil, sigilIcon, torch, fire, torchIcon, player: null, others: {}, sword, ground: createGround(MAPS[map], dpr), enemySheets: {}, playerHurt: new Map(), chest: makeChest(dpr) }
 }
 
 /** Signo de pregunta del suelo: un medallón dorado que brilla, con el signo en el medio. */

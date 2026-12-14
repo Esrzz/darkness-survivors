@@ -20,6 +20,9 @@ import { checkAchievements, runOf, type Achievement } from '../lib/achievements'
 import RankingModal from './RankingModal'
 import { fetchRanking, readBest, storeBest, submitRun } from '../lib/ranking'
 import { ROOM_MAPS } from '../../shared/room'
+import { MAPS, type MapId } from '../game/maps'
+
+const isMapId = (id: string | undefined): id is MapId => !!id && id in MAPS
 import type { RankingMode, RankingSubmit } from '../../shared/ranking'
 
 type RankingSubmitMap = RankingSubmit['map']
@@ -32,6 +35,8 @@ interface Props {
   color: string
   /** Partida en red (si no, se juega solo) */
   net?: NetSession
+  /** Mapa elegido para jugar solo (en red lo decide la votación) */
+  soloMap: MapId
   /** Hay un menú abierto encima (Configuración y lo que se abre desde ahí): solo, la partida espera; en red, según la pausa compartida */
   menuOpen: boolean
   /** Esc: abre Configuración (Esc otra vez la cierra, desde la ventana) */
@@ -140,7 +145,7 @@ interface BoardRow {
   down: boolean
 }
 
-export default function GameScreen({ accountId, character, color, name, net, menuOpen, onSettings, onExit, editingHud, onEditHudDone }: Props) {
+export default function GameScreen({ accountId, character, color, name, net, soloMap, menuOpen, onSettings, onExit, editingHud, onEditHudDone }: Props) {
   const fieldRef = useRef<HTMLElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const xpRef = useRef<HTMLDivElement>(null)
@@ -168,7 +173,7 @@ export default function GameScreen({ accountId, character, color, name, net, men
   const [rankingOpen, setRankingOpen] = useState(false)
   // Se usaron las teclas de desarrollo: se avisa que la partida no cuenta
   const [devMode, setDevMode] = useState(false)
-  const mapId = net?.map ?? ROOM_MAPS[0].id
+  const mapId: MapId = isMapId(net?.map) ? net.map : soloMap
   const mode: RankingMode = net ? 'grupo' : 'solo'
   const [choices, setChoices] = useState<Choice[] | null>(null)
   const [slots, setSlots] = useState<Slots>({ weapons: [], passives: [] })
@@ -211,7 +216,7 @@ export default function GameScreen({ accountId, character, color, name, net, men
     const keys = new Set<string>()
     let dpr = window.devicePixelRatio || 1
     let dirty = true
-    let sprites = createSprites(dpr)
+    let sprites = createSprites(dpr, mapId)
     let disposed = false
     const seeds: PlayerSeed[] = net
       ? net.state.players.map((p) => ({ id: p.id, name: p.name, character: p.character ?? CHARACTERS[0].id, color: p.color }))
@@ -242,7 +247,7 @@ export default function GameScreen({ accountId, character, color, name, net, men
     let shownY = NaN
 
     const rect = field.getBoundingClientRect()
-    const game = createGame(seeds, rect.width || window.innerWidth, rect.height || window.innerHeight, Math.random, accountId)
+    const game = createGame(seeds, rect.width || window.innerWidth, rect.height || window.innerHeight, Math.random, accountId, mapId)
     gameRef.current = game
     // En red, el anfitrión no mueve a los invitados: cada uno se mueve en su navegador y avisa dónde está
     if (net && isHost) for (const p of game.players) p.remote = p.id !== accountId
@@ -250,7 +255,7 @@ export default function GameScreen({ accountId, character, color, name, net, men
     const fit = () => {
       const r = field.getBoundingClientRect()
       dpr = window.devicePixelRatio || 1
-      if (sprites.dpr !== dpr) sprites = { ...createSprites(dpr), player: sprites.player, others: sprites.others }
+      if (sprites.dpr !== dpr) sprites = { ...createSprites(dpr, mapId), player: sprites.player, others: sprites.others }
       canvas.width = Math.max(1, Math.round(r.width * dpr))
       canvas.height = Math.max(1, Math.round(r.height * dpr))
       resizeGame(game, game.player, r.width, r.height)

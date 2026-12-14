@@ -2,7 +2,7 @@
 // `step`, así que pausar (no llamar a `step`) congela también los cooldowns.
 import { offerChoices, passiveBonus, WEAPONS, type Choice, type Passive } from './upgrades'
 import { growthAt, statsOf } from './characters'
-import { MAP_RULES } from './maps'
+import { MAP_RULES, type MapId } from './maps'
 import type { SoundId } from '../lib/audio'
 import { sound } from './sound'
 import { ANTORCHA, antorchaStats, fireHits, type Fire, type Torch, createWeapon, KNOCKBACK, ARCO, arcoStats, KUNAI, kunaiStats, LEVEL_FLASH_TIME, RAYO_DELAY, RAYO_TIME, rayoStats, sigilHits, SIGILO, sigiloStats, SLASH, slashHits, slashStats, SWING_DELAY, type Kunai, type LevelFlash, type Strike, type Weapon, type WeaponId } from './weapons'
@@ -262,6 +262,8 @@ export const REVIVE_TIME = 3
 const REVIVE_HEALTH = 0.5
 
 export interface Game {
+  /** Qué mapa (su dibujo y sus reglas, ver `maps.ts`) */
+  map: MapId
   /** Tamaño del mapa */
   worldWidth: number
   worldHeight: number
@@ -339,7 +341,7 @@ function createPlayer(seed: PlayerSeed, x: number, y: number, width: number, hei
  * Arma la partida. El mapa sale del tamaño de la pantalla de quien la arma; todos empiezan en el centro, un poco
  * separados. `localId` es el jugador de esta pantalla (si no se da, el primero).
  */
-export function createGame(seeds: PlayerSeed[], width: number, height: number, rng: () => number = Math.random, localId?: string): Game {
+export function createGame(seeds: PlayerSeed[], width: number, height: number, rng: () => number = Math.random, localId?: string, map: MapId = 'pradera'): Game {
   const worldWidth = width * WORLD_SCALE
   const worldHeight = height * WORLD_SCALE
   const players = seeds.map((seed, i) => {
@@ -363,6 +365,7 @@ export function createGame(seeds: PlayerSeed[], width: number, height: number, r
     nextEnemyId: 1,
     revision: 0,
     sounds: [],
+    map,
     over: false,
     dev: false,
     rng,
@@ -397,7 +400,7 @@ function placeChests(game: Game): void {
 
 /** Da un nivel de un arma del mapa al azar entre las que todavía pueden subir (si no se tenía, la agrega aunque los casilleros estén llenos). */
 function openChest(game: Game, p: Player): void {
-  const pool = MAP_RULES.pradera.floorWeapons.filter((id) => {
+  const pool = MAP_RULES[game.map].floorWeapons.filter((id) => {
     const owned = p.weapons.find((w) => w.id === id)
     return !owned || owned.level < WEAPONS[id].maxLevel
   })
@@ -474,11 +477,11 @@ function spawnEnemy(game: Game, p: Player): void {
   }
 }
 
-/** Qué enemigo toca: al empezar solo cuervos; desde el minuto 1 van entrando los demás del mapa (en la pradera, solo zombis). */
+/** Qué enemigo toca: al empezar solo cuervos; desde el minuto 1 van entrando los demás del mapa (en la pradera, zombis; en Teodelina, zombis y fantasmas). */
 function pickKind(game: Game): EnemyKind {
   const share = Math.min(1, Math.max(0, (game.clock - OTHERS_START) / OTHERS_RAMP)) * OTHERS_SHARE
   if (game.rng() >= share) return 'cuervo'
-  const others = MAP_RULES.pradera.enemies.filter((kind) => kind !== 'cuervo')
+  const others = MAP_RULES[game.map].enemies.filter((kind) => kind !== 'cuervo')
   return others[Math.floor(game.rng() * others.length)] ?? 'cuervo'
 }
 

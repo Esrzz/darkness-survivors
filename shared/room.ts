@@ -6,8 +6,11 @@ export const ROOM_MAX_PLAYERS = 4
 export const ROOM_CODE_LENGTH = 5
 export const ROOM_CODE_LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ'
 
-/** Mapas que se pueden votar (por ahora, uno). El id es el del motor (`maps.ts`). */
-export const ROOM_MAPS = [{ id: 'pradera', name: 'Llanuras pampeanas' }] as const
+/** Mapas que se pueden votar. El id es el del motor (`maps.ts`). */
+export const ROOM_MAPS = [
+  { id: 'pradera', name: 'Llanuras pampeanas' },
+  { id: 'teodelina', name: 'Teodelina fúnebre' },
+] as const
 export type RoomMapId = (typeof ROOM_MAPS)[number]['id']
 
 export interface RoomPlayer {

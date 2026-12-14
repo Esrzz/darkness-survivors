@@ -6,6 +6,7 @@ import { unlockedColors } from '../lib/progress'
 import { createRoom, RoomLink } from '../net/room'
 import { Mesh } from '../net/peers'
 import { Portrait } from './CharacterSelectModal'
+import { MAPS } from '../game/maps'
 
 /** Lo que queda armado al comenzar: la sala y las conexiones directas, que pasan a la partida */
 export interface NetSession {
@@ -208,7 +209,14 @@ export default function RoomModal({ accountId, name, onClose, onStart }: Props) 
               {ROOM_MAPS.map((m) => {
                 const voters = state.players.filter((p) => p.vote === m.id)
                 return (
-                  <button key={m.id} type="button" className={`room-map${me.vote === m.id ? ' selected' : ''}`} aria-pressed={me.vote === m.id} onClick={() => vote(m.id)}>
+                  <button
+                    key={m.id}
+                    type="button"
+                    className={`room-map${me.vote === m.id ? ' selected' : ''}`}
+                    aria-pressed={me.vote === m.id}
+                    style={{ backgroundImage: `linear-gradient(180deg, rgba(11,9,10,0.35), rgba(11,9,10,0.92) 85%), url('${MAPS[m.id].ground}')` }}
+                    onClick={() => vote(m.id)}
+                  >
                     <strong>{m.name}</strong>
                     <small>{voters.length === 1 ? '1 voto' : `${voters.length} votos`}</small>
                     {/* Quién lo votó: el retrato de cada uno (con su nombre al pasar el mouse) */}

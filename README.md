@@ -19,6 +19,8 @@ que va creciendo de a poco (primero con armas). Viene de _Into the darkness_, de
 - La partida (`GameScreen` + `src/game/`): mapa Pradera, enemigos (cuervos en bandadas, zombis, fantasmas), gemas de
   experiencia, subida de nivel con 6 armas (las 4 iniciales más Rayo y Antorcha) y 8 pasivas, signos de pregunta, HUD con
   minimapa y reloj, pausa y derrota. Movimiento con los atajos de Configuración (WASD de fábrica) y las flechas.
+- Mapas (`src/game/maps.ts`, imágenes en `public/game/maps/<n>/`): «Llanuras pampeanas» (cuervos y zombis) y «Teodelina
+  fúnebre» (cuervos, zombis y fantasmas; cementerio). Jugando solo se elige en `MapSelectModal` antes del personaje.
 - Final de partida (`GameOver`): tiempo sobrevivido, récord propio (en este navegador) y del mapa, puesto en el ranking,
   nivel, enemigos eliminados (total y por tipo), daño de cada arma y, en red, un gráfico del daño de cada jugador.
   Las teclas de desarrollo (0 sube un nivel, 9 adelanta un minuto) marcan la partida como de prueba: no cuenta.
@@ -30,8 +32,8 @@ que va creciendo de a poco (primero con armas). Viene de _Into the darkness_, de
   (`localStorage['ds-progress:<id>']`, `progress.ts`).
 
 - Jugar con amigos (`RoomModal`): «Multijugador» crea una sala con un código de 5 letras; el amigo lo escribe en
-  «¿Te pasaron un código?». Hasta 4 jugadores. Cada uno elige personaje y vota el mapa (por ahora solo «Llanuras
-  pampeanas»; en cada mapa se ven los retratos de quienes lo votaron); para comenzar tienen que haber elegido y votado todos, y no puede haber empate. El anfitrión decide la
+  «¿Te pasaron un código?». Hasta 4 jugadores. Cada uno elige personaje y vota el mapa («Llanuras pampeanas» o
+  «Teodelina fúnebre»; en cada mapa se ven los retratos de quienes lo votaron); para comenzar tienen que haber elegido y votado todos, y no puede haber empate. El anfitrión decide la
   «Pausa compartida» (si alguien abre Configuración, se frena para todos). En la partida: experiencia compartida (cada
   uno elige su mejora y la partida espera a que elijan todos), un enemigo más por cada jugador y cada gema da menos
   (se sube de nivel al ritmo de un jugador solo), los signos de pregunta son de quien los toca y un caído se revive

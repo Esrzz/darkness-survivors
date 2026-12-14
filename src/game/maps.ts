@@ -57,15 +57,48 @@ export const MAPS = {
       { source: [0, 214, 164, 120], weight: 1.2 },
     ],
   },
+  teodelina: {
+    color: '#2a2d26',
+    ground: '/game/maps/2/suelo.webp',
+    tile: 640,
+    atlas: '/game/maps/2/adornos.png',
+    scale: 0.36,
+    cell: 230,
+    density: 0.4,
+    decorations: [
+      { source: [0, 0, 168, 172], weight: 3 }, // Lápida
+      { source: [170, 0, 147, 191], weight: 3 }, // Cruz
+      { source: [319, 0, 207, 156], weight: 1 }, // Sarcófago
+      { source: [528, 0, 199, 162], weight: 2 }, // Lápida caída
+      { source: [729, 0, 185, 128], weight: 2 }, // Cráneo
+      { source: [916, 0, 221, 143], weight: 1.2 }, // Esqueleto
+      { source: [1139, 0, 212, 133], weight: 1.5 }, // Pila de huesos
+      { source: [1353, 0, 163, 163], weight: 1 }, // Mano que sale de la tierra
+      { source: [0, 193, 217, 122], weight: 0.5 }, // Caballero caído
+      { source: [219, 193, 221, 99], weight: 0.6 }, // Cadáver
+      { source: [442, 193, 203, 106], weight: 1 }, // Charco de sangre
+      { source: [647, 193, 220, 113], weight: 0.8 }, // Sangre, huesos y daga
+      { source: [869, 193, 191, 139], weight: 2 }, // Hongos
+      { source: [1062, 193, 205, 134], weight: 2 }, // Espinas
+      { source: [1269, 193, 228, 118], weight: 0.8 }, // Fosa abierta
+      { source: [1499, 193, 171, 146], weight: 2 }, // Planta seca
+    ],
+  },
 } satisfies Record<string, MapLook>
+
+export type MapId = keyof typeof MAPS
 
 /**
  * Reglas de cada mapa (aparte del dibujo): qué enemigos aparecen y qué armas pueden salir de los signos de pregunta que
  * hay lejos en el mapa.
  */
-export const MAP_RULES = {
+export const MAP_RULES: Record<MapId, { enemies: readonly ('cuervo' | 'zombie' | 'ghost')[]; floorWeapons: readonly ('kunai' | 'sigilo')[] }> = {
   pradera: {
-    enemies: ['cuervo', 'zombie'] as const,
-    floorWeapons: ['kunai', 'sigilo'] as const,
+    enemies: ['cuervo', 'zombie'],
+    floorWeapons: ['kunai', 'sigilo'],
+  },
+  teodelina: {
+    enemies: ['cuervo', 'zombie', 'ghost'],
+    floorWeapons: ['kunai', 'sigilo'],
   },
 }
