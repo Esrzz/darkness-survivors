@@ -110,8 +110,9 @@ export const xpForNext = (level: number) => 3 + 2 * level
 
 /** Empujón: la velocidad del retroceso se apaga a este ritmo (por segundo); el recorrido total es fuerza / ritmo */
 const KNOCK_DECAY = 12
-/** Velocidad mínima (px/s) con que el sigilo echa hacia afuera a quien lo toca, entre golpe y golpe */
-const SIGIL_REPEL = 260
+/** Velocidad (px/s) con que el sigilo echa hacia afuera a quien lo toca, entre golpe y golpe: menos que la de los
+ * enemigos (110), así frena su avance sin hacer de pared */
+const SIGIL_REPEL = 60
 /** Cuándo golpeó el sigilo a cada enemigo por última vez (por sigilo lanzado; no viaja en red) */
 const sigilHitAt = new WeakMap<Sigil, WeakMap<Enemy, number>>()
 /** Lo que dura el destello rojo al recibir un golpe: el jugador lo nota bien, los enemigos (que reciben muchos) apenas */
