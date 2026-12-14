@@ -405,6 +405,12 @@ export function espinasStats(level: number): { damage: number } {
 
 export const PENTAGRAMA = { interval: 90, frames: 9, fps: 20, hitFrame: 4 }
 
+/**
+ * Reloj de arena en el Pentagrama y la Luna carmesí: cada nivel les acorta la espera más que a las otras armas. Con el
+ * Reloj al máximo (5): el Pentagrama a nivel 8 (60 s) queda en 15 s y la Luna (60 s), en 12 s.
+ */
+export const ERASER_RELOJ_PER_LEVEL = { pentagrama: 0.15, luna: 0.16 }
+
 export function pentagramaStats(level: number): { interval: number; spare: number } {
   const less = (level >= 2 ? 10 : 0) + (level >= 4 ? 10 : 0) + (level >= 6 ? 5 : 0) + (level >= 8 ? 5 : 0)
   return { interval: PENTAGRAMA.interval - less, spare: level >= 7 ? 0.65 : level >= 5 ? 0.45 : level >= 3 ? 0.25 : 0.1 }

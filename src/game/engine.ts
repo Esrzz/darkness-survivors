@@ -5,7 +5,7 @@ import { growthAt, statsOf } from './characters'
 import { MAP_RULES, type MapId } from './maps'
 import type { SoundId } from '../lib/audio'
 import { sound } from './sound'
-import { ANTORCHA, antorchaStats, espinasStats, fireHits, type Fire, type Torch, createWeapon, KNOCKBACK, ARCO, arcoStats, KUNAI, kunaiStats, LEVEL_FLASH_TIME, RAYO_DELAY, RAYO_TIME, rayoStats, sigilHits, SIGILO, sigiloStats, SLASH, slashStats, swingHits, ALABARDA, alabardaStats, echoHits, type Echo, eraseDelay, LUNA, pentagramaStats, SWING_DELAY, type Kunai, type LevelFlash, type Sigil, type Strike, type Weapon, type WeaponId } from './weapons'
+import { ANTORCHA, antorchaStats, espinasStats, fireHits, type Fire, type Torch, createWeapon, KNOCKBACK, ARCO, arcoStats, KUNAI, kunaiStats, LEVEL_FLASH_TIME, RAYO_DELAY, RAYO_TIME, rayoStats, sigilHits, SIGILO, sigiloStats, SLASH, slashStats, swingHits, ALABARDA, alabardaStats, echoHits, type Echo, eraseDelay, ERASER_RELOJ_PER_LEVEL, LUNA, pentagramaStats, SWING_DELAY, type Kunai, type LevelFlash, type Sigil, type Strike, type Weapon, type WeaponId } from './weapons'
 
 /** Velocidad base del jugador (la pasiva Botas la multiplica) */
 export const PLAYER_SPEED = 230
@@ -599,8 +599,7 @@ function fire(game: Game, p: Player, weapon: Weapon, bonus: Bonus): boolean {
   if (weapon.id === 'antorcha') return throwTorch(game, p, weapon, bonus)
   if (weapon.id === 'alabarda') return swingHalberd(game, p, weapon, bonus)
   if (weapon.id === 'pentagrama' || weapon.id === 'luna') {
-    // Solo los afecta la espera entre ataques; el borrado se hace al llegar la animación a su cuadro más brillante
-    weapon.cooldown += (weapon.id === 'luna' ? LUNA.interval : pentagramaStats(weapon.level).interval) * bonus.cooldown
+    // Solo los afecta la espera entre ataques (ver `eraserWait`); el borrado se hace al llegar la animación a su cuadro más brillante
     weapon.firedAt = game.clock
     weapon.erased = false
     sound(p, weapon.id === 'luna' ? 'luna' : 'pentagrama')
@@ -1190,13 +1189,16 @@ function gainXp(game: Game, amount: number): void {
 }
 
 /**
- * Pentagrama y Luna carmesí (esperas largas): cuántos segundos le faltan para activarse y cuánto es la espera entera,
- * para el reloj del casillero. Sale de `firedAt`, que también llega en red. null para las demás armas.
+ * Pentagrama y Luna carmesí (esperas largas): cuántos segundos le faltan para activarse y cuánto es la espera entera.
+ * Decide cuándo se activan y lo muestra el reloj del casillero. Se calcula siempre con las mejoras actuales, así que subir
+ * el Reloj de arena o el arma acorta también la espera que ya está corriendo. Sale de `firedAt`, que también llega en red.
+ * null para las demás armas.
  */
 export function eraserWait(p: Player, weapon: Weapon, clock: number): { left: number; total: number } | null {
   if (weapon.id !== 'pentagrama' && weapon.id !== 'luna') return null
   const base = weapon.id === 'luna' ? LUNA.interval : pentagramaStats(weapon.level).interval
-  const total = (base * passiveBonus(p.passives).cooldown) / statsOf(p.character).attackSpeed
+  const reloj = p.passives.find((passive) => passive.id === 'reloj')?.level ?? 0
+  const total = (base * (1 - ERASER_RELOJ_PER_LEVEL[weapon.id] * reloj)) / statsOf(p.character).attackSpeed
   if (!Number.isFinite(weapon.firedAt)) return { left: 0, total }
   return { left: Math.max(0, weapon.firedAt + total - clock), total }
 }
@@ -1385,6 +1387,10 @@ export function step(game: Game, dt: number): void {
       for (const weapon of p.weapons) {
         weapon.cooldown -= dt
         if (weapon.id === 'espinas') continue // no se dispara: responde a los golpes (ver el contacto con enemigos)
+        if (weapon.id === 'pentagrama' || weapon.id === 'luna') {
+          if (eraserWait(p, weapon, game.clock)!.left <= 0) fire(game, p, weapon, bonus)
+          continue
+        }
         if (weapon.cooldown <= 0 && !fire(game, p, weapon, bonus)) weapon.cooldown = 0
       }
     }
