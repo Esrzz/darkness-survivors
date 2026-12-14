@@ -19,11 +19,16 @@ export function playerStats(p: Player): [string, string][] {
     ['Velocidad', `${Math.round(PLAYER_SPEED * character.speed * bonus.speed)}`],
     ['Velocidad de ataque', pct(character.attackSpeed / bonus.cooldown)],
     ['Daño', pct(bonus.damage)],
-    ['Crítico', `${num(growth.crit * 100)} % (×${CRIT_MULTIPLIER})`],
+    ['Crítico', `${num((growth.crit + bonus.crit) * 100)} % (×${num(CRIT_MULTIPLIER + bonus.critDamage)})`],
     ['Área', pct(bonus.size * (1 + growth.area))],
     ['Velocidad de proyectil', pct(bonus.shot * (1 + growth.shot))],
     ['Proyectiles extra', `+${bonus.extra}`],
     ['Experiencia', pct(bonus.xp)],
+    ['Daño recibido', pct(bonus.armor)],
+    ['Robo de vida', `${num(bonus.steal * 100)} %`],
+    ['Suerte', `${num(bonus.luck * 100)} %`],
+    ['Empuje', pct(bonus.knock)],
+    ['Resurrecciones', `${Math.max(0, bonus.graves - p.gravesUsed)}`],
     ['Imán', `${Math.round(GEM_MAGNET * bonus.magnet)} px`],
   ]
 }

@@ -303,6 +303,8 @@ img { -webkit-user-drag: none; }
 .game-board-exit { position: absolute; right: 10px; bottom: 8px; padding: 2px 6px; font-size: 11px; color: rgba(246, 234, 208, 0.4); background: none; border: 1px solid rgba(246, 234, 208, 0.15); border-radius: 3px; cursor: pointer; }
 .game-board-exit:hover { color: #e0343c; border-color: rgba(224, 52, 60, 0.6); }
 .game-choice-modal { width: min(440px, 100%); }
+/* Con el Trébol puede haber hasta 6 opciones: en dos columnas para que entren en la pantalla */
+.game-choice-modal.wide { width: min(880px, 100%); display: grid; grid-template-columns: 1fr 1fr; align-items: stretch; }
 /* Opción de mejora: el icono a la izquierda y a su derecha el nombre, el nivel y la descripción */
 .game-choice { display: grid; grid-template-columns: 64px 1fr; align-items: center; column-gap: 16px; padding: 12px 18px; text-align: left; }
 .game-choice-icon { width: 64px; height: 64px; object-fit: contain; user-select: none; }

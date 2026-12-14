@@ -998,7 +998,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
       )}
       {choices && (
         <div className="modal-backdrop game-pause-backdrop" role="presentation">
-          <div key={choices.map((c) => c.id).join()} className="modal game-choice-modal" role="dialog" aria-modal="true">
+          <div key={choices.map((c) => c.id).join()} className={`modal game-choice-modal${choices.length > 4 ? " wide" : ""}`} role="dialog" aria-modal="true">
             {choices.map((choice, index) => (
               <button key={choice.id} type="button" className={`btn game-choice ${choice.kind}`} autoFocus={index === 0} onClick={() => pickRef.current(index)}>
                 <img className="game-choice-icon" src={choice.icon} alt="" draggable={false} />

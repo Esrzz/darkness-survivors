@@ -3,6 +3,7 @@
 // la vuelca en su propia copia de `Game` y la dibuja igual que si la corriera él.
 import type { SoundId } from '../lib/audio'
 import { ENEMY_CONTACT, enemySpeed, followCamera, ravenExtraSpeed, type EnemyKind, type Game, type Player } from './engine'
+import { passiveBonus } from './upgrades'
 
 const KINDS: EnemyKind[] = ['cuervo', 'zombie', 'ghost']
 
@@ -16,7 +17,7 @@ const r2 = (n: number) => Math.round(n * 100) / 100
 /** -Infinity no viaja en JSON */
 const time = (n: number) => (Number.isFinite(n) ? r2(n) : -1e9)
 
-type PlayerSnap = Omit<Player, 'input' | 'remote' | 'target' | 'sounds' | 'crit' | 'weapons' | 'projectiles' | 'kunais' | 'echoes'> & {
+type PlayerSnap = Omit<Player, 'input' | 'remote' | 'target' | 'sounds' | 'crit' | 'mods' | 'stealBudget' | 'weapons' | 'projectiles' | 'kunais' | 'echoes'> & {
   weapons: { id: Player['weapons'][number]['id']; level: number; firedAt: number; swings: Player['weapons'][number]['swings']; sigil: Player['weapons'][number]['sigil'] }[]
   projectiles: { x: number; y: number; vx: number; vy: number; angle: number; damage: number }[]
   kunais: { x: number; y: number; angle: number; speed: number; damage: number; phase: 'out' | 'back'; left: number }[]
@@ -72,6 +73,8 @@ function snapPlayer(p: Player): PlayerSnap {
     weaponDamage: Object.fromEntries(Object.entries(p.weaponDamage).map(([k, v]) => [k, Math.round(v ?? 0)])),
     killsByKind: p.killsByKind,
     revives: p.revives,
+    gravesUsed: p.gravesUsed,
+    shieldUntil: r2(p.shieldUntil),
     down: p.down,
     revive: r2(p.revive),
     passives: p.passives,
@@ -144,6 +147,8 @@ export function applySnapshot(game: Game, snap: Snapshot, myId: string): { x: nu
       target: null,
       sounds: [],
       crit: 0,
+      mods: passiveBonus(s.passives),
+      stealBudget: 0,
       weapons: s.weapons.map((w) => ({ ...w, cooldown: 0, queue: [], erased: true })),
       projectiles: s.projectiles.map((d) => ({ ...d, hit: [] })),
       kunais: s.kunais.map((k) => ({ ...k, hit: [] })),

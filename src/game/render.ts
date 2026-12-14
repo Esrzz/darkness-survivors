@@ -400,7 +400,11 @@ function drawCleave(ctx: CanvasRenderingContext2D, head: number, fade: number) {
  * arriba hacia abajo, igual que hacia la derecha.
  */
 function drawHalberd(ctx: CanvasRenderingContext2D, x: number, y: number, swing: Swing, since: number, image: HTMLImageElement) {
-  if (since < 0 || since >= ALABARDA.time) return
+  if (since < -ALABARDA.windup || since >= ALABARDA.time) return
+  if (since < 0) {
+    drawHalberdWindup(ctx, x, y, swing, since + ALABARDA.windup, image)
+    return
+  }
   const t = since / ALABARDA.swingTime
   const angle = toRadians(ALABARDA.from + (ALABARDA.to - ALABARDA.from) * ease(Math.min(1, t)))
   const linger = Math.max(0, (since - ALABARDA.swingTime) / (ALABARDA.time - ALABARDA.swingTime))
@@ -417,6 +421,38 @@ function drawHalberd(ctx: CanvasRenderingContext2D, x: number, y: number, swing:
     ctx.imageSmoothingQuality = 'high'
     ctx.drawImage(image, ALABARDA.radius + 6 - HALBERD_LENGTH, -height / 2, HALBERD_LENGTH, height)
   }
+  ctx.restore()
+}
+
+/**
+ * La alabarda antes del golpe: aparece levantada al comienzo del abanico, apuntando al blanco; se tensa hacia atrás y
+ * brilla cada vez más hasta que barre.
+ */
+function drawHalberdWindup(ctx: CanvasRenderingContext2D, x: number, y: number, swing: Swing, age: number, image: HTMLImageElement) {
+  if (!image.complete || !image.naturalWidth) return
+  const k = Math.min(1, age / ALABARDA.windup)
+  const direction = swing.angle ?? 0
+  const height = (HALBERD_LENGTH * image.naturalHeight) / image.naturalWidth
+  ctx.save()
+  ctx.translate(x, y + ALABARDA.originY)
+  ctx.rotate(direction)
+  ctx.scale(swing.size, Math.cos(direction) < 0 ? -swing.size : swing.size)
+  // Se echa hacia atrás de a poco (unos grados más allá del comienzo del barrido)
+  ctx.rotate(toRadians(ALABARDA.from - 12 * ease(k)))
+  ctx.globalAlpha = Math.min(1, age / 0.2)
+  ctx.imageSmoothingQuality = 'high'
+  // Brillo que crece en la hoja
+  if (k > 0.2) {
+    ctx.save()
+    ctx.globalCompositeOperation = 'lighter'
+    const glow = ctx.createRadialGradient(ALABARDA.radius - 20, 0, 0, ALABARDA.radius - 20, 0, 34)
+    glow.addColorStop(0, `rgba(255, 200, 110, ${0.55 * k})`)
+    glow.addColorStop(1, 'rgba(255, 150, 60, 0)')
+    ctx.fillStyle = glow
+    ctx.fillRect(ALABARDA.radius - 54, -34, 68, 68)
+    ctx.restore()
+  }
+  ctx.drawImage(image, ALABARDA.radius + 6 - HALBERD_LENGTH, -height / 2, HALBERD_LENGTH, height)
   ctx.restore()
 }
 
@@ -768,6 +804,8 @@ function drawPlayer(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites,
   ctx.scale(p.facing, 1)
   ctx.imageSmoothingQuality = 'high'
   if (p.down) ctx.globalAlpha = 0.45
+  // Recién resucitado (Tumba bendita): parpadea mientras no recibe daño
+  else if (game.clock < p.shieldUntil) ctx.globalAlpha = 0.55 + 0.45 * Math.abs(Math.sin(game.clock * 14))
   ctx.drawImage(sheet, frame * FRAME_WIDTH, 0, FRAME_WIDTH, FRAME_HEIGHT, -PLAYER_AXIS, -PLAYER_HEIGHT, PLAYER_WIDTH, PLAYER_HEIGHT)
   // Golpe recibido: el personaje entero se pone rojo y se va aclarando
   const hurt = (game.clock - p.hurtAt) / PLAYER_HURT_TIME

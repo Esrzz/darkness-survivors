@@ -323,6 +323,8 @@ export const ALABARDA = {
   /** Lo que dura el barrido en pantalla (el polvo se queda un poco más) y lo que tarda en barrer: es pesada, barre más lento */
   time: 0.55,
   swingTime: 0.3,
+  /** Segundos que se ve la alabarda levantada, apuntando, antes del barrido */
+  windup: 1,
   /** Centro del abanico respecto del jugador, en vertical */
   originY: -6,
   radius: SLASH.radius * 2,

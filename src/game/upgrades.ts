@@ -4,7 +4,9 @@ import type { Game, Player } from './engine'
 import { sound } from './sound'
 import { createWeapon, alabardaStats, antorchaStats, pentagramaStats, arcoStats, kunaiStats, rayoStats, sigiloStats, slashStats, type WeaponId } from './weapons'
 
-export type PassiveId = 'reloj' | 'guantelete' | 'botas' | 'iman' | 'corazon' | 'lente' | 'pluma' | 'biblia' | 'sabiduria'
+export type PassiveId =
+  | 'reloj' | 'guantelete' | 'botas' | 'iman' | 'corazon' | 'lente' | 'pluma' | 'biblia' | 'sabiduria'
+  | 'armadura' | 'colmillo' | 'ojo' | 'garra' | 'trebol' | 'rabia' | 'ejecutor' | 'mancuernas' | 'tumba'
 
 export interface Passive {
   id: PassiveId
@@ -51,6 +53,15 @@ export const PASSIVES: Record<PassiveId, { name: string; maxLevel: number; icon:
   pluma: { name: 'Pluma mágica', maxLevel: 5, icon: '/game/icons/pluma.png' },
   biblia: { name: 'Biblia', maxLevel: 5, icon: '/game/icons/biblia.png' },
   sabiduria: { name: 'Sabiduría', maxLevel: 5, icon: '/game/icons/sabiduria.png' },
+  armadura: { name: 'Armadura', maxLevel: 5, icon: '/game/icons/armadura.png' },
+  colmillo: { name: 'Colmillo de vampiro', maxLevel: 5, icon: '/game/icons/colmillo.png' },
+  ojo: { name: 'Ojo de águila', maxLevel: 5, icon: '/game/icons/ojo.png' },
+  garra: { name: 'Garra de cuervo', maxLevel: 5, icon: '/game/icons/garra.png' },
+  trebol: { name: 'Trébol', maxLevel: 5, icon: '/game/icons/trebol.png' },
+  rabia: { name: 'Rabia', maxLevel: 5, icon: '/game/icons/rabia.png' },
+  ejecutor: { name: 'Ejecutor', maxLevel: 5, icon: '/game/icons/ejecutor.png' },
+  mancuernas: { name: 'Mancuernas', maxLevel: 5, icon: '/game/icons/mancuernas.png' },
+  tumba: { name: 'Tumba bendita', maxLevel: 3, icon: '/game/icons/tumba.png' },
 }
 
 /** Qué da cada nivel de pasiva */
@@ -61,6 +72,24 @@ const MAGNET_PER_LEVEL = 0.3 // Imán: cada nivel suma un 30 % de radio para atr
 const SHOT_PER_LEVEL = 0.1 // Pluma mágica: cada nivel suma un 10 % de velocidad a flechas y kunais
 const SIZE_PER_LEVEL = 0.1 // Biblia: cada nivel agranda los hechizos un 10 %
 const XP_PER_LEVEL = 0.08 // Sabiduría: cada nivel suma un 8 % de experiencia
+const ARMOR_PER_LEVEL = 0.08 // Armadura: cada nivel resta un 8 % del daño recibido
+const STEAL_PER_LEVEL = 0.01 // Colmillo de vampiro: cada nivel cura el 1 % del daño hecho…
+export const STEAL_CAP_PER_LEVEL = 3 // …hasta 3 puntos de vida por segundo por nivel (si no, con cientos de golpes por segundo nadie muere)
+const CRIT_PER_LEVEL = 0.05 // Ojo de águila: cada nivel suma un 5 % de crítico
+const CRIT_DAMAGE_PER_LEVEL = 0.3 // Garra de cuervo: cada nivel suma ×0,3 al daño crítico (de ×2 a ×3,5)
+const LUCK_PER_LEVEL = 0.1 // Trébol: cada nivel suma un 10 % de suerte (ver `luckyExtras`)
+const RAGE_PER_LEVEL = 0.15 // Rabia: hasta un 15 % más de daño por nivel, según cuánta vida falte (desde la mitad)
+const EXECUTE_PER_LEVEL = 0.15 // Ejecutor: cada nivel suma un 15 % de daño a enemigos con la mitad de vida o menos
+const KNOCK_PER_LEVEL = 0.15 // Mancuernas: cada nivel suma un 15 % de empuje
+/** Trébol: cuántas opciones más puede haber al subir de nivel (hasta 6) y cuántos niveles más puede dar un signo de pregunta (hasta 3) */
+export const LUCKY_CHOICES = 3
+export const LUCKY_CHEST = 2
+/** Extras de la suerte: cada uno sale con probabilidad `luck` */
+export function luckyExtras(luck: number, most: number, rng: () => number): number {
+  let n = 0
+  for (let i = 0; i < most; i++) if (rng() < luck) n++
+  return n
+}
 const HEALTH_PER_LEVEL = 20 // Amuleto del enamorado (`corazon`): cada nivel suma 20 puntos de vida máxima (y te cura esa cantidad al elegirlo)
 const REGEN_PER_STEP = 2 // Amuleto del enamorado: cada 2 niveles suma 2 puntos de vida regenerados por segundo
 
@@ -80,6 +109,7 @@ const COOLDOWN_PERCENT = Math.round(COOLDOWN_PER_LEVEL * 100)
 const SPEED_PERCENT = Math.round(SPEED_PER_LEVEL * 100)
 const MAGNET_PERCENT = Math.round(MAGNET_PER_LEVEL * 100)
 const XP_PERCENT = Math.round(XP_PER_LEVEL * 100)
+const pc = (v: number) => Math.round(v * 100)
 
 /** Texto de cada mejora al elegirla por primera vez */
 const INTRO: Record<WeaponId | PassiveId, string> = {
@@ -93,6 +123,15 @@ const INTRO: Record<WeaponId | PassiveId, string> = {
   pentagrama: 'Cada tanto borra a todos los enemigos de la pantalla, y quizás también las gemas y los signos de pregunta.',
   luna: 'Evolución del Pentagrama: mata a todos los enemigos de la pantalla y atrae toda la experiencia del mapa.',
   sabiduria: `Ganás un ${XP_PERCENT} % más de experiencia.`,
+  armadura: `Recibís un ${pc(ARMOR_PER_LEVEL)} % menos de daño.`,
+  colmillo: `Te curás el ${pc(STEAL_PER_LEVEL)} % del daño que hacés.`,
+  ojo: `Un ${pc(CRIT_PER_LEVEL)} % más de probabilidad de crítico.`,
+  garra: `Tus críticos pegan ×${(2 + CRIT_DAMAGE_PER_LEVEL).toLocaleString('es-AR')} en vez de ×2.`,
+  trebol: 'Más suerte: a veces hay más opciones al subir de nivel, y los signos de pregunta pueden dar más de una mejora.',
+  rabia: 'Más daño cuanto menos vida te queda (desde la mitad).',
+  ejecutor: `Un ${pc(EXECUTE_PER_LEVEL)} % más de daño a enemigos con la mitad de vida o menos.`,
+  mancuernas: `Tus armas empujan un ${pc(KNOCK_PER_LEVEL)} % más.`,
+  tumba: 'Si caés, te levantás una vez con la mitad de la vida.',
   biblia: 'Aumenta el tamaño de tus hechizos.',
   reloj: `Tus armas atacan un ${COOLDOWN_PERCENT} % más seguido.`,
   guantelete: 'Aumenta el daño de tus armas y hechizos.',
@@ -178,6 +217,15 @@ function upgradeText(id: WeaponId | PassiveId, level: number): string {
     if (after.spare > before.spare) parts.push(`Las gemas y los signos de pregunta se salvan un ${Math.round(after.spare * 100)} % de las veces.`)
     return parts.join(' ')
   }
+  if (id === 'armadura') return `Un ${pc(ARMOR_PER_LEVEL)} % menos de daño recibido (en total, ${pc(ARMOR_PER_LEVEL * level)} %).`
+  if (id === 'colmillo') return `Te curás un ${pc(STEAL_PER_LEVEL)} % más del daño que hacés (en total, ${pc(STEAL_PER_LEVEL * level)} %).`
+  if (id === 'ojo') return `Un ${pc(CRIT_PER_LEVEL)} % más de probabilidad de crítico (en total, ${pc(CRIT_PER_LEVEL * level)} %).`
+  if (id === 'garra') return `Tus críticos pegan ×${(2 + CRIT_DAMAGE_PER_LEVEL * level).toLocaleString('es-AR')}.`
+  if (id === 'trebol') return `Más suerte (en total, ${pc(LUCK_PER_LEVEL * level)} %).`
+  if (id === 'rabia') return `Hasta un ${pc(RAGE_PER_LEVEL * level)} % más de daño con poca vida.`
+  if (id === 'ejecutor') return `Un ${pc(EXECUTE_PER_LEVEL)} % más de daño a enemigos con poca vida (en total, ${pc(EXECUTE_PER_LEVEL * level)} %).`
+  if (id === 'mancuernas') return `Un ${pc(KNOCK_PER_LEVEL)} % más de empuje (en total, ${pc(KNOCK_PER_LEVEL * level)} %).`
+  if (id === 'tumba') return `Una resurrección más (en total, ${level}).`
   if (id === 'sabiduria') return `Un ${XP_PERCENT} % más de experiencia (en total, ${XP_PERCENT * level} %).`
   if (id === 'reloj') return `Un ${COOLDOWN_PERCENT} % menos de espera entre ataques (en total, ${COOLDOWN_PERCENT * level} %).`
   if (id === 'guantelete') return 'Aumenta el daño de tus armas y hechizos.'
@@ -208,8 +256,48 @@ const passiveLevel = (passives: Passive[], id: PassiveId) => passives.find((p) =
  * Lo que dan las pasivas: `damage` y `cooldown` son multiplicadores de todas las armas; `speed` y `magnet`, del movimiento
  * del jugador y del radio con que atrae gemas; `health` son puntos que se suman a la vida máxima y `regen` los que se recuperan por segundo y `extra` los proyectiles que el Lente suma a cada arma; `shot` multiplica la velocidad de flechas y kunais y `size`, el tamaño de los hechizos.
  */
-export function passiveBonus(passives: Passive[]): { damage: number; cooldown: number; speed: number; magnet: number; health: number; regen: number; extra: number; shot: number; size: number; xp: number } {
+export interface PassiveBonus {
+  damage: number
+  cooldown: number
+  speed: number
+  magnet: number
+  health: number
+  regen: number
+  extra: number
+  shot: number
+  size: number
+  xp: number
+  /** Lo que se multiplica el daño recibido (Armadura) */
+  armor: number
+  /** Parte del daño hecho que cura, y tope de curación por segundo (Colmillo de vampiro) */
+  steal: number
+  stealCap: number
+  /** Probabilidad de crítico que se suma, y lo que se suma al multiplicador del crítico */
+  crit: number
+  critDamage: number
+  /** Suerte: probabilidad de cada extra (Trébol) */
+  luck: number
+  /** Daño extra máximo con poca vida (Rabia) y contra enemigos con poca vida (Ejecutor) */
+  rage: number
+  execute: number
+  /** Multiplicador del empuje (Mancuernas) */
+  knock: number
+  /** Resurrecciones (Tumba bendita) */
+  graves: number
+}
+
+export function passiveBonus(passives: Passive[]): PassiveBonus {
   return {
+    armor: 1 - ARMOR_PER_LEVEL * passiveLevel(passives, 'armadura'),
+    steal: STEAL_PER_LEVEL * passiveLevel(passives, 'colmillo'),
+    stealCap: STEAL_CAP_PER_LEVEL * passiveLevel(passives, 'colmillo'),
+    crit: CRIT_PER_LEVEL * passiveLevel(passives, 'ojo'),
+    critDamage: CRIT_DAMAGE_PER_LEVEL * passiveLevel(passives, 'garra'),
+    luck: LUCK_PER_LEVEL * passiveLevel(passives, 'trebol'),
+    rage: RAGE_PER_LEVEL * passiveLevel(passives, 'rabia'),
+    execute: EXECUTE_PER_LEVEL * passiveLevel(passives, 'ejecutor'),
+    knock: 1 + KNOCK_PER_LEVEL * passiveLevel(passives, 'mancuernas'),
+    graves: passiveLevel(passives, 'tumba'),
     xp: 1 + XP_PER_LEVEL * passiveLevel(passives, 'sabiduria'),
     damage: 1 + DAMAGE_PER_LEVEL * passiveLevel(passives, 'guantelete'),
     cooldown: Math.max(0.2, 1 - COOLDOWN_PER_LEVEL * passiveLevel(passives, 'reloj')),
@@ -253,7 +341,9 @@ export function buildChoices(game: Game, player: Player): Choice[] {
     const j = Math.floor(game.rng() * (i + 1))
     ;[pool[i], pool[j]] = [pool[j], pool[i]]
   }
-  return [...evolutions, ...pool].slice(0, Math.max(CHOICES_PER_LEVEL, evolutions.length))
+  // Trébol: con suerte, hasta LUCKY_CHOICES opciones más
+  const count = CHOICES_PER_LEVEL + luckyExtras(passiveBonus(passives).luck, LUCKY_CHOICES, game.rng)
+  return [...evolutions, ...pool].slice(0, Math.max(count, evolutions.length))
 }
 
 /** Ofrece las opciones del próximo nivel pendiente; si no queda nada para ofrecer, descarta los niveles que faltan. */

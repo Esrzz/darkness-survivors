@@ -1,6 +1,6 @@
 // Simulación del juego: sin React ni DOM, solo datos y reglas. El tiempo del juego (`clock`) solo avanza dentro de
 // `step`, así que pausar (no llamar a `step`) congela también los cooldowns.
-import { offerChoices, passiveBonus, WEAPONS, type Choice, type Passive } from './upgrades'
+import { LUCKY_CHEST, luckyExtras, offerChoices, passiveBonus, WEAPONS, type Choice, type Passive, type PassiveBonus } from './upgrades'
 import { growthAt, statsOf } from './characters'
 import { MAP_RULES, type MapId } from './maps'
 import type { SoundId } from '../lib/audio'
@@ -44,10 +44,15 @@ export const ENEMY_HIT_INTERVAL = 0.85
 export const ENEMY_CONTACT = PLAYER_RADIUS + ENEMY_RADIUS
 export const SPAWN_INTERVAL = 1
 /**
- * Dificultad por tiempo de partida. Aparición: +11,3 % de frecuencia cada 40 s (a los 10 minutos, unos 5 por segundo; a
- * los 30, unos 120 por segundo: un infierno). Vida: crece cada vez más rápido, 1,5 por minuto más 0,04 por minuto al
- * cuadrado (a los 10 minutos 23; a los 30, 85).
+ * Dificultad por tiempo de partida. Aparición: +11,3 % de frecuencia cada 40 s. Vida: crece cada vez más rápido, 1,5 por
+ * minuto más 0,04 por minuto al cuadrado. Las dos se multiplican por `ramp`: igual durante los primeros 30 s y, de ahí, sube
+ * hasta el doble a los 2 minutos (a los 10 minutos, unos 10 por segundo con 46 de vida; a los 30, el tope de 1000 vivos
+ * con 174 de vida).
  */
+const RAMP_START = 30
+const RAMP_SECONDS = 90
+const RAMP_MAX = 2
+const ramp = (clock: number): number => 1 + (RAMP_MAX - 1) * Math.min(1, Math.max(0, (clock - RAMP_START) / RAMP_SECONDS))
 const SPAWN_STEP_SECONDS = 40
 const SPAWN_RATE_PER_STEP = 1.113
 const HP_PER_MINUTE = 1.5
@@ -59,12 +64,12 @@ const MAX_SPAWNS_PER_STEP = 8
 /** Vida que gana un enemigo con el tiempo; el cuervo gana la mitad */
 const hpGrowth = (clock: number): number => {
   const minutes = clock / 60
-  return HP_PER_MINUTE * minutes + HP_PER_MINUTE_SQUARED * minutes * minutes
+  return (HP_PER_MINUTE * minutes + HP_PER_MINUTE_SQUARED * minutes * minutes) * ramp(clock)
 }
 /** Vida con que aparece un enemigo a los `clock` segundos de partida */
 export const enemyHp = (clock: number): number => ENEMY_HP + Math.floor(hpGrowth(clock))
 /** Segundos entre apariciones a los `clock` segundos de partida */
-export const spawnInterval = (clock: number): number => SPAWN_INTERVAL / SPAWN_RATE_PER_STEP ** Math.floor(clock / SPAWN_STEP_SECONDS)
+export const spawnInterval = (clock: number): number => SPAWN_INTERVAL / SPAWN_RATE_PER_STEP ** Math.floor(clock / SPAWN_STEP_SECONDS) / ramp(clock)
 /**
  * Ficha de cada enemigo para el Bestiario: lo que tiene al aparecer en el minuto 0 y cuánto gana con el tiempo de
  * partida (los enemigos no tienen nivel: se hacen más fuertes a medida que pasan los minutos). Sale de las mismas
@@ -122,6 +127,12 @@ export interface Dying {
 }
 /** Un crítico pega esto veces más */
 export const CRIT_MULTIPLIER = 2
+/** Ejecutor: cuenta contra enemigos con esta parte de su vida o menos; Rabia: empieza con esta parte de la vida o menos */
+const EXECUTE_BELOW = 0.5
+const RAGE_BELOW = 0.5
+/** Tumba bendita: con cuánta vida se levanta y cuántos segundos no recibe daño */
+const GRAVE_HEALTH = 0.5
+const GRAVE_SHIELD = 2
 
 /** Signos de pregunta lejos en el mapa: al tocarlos dan un nivel de un arma del mapa (o el arma, si no se tenía) */
 export const CHEST_COUNT = 6
@@ -241,8 +252,16 @@ export interface Player {
   pendingLevels: number
   /** Opciones en su pantalla: mientras alguien tenga, la partida queda quieta para todos */
   choices: Choice[] | null
-  /** Probabilidad de crítico de este paso (sale del personaje y su nivel) */
+  /** Probabilidad de crítico de este paso (sale del personaje, su nivel y el Ojo de águila) */
   crit: number
+  /** Lo que le dan sus pasivas en este paso (ver `passiveBonus`) */
+  mods: PassiveBonus
+  /** Colmillo de vampiro: vida que todavía puede curar (se recarga hasta su tope por segundo) */
+  stealBudget: number
+  /** Tumba bendita: resurrecciones ya usadas */
+  gravesUsed: number
+  /** Reloj hasta el que no recibe daño (al resucitar) */
+  shieldUntil: number
   /** Enemigos que mató y daño que hizo (sin contar lo que sobra al matar: sirve para el DPS) */
   kills: number
   damageDone: number
@@ -335,6 +354,10 @@ function createPlayer(seed: PlayerSeed, x: number, y: number, width: number, hei
     pendingLevels: 0,
     choices: null,
     crit: 0,
+    mods: passiveBonus([]),
+    stealBudget: 0,
+    gravesUsed: 0,
+    shieldUntil: 0,
     kills: 0,
     damageDone: 0,
     weaponDamage: {},
@@ -409,6 +432,12 @@ function placeChests(game: Game): void {
 
 /** Da un nivel de un arma del mapa al azar entre las que todavía pueden subir (si no se tenía, la agrega aunque los casilleros estén llenos). */
 function openChest(game: Game, p: Player): void {
+  // Trébol: con suerte, da hasta LUCKY_CHEST mejoras más
+  const times = 1 + luckyExtras(p.mods.luck, LUCKY_CHEST, game.rng)
+  for (let i = 0; i < times; i++) openChestOnce(game, p)
+}
+
+function openChestOnce(game: Game, p: Player): void {
   const pool = MAP_RULES[game.map].floorWeapons.filter((id) => {
     const owned = p.weapons.find((w) => w.id === id)
     return !owned || owned.level < WEAPONS[id].maxLevel
@@ -429,12 +458,28 @@ function openChest(game: Game, p: Player): void {
  * (no hace falta que venga normalizada). Devuelve el daño hecho.
  */
 function hurt(game: Game, p: Player, enemy: Enemy, damage: number, dirX: number, dirY: number, knock: number, weapon: WeaponId): number {
+  const m = p.mods
   const crit = p.crit > 0 && game.rng() < p.crit
-  const dealt = crit ? damage * CRIT_MULTIPLIER : damage
+  // Garra de cuervo: los críticos pegan más
+  let dealt = crit ? damage * (CRIT_MULTIPLIER + m.critDamage) : damage
+  // Ejecutor: más daño a los que tienen la mitad de vida o menos
+  if (m.execute > 0 && enemy.hp > 0 && enemy.hp <= enemy.maxHp * EXECUTE_BELOW) dealt *= 1 + m.execute
+  // Rabia: más daño cuanta menos vida queda, desde la mitad (todo el extra con la vida en cero)
+  if (m.rage > 0) {
+    const missing = (RAGE_BELOW - p.health / maxHealth(p)) / RAGE_BELOW
+    if (missing > 0) dealt *= 1 + m.rage * Math.min(1, missing)
+  }
+  knock *= m.knock
   if (enemy.hp > 0) {
     const done = Math.min(dealt, enemy.hp)
     p.damageDone += done
     p.weaponDamage[weapon] = (p.weaponDamage[weapon] ?? 0) + done
+    // Colmillo de vampiro: cura parte del daño, con tope por segundo
+    if (m.steal > 0 && !p.down && p.stealBudget > 0) {
+      const heal = Math.min(done * m.steal, p.stealBudget)
+      p.stealBudget -= heal
+      p.health = Math.min(maxHealth(p), p.health + heal)
+    }
   }
   enemy.hp -= dealt
   sound(p, crit ? 'critico' : 'golpe')
@@ -575,18 +620,41 @@ function fire(game: Game, p: Player, weapon: Weapon, bonus: Bonus): boolean {
 }
 
 /** Alabarda: un barrido hacia donde mira el jugador; el eco sale al terminar (ver `updateSwings`). */
+/** Ángulo hacia el enemigo más cercano que se ve (desde el centro del abanico de la alabarda); null si no hay ninguno */
+function halberdAim(game: Game, p: Player): number | null {
+  const { x: left, y: top, width, height } = p.view
+  let best: Enemy | null = null
+  let bestDistance = Infinity
+  for (const enemy of game.enemies) {
+    if (enemy.hp <= 0 || enemy.x < left || enemy.x > left + width || enemy.y < top || enemy.y > top + height) continue
+    const d = (enemy.x - p.x) ** 2 + (enemy.y - p.y) ** 2
+    if (d < bestDistance) {
+      bestDistance = d
+      best = enemy
+    }
+  }
+  return best ? Math.atan2(best.y - (p.y + ALABARDA.originY), best.x - p.x) : null
+}
+
+/**
+ * Alabarda: aparece apuntando al enemigo más cercano que se ve y, `ALABARDA.windup` segundos después, barre (mientras
+ * tanto sigue apuntando al más cercano). El eco sale al terminar el barrido (ver `updateSwings`). Sin enemigos a la vista
+ * espera.
+ */
 function swingHalberd(game: Game, p: Player, weapon: Weapon, bonus: Bonus): boolean {
+  const angle = halberdAim(game, p)
+  if (angle === null) return false
   const stats = alabardaStats(weapon.level)
   weapon.cooldown += stats.interval * bonus.cooldown
   weapon.firedAt = game.clock
-  const angle = Math.atan2(p.dirY, p.dirX)
   weapon.swings.push({
-    at: game.clock,
+    at: game.clock + ALABARDA.windup,
     facing: Math.cos(angle) < 0 ? -1 : 1,
     angle,
     damage: stats.damage * bonus.damage,
     size: bonus.size,
-    echo: { count: 1 + bonus.extra, speed: ALABARDA.echoSpeed * bonus.shot, range: stats.range },
+    // La velocidad de proyectil hace que el eco vaya más rápido y más lejos
+    echo: { count: 1 + bonus.extra, speed: ALABARDA.echoSpeed * bonus.shot, range: stats.range * bonus.shot },
     done: false,
   })
   return true
@@ -598,6 +666,14 @@ function updateSwings(game: Game, p: Player): void {
     if (weapon.id !== 'tajo' && weapon.id !== 'alabarda') continue
     const id = weapon.id
     for (const swing of weapon.swings) {
+      // Alabarda esperando el golpe: sigue apuntando al más cercano
+      if (swing.angle !== undefined && !swing.done) {
+        const aim = halberdAim(game, p)
+        if (aim !== null) {
+          swing.angle = aim
+          swing.facing = Math.cos(aim) < 0 ? -1 : 1
+        }
+      }
       if (game.clock < swing.at) continue
       if (!swing.done) {
         swing.done = true
@@ -747,7 +823,8 @@ function incomingDamage(game: Game, p: Player): Map<Enemy, number> {
 
   for (const weapon of p.weapons) {
     for (const swing of weapon.swings) {
-      if (swing.done) continue
+      // La alabarda cambia de blanco hasta el golpe: no se cuenta como daño seguro
+      if (swing.done || swing.angle !== undefined) continue
       for (const enemy of game.enemies) if (swingHits(swing, p.x, p.y, enemy.x, enemy.y, ENEMY_RADIUS - PREDICT_SLACK)) add(enemy, swing.damage)
     }
   }
@@ -1185,7 +1262,9 @@ export function step(game: Game, dt: number): void {
     const growth = growthAt(p.character, p.level)
     bonus.shot *= 1 + growth.shot
     bonus.size *= 1 + growth.area
-    p.crit = growth.crit
+    p.crit = growth.crit + bonus.crit
+    p.mods = bonus
+    p.stealBudget = Math.min(bonus.stealCap, p.stealBudget + bonus.stealCap * dt)
     bonuses.set(p, bonus)
     // Los destellos ya terminados se descartan (están ordenados, así que alcanza con mirar el primero)
     while (p.flashes.length && game.clock - p.flashes[0].at >= LEVEL_FLASH_TIME) p.flashes.shift()
@@ -1244,8 +1323,9 @@ export function step(game: Game, dt: number): void {
       const speed = e.kind === 'cuervo' ? ravenSpeed : baseSpeed
       e.x += (ex / distance) * speed * dt
       e.y += (ey / distance) * speed * dt
-    } else if (e.hitCooldown <= 0) {
-      p.health = Math.max(0, p.health - ENEMY_DAMAGE)
+    } else if (e.hitCooldown <= 0 && game.clock >= p.shieldUntil) {
+      // Armadura: resta parte del daño
+      p.health = Math.max(0, p.health - ENEMY_DAMAGE * p.mods.armor)
       p.hurtAt = game.clock
       sound(p, statsOf(p.character).voice === 'mujer' ? 'jugadora-herida' : 'jugador-herido')
       e.hitCooldown = ENEMY_HIT_INTERVAL
@@ -1306,6 +1386,13 @@ export function step(game: Game, dt: number): void {
 
   // Caídos y revividos: un compañero en pie, quieto y cerca, lo va levantando; si se aleja, se pierde de a poco
   for (const p of game.players) {
+    // Tumba bendita: se levanta en el lugar, con la mitad de la vida y un momento sin recibir daño
+    if (!p.down && p.health <= 0 && p.gravesUsed < p.mods.graves) {
+      p.gravesUsed++
+      p.health = maxHealth(p) * GRAVE_HEALTH
+      p.shieldUntil = game.clock + GRAVE_SHIELD
+      sound(p, 'mejora')
+    }
     if (!p.down && p.health <= 0) {
       p.down = true
       p.revive = 0
