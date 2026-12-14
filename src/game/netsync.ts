@@ -17,7 +17,7 @@ const r2 = (n: number) => Math.round(n * 100) / 100
 /** -Infinity no viaja en JSON */
 const time = (n: number) => (Number.isFinite(n) ? r2(n) : -1e9)
 
-type PlayerSnap = Omit<Player, 'input' | 'remote' | 'target' | 'sounds' | 'crit' | 'mods' | 'stealBudget' | 'weapons' | 'projectiles' | 'kunais' | 'echoes'> & {
+type PlayerSnap = Omit<Player, 'input' | 'remote' | 'target' | 'sounds' | 'crit' | 'mods' | 'weapons' | 'projectiles' | 'kunais' | 'echoes'> & {
   weapons: { id: Player['weapons'][number]['id']; level: number; firedAt: number; swings: Player['weapons'][number]['swings']; sigil: Player['weapons'][number]['sigil'] }[]
   projectiles: { x: number; y: number; vx: number; vy: number; angle: number; damage: number }[]
   kunais: { x: number; y: number; angle: number; speed: number; damage: number; phase: 'out' | 'back'; left: number }[]
@@ -148,7 +148,6 @@ export function applySnapshot(game: Game, snap: Snapshot, myId: string): { x: nu
       sounds: [],
       crit: 0,
       mods: passiveBonus(s.passives),
-      stealBudget: 0,
       weapons: s.weapons.map((w) => ({ ...w, cooldown: 0, queue: [], erased: true })),
       projectiles: s.projectiles.map((d) => ({ ...d, hit: [] })),
       kunais: s.kunais.map((k) => ({ ...k, hit: [] })),

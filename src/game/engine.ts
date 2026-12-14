@@ -260,8 +260,6 @@ export interface Player {
   crit: number
   /** Lo que le dan sus pasivas en este paso (ver `passiveBonus`) */
   mods: PassiveBonus
-  /** Colmillo de vampiro: vida que todavía puede curar (se recarga hasta su tope por segundo) */
-  stealBudget: number
   /** Tumba bendita: resurrecciones ya usadas */
   gravesUsed: number
   /** Reloj hasta el que no recibe daño (al resucitar) */
@@ -359,7 +357,6 @@ function createPlayer(seed: PlayerSeed, x: number, y: number, width: number, hei
     choices: null,
     crit: 0,
     mods: passiveBonus([]),
-    stealBudget: 0,
     gravesUsed: 0,
     shieldUntil: 0,
     kills: 0,
@@ -478,12 +475,8 @@ function hurt(game: Game, p: Player, enemy: Enemy, damage: number, dirX: number,
     const done = Math.min(dealt, enemy.hp)
     p.damageDone += done
     p.weaponDamage[weapon] = (p.weaponDamage[weapon] ?? 0) + done
-    // Colmillo de vampiro: cura parte del daño, con tope por segundo
-    if (m.steal > 0 && !p.down && p.stealBudget > 0) {
-      const heal = Math.min(done * m.steal, p.stealBudget)
-      p.stealBudget -= heal
-      p.health = Math.min(maxHealth(p), p.health + heal)
-    }
+    // Colmillo de vampiro: cura parte del daño, sin tope
+    if (m.steal > 0 && !p.down) p.health = Math.min(maxHealth(p), p.health + done * m.steal)
   }
   enemy.hp -= dealt
   sound(p, crit ? 'critico' : 'golpe')
@@ -1306,7 +1299,6 @@ export function step(game: Game, dt: number): void {
     bonus.size *= 1 + growth.area
     p.crit = growth.crit + bonus.crit
     p.mods = bonus
-    p.stealBudget = Math.min(bonus.stealCap, p.stealBudget + bonus.stealCap * dt)
     bonuses.set(p, bonus)
     // Los destellos ya terminados se descartan (están ordenados, así que alcanza con mirar el primero)
     while (p.flashes.length && game.clock - p.flashes[0].at >= LEVEL_FLASH_TIME) p.flashes.shift()

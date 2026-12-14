@@ -75,9 +75,8 @@ const SIZE_PER_LEVEL = 0.1 // Biblia: cada nivel agranda los hechizos un 10 %
 const XP_PER_LEVEL = 0.08 // Sabiduría: cada nivel suma un 8 % de experiencia
 const ARMOR_PER_LEVEL = 0.08 // Armadura: cada nivel resta un 8 % del daño recibido
 const STEAL_PER_LEVEL = 0.01 // Colmillo de vampiro: cada nivel cura el 1 % del daño hecho…
-export const STEAL_CAP_PER_LEVEL = 3 // …hasta 3 puntos de vida por segundo por nivel (si no, con cientos de golpes por segundo nadie muere)
 const CRIT_PER_LEVEL = 0.05 // Ojo de águila: cada nivel suma un 5 % de crítico
-const CRIT_DAMAGE_PER_LEVEL = 0.3 // Garra de cuervo: cada nivel suma ×0,3 al daño crítico (de ×2 a ×3,5)
+const CRIT_DAMAGE_PER_LEVEL = 0.4 // Garra de cuervo: cada nivel suma ×0,4 al daño crítico (de ×2 a ×4 al máximo)
 const LUCK_PER_LEVEL = 0.1 // Trébol: cada nivel suma un 10 % de suerte (ver `luckyExtras`)
 const RAGE_PER_LEVEL = 0.15 // Rabia: hasta un 15 % más de daño por nivel, según cuánta vida falte (desde la mitad)
 const EXECUTE_PER_LEVEL = 0.15 // Ejecutor: cada nivel suma un 15 % de daño a enemigos con la mitad de vida o menos
@@ -272,9 +271,8 @@ export interface PassiveBonus {
   xp: number
   /** Lo que se multiplica el daño recibido (Armadura) */
   armor: number
-  /** Parte del daño hecho que cura, y tope de curación por segundo (Colmillo de vampiro) */
+  /** Parte del daño hecho que cura (Colmillo de vampiro) */
   steal: number
-  stealCap: number
   /** Probabilidad de crítico que se suma, y lo que se suma al multiplicador del crítico */
   crit: number
   critDamage: number
@@ -293,7 +291,6 @@ export function passiveBonus(passives: Passive[]): PassiveBonus {
   return {
     armor: 1 - ARMOR_PER_LEVEL * passiveLevel(passives, 'armadura'),
     steal: STEAL_PER_LEVEL * passiveLevel(passives, 'colmillo'),
-    stealCap: STEAL_CAP_PER_LEVEL * passiveLevel(passives, 'colmillo'),
     crit: CRIT_PER_LEVEL * passiveLevel(passives, 'ojo'),
     critDamage: CRIT_DAMAGE_PER_LEVEL * passiveLevel(passives, 'garra'),
     luck: LUCK_PER_LEVEL * passiveLevel(passives, 'trebol'),
