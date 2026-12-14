@@ -490,26 +490,71 @@ function drawEcho(ctx: CanvasRenderingContext2D, echo: Echo) {
 const PENTA_FRAME = { width: 200, height: 250, circle: 150 }
 const MOON_FRAME = { width: 167, height: 360, circle: 125 }
 
+/** Lo que duran el destello y la onda que recorre la pantalla al borrar */
+const ERASE_FLASH = 0.45
+
 /**
- * Pentagrama o Luna carmesí activándose: la animación ocupa la pantalla, centrada en quien la lanzó. Se dibuja sumando luz
- * (`screen`) y algo transparente, así el mapa y los enemigos se siguen viendo debajo.
+ * Pentagrama o Luna carmesí activándose: la animación llena la pantalla, centrada en quien la lanzó. Se dibuja sumando luz
+ * (`screen`) y algo transparente, así el mapa y los enemigos se siguen viendo debajo. Los cuadros se funden entre sí (si
+ * no, a pocos cuadros por segundo se ve a saltos), aparece acercándose y, el Pentagrama, girando despacio; al borrar,
+ * un destello rojo y una onda que sale de quien la lanzó hasta los bordes.
  */
 function drawEraser(ctx: CanvasRenderingContext2D, game: Game, q: Player, moon: boolean, since: number, sheet: HTMLImageElement) {
-  const { frames, fps } = moon ? LUNA : PENTAGRAMA
-  const frame = Math.floor(since * fps)
-  if (since < 0 || frame >= frames || !sheet.complete || !sheet.naturalWidth) return
-  const look = moon ? MOON_FRAME : PENTA_FRAME
-  // El círculo llena la pantalla de quien mira (en pantallas anchas, casi todo el ancho; se corta un poco arriba y abajo)
-  const scale = Math.max(game.player.view.height * 1.15, game.player.view.width * 0.75) / look.circle
-  const w = look.width * scale
-  const h = look.height * scale
-  const fade = Math.min(1, (frames - since * fps) / 1.5)
-  ctx.save()
-  ctx.globalCompositeOperation = 'screen'
-  ctx.globalAlpha = 0.75 * fade
-  ctx.imageSmoothingQuality = 'high'
-  ctx.drawImage(sheet, frame * look.width, 0, look.width, look.height, q.x - w / 2, q.y - h / 2, w, h)
-  ctx.restore()
+  const { frames, fps, hitFrame } = moon ? LUNA : PENTAGRAMA
+  const hitAt = hitFrame / fps
+  const length = frames / fps
+  if (since < 0 || since >= Math.max(length, hitAt + ERASE_FLASH)) return
+  const view = game.player.view
+  const reach = Math.hypot(view.width, view.height) / 2
+
+  if (since < length && sheet.complete && sheet.naturalWidth) {
+    const look = moon ? MOON_FRAME : PENTA_FRAME
+    const position = Math.min(frames - 1, since * fps)
+    const frame = Math.floor(position)
+    const blend = position - frame
+    // El círculo llena la pantalla (en pantallas anchas, casi todo el ancho); aparece acercándose
+    const grow = 0.82 + 0.18 * ease(Math.min(1, since / (length * 0.35)))
+    const scale = (Math.max(view.height * 1.15, view.width * 0.75) / look.circle) * grow
+    const w = look.width * scale
+    const h = look.height * scale
+    const fade = Math.min(1, (length - since) / (length * 0.25))
+    ctx.save()
+    ctx.translate(q.x, q.y)
+    if (!moon) ctx.rotate(since * 0.5)
+    ctx.globalCompositeOperation = 'screen'
+    ctx.imageSmoothingQuality = 'high'
+    const drawFrame = (index: number, alpha: number) => {
+      if (alpha <= 0.01 || index >= frames) return
+      ctx.globalAlpha = 0.78 * fade * alpha
+      ctx.drawImage(sheet, index * look.width, 0, look.width, look.height, -w / 2, -h / 2, w, h)
+    }
+    drawFrame(frame, 1 - blend)
+    drawFrame(frame + 1, blend)
+    ctx.restore()
+  }
+
+  // Al borrar: destello rojo que se apaga y una onda que llega a los bordes
+  const after = since - hitAt
+  if (after >= 0 && after < ERASE_FLASH) {
+    const k = after / ERASE_FLASH
+    ctx.save()
+    ctx.globalCompositeOperation = 'screen'
+    const flash = ctx.createRadialGradient(q.x, q.y, 0, q.x, q.y, reach)
+    flash.addColorStop(0, `rgba(255, 120, 110, ${0.5 * (1 - k)})`)
+    flash.addColorStop(1, `rgba(170, 20, 30, ${0.28 * (1 - k)})`)
+    ctx.fillStyle = flash
+    ctx.fillRect(view.x, view.y, view.width, view.height)
+    ctx.globalCompositeOperation = 'lighter'
+    const r = reach * ease(k)
+    for (const [width, alpha] of [[26, 0.25], [8, 0.7]] as const) {
+      ctx.strokeStyle = `rgba(255, 90, 80, ${alpha * (1 - k)})`
+      ctx.lineWidth = width
+      ctx.beginPath()
+      ctx.arc(q.x, q.y, r, 0, Math.PI * 2)
+      ctx.stroke()
+    }
+    ctx.restore()
+  }
 }
 
 /**

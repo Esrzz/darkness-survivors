@@ -383,7 +383,7 @@ export function echoHits(echo: Echo, dx: number, dy: number, r: number): boolean
  * en que se inspira): espera 90 s, que bajan a 60 s al nivel 8; los objetos se salvan un 10 %, 25 %, 45 % o 65 % de las veces.
  * La animación ocupa la pantalla: `frames` cuadros a `fps`, y borra en el cuadro `hitFrame` (el más brillante).
  */
-export const PENTAGRAMA = { interval: 90, frames: 9, fps: 12, hitFrame: 4 }
+export const PENTAGRAMA = { interval: 90, frames: 9, fps: 20, hitFrame: 4 }
 
 export function pentagramaStats(level: number): { interval: number; spare: number } {
   const less = (level >= 2 ? 10 : 0) + (level >= 4 ? 10 : 0) + (level >= 6 ? 5 : 0) + (level >= 8 ? 5 : 0)
@@ -394,7 +394,7 @@ export function pentagramaStats(level: number): { interval: number; spare: numbe
  * Luna carmesí (evolución del Pentagrama, con Sabiduría): cada 60 s mata a todos los enemigos que se ven (sí sueltan sus
  * gemas) y atrae toda la experiencia del mapa. No borra objetos.
  */
-export const LUNA = { interval: 60, frames: 12, fps: 12, hitFrame: 8 }
+export const LUNA = { interval: 60, frames: 12, fps: 17, hitFrame: 8 }
 
 /** Segundos de la animación hasta el borrado */
 export const eraseDelay = (id: WeaponId) => (id === 'luna' ? LUNA.hitFrame / LUNA.fps : PENTAGRAMA.hitFrame / PENTAGRAMA.fps)

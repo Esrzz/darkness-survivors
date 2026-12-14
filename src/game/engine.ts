@@ -1166,6 +1166,18 @@ function gainXp(game: Game, amount: number): void {
   if (leveled) sound(game, 'nivel')
 }
 
+/**
+ * Pentagrama y Luna carmesí (esperas largas): cuántos segundos le faltan para activarse y cuánto es la espera entera,
+ * para el reloj del casillero. Sale de `firedAt`, que también llega en red. null para las demás armas.
+ */
+export function eraserWait(p: Player, weapon: Weapon, clock: number): { left: number; total: number } | null {
+  if (weapon.id !== 'pentagrama' && weapon.id !== 'luna') return null
+  const base = weapon.id === 'luna' ? LUNA.interval : pentagramaStats(weapon.level).interval
+  const total = (base * passiveBonus(p.passives).cooldown) / statsOf(p.character).attackSpeed
+  if (!Number.isFinite(weapon.firedAt)) return { left: 0, total }
+  return { left: Math.max(0, weapon.firedAt + total - clock), total }
+}
+
 /** Herramienta de desarrollo: sube un nivel al instante (y ofrece la mejora). */
 export function devLevelUp(game: Game): void {
   if (game.over || choosing(game)) return

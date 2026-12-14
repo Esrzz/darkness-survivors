@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { choosing, createGame, GEM_PICKUP, devAdvance, devLevelUp, removePlayer, resizeGame, step, walk, xpForNext, type Game, type PlayerSeed } from '../game/engine'
+import { choosing, createGame, eraserWait, GEM_PICKUP, devAdvance, devLevelUp, removePlayer, resizeGame, step, walk, xpForNext, type Game, type PlayerSeed } from '../game/engine'
 import type { ActionId, KeyBinds } from '../lib/settings'
 import { getSettings, updateSettings, useSettings } from '../lib/settingsStore'
 import type { HudLayout, HudPart } from '../lib/settings'
@@ -696,6 +696,19 @@ export default function GameScreen({ accountId, character, color, name, net, sol
       // Con el tablero abierto se redibuja siempre (aunque la partida esté quieta eligiendo mejora)
       if (boardRef.current) dirty = true
       if (background) return
+      // Reloj de espera de las armas lentas (Pentagrama, Luna carmesí): la parte oscura es lo que falta
+      for (const el of document.querySelectorAll<HTMLElement>('.game-slots [data-cd]')) {
+        const weapon = game.player.weapons[Number(el.dataset.cd)]
+        const wait = weapon && eraserWait(game.player, weapon, game.clock)
+        if (!wait || wait.left <= 0) {
+          if (!el.hidden) el.hidden = true
+          continue
+        }
+        el.hidden = false
+        el.style.setProperty('--cd', (wait.left / wait.total).toFixed(4))
+        const seconds = String(Math.ceil(wait.left))
+        if (el.textContent !== seconds) el.textContent = seconds
+      }
       if (dirty) {
         dirty = false
         draw(ctx, game, sprites)
