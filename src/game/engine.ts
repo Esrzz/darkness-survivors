@@ -610,7 +610,7 @@ function fire(game: Game, p: Player, weapon: Weapon, bonus: Bonus): boolean {
     weapon.cooldown += (weapon.id === 'luna' ? LUNA.interval : pentagramaStats(weapon.level).interval) * bonus.cooldown
     weapon.firedAt = game.clock
     weapon.erased = false
-    sound(p, 'oleada')
+    sound(p, weapon.id === 'luna' ? 'luna' : 'pentagrama')
     return true
   }
   const stats = slashStats(weapon.level)
@@ -778,7 +778,6 @@ function updateSigils(game: Game, p: Player): void {
     const age = game.clock - sigil.at
     if (sigil.ticks * SIGILO.tick < SIGILO.duration && age >= sigil.ticks * SIGILO.tick) {
       sigil.ticks++
-      if (sigil.ticks > 1) sound(p, 'sigilo-pulso')
     }
     // Apenas un enemigo toca el círculo (con cualquier parte del cuerpo) recibe el golpe y el empuje, y otra vez cada
     // `tick` mientras siga tocándolo; entre golpes lo sigue echando hacia afuera, así no se queda adentro.
@@ -1377,6 +1376,7 @@ export function step(game: Game, dt: number): void {
       const thorns = p.weapons.find((w) => w.id === 'espinas')
       if (thorns) {
         thorns.firedAt = game.clock
+        sound(p, 'espinas')
         hurt(game, p, e, espinasStats(thorns.level).damage * bonuses.get(p)!.damage, -ex, -ey, KNOCKBACK.espinas, 'espinas')
         if (e.hp <= 0) thornKills.add(p)
       }

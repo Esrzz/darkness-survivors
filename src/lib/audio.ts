@@ -16,10 +16,12 @@ export type SoundId =
   | 'kunai-vuelta'
   | 'rayo'
   | 'sigilo'
-  | 'sigilo-pulso'
   | 'antorcha'
   | 'antorcha-impacto'
   | 'critico'
+  | 'espinas'
+  | 'pentagrama'
+  | 'luna'
   // Enemigos
   | 'golpe'
   | 'oleada'
@@ -55,6 +57,8 @@ interface SoundDef {
   pitch?: number
   /** Velocidad (y tono) base: menos de 1 lo hace más grave y largo */
   rate?: number
+  /** Segundos de espera antes de sonar (para que su golpe coincida con lo que pasa en pantalla) */
+  delay?: number
   /** Probabilidad de que suene cada vez que se pide (para los que cansan si suenan siempre) */
   chance?: number
 }
@@ -67,18 +71,23 @@ const sfx = (name: string, variants = 1) =>
 
 // Todos los archivos están normalizados al mismo pico: `volume` es el balance entre ellos.
 export const SOUNDS: Record<SoundId, SoundDef> = {
-  espada: { files: sfx('espada', 2), volume: 0.4, gap: 0.06, voices: 2, pitch: 0.05 },
-  arco: { files: sfx('arco', 4), volume: 0.35, gap: 0.06, voices: 2, pitch: 0.04 },
-  kunai: { files: sfx('kunai'), volume: 0.3, gap: 0.07, voices: 2, pitch: 0.08 },
+  // Las armas suenan más bajo que el resto; la espada y el rayo, como mucho una vez por segundo
+  espada: { files: sfx('espada', 2), volume: 0.26, gap: 1, voices: 1, pitch: 0.05 },
+  arco: { files: sfx('arco', 4), volume: 0.23, gap: 0.06, voices: 2, pitch: 0.04 },
+  kunai: { files: sfx('kunai'), volume: 0.2, gap: 0.07, voices: 2, pitch: 0.08 },
   // La vuelta usa el mismo sonido del lanzamiento, más grave y más bajo
-  'kunai-vuelta': { files: sfx('kunai'), volume: 0.1, gap: 0.12, voices: 2, pitch: 0.05, rate: 0.8 },
-  rayo: { files: sfx('rayo'), volume: 0.4, gap: 0.1, voices: 2, pitch: 0.06 },
-  sigilo: { files: sfx('sigilo'), volume: 0.4, voices: 1 },
-  'sigilo-pulso': { files: sfx('sigilo-pulso'), volume: 0.25, gap: 0.2, voices: 1 },
-  antorcha: { files: sfx('antorcha'), volume: 0.35, gap: 0.08, voices: 2, pitch: 0.06 },
+  'kunai-vuelta': { files: sfx('kunai'), volume: 0.07, gap: 0.12, voices: 2, pitch: 0.05, rate: 0.8 },
+  rayo: { files: sfx('rayo'), volume: 0.26, gap: 1, voices: 1, pitch: 0.06 },
+  sigilo: { files: sfx('sigilo'), volume: 0.26, voices: 1 },
+  antorcha: { files: sfx('antorcha', 2), volume: 0.23, gap: 0.08, voices: 2, pitch: 0.06 },
   'antorcha-impacto': { files: sfx('antorcha-impacto'), volume: 0.4, gap: 0.08, voices: 2, pitch: 0.06 },
   critico: { files: sfx('critico'), volume: 0.4, gap: 0.08, voices: 2, pitch: 0.05 },
-  golpe: { files: sfx('golpe'), volume: 0.3, gap: 0.05, voices: 3, pitch: 0.1 },
+  // Impacto en un enemigo: en grupos grandes pegan decenas a la vez; con el espacio mínimo y 2 voces no se amontona
+  golpe: { files: sfx('golpe', 2), volume: 0.2, gap: 0.12, voices: 2, pitch: 0.1 },
+  espinas: { files: sfx('espinas'), volume: 0.25, gap: 0.15, voices: 2, pitch: 0.08 },
+  // El golpe de cada uno cae justo cuando borra o mata (a los 0,2 s el Pentagrama; a los 0,47 s la Luna)
+  pentagrama: { files: sfx('pentagrama', 3), volume: 0.45, voices: 1 },
+  luna: { files: sfx('luna', 2), volume: 0.45, voices: 1, delay: 0.13 },
   oleada: { files: sfx('oleada'), volume: 0.6 },
   'jugador-herido': { files: sfx('herido-hombre', 3), volume: 0.5, gap: 1.7, voices: 1 },
   'jugadora-herida': { files: sfx('herida-mujer', 3), volume: 0.5, gap: 1.7, voices: 1 },
@@ -172,7 +181,7 @@ export function playSound(id: SoundId): void {
     playing.set(id, Math.max(0, (playing.get(id) ?? 1) - 1))
     voices = Math.max(0, voices - 1)
   }
-  source.start()
+  source.start(now + (def.delay ?? 0))
 }
 
 // ---------- Música ----------
