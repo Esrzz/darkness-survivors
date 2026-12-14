@@ -99,6 +99,9 @@ export const WORLD_SCALE = 10
 
 /** Gemas de experiencia: la mata suelta una, el jugador la atrae al acercarse y la recoge al tocarla */
 export const GEM_VALUE = 1
+/** Tope de gemas sueltas en el mapa: pasado esto, cada gema nueva se queda con el valor de la más vieja que no se ve
+ * (en partidas largas se juntaban miles por todo el mapa y frenaban el juego) */
+const MAX_GEMS = 400
 /** Radio base con que se atraen las gemas (la pasiva Imán lo multiplica) */
 export const GEM_MAGNET = 90
 export const GEM_SPEED = 340
@@ -581,11 +584,26 @@ function reap(game: Game, p: Player): void {
     else {
       p.kills++
       p.killsByKind[enemy.kind] = (p.killsByKind[enemy.kind] ?? 0) + 1
-      if (!enemy.erased) game.gems.push({ x: enemy.x, y: enemy.y, value: GEM_VALUE / game.players.length })
+      if (!enemy.erased) dropGem(game, enemy.x, enemy.y, GEM_VALUE / game.players.length)
       game.dying.push({ kind: enemy.kind, x: enemy.x, y: enemy.y, phase: enemy.phase, at: game.clock })
     }
   }
   enemies.length = kept
+}
+
+/** Deja una gema; si ya hay demasiadas, absorbe el valor de la más vieja que nadie tiene en pantalla (la experiencia no se pierde). */
+function dropGem(game: Game, x: number, y: number, value: number): void {
+  const gems = game.gems
+  if (gems.length >= MAX_GEMS) {
+    for (let i = 0; i < gems.length; i++) {
+      const old = gems[i]
+      if (old.pull || game.players.some((q) => !outOfView(q, old.x, old.y))) continue
+      value += old.value
+      gems.splice(i, 1)
+      break
+    }
+  }
+  gems.push({ x, y, value })
 }
 
 /** Lo que las pasivas le dan a las armas (ver `passiveBonus`) */

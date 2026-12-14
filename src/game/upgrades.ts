@@ -65,6 +65,34 @@ export const PASSIVES: Record<PassiveId, { name: string; maxLevel: number; icon:
   tumba: { name: 'Tumba bendita', maxLevel: 3, icon: '/game/icons/tumba.png' },
 }
 
+/** Armas a las que les cambia algo cada pasiva (las que no figuran, como Botas o Imán, son del personaje). Ver `bonus` en engine.ts. */
+const HITTING: WeaponId[] = ['tajo', 'arco', 'rayo', 'kunai', 'sigilo', 'antorcha', 'alabarda', 'espinas']
+const FIRING: WeaponId[] = ['tajo', 'arco', 'rayo', 'kunai', 'sigilo', 'antorcha', 'alabarda', 'pentagrama', 'luna']
+export const PASSIVE_WEAPONS: Partial<Record<PassiveId, WeaponId[]>> = {
+  reloj: FIRING,
+  guantelete: HITTING,
+  ojo: HITTING,
+  garra: HITTING,
+  rabia: HITTING,
+  ejecutor: HITTING,
+  colmillo: HITTING,
+  mancuernas: HITTING,
+  lente: ['tajo', 'arco', 'rayo', 'kunai', 'antorcha', 'alabarda'],
+  pluma: ['arco', 'kunai', 'antorcha', 'alabarda'],
+  biblia: ['tajo', 'rayo', 'sigilo', 'antorcha', 'alabarda'],
+}
+
+/** De lo que ya tiene el jugador, lo que se relaciona con la opción: para una pasiva, las armas que mejora; para un arma, las pasivas que la mejoran. */
+export function relatedTo(choice: Pick<Choice, 'kind' | 'id'>, weapons: { id: string }[], passives: { id: string }[]): { kind: 'weapon' | 'passive'; id: string; icon: string; name: string }[] {
+  if (choice.kind === 'passive') {
+    const list = PASSIVE_WEAPONS[choice.id as PassiveId] ?? []
+    return weapons.filter((w) => list.includes(w.id as WeaponId)).map((w) => ({ kind: 'weapon' as const, id: w.id, ...WEAPONS[w.id as WeaponId] }))
+  }
+  return passives
+    .filter((x) => PASSIVE_WEAPONS[x.id as PassiveId]?.includes(choice.id as WeaponId))
+    .map((x) => ({ kind: 'passive' as const, id: x.id, ...PASSIVES[x.id as PassiveId] }))
+}
+
 /** Qué da cada nivel de pasiva */
 const COOLDOWN_PER_LEVEL = 0.1 // Reloj de arena: cada nivel acorta la espera entre ataques un 10 %
 const DAMAGE_PER_LEVEL = 0.2 // Guantelete de hierro: cada nivel suma un 20 % de daño

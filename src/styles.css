@@ -464,6 +464,15 @@ img { -webkit-user-drag: none; }
 .game-choice.passive { background: linear-gradient(90deg, #15223a, #1a1411 70%); border-color: #3f5a8a; }
 .game-choice.weapon:hover:not(:disabled) { background: linear-gradient(90deg, #4d1a1c, #251b16 70%); border-color: #d0603e; }
 .game-choice.passive:hover:not(:disabled) { background: linear-gradient(90deg, #1d2e4e, #251b16 70%); border-color: #6f90d0; }
+.game-choice:focus-visible { outline: none; }
+/* Opción marcada: borde dorado, brillo y una flecha a la izquierda */
+.game-choice.selected { border-color: #f2c46a !important; box-shadow: 0 0 0 2px #f2c46a, 0 0 22px #f2c46a66; transform: translateX(4px); z-index: 1; }
+.game-choice.selected::before { content: ''; position: absolute; left: -16px; top: 50%; border: 8px solid transparent; border-left: 10px solid #f2c46a; transform: translateY(-50%); filter: drop-shadow(0 0 4px #f2c46a); }
+.game-choice { transition: transform 0.08s, box-shadow 0.08s; }
+.game-choice-related { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 8px; }
+.game-choice .game-choice-related span { margin-right: 4px; font-size: 12px; }
+.game-choice-related img { width: 26px; height: 26px; object-fit: contain; border-radius: 4px; padding: 1px; background: #0008; border: 1px solid #a8452f; }
+.game-choice-related img.passive { border-color: #4f6fae; }
 .game-choice-meta { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .game-choice .game-choice-kind { flex: none; padding: 1px 8px; font: 600 11px var(--serif); letter-spacing: 0.16em; text-transform: uppercase; }
 .game-choice.weapon .game-choice-kind { color: #ffb59a; background: #5a1a14cc; border: 1px solid #a8452f; }

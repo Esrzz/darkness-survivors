@@ -669,7 +669,15 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   // Gemas de experiencia, por debajo de los enemigos
   const gems = game.gems
   const gw = sprites.gem.width / dpr
-  for (let i = 0; i < gems.length; i++) ctx.drawImage(sprites.gem, gems[i].x - gw / 2, gems[i].y - gw / 2, gw, gw)
+  const gemLeft = camX - gw
+  const gemRight = camX + view.width + gw
+  const gemTop = camY - gw
+  const gemBottom = camY + view.height + gw
+  for (let i = 0; i < gems.length; i++) {
+    const gem = gems[i]
+    if (gem.x < gemLeft || gem.x > gemRight || gem.y < gemTop || gem.y > gemBottom) continue
+    ctx.drawImage(sprites.gem, gem.x - gw / 2, gem.y - gw / 2, gw, gw)
+  }
 
   // Enemigos: cuerpos y después sus barras de vida
   const enemies = game.enemies
@@ -748,7 +756,7 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   if (arrow.complete && arrow.naturalWidth) {
     const dh = (ARROW_LENGTH * arrow.naturalHeight) / arrow.naturalWidth
     const lit = (sprites.arrowLit ??= outlinedArrow(arrow, dh, dpr))
-    for (const d of players.flatMap((q) => q.projectiles)) {
+    for (const q of players) for (const d of q.projectiles) {
       ctx.save()
       ctx.translate(d.x, d.y)
       ctx.rotate(d.angle)
@@ -761,7 +769,7 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   const kunai = sprites.kunai
   if (kunai.complete && kunai.naturalWidth) {
     const kh = (KUNAI_LENGTH * kunai.naturalHeight) / kunai.naturalWidth
-    for (const k of players.flatMap((q) => q.kunais)) {
+    for (const q of players) for (const k of q.kunais) {
       ctx.save()
       ctx.translate(k.x, k.y)
       ctx.rotate(k.angle)

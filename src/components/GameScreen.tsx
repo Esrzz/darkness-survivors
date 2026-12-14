@@ -9,7 +9,7 @@ import { COLOR_UNLOCK_LEVEL, discoverEnemies, unlockNextColor } from '../lib/pro
 import { COLORS } from '../lib/color'
 import { playMusic, playSound, preloadSounds, type SoundId } from '../lib/audio'
 import { CHARACTERS, FRAME_HEIGHT, FRAME_WIDTH, loadPlayerSheet, PREVIEW_WIDTH, WALK_FRAMES } from '../game/sprite'
-import { applyChoice, type Choice } from '../game/upgrades'
+import { applyChoice, relatedTo, type Choice } from '../game/upgrades'
 import { applySnapshot, decodeSnapshot, encodeSnapshot, makeSnapshot, Smoother, type GuestMessage, type HostMessage, type Snapshot } from '../game/netsync'
 import type { NetSession } from './RoomModal'
 import GameSlots, { slotsOf, type Slots } from './GameSlots'
@@ -176,6 +176,15 @@ export default function GameScreen({ accountId, character, color, name, net, sol
   const mapId: MapId = isMapId(net?.map) ? net.map : soloMap
   const mode: RankingMode = net ? 'grupo' : 'solo'
   const [choices, setChoices] = useState<Choice[] | null>(null)
+  /** Opción marcada al elegir mejora (W/S o flechas la mueven; espacio o Enter la eligen) */
+  const [selected, setSelected] = useState(0)
+  const selectedRef = useRef(0)
+  selectedRef.current = selected
+  const choiceListRef = useRef<HTMLDivElement>(null)
+  // El foco sigue a la marca (así no quedan dos opciones resaltadas)
+  useEffect(() => {
+    choiceListRef.current?.querySelectorAll<HTMLButtonElement>('.game-choice')[selected]?.focus({ preventScroll: true })
+  }, [selected, choices])
   const [slots, setSlots] = useState<Slots>({ weapons: [], passives: [] })
   // Marcos del grupo (solo en red)
   const [party, setParty] = useState<PartyMember[]>([])
@@ -398,10 +407,17 @@ export default function GameScreen({ accountId, character, color, name, net, sol
     }
 
     const onKeyDown = (event: KeyboardEvent) => {
-      // Eligiendo mejora: el juego está quieto; las teclas 1, 2 y 3 eligen la opción de esa posición
+      // Eligiendo mejora: el juego está quieto; las teclas 1, 2 y 3 eligen la opción de esa posición, arriba/abajo (W/S o
+      // flechas) mueven la marca (en dos columnas, izquierda/derecha también) y espacio o Enter eligen la marcada
       if (game.player.choices) {
+        const count = game.player.choices.length
         const index = Number(event.key) - 1
-        if (Number.isInteger(index) && index >= 0 && index < game.player.choices.length) pickChoice(index)
+        if (Number.isInteger(index) && index >= 0 && index < count) pickChoice(index)
+        const move = moveKeys(getSettings().keys)
+        const columns = count > 4 ? 2 : 1
+        const shift = move.up.includes(event.code) ? -columns : move.down.includes(event.code) ? columns : columns > 1 && move.left.includes(event.code) ? -1 : columns > 1 && move.right.includes(event.code) ? 1 : 0
+        if (shift) setSelected((current) => Math.min(count - 1, Math.max(0, current + shift)))
+        if ((event.code === 'Space' || event.code === 'Enter' || event.code === 'NumpadEnter') && !event.repeat) pickChoice(Math.min(selectedRef.current, count - 1))
         if (event.code !== 'Tab') {
           event.preventDefault()
           return
@@ -634,6 +650,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
           me.target = null
         }
         setChoices(shownChoices)
+        setSelected(0)
       }
       const choosingNames = game.players.filter((p) => p.choices && p !== me).map((p) => p.name)
       const note = pausedBy.length ? `Pausa: ${pausedBy.join(', ')}` : !me.choices && choosingNames.length ? `Eligiendo mejora: ${choosingNames.join(', ')}` : null
@@ -1011,9 +1028,11 @@ export default function GameScreen({ accountId, character, color, name, net, sol
       )}
       {choices && (
         <div className="modal-backdrop game-pause-backdrop" role="presentation">
-          <div key={choices.map((c) => c.id).join()} className={`modal game-choice-modal${choices.length > 4 ? " wide" : ""}`} role="dialog" aria-modal="true">
-            {choices.map((choice, index) => (
-              <button key={choice.id} type="button" className={`btn game-choice ${choice.kind}`} autoFocus={index === 0} onClick={() => pickRef.current(index)}>
+          <div key={choices.map((c) => c.id).join()} ref={choiceListRef} className={`modal game-choice-modal${choices.length > 4 ? " wide" : ""}`} role="dialog" aria-modal="true">
+            {choices.map((choice, index) => {
+              const related = relatedTo(choice, slots.weapons, slots.passives)
+              return (
+              <button key={choice.id} type="button" className={`btn game-choice ${choice.kind}${index === selected ? ' selected' : ''}`} autoFocus={index === 0} onMouseEnter={() => setSelected(index)} onFocus={() => setSelected(index)} onClick={() => pickRef.current(index)}>
                 <img className="game-choice-icon" src={choice.icon} alt="" draggable={false} />
                 <div className="game-choice-body">
                   <strong>{choice.name}</strong>
@@ -1023,9 +1042,18 @@ export default function GameScreen({ accountId, character, color, name, net, sol
                     <span className="game-choice-kind">{choice.kind === 'weapon' ? 'Arma' : 'Pasiva'}</span>
                   </div>
                   <small className="game-choice-text">{choice.description}</small>
+                  {related.length > 0 && (
+                    <div className="game-choice-related">
+                      <span>{choice.kind === 'passive' ? 'Mejora a' : 'La mejoran'}</span>
+                      {related.map((r) => (
+                        <img key={r.id} className={r.kind} src={r.icon} alt={r.name} title={r.name} draggable={false} />
+                      ))}
+                    </div>
+                  )}
                 </div>
               </button>
-            ))}
+              )
+            })}
           </div>
         </div>
       )}
