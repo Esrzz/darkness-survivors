@@ -4,7 +4,7 @@ import { drawSigil } from './sigil'
 import { drawFires, drawTorches } from './torch'
 import { DEATH_TIME, ENEMY_HURT_TIME, maxHealth, PLAYER_HURT_TIME, type EnemyKind, type Game, type Player, ENEMY_SPEED, ENEMY_SPEED_PER_MINUTE } from './engine'
 import { FRAME_HEIGHT, FRAME_WIDTH, WALK_FRAMES } from './sprite'
-import { LEVEL_FLASH_TIME, RAYO, SLASH, type Strike, type WeaponId } from './weapons'
+import { ALABARDA, LEVEL_FLASH_TIME, RAYO, SLASH, type Echo, type Strike, type Swing, type WeaponId } from './weapons'
 
 // Dibujo del juego en un <canvas>. Los sprites se preparan una sola vez (las gemas se pre-dibujan en un canvas
 // fuera de pantalla, los enemigos vienen de una hoja) y cada cuadro solo se copia con drawImage: es lo que permite
@@ -58,6 +58,8 @@ export interface Sprites {
   /** Hojas de los compañeros (en red), por id de jugador */
   others: Record<string, HTMLCanvasElement>
   sword: HTMLImageElement
+  /** La alabarda, horizontal, con la punta a la derecha y la hoja abajo */
+  halberd: HTMLImageElement
   /** Ícono del rayo, para el destello al mejorarlo */
   rayoIcon: HTMLImageElement
   /** El círculo del Sigilo sagrado y su ícono */
@@ -204,6 +206,8 @@ export function createSprites(dpr: number, map: MapId = 'pradera'): Sprites {
   sigilIcon.src = '/game/icons/sigilo.png'
   const sword = new Image()
   sword.src = '/game/sword.png'
+  const halberd = new Image()
+  halberd.src = '/game/alabarda.png'
   const arrow = new Image()
   arrow.src = '/game/arrow.png'
   const kunai = new Image()
@@ -216,7 +220,7 @@ export function createSprites(dpr: number, map: MapId = 'pradera'): Sprites {
   fire.src = '/game/antorcha/fuego.png'
   const torchIcon = new Image()
   torchIcon.src = '/game/icons/antorcha.png'
-  return { dpr, zombie, ghost, raven, gem, arrow, kunai, rayo, rayoIcon, sigil, sigilIcon, torch, fire, torchIcon, player: null, others: {}, sword, ground: createGround(MAPS[map], dpr), enemySheets: {}, playerHurt: new Map(), chest: makeChest(dpr) }
+  return { dpr, zombie, ghost, raven, gem, arrow, kunai, rayo, rayoIcon, sigil, sigilIcon, torch, fire, torchIcon, player: null, others: {}, sword, halberd, ground: createGround(MAPS[map], dpr), enemySheets: {}, playerHurt: new Map(), chest: makeChest(dpr) }
 }
 
 /** Signo de pregunta del suelo: un medallón dorado que brilla, con el signo en el medio. */
@@ -287,10 +291,10 @@ const SWING_TIME = 0.2
  * barrido termina, se queda un momento entera y se apaga. Tiene tres capas: un resplandor ancho y tenue, el filo
  * azul acero y un brillo blanco en el borde de afuera. Se dibuja sumando luz (`lighter`) para que brille sobre el pasto.
  */
-function drawTrail(ctx: CanvasRenderingContext2D, head: number, t: number, fade: number) {
-  const tail = Math.max(toRadians(SLASH.from - 8), head - toRadians(150))
+function drawTrail(ctx: CanvasRenderingContext2D, head: number, t: number, fade: number, radius = SLASH.radius, from = SLASH.from) {
+  const tail = Math.max(toRadians(from - 8), head - toRadians(150))
   if (head - tail < 0.02) return
-  const outer = SLASH.radius + 2
+  const outer = radius + 2
   const steps = 22
   const point = (i: number, thickness: number): [number, number] => {
     const k = i / steps
@@ -322,7 +326,7 @@ function drawTrail(ctx: CanvasRenderingContext2D, head: number, t: number, fade:
 }
 
 /** La espada barre el abanico dejando un halo de luz; la espada se va con el barrido y el halo se apaga un poco después. */
-function drawSlash(ctx: CanvasRenderingContext2D, x: number, y: number, facing: 1 | -1, since: number, sword: HTMLImageElement) {
+function drawSlash(ctx: CanvasRenderingContext2D, x: number, y: number, facing: 1 | -1, since: number, sword: HTMLImageElement, size = 1) {
   // Un golpe de la cadena que todavía no se dio (o, en red, que se dibuja un instante antes) no se ve
   if (since < 0 || since >= SLASH.time) return
   const t = since / SWING_TIME // 0..1 mientras barre; más de 1 cuando ya terminó
@@ -330,7 +334,7 @@ function drawSlash(ctx: CanvasRenderingContext2D, x: number, y: number, facing: 
   const linger = Math.max(0, (since - SWING_TIME) / (SLASH.time - SWING_TIME))
   ctx.save()
   ctx.translate(x + SLASH.originX * facing, y + SLASH.originY)
-  ctx.scale(facing, 1)
+  ctx.scale(facing * size, size)
   drawTrail(ctx, angle, t, 1 - linger)
   if (sword.complete && sword.naturalWidth && t < 1.35) {
     const height = (SWORD_LENGTH * sword.naturalHeight) / sword.naturalWidth
@@ -339,6 +343,59 @@ function drawSlash(ctx: CanvasRenderingContext2D, x: number, y: number, facing: 
     ctx.imageSmoothingQuality = 'high'
     ctx.drawImage(sword, SLASH.radius - SWORD_LENGTH, -height / 2, SWORD_LENGTH, height)
   }
+  ctx.restore()
+}
+
+/** Largo de la alabarda al barrer */
+const HALBERD_LENGTH = 92
+
+/**
+ * Barrido de la alabarda: como el tajo, pero hacia donde mira el jugador (girado a ese ángulo) y más amplio. Hacia la
+ * izquierda se espeja para que barra de arriba hacia abajo, igual que hacia la derecha.
+ */
+function drawHalberd(ctx: CanvasRenderingContext2D, x: number, y: number, swing: Swing, since: number, image: HTMLImageElement) {
+  if (since < 0 || since >= ALABARDA.time) return
+  const t = since / ALABARDA.swingTime
+  const angle = toRadians(ALABARDA.from + (ALABARDA.to - ALABARDA.from) * ease(Math.min(1, t)))
+  const linger = Math.max(0, (since - ALABARDA.swingTime) / (ALABARDA.time - ALABARDA.swingTime))
+  const direction = swing.angle ?? 0
+  ctx.save()
+  ctx.translate(x, y + ALABARDA.originY)
+  ctx.rotate(direction)
+  ctx.scale(swing.size, Math.cos(direction) < 0 ? -swing.size : swing.size)
+  drawTrail(ctx, angle, t, 1 - linger, ALABARDA.radius, ALABARDA.from)
+  if (image.complete && image.naturalWidth && t < 1.35) {
+    const height = (HALBERD_LENGTH * image.naturalHeight) / image.naturalWidth
+    ctx.globalAlpha = t < 1 ? 1 : Math.max(0, 1 - (t - 1) / 0.35)
+    ctx.rotate(angle)
+    ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(image, ALABARDA.radius + 4 - HALBERD_LENGTH, -height / 2, HALBERD_LENGTH, height)
+  }
+  ctx.restore()
+}
+
+/** Eco de la alabarda: una media luna de luz que avanza, se enciende al salir y se apaga al final de su recorrido. */
+function drawEcho(ctx: CanvasRenderingContext2D, echo: Echo) {
+  const travelled = echo.range - echo.left
+  const alpha = Math.min(1, travelled / 30) * Math.min(1, echo.left / (echo.range * 0.4))
+  if (alpha <= 0) return
+  const w = ALABARDA.echoWidth * echo.size
+  const d = ALABARDA.echoDepth * echo.size
+  const crescent = (grow: number, color: string, a: number) => {
+    ctx.fillStyle = `rgba(${color}, ${a * alpha})`
+    ctx.beginPath()
+    ctx.moveTo(-d * 0.6, -w * grow)
+    ctx.quadraticCurveTo(d * 2.2 * grow, 0, -d * 0.6, w * grow)
+    ctx.quadraticCurveTo(d * 0.7, 0, -d * 0.6, -w * grow)
+    ctx.fill()
+  }
+  ctx.save()
+  ctx.translate(echo.x, echo.y)
+  ctx.rotate(echo.angle)
+  ctx.globalCompositeOperation = 'lighter'
+  crescent(1.15, '120, 150, 230', 0.25) // resplandor
+  crescent(1, '150, 175, 235', 0.6) // filo azul acero
+  crescent(0.85, '255, 255, 255', 0.55) // brillo
   ctx.restore()
 }
 
@@ -370,9 +427,9 @@ function drawLevelFlash(ctx: CanvasRenderingContext2D, x: number, y: number, wea
   // Arma que sube: aparece rápido, se queda y se apaga al final
   // El rayo y el sigilo no tienen un arma que dibujar: sube su ícono
   const icon = weapon === 'rayo' ? sprites.rayoIcon : weapon === 'sigilo' ? sprites.sigilIcon : weapon === 'antorcha' ? sprites.torchIcon : null
-  const image = icon ?? (weapon === 'arco' ? sprites.arrow : weapon === 'kunai' ? sprites.kunai : sprites.sword)
+  const image = icon ?? (weapon === 'arco' ? sprites.arrow : weapon === 'kunai' ? sprites.kunai : weapon === 'alabarda' ? sprites.halberd : sprites.sword)
   if (image.complete && image.naturalWidth) {
-    const length = weapon === 'arco' ? 62 : weapon === 'kunai' || icon ? 44 : 56
+    const length = weapon === 'arco' ? 62 : weapon === 'kunai' || icon ? 44 : weapon === 'alabarda' ? 70 : 56
     const height = (length * image.naturalHeight) / image.naturalWidth
     const alpha = Math.min(1, t / 0.15) * Math.min(1, (1 - t) / 0.35)
     // Arranca justo arriba de la barra de vida (la cabeza está a PLAYER_HEIGHT - PLAYER_FEET sobre el centro) y sube
@@ -559,8 +616,10 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
 
   for (const q of players) {
     for (const weapon of q.weapons) {
-      if (weapon.id === 'tajo') for (const swing of weapon.swings) drawSlash(ctx, q.x, q.y, swing.facing, game.clock - swing.at, sprites.sword)
+      if (weapon.id === 'tajo') for (const swing of weapon.swings) drawSlash(ctx, q.x, q.y, swing.facing, game.clock - swing.at, sprites.sword, swing.size ?? 1)
+      if (weapon.id === 'alabarda') for (const swing of weapon.swings) drawHalberd(ctx, q.x, q.y, swing, game.clock - swing.at, sprites.halberd)
     }
+    for (const echo of q.echoes) drawEcho(ctx, echo)
     if (sprites.rayo.complete && sprites.rayo.naturalWidth) for (const strike of q.strikes) drawStrike(ctx, strike, game.clock, sprites.rayo)
     drawTorches(ctx, sprites.torch, q.torches, game.clock)
     for (const flash of q.flashes) drawLevelFlash(ctx, q.x, q.y, flash.weapon, game.clock - flash.at, sprites)

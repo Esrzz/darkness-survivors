@@ -2,7 +2,7 @@
 // Para agregar otra arma o pasiva: su entrada en WEAPONS / PASSIVES y el efecto donde se usa.
 import type { Game, Player } from './engine'
 import { sound } from './sound'
-import { createWeapon, antorchaStats, arcoStats, kunaiStats, rayoStats, sigiloStats, slashStats, type WeaponId } from './weapons'
+import { createWeapon, alabardaStats, antorchaStats, arcoStats, kunaiStats, rayoStats, sigiloStats, slashStats, type WeaponId } from './weapons'
 
 export type PassiveId = 'reloj' | 'guantelete' | 'botas' | 'iman' | 'corazon' | 'lente' | 'pluma' | 'biblia'
 
@@ -25,6 +25,7 @@ export const WEAPONS: Record<WeaponId, { name: string; maxLevel: number; icon: s
   kunai: { name: 'Kunai', maxLevel: 8, icon: '/game/icons/kunai.png' },
   sigilo: { name: 'Sigilo sagrado', maxLevel: 8, icon: '/game/icons/sigilo.png' },
   antorcha: { name: 'Antorcha', maxLevel: 8, icon: '/game/icons/antorcha.png' },
+  alabarda: { name: 'Alabarda', maxLevel: 8, icon: '/game/icons/alabarda.png' },
 }
 
 export const PASSIVES: Record<PassiveId, { name: string; maxLevel: number; icon: string }> = {
@@ -72,6 +73,7 @@ const INTRO: Record<WeaponId | PassiveId, string> = {
   kunai: 'Lanza un kunai al enemigo más cercano que se ve: lo atraviesa, da la vuelta y pega otra vez al volver.',
   sigilo: 'Santifica el suelo debajo tuyo.',
   antorcha: 'Arroja una antorcha al enemigo más cercano que, al caer, estalla y prende fuego el suelo.',
+  alabarda: 'Barre hacia donde mirás y suelta un eco que sigue de largo y golpea a todo lo que cruza.',
   biblia: 'Aumenta el tamaño de tus hechizos.',
   reloj: `Tus armas atacan un ${COOLDOWN_PERCENT} % más seguido.`,
   guantelete: 'Aumenta el daño de tus armas y hechizos.',
@@ -137,6 +139,16 @@ function upgradeText(id: WeaponId | PassiveId, level: number): string {
     if (after.burn > before.burn) parts.push(`El fuego quema ${plural(after.burn - before.burn, 'punto', 'puntos')} más.`)
     if (after.radius > before.radius) parts.push('El fuego crece.')
     if (after.duration > before.duration) parts.push('El fuego dura más.')
+    return parts.join(' ')
+  }
+  if (id === 'alabarda') {
+    const before = alabardaStats(level - 1)
+    const after = alabardaStats(level)
+    const parts: string[] = []
+    const faster = fasterBy(before.interval, after.interval)
+    if (faster > 0) parts.push(`Ataca un ${faster} % más seguido.`)
+    if (after.damage > before.damage) parts.push(`Pega ${plural(after.damage - before.damage, 'punto', 'puntos')} más fuerte.`)
+    if (after.range > before.range) parts.push('El eco llega más lejos.')
     return parts.join(' ')
   }
   if (id === 'reloj') return `Un ${COOLDOWN_PERCENT} % menos de espera entre ataques (en total, ${COOLDOWN_PERCENT * level} %).`

@@ -5,7 +5,7 @@ import { growthAt, statsOf } from './characters'
 import { MAP_RULES, type MapId } from './maps'
 import type { SoundId } from '../lib/audio'
 import { sound } from './sound'
-import { ANTORCHA, antorchaStats, fireHits, type Fire, type Torch, createWeapon, KNOCKBACK, ARCO, arcoStats, KUNAI, kunaiStats, LEVEL_FLASH_TIME, RAYO_DELAY, RAYO_TIME, rayoStats, sigilHits, SIGILO, sigiloStats, SLASH, slashHits, slashStats, SWING_DELAY, type Kunai, type LevelFlash, type Strike, type Weapon, type WeaponId } from './weapons'
+import { ANTORCHA, antorchaStats, fireHits, type Fire, type Torch, createWeapon, KNOCKBACK, ARCO, arcoStats, KUNAI, kunaiStats, LEVEL_FLASH_TIME, RAYO_DELAY, RAYO_TIME, rayoStats, sigilHits, SIGILO, sigiloStats, SLASH, slashStats, swingHits, ALABARDA, alabardaStats, echoHits, type Echo, SWING_DELAY, type Kunai, type LevelFlash, type Strike, type Weapon, type WeaponId } from './weapons'
 
 /** Velocidad base del jugador (la pasiva Botas la multiplica) */
 export const PLAYER_SPEED = 230
@@ -224,6 +224,8 @@ export interface Player {
   /** Lo que lanzó y sigue en el aire o en el suelo */
   projectiles: Projectile[]
   kunais: Kunai[]
+  /** Ecos de la alabarda en vuelo */
+  echoes: Echo[]
   strikes: Strike[]
   torches: Torch[]
   fires: Fire[]
@@ -319,6 +321,7 @@ function createPlayer(seed: PlayerSeed, x: number, y: number, width: number, hei
     target: null,
     projectiles: [],
     kunais: [],
+    echoes: [],
     strikes: [],
     torches: [],
     fires: [],
@@ -546,33 +549,83 @@ function fire(game: Game, p: Player, weapon: Weapon, bonus: Bonus): boolean {
   if (weapon.id === 'kunai') return fireKunai(game, p, weapon, bonus)
   if (weapon.id === 'sigilo') return castSigil(game, p, weapon, bonus)
   if (weapon.id === 'antorcha') return throwTorch(game, p, weapon, bonus)
+  if (weapon.id === 'alabarda') return swingHalberd(game, p, weapon, bonus)
   const stats = slashStats(weapon.level)
   weapon.cooldown += stats.interval * bonus.cooldown
   weapon.firedAt = game.clock
   // Un golpe al frente; con el Lente partido, un golpe más por nivel en cadena rápida, alternando atrás y adelante
   for (let i = 0; i <= bonus.extra; i++) {
-    weapon.swings.push({ at: game.clock + i * SWING_DELAY, facing: i % 2 === 0 ? p.facing : (-p.facing as 1 | -1), damage: stats.damage * bonus.damage, done: false })
+    weapon.swings.push({ at: game.clock + i * SWING_DELAY, facing: i % 2 === 0 ? p.facing : (-p.facing as 1 | -1), damage: stats.damage * bonus.damage, size: bonus.size, done: false })
   }
   return true
 }
 
-/** Da los golpes de espada que ya les toca y descarta los que terminaron de dibujarse. */
+/** Alabarda: un barrido hacia donde mira el jugador; el eco sale al terminar (ver `updateSwings`). */
+function swingHalberd(game: Game, p: Player, weapon: Weapon, bonus: Bonus): boolean {
+  const stats = alabardaStats(weapon.level)
+  weapon.cooldown += stats.interval * bonus.cooldown
+  weapon.firedAt = game.clock
+  const angle = Math.atan2(p.dirY, p.dirX)
+  weapon.swings.push({
+    at: game.clock,
+    facing: Math.cos(angle) < 0 ? -1 : 1,
+    angle,
+    damage: stats.damage * bonus.damage,
+    size: bonus.size,
+    echo: { count: 1 + bonus.extra, speed: ALABARDA.echoSpeed * bonus.shot, range: stats.range },
+    done: false,
+  })
+  return true
+}
+
+/** Da los golpes de espada y alabarda que ya les toca, suelta los ecos de la alabarda y descarta los que terminaron de dibujarse. */
 function updateSwings(game: Game, p: Player): void {
   for (const weapon of p.weapons) {
-    if (weapon.id !== 'tajo') continue
+    if (weapon.id !== 'tajo' && weapon.id !== 'alabarda') continue
+    const id = weapon.id
     for (const swing of weapon.swings) {
-      if (swing.done || game.clock < swing.at) continue
-      swing.done = true
-      sound(p, 'espada')
-      const x = p.x + SLASH.originX * swing.facing
-      const y = p.y + SLASH.originY
-      for (const enemy of game.enemies) {
-        if (slashHits((enemy.x - x) * swing.facing, enemy.y - y, ENEMY_RADIUS)) hurt(game, p, enemy, swing.damage, enemy.x - p.x, enemy.y - p.y, KNOCKBACK.tajo, 'tajo')
+      if (game.clock < swing.at) continue
+      if (!swing.done) {
+        swing.done = true
+        sound(p, 'espada')
+        for (const enemy of game.enemies) {
+          if (swingHits(swing, p.x, p.y, enemy.x, enemy.y, ENEMY_RADIUS)) hurt(game, p, enemy, swing.damage, enemy.x - p.x, enemy.y - p.y, KNOCKBACK[id], id)
+        }
+        reap(game, p)
       }
-      reap(game, p)
+      if (swing.echo && !swing.echoed && game.clock >= swing.at + ALABARDA.swingTime * 0.7) {
+        swing.echoed = true
+        const { count, speed, range } = swing.echo
+        const base = swing.angle ?? 0
+        for (let i = 0; i < count; i++) {
+          const angle = base + (i - (count - 1) / 2) * ALABARDA.echoSpread
+          const start = ALABARDA.echoStart * swing.size
+          p.echoes.push({ x: p.x + Math.cos(angle) * start, y: p.y + ALABARDA.originY + Math.sin(angle) * start, angle, speed, damage: swing.damage, size: swing.size, left: range, range, hit: [] })
+        }
+      }
     }
-    weapon.swings = weapon.swings.filter((swing) => !swing.done || game.clock - swing.at < SLASH.time)
+    const time = id === 'tajo' ? SLASH.time : ALABARDA.time
+    weapon.swings = weapon.swings.filter((swing) => !swing.done || game.clock - swing.at < time)
   }
+}
+
+/** Mueve los ecos de la alabarda: pegan una vez a cada enemigo que cruzan y se apagan al llegar a su alcance. */
+function updateEchoes(game: Game, p: Player, dt: number): void {
+  let kept = 0
+  for (const echo of p.echoes) {
+    const move = Math.min(echo.left, echo.speed * dt)
+    echo.x += Math.cos(echo.angle) * move
+    echo.y += Math.sin(echo.angle) * move
+    echo.left -= move
+    for (const enemy of game.enemies) {
+      if (echo.hit.includes(enemy) || !echoHits(echo, enemy.x - echo.x, enemy.y - echo.y, ENEMY_RADIUS)) continue
+      echo.hit.push(enemy)
+      hurt(game, p, enemy, echo.damage, Math.cos(echo.angle), Math.sin(echo.angle), KNOCKBACK.alabarda / 2, 'alabarda')
+    }
+    if (echo.left > 0) p.echoes[kept++] = echo
+  }
+  p.echoes.length = kept
+  reap(game, p)
 }
 
 /** El suelo se santifica bajo el jugador, haya o no enemigos. */
@@ -643,9 +696,7 @@ function incomingDamage(game: Game, p: Player): Map<Enemy, number> {
   for (const weapon of p.weapons) {
     for (const swing of weapon.swings) {
       if (swing.done) continue
-      const x = p.x + SLASH.originX * swing.facing
-      const y = p.y + SLASH.originY
-      for (const enemy of game.enemies) if (slashHits((enemy.x - x) * swing.facing, enemy.y - y, ENEMY_RADIUS - PREDICT_SLACK)) add(enemy, swing.damage)
+      for (const enemy of game.enemies) if (swingHits(swing, p.x, p.y, enemy.x, enemy.y, ENEMY_RADIUS - PREDICT_SLACK)) add(enemy, swing.damage)
     }
   }
   for (const { sigil } of p.weapons) {
@@ -1162,6 +1213,7 @@ export function step(game: Game, dt: number): void {
     updateSigils(game, p)
     launchKunais(game, p)
     updateKunais(game, p, dt)
+    updateEchoes(game, p, dt)
     moveProjectiles(game, p, dt)
     updateStrikes(game, p)
     updateTorches(game, p)

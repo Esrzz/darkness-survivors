@@ -16,10 +16,11 @@ const r2 = (n: number) => Math.round(n * 100) / 100
 /** -Infinity no viaja en JSON */
 const time = (n: number) => (Number.isFinite(n) ? r2(n) : -1e9)
 
-type PlayerSnap = Omit<Player, 'input' | 'remote' | 'target' | 'sounds' | 'crit' | 'weapons' | 'projectiles' | 'kunais'> & {
+type PlayerSnap = Omit<Player, 'input' | 'remote' | 'target' | 'sounds' | 'crit' | 'weapons' | 'projectiles' | 'kunais' | 'echoes'> & {
   weapons: { id: Player['weapons'][number]['id']; level: number; firedAt: number; swings: Player['weapons'][number]['swings']; sigil: Player['weapons'][number]['sigil'] }[]
   projectiles: { x: number; y: number; vx: number; vy: number; angle: number; damage: number }[]
   kunais: { x: number; y: number; angle: number; speed: number; damage: number; phase: 'out' | 'back'; left: number }[]
+  echoes: { x: number; y: number; angle: number; speed: number; damage: number; size: number; left: number; range: number }[]
 }
 
 export interface Snapshot {
@@ -77,6 +78,7 @@ function snapPlayer(p: Player): PlayerSnap {
     weapons: p.weapons.map((w) => ({ id: w.id, level: w.level, firedAt: time(w.firedAt), swings: w.swings, sigil: w.sigil })),
     projectiles: p.projectiles.map((d) => ({ x: r1(d.x), y: r1(d.y), vx: r1(d.vx), vy: r1(d.vy), angle: r2(d.angle), damage: d.damage })),
     kunais: p.kunais.map((k) => ({ x: r1(k.x), y: r1(k.y), angle: r2(k.angle), speed: k.speed, damage: k.damage, phase: k.phase, left: r1(k.left) })),
+    echoes: p.echoes.map((e) => ({ x: r1(e.x), y: r1(e.y), angle: r2(e.angle), speed: e.speed, damage: e.damage, size: r2(e.size), left: r1(e.left), range: e.range })),
     strikes: p.strikes,
     torches: p.torches,
     fires: p.fires,
@@ -145,6 +147,7 @@ export function applySnapshot(game: Game, snap: Snapshot, myId: string): { x: nu
       weapons: s.weapons.map((w) => ({ ...w, cooldown: 0, queue: [] })),
       projectiles: s.projectiles.map((d) => ({ ...d, hit: [] })),
       kunais: s.kunais.map((k) => ({ ...k, hit: [] })),
+      echoes: s.echoes.map((e) => ({ ...e, hit: [] })),
     }
     if (s.id === myId && mine) {
       hostMe = { x: s.x, y: s.y }
@@ -244,6 +247,7 @@ export class Smoother {
       const own = p === me
       for (const d of p.projectiles) this.base.set(d, own ? { x: d.x + shiftX, y: d.y + shiftY } : { x: d.x, y: d.y })
       for (const k of p.kunais) this.base.set(k, own ? { x: k.x + shiftX, y: k.y + shiftY } : { x: k.x, y: k.y })
+      for (const e of p.echoes) this.base.set(e, own ? { x: e.x + shiftX, y: e.y + shiftY } : { x: e.x, y: e.y })
       if (own) {
         for (const t of p.torches) {
           t.fromX += shiftX
@@ -343,6 +347,13 @@ export class Smoother {
         if (!o) continue
         k.x = o.x + Math.cos(k.angle) * k.speed * t
         k.y = o.y + Math.sin(k.angle) * k.speed * t
+      }
+      for (const e of p.echoes) {
+        const o = this.base.get(e)
+        if (!o) continue
+        const move = Math.min(e.left, e.speed * t)
+        e.x = o.x + Math.cos(e.angle) * move
+        e.y = o.y + Math.sin(e.angle) * move
       }
     }
     followCamera(game, game.player)

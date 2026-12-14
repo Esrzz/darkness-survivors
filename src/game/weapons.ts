@@ -1,7 +1,7 @@
 // Armas del jugador. Cada una ataca sola cuando se cumple su tiempo de recarga; para agregar otra: su id acá, sus
 // datos, su golpe en `fire` y su dibujo en render.ts.
 
-export type WeaponId = 'tajo' | 'arco' | 'rayo' | 'kunai' | 'sigilo' | 'antorcha'
+export type WeaponId = 'tajo' | 'arco' | 'rayo' | 'kunai' | 'sigilo' | 'antorcha' | 'alabarda'
 
 export interface Weapon {
   id: WeaponId
@@ -10,7 +10,7 @@ export interface Weapon {
   cooldown: number
   /** Reloj del juego en el último ataque; -Infinity si todavía no atacó */
   firedAt: number
-  /** Golpes del tajo ya lanzados o en cadena que todavía no terminaron de dibujarse (solo el tajo los usa) */
+  /** Golpes del tajo o de la alabarda ya lanzados o en cadena que todavía no terminaron de dibujarse */
   swings: Swing[]
   /** Kunais esperando su turno para salir (solo el kunai los usa) */
   queue: QueuedKunai[]
@@ -24,6 +24,14 @@ export interface Swing {
   at: number
   facing: 1 | -1
   damage: number
+  /** Tamaño respecto del normal (el área: Biblia y lo que gana el personaje por nivel) */
+  size: number
+  /** Alabarda: hacia dónde golpea (radianes; el tajo solo va a la izquierda o a la derecha, según `facing`) */
+  angle?: number
+  /** Alabarda: los ecos que salen al terminar el barrido */
+  echo?: { count: number; speed: number; range: number }
+  /** Alabarda: los ecos ya salieron */
+  echoed?: boolean
   /** Ya dañó a los enemigos (sigue dibujándose hasta terminar el barrido) */
   done: boolean
 }
@@ -293,6 +301,69 @@ export function fireHits(dx: number, dy: number, radius: number, r: number): boo
   return Math.hypot(dx / (radius + r), dy / (radius * ANTORCHA.squash + r)) <= 1
 }
 
+/**
+ * Alabarda: barre un abanico hacia donde mira el jugador (en cualquier dirección, no solo a los costados) y, al terminar el
+ * barrido, suelta un eco: una media luna que sigue de largo unos metros y pega a todo lo que cruza. La afectan el daño, la
+ * espera entre ataques y el área (el barrido y el eco); la velocidad y la cantidad de proyectiles, solo al eco.
+ */
+export const ALABARDA = {
+  interval: 1.8,
+  minInterval: 0.8,
+  damage: 2,
+  /** Lo que dura el barrido en pantalla (el halo se queda un poco más) y lo que tarda en barrer */
+  time: 0.36,
+  swingTime: 0.22,
+  /** Centro del abanico respecto del jugador, en vertical */
+  originY: -6,
+  radius: 96,
+  /** Grados a cada lado de hacia donde mira */
+  from: -70,
+  to: 70,
+  /** Eco: velocidad (px/s), hasta dónde llega desde donde sale, dónde sale (desde el jugador) y su forma */
+  echoSpeed: 430,
+  echoRange: 230,
+  echoStart: 70,
+  /** Medio ancho de la media luna y su grosor (para medir a quién alcanza) */
+  echoWidth: 62,
+  echoDepth: 18,
+  /** Separación entre ecos cuando salen varios (radianes) */
+  echoSpread: 0.42,
+}
+
+/** Lo que mejora la alabarda por nivel: ataca más seguido, pega 1 más cada 2 niveles y, cada 3, el eco llega un 15 % más lejos. */
+export function alabardaStats(level: number): { interval: number; damage: number; range: number } {
+  const n = Math.max(0, level - 1)
+  return {
+    interval: Math.max(ALABARDA.minInterval, ALABARDA.interval * 0.93 ** n),
+    damage: ALABARDA.damage + Math.floor(n / 2),
+    range: ALABARDA.echoRange * (1 + 0.15 * Math.floor(n / 3)),
+  }
+}
+
+/** Un eco de la alabarda en vuelo */
+export interface Echo {
+  x: number
+  y: number
+  angle: number
+  speed: number
+  damage: number
+  size: number
+  /** Píxeles que le quedan por recorrer, y los que recorre en total */
+  left: number
+  range: number
+  /** Enemigos ya golpeados */
+  hit: object[]
+}
+
+/** ¿El eco alcanza un círculo de radio `r`? `dx`/`dy` se miden desde el eco. */
+export function echoHits(echo: Echo, dx: number, dy: number, r: number): boolean {
+  const c = Math.cos(echo.angle)
+  const s = Math.sin(echo.angle)
+  const forward = dx * c + dy * s
+  const side = -dx * s + dy * c
+  return Math.abs(forward) <= ALABARDA.echoDepth + r && Math.abs(side) <= ALABARDA.echoWidth * echo.size + r
+}
+
 /** Destello al mejorar un arma: lo que dura en pantalla, en segundos de juego */
 export const LEVEL_FLASH_TIME = 0.9
 
@@ -314,16 +385,34 @@ export const KNOCKBACK: Record<WeaponId, number> = {
   sigilo: 4,
   /** Solo el estallido al caer empuja; el fuego del suelo no */
   antorcha: 18,
+  alabarda: 26,
 }
 
 export const createWeapon = (id: WeaponId): Weapon => ({ id, level: 1, cooldown: 0, firedAt: -Infinity, swings: [], queue: [], sigil: null })
 
-/** ¿El tajo alcanza un círculo de radio `r`? `forward` y `down` se miden desde el centro del abanico. */
-export function slashHits(forward: number, down: number, r: number): boolean {
+/** ¿Un abanico de radio `radius`, de `from` a `to` grados, alcanza un círculo de radio `r`? `forward` y `down` se miden desde su centro. */
+function fanHits(forward: number, down: number, r: number, radius: number, from: number, to: number): boolean {
   const distance = Math.hypot(forward, down)
   if (distance <= r) return true
-  if (distance > SLASH.radius + r) return false
+  if (distance > radius + r) return false
   const angle = (Math.atan2(down, forward) * 180) / Math.PI
   const slack = (Math.asin(r / distance) * 180) / Math.PI
-  return angle >= SLASH.from - slack && angle <= SLASH.to + slack
+  return angle >= from - slack && angle <= to + slack
+}
+
+/** ¿El tajo alcanza un círculo de radio `r`? `forward` y `down` se miden desde el centro del abanico; `size`, el área. */
+export function slashHits(forward: number, down: number, r: number, size = 1): boolean {
+  return fanHits(forward, down, r, SLASH.radius * size, SLASH.from, SLASH.to)
+}
+
+/** ¿El golpe (tajo o alabarda) de un jugador en (`px`, `py`) alcanza un círculo de radio `r` en (`x`, `y`)? */
+export function swingHits(swing: Swing, px: number, py: number, x: number, y: number, r: number): boolean {
+  if (swing.angle === undefined) {
+    return slashHits((x - (px + SLASH.originX * swing.facing)) * swing.facing, y - (py + SLASH.originY), r, swing.size)
+  }
+  const dx = x - px
+  const dy = y - (py + ALABARDA.originY)
+  const c = Math.cos(swing.angle)
+  const s = Math.sin(swing.angle)
+  return fanHits(dx * c + dy * s, -dx * s + dy * c, r, ALABARDA.radius * swing.size, ALABARDA.from, ALABARDA.to)
 }
