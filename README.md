@@ -6,7 +6,8 @@ que va creciendo de a poco (primero con armas). Viene de _Into the darkness_, de
 ## Estado
 - Pantalla de acceso (`LoginScreen`): **Iniciar sesión con Discord** (la sesión del Worker de Gaming Zone) o nombre de
   perfil + contraseña. Si la cuenta de Discord no tiene contraseña, se pide crearla (`PasswordModal`); se cambia desde
-  Configuración → Cuenta.
+  Configuración → Cuenta. **Entrar como invitado** (para probar en varios dispositivos): sin Discord ni token,
+  nombre «Invitado NNNN»; cada entrada arranca de cero y al cerrar sesión se borra lo que guardó.
 - Fondo animado (`AuroraBackground`: aurora + catedral) y pantalla inicial con el botón Jugar y un «Invitar amigo» que abre la sala para jugar en red (`StartScreen`).
 - Configuración (`SettingsModal`, la tuerca del encabezado), rescatada de _Into the darkness_: Video, Jugabilidad (zoom,
   sonido, tamaño de la interfaz), Atajos (movimiento), Cuenta (contraseña) y Otros. Se guarda en este navegador

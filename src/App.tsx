@@ -9,7 +9,18 @@ import PasswordModal from './components/PasswordModal'
 import SettingsModal from './components/SettingsModal'
 import RoomModal, { type NetSession } from './components/RoomModal'
 import StartScreen from './components/StartScreen'
-import { checkSession, consumeLoginFragment, LOGIN_ERRORS, readToken, sessionFromToken, storeToken } from './lib/auth'
+import {
+  checkSession,
+  consumeLoginFragment,
+  endGuest,
+  LOGIN_ERRORS,
+  readGuest,
+  readToken,
+  sessionFromToken,
+  startGuest,
+  storeToken,
+  type Session,
+} from './lib/auth'
 import { defaultColorOf } from './game/sprite'
 import { DEFAULT_CHARACTER, readCharacter, storeCharacter } from './lib/character'
 import { readColor, storeColor } from './lib/color'
@@ -21,7 +32,9 @@ import { playMusic } from './lib/audio'
 export default function App() {
   const [token, setToken] = useState<string | null>(() => readToken())
   const [loginError, setLoginError] = useState<string | null>(null)
-  const session = sessionFromToken(token)
+  // Invitado: sin token, para probar desde varios dispositivos sin Discord
+  const [guest, setGuest] = useState<Session | null>(() => (readToken() ? null : readGuest()))
+  const session = sessionFromToken(token) ?? guest
   const { members } = useMembers()
   const [playing, setPlaying] = useState(false)
   const [characterSelectOpen, setCharacterSelectOpen] = useState(false)
@@ -96,6 +109,8 @@ export default function App() {
   const logout = () => {
     storeToken(null)
     setToken(null)
+    if (guest) endGuest(guest)
+    setGuest(null)
     setPwModal(null)
     setSettingsOpen(false)
     setHudEditing(false)
@@ -110,11 +125,16 @@ export default function App() {
     setLoginError(null)
   }
 
+  const enterAsGuest = () => {
+    setGuest(startGuest())
+    setLoginError(null)
+  }
+
   return (
     <>
       <AuroraBackground />
       {!session ? (
-        <LoginScreen members={members} error={loginError} onToken={takeToken} />
+        <LoginScreen members={members} error={loginError} onToken={takeToken} onGuest={enterAsGuest} />
       ) : (
         <>
           {!playing && <Header name={name} avatar={member?.avatar ?? null} onLogout={logout} onSettings={() => setSettingsOpen(true)} />}
@@ -150,10 +170,14 @@ export default function App() {
                     }
                   : undefined
               }
-              onPassword={() => {
-                setSettingsOpen(false)
-                setPwModal('change')
-              }}
+              onPassword={
+                token
+                  ? () => {
+                      setSettingsOpen(false)
+                      setPwModal('change')
+                    }
+                  : undefined
+              }
             />
           )}
           {roomOpen && !playing && (

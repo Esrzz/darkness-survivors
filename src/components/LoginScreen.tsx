@@ -10,10 +10,12 @@ interface Props {
   error: string | null
   /** El Worker devolvió una sesión (nombre + contraseña de perfil) */
   onToken: (token: string) => void
+  /** Entrar sin cuenta (para pruebas en varios dispositivos) */
+  onGuest: () => void
 }
 
 /** Entrada: Discord (la sesión de Gaming Zone) o el nombre de un perfil con su contraseña. */
-export default function LoginScreen({ members, error, onToken }: Props) {
+export default function LoginScreen({ members, error, onToken, onGuest }: Props) {
   const [name, setName] = useState('')
   const [pw, setPw] = useState('')
   const [busy, setBusy] = useState(false)
@@ -91,6 +93,8 @@ export default function LoginScreen({ members, error, onToken }: Props) {
         <button className="btn" type="submit" disabled={busy || !validName(name) || !pw}>
           {busy ? 'Comprobando…' : 'Entrar'}
         </button>
+        <div className="or"><span>o sin cuenta</span></div>
+        <button className="btn" type="button" onClick={onGuest}>Entrar como invitado</button>
       </form>
     </main>
   )

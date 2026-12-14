@@ -71,3 +71,39 @@ export const LOGIN_ERRORS: Record<string, string> = {
   state: 'El inicio de sesión se interrumpió. Probá de nuevo.',
   exchange: 'Discord no respondió bien. Probá de nuevo.',
 }
+
+/**
+ * Invitado: entra sin Discord para probar desde varios dispositivos. No tiene token (no usa nada de Gaming Zone);
+ * cada entrada es un invitado nuevo, así que arranca sin progreso. Dura en este navegador hasta cerrar sesión.
+ */
+const GUEST_KEY = 'ds-guest'
+
+export function readGuest(): Session | null {
+  try {
+    const g = JSON.parse(localStorage.getItem(GUEST_KEY) ?? 'null') as Session | null
+    return g && typeof g.id === 'string' && typeof g.name === 'string' ? g : null
+  } catch {
+    return null
+  }
+}
+
+export function startGuest(): Session {
+  const n = String(Math.floor(1000 + Math.random() * 9000))
+  const guest = { id: `guest-${crypto.randomUUID()}`, name: `Invitado ${n}` }
+  try {
+    localStorage.setItem(GUEST_KEY, JSON.stringify(guest))
+  } catch {
+    /* sin almacenamiento: dura hasta cerrar la pestaña */
+  }
+  return guest
+}
+
+/** Cierra la sesión del invitado y borra lo que guardó (progreso, personaje, color). */
+export function endGuest(guest: Session) {
+  try {
+    localStorage.removeItem(GUEST_KEY)
+    for (const k of Object.keys(localStorage)) if (k.includes(guest.id)) localStorage.removeItem(k)
+  } catch {
+    /* nada que borrar */
+  }
+}
