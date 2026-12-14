@@ -12,12 +12,15 @@ export interface Ground {
   dpr: number
   /** El mosaico y los adornos ya escalados; null mientras cargan las imágenes */
   scaledTile: HTMLCanvasElement | null
-  scaledDecorations: HTMLCanvasElement[] | null
+  /** Cada adorno ya escalado: derecho y espejado (si el mapa espeja) */
+  scaledDecorations: { normal: HTMLCanvasElement; mirrored: HTMLCanvasElement | null }[] | null
+  /** Con `noRepeat`: el orden mezclado de los adornos en la grilla (ver `drawGround`) */
+  order: number[] | null
 }
 
 export function createGround(look: MapLook, dpr: number): Ground {
   const image = (src: string) => Object.assign(new Image(), { src })
-  return { look, tile: image(look.ground), atlas: image(look.atlas), dpr, scaledTile: null, scaledDecorations: null }
+  return { look, tile: image(look.ground), atlas: image(look.atlas), dpr, scaledTile: null, scaledDecorations: null, order: null }
 }
 
 function scaled(source: CanvasImageSource, sx: number, sy: number, sw: number, sh: number, width: number, height: number): HTMLCanvasElement {
@@ -27,6 +30,23 @@ function scaled(source: CanvasImageSource, sx: number, sy: number, sw: number, s
   const ctx = canvas.getContext('2d')!
   ctx.imageSmoothingQuality = 'high'
   ctx.drawImage(source, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height)
+  return canvas
+}
+
+/** Los índices de 0 a n−1 mezclados, siempre igual (para que los parecidos no queden juntos en la grilla) */
+function shuffledOrder(n: number): number[] {
+  return Array.from({ length: n }, (_, k) => k).sort((a, b) => hash(a, 7, 11) - hash(b, 7, 11))
+}
+
+/** Copia espejada de izquierda a derecha */
+function mirrorOf(source: HTMLCanvasElement): HTMLCanvasElement {
+  const canvas = document.createElement('canvas')
+  canvas.width = source.width
+  canvas.height = source.height
+  const ctx = canvas.getContext('2d')!
+  ctx.translate(canvas.width, 0)
+  ctx.scale(-1, 1)
+  ctx.drawImage(source, 0, 0)
   return canvas
 }
 
@@ -56,7 +76,10 @@ export function drawGround(ctx: CanvasRenderingContext2D, ground: Ground, x: num
     ctx.fillRect(x, y, width, height)
   }
   if (!ground.scaledDecorations && atlas.complete && atlas.naturalWidth) {
-    ground.scaledDecorations = look.decorations.map(({ source: [sx, sy, sw, sh] }) => scaled(atlas, sx, sy, sw, sh, sw * look.scale * dpr, sh * look.scale * dpr))
+    ground.scaledDecorations = look.decorations.map(({ source: [sx, sy, sw, sh], size = 1 }) => {
+      const normal = scaled(atlas, sx, sy, sw, sh, sw * look.scale * size * dpr, sh * look.scale * size * dpr)
+      return { normal, mirrored: look.mirror ? mirrorOf(normal) : null }
+    })
   }
   const sprites = ground.scaledDecorations
   if (!sprites) {
@@ -66,13 +89,31 @@ export function drawGround(ctx: CanvasRenderingContext2D, ground: Ground, x: num
 
   const { cell, density, decorations } = look
   const total = decorations.reduce((sum, item) => sum + item.weight, 0)
+  /** Adorno de la celda según el azar `salt` (por peso); -1 si la celda queda vacía */
+  const pickWith = (i: number, j: number, salt: number) => {
+    let pick = hash(i, j, salt) * total
+    return Math.max(0, decorations.findIndex((candidate) => (pick -= candidate.weight) < 0))
+  }
+    /**
+   * Con `noRepeat` no se tira al azar cuál toca: se reparten en una grilla fija, (i + paso·j) en el orden mezclado de la
+   * lista, así cada dibujo vuelve a aparecer recién a unas cuatro celdas (casi una pantalla). Todos salen lo mismo (los
+   * pesos no cuentan); qué celdas tienen adorno y dónde va dentro de la celda sigue siendo al azar.
+   */
+  const choose = (i: number, j: number): number => {
+    if (hash(i, j, 1) >= density) return -1
+    if (!look.noRepeat) return pickWith(i, j, 2)
+    const order = (ground.order ??= shuffledOrder(decorations.length))
+    const n = order.length
+    const step = Math.max(1, Math.round(Math.sqrt(n)))
+    return order[(((i + step * j) % n) + n) % n]
+  }
   // Una celda de más a cada lado: un adorno puede asomar desde la de al lado
   for (let i = Math.floor(x / cell) - 1; i <= Math.floor((x + width) / cell) + 1; i++) {
     for (let j = Math.floor(y / cell) - 1; j <= Math.floor((y + height) / cell) + 1; j++) {
-      if (hash(i, j, 1) >= density) continue
-      let pick = hash(i, j, 2) * total
-      const index = Math.max(0, decorations.findIndex((candidate) => (pick -= candidate.weight) < 0))
-      const sprite = sprites[index]
+      const index = choose(i, j)
+      if (index < 0) continue
+      const { normal, mirrored } = sprites[index]
+      const sprite = mirrored && hash(i, j, 9) < 0.5 ? mirrored : normal
       const w = sprite.width / dpr
       const h = sprite.height / dpr
       // En píxeles de pantalla enteros, para que se copie sin suavizado

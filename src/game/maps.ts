@@ -6,6 +6,8 @@ export interface Decoration {
   source: readonly [number, number, number, number]
   /** Cuánto aparece comparado con los demás */
   weight: number
+  /** Tamaño respecto del resto de los adornos del mapa (1 si no se pone) */
+  size?: number
 }
 
 export interface MapLook {
@@ -22,6 +24,10 @@ export interface MapLook {
   cell: number
   /** …con esta probabilidad (0 a 1) */
   density: number
+  /** Evitar que un adorno se repita en las celdas de al lado */
+  noRepeat?: boolean
+  /** La mitad de los adornos se dibuja espejada (de izquierda a derecha) */
+  mirror?: boolean
 }
 
 export const MAPS = {
@@ -65,12 +71,14 @@ export const MAPS = {
     scale: 0.36,
     cell: 230,
     density: 0.4,
+    noRepeat: true,
+    mirror: true,
     decorations: [
       { source: [0, 0, 168, 172], weight: 3 }, // Lápida
       { source: [170, 0, 147, 191], weight: 3 }, // Cruz
       { source: [319, 0, 207, 156], weight: 1 }, // Sarcófago
       { source: [528, 0, 199, 162], weight: 2 }, // Lápida caída
-      { source: [729, 0, 185, 128], weight: 2 }, // Cráneo
+      { source: [729, 0, 185, 128], weight: 2, size: 0.6 }, // Cráneo
       { source: [916, 0, 221, 143], weight: 1.2 }, // Esqueleto
       { source: [1139, 0, 212, 133], weight: 1.5 }, // Pila de huesos
       { source: [1353, 0, 163, 163], weight: 1 }, // Mano que sale de la tierra
