@@ -5,7 +5,7 @@ import { growthAt, statsOf } from './characters'
 import { MAP_RULES, type MapId } from './maps'
 import type { SoundId } from '../lib/audio'
 import { sound } from './sound'
-import { ANTORCHA, antorchaStats, fireHits, type Fire, type Torch, createWeapon, KNOCKBACK, ARCO, arcoStats, KUNAI, kunaiStats, LEVEL_FLASH_TIME, RAYO_DELAY, RAYO_TIME, rayoStats, sigilHits, SIGILO, sigiloStats, SLASH, slashStats, swingHits, ALABARDA, alabardaStats, echoHits, type Echo, eraseDelay, LUNA, pentagramaStats, SWING_DELAY, type Kunai, type LevelFlash, type Strike, type Weapon, type WeaponId } from './weapons'
+import { ANTORCHA, antorchaStats, fireHits, type Fire, type Torch, createWeapon, KNOCKBACK, ARCO, arcoStats, KUNAI, kunaiStats, LEVEL_FLASH_TIME, RAYO_DELAY, RAYO_TIME, rayoStats, sigilHits, SIGILO, sigiloStats, SLASH, slashStats, swingHits, ALABARDA, alabardaStats, echoHits, type Echo, eraseDelay, LUNA, pentagramaStats, SWING_DELAY, type Kunai, type LevelFlash, type Sigil, type Strike, type Weapon, type WeaponId } from './weapons'
 
 /** Velocidad base del jugador (la pasiva Botas la multiplica) */
 export const PLAYER_SPEED = 230
@@ -110,6 +110,10 @@ export const xpForNext = (level: number) => 3 + 2 * level
 
 /** Empujón: la velocidad del retroceso se apaga a este ritmo (por segundo); el recorrido total es fuerza / ritmo */
 const KNOCK_DECAY = 12
+/** Velocidad mínima (px/s) con que el sigilo echa hacia afuera a quien lo toca, entre golpe y golpe */
+const SIGIL_REPEL = 260
+/** Cuándo golpeó el sigilo a cada enemigo por última vez (por sigilo lanzado; no viaja en red) */
+const sigilHitAt = new WeakMap<Sigil, WeakMap<Enemy, number>>()
 /** Lo que dura el destello rojo al recibir un golpe: el jugador lo nota bien, los enemigos (que reciben muchos) apenas */
 export const PLAYER_HURT_TIME = 0.28
 export const ENEMY_HURT_TIME = 0.1
@@ -775,11 +779,34 @@ function updateSigils(game: Game, p: Player): void {
     if (sigil.ticks * SIGILO.tick < SIGILO.duration && age >= sigil.ticks * SIGILO.tick) {
       sigil.ticks++
       if (sigil.ticks > 1) sound(p, 'sigilo-pulso')
-      for (const enemy of game.enemies) {
-        if (sigilHits(enemy.x - p.x, enemy.y - p.y, sigil.radius, ENEMY_RADIUS)) hurt(game, p, enemy, sigil.damage, enemy.x - p.x, enemy.y - p.y - SIGILO.offsetY, KNOCKBACK.sigilo, 'sigilo')
-      }
-      reap(game, p)
     }
+    // Apenas un enemigo toca el círculo (con cualquier parte del cuerpo) recibe el golpe y el empuje, y otra vez cada
+    // `tick` mientras siga tocándolo; entre golpes lo sigue echando hacia afuera, así no se queda adentro.
+    let hits = sigilHitAt.get(sigil)
+    if (!hits) sigilHitAt.set(sigil, (hits = new WeakMap()))
+    const repel = SIGIL_REPEL * p.mods.knock
+    let killed = false
+    for (const enemy of game.enemies) {
+      if (enemy.hp <= 0) continue
+      const dx = enemy.x - p.x
+      const dy = enemy.y - p.y - SIGILO.offsetY
+      if (!sigilHits(enemy.x - p.x, enemy.y - p.y, sigil.radius, ENEMY_RADIUS)) continue
+      const last = hits.get(enemy)
+      if (last === undefined || game.clock - last >= SIGILO.tick) {
+        hits.set(enemy, game.clock)
+        hurt(game, p, enemy, sigil.damage, dx, dy, KNOCKBACK.sigilo, 'sigilo')
+        killed = true
+      }
+      const length = Math.hypot(dx, dy) || 1
+      const ux = dx / length
+      const uy = dy / length
+      const outward = enemy.kx * ux + enemy.ky * uy
+      if (outward < repel) {
+        enemy.kx += (repel - outward) * ux
+        enemy.ky += (repel - outward) * uy
+      }
+    }
+    if (killed) reap(game, p)
     if (age >= SIGILO.duration) weapon.sigil = null
   }
 }
@@ -829,9 +856,13 @@ function incomingDamage(game: Game, p: Player): Map<Enemy, number> {
     }
   }
   for (const { sigil } of p.weapons) {
-    // Solo el golpe que está por caer
-    if (!sigil || sigil.ticks * SIGILO.tick >= SIGILO.duration || sigil.at + sigil.ticks * SIGILO.tick - game.clock > 0.25) continue
-    for (const enemy of game.enemies) if (sigilHits(enemy.x - p.x, enemy.y - p.y, sigil.radius, ENEMY_RADIUS - PREDICT_SLACK)) add(enemy, sigil.damage)
+    // Solo a quien lo toca y ya puede recibir otro golpe
+    if (!sigil || game.clock - sigil.at >= SIGILO.duration) continue
+    const hits = sigilHitAt.get(sigil)
+    for (const enemy of game.enemies) {
+      const last = hits?.get(enemy)
+      if ((last === undefined || game.clock - last >= SIGILO.tick - 0.25) && sigilHits(enemy.x - p.x, enemy.y - p.y, sigil.radius, ENEMY_RADIUS - PREDICT_SLACK)) add(enemy, sigil.damage)
+    }
   }
   for (const s of p.strikes) {
     if (s.hit) continue

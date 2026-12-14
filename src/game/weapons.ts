@@ -124,12 +124,16 @@ export interface Sigil {
   at: number
   damage: number
   radius: number
-  /** Golpes ya dados */
+  /** Pulsos ya dados (cada `SIGILO.tick`, el sonido; cada enemigo recibe daño al tocarlo y otra vez cada `tick`) */
   ticks: number
 }
 
 /** De la posición de un enemigo (el centro de su cuerpo) a sus pies, en vertical */
 export const ENEMY_FEET = 28
+/** La cabeza de los enemigos queda unos 46 px sobre su centro de colisión (se dibujan de ~60 × 80 px) */
+export const ENEMY_HEAD = 46
+/** Lo que el dibujo de un enemigo es más ancho, a cada lado, que su radio de colisión */
+export const ENEMY_BODY_EXTRA = 8
 
 /**
  * ¿El círculo de radio `radius` alcanza a un enemigo de radio `r`? `dx`/`dy` se miden desde el jugador hasta el enemigo.
@@ -137,7 +141,15 @@ export const ENEMY_FEET = 28
  * aunque lo pisaran, y los de abajo sí aunque estuvieran afuera), con un margen del ancho de su pisada.
  */
 export function sigilHits(dx: number, dy: number, radius: number, r: number): boolean {
-  return Math.hypot(dx / (radius + r * 0.6), (dy + ENEMY_FEET - SIGILO.offsetY) / (radius * SIGILO.squash + r * 0.4)) <= 1
+  // El cuerpo del enemigo (un rectángulo de `r` de medio ancho, de la cabeza a los pies) contra la elipse que se dibuja:
+  // basta que lo toque con cualquier parte. Se pasa a un espacio donde la elipse es un círculo de radio 1 y se mide al
+  // punto del rectángulo más cercano a su centro.
+  const rx = radius
+  const ry = radius * SIGILO.squash
+  const half = r + ENEMY_BODY_EXTRA
+  const cx = Math.max(dx - half, Math.min(0, dx + half)) / rx
+  const cy = Math.max(dy - ENEMY_HEAD - SIGILO.offsetY, Math.min(0, dy + ENEMY_FEET - SIGILO.offsetY)) / ry
+  return cx * cx + cy * cy <= 1
 }
 
 /** Segundos entre un golpe y el siguiente de la cadena */
@@ -417,7 +429,7 @@ export const KNOCKBACK: Record<WeaponId, number> = {
   tajo: 20,
   rayo: 14,
   kunai: 8,
-  sigilo: 16,
+  sigilo: 40,
   /** Solo el estallido al caer empuja; el fuego del suelo no */
   antorcha: 18,
   alabarda: 26,

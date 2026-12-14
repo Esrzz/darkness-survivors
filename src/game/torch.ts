@@ -19,6 +19,8 @@ const FADE_FRAMES = 3
 const LOOP_FPS = 10
 const FADE_TIME = 0.3
 const GUTTER = 2
+/** El fuego del suelo se dibuja algo transparente, para que se vea el mapa y los enemigos a través (la antorcha clavándose, entera) */
+const FIRE_ALPHA = 0.55
 
 /** Alto con que se dibuja la antorcha en vuelo */
 const TORCH_HEIGHT = 46
@@ -96,10 +98,11 @@ export function drawFires(ctx: CanvasRenderingContext2D, sheet: HTMLImageElement
       ctx.drawImage(canvas, index * (cell + GUTTER * 2) + GUTTER, 0, cell, cell, f.x - CENTER_X * scale, groundY - BASE_Y * scale, size, size)
     }
     // Fundido entre cuadros: el siguiente aparece en la primera mitad y el actual se va en la segunda (sin bajón de brillo)
-    ctx.globalAlpha = t < 0.5 ? 1 : 2 * (1 - t)
+    const alphaOf = (index: number) => (index < STUCK_FRAMES ? 1 : FIRE_ALPHA)
+    ctx.globalAlpha = (t < 0.5 ? 1 : 2 * (1 - t)) * alphaOf(frame)
     paint(frame)
     if (next !== frame) {
-      ctx.globalAlpha = Math.min(1, t * 2)
+      ctx.globalAlpha = Math.min(1, t * 2) * alphaOf(next)
       paint(next)
     }
     ctx.globalAlpha = 1
