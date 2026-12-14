@@ -822,7 +822,20 @@ const APPLE_SIZE = 30
 /** Lo que mide el dibujo de cada orbe respecto de su radio de golpe (el Sol y el Eclipse tienen rayos alrededor) */
 const ORB_ART: Record<OrbitalId, number> = { sol: 3.2, lunar: 3.1, eclipse: 3.2 }
 
-/** Sol, Luna y Eclipse girando alrededor del jugador: crecen al salir y se achican al terminar la vuelta */
+/** Transparencia de los orbes (se ve un poco el suelo y los enemigos a través) */
+const ORB_ALPHA = 0.82
+/** Estela de cada orbe: su color, cuánto de la órbita cubre detrás (radianes) y en cuántos tramos se apaga */
+const ORB_TRAIL: Record<OrbitalId, { color: string; length: number }> = {
+  sol: { color: '255, 176, 64', length: 0.9 },
+  lunar: { color: '190, 214, 255', length: 1.1 },
+  eclipse: { color: '255, 120, 40', length: 1 },
+}
+const TRAIL_STEPS = 14
+
+/**
+ * Sol, Luna y Eclipse girando alrededor del jugador: crecen al salir y se achican al terminar la vuelta. Cada uno deja
+ * detrás un haz finísimo de su color que se apaga a lo largo de la órbita, y gira sobre sí mismo (la Luna se mece).
+ */
 function drawOrbits(ctx: CanvasRenderingContext2D, game: Game, p: Player, sprites: Sprites) {
   for (const weapon of p.weapons) {
     const orbit = weapon.orbit
@@ -832,14 +845,40 @@ function drawOrbits(ctx: CanvasRenderingContext2D, game: Game, p: Player, sprite
     if (scale <= 0) continue
     const image = sprites.orbs[weapon.id]
     if (!image.complete || !image.naturalWidth) continue
-    const side = orbit.size * ORB_ART[weapon.id] * scale
-    const spin = age * ORBITALS[weapon.id].spin
+    const id = weapon.id
+    const side = orbit.size * ORB_ART[id] * scale
+    const cx = p.x
+    const cy = p.y + ORBIT_OFFSET_Y
+    const trail = ORB_TRAIL[id]
+    // La estela va hacia atrás del sentido de giro
+    const back = -Math.sign(orbit.speed) * trail.length
+    const turn = id === 'lunar' ? Math.sin(age * 2.2) * 0.25 : age * ORBITALS[id].spin
     for (let i = 0; i < orbit.count; i++) {
+      const head = age * orbit.speed + (i * Math.PI * 2) / orbit.count
+      // Haz: tramos de arco cada vez más finos y apagados
+      ctx.save()
+      ctx.globalCompositeOperation = 'lighter'
+      ctx.lineCap = 'round'
+      for (let k = 0; k < TRAIL_STEPS; k++) {
+        const t0 = k / TRAIL_STEPS
+        const t1 = (k + 1) / TRAIL_STEPS
+        const fade = 1 - t0
+        ctx.strokeStyle = `rgba(${trail.color}, ${0.55 * fade * fade * scale})`
+        ctx.lineWidth = (2.2 * fade + 0.4) * scale
+        ctx.beginPath()
+        const a0 = head + back * t0
+        const a1 = head + back * t1
+        ctx.arc(cx, cy, orbit.radius, Math.min(a0, a1), Math.max(a0, a1))
+        ctx.stroke()
+      }
+      ctx.restore()
+      // El orbe, un poco transparente
       const at = orbPosition(orbit, i, age)
       ctx.save()
+      ctx.globalAlpha = ORB_ALPHA
       ctx.imageSmoothingQuality = 'high'
-      ctx.translate(p.x + at.x, p.y + ORBIT_OFFSET_Y + at.y)
-      if (spin) ctx.rotate(spin)
+      ctx.translate(cx + at.x, cy + at.y)
+      if (turn) ctx.rotate(turn)
       ctx.drawImage(image, -side / 2, -side / 2, side, side)
       ctx.restore()
     }
