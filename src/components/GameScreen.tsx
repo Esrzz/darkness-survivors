@@ -14,6 +14,7 @@ import { applySnapshot, decodeSnapshot, encodeSnapshot, makeSnapshot, Smoother, 
 import type { NetSession } from './RoomModal'
 import GameSlots, { slotsOf, type Slots } from './GameSlots'
 import { playerStats } from '../game/stats'
+import PartyFrames, { partyKey, partyOf, type PartyMember } from './PartyFrames'
 
 interface Props {
   accountId: string
@@ -130,6 +131,8 @@ export default function GameScreen({ accountId, character, color, name, net, men
   const [over, setOver] = useState<string | false>(false)
   const [choices, setChoices] = useState<Choice[] | null>(null)
   const [slots, setSlots] = useState<Slots>({ weapons: [], passives: [] })
+  // Marcos del grupo (solo en red)
+  const [party, setParty] = useState<PartyMember[]>([])
   const menuRef = useRef(menuOpen)
   menuRef.current = menuOpen
   const onSettingsRef = useRef(onSettings)
@@ -184,6 +187,7 @@ export default function GameScreen({ accountId, character, color, name, net, men
     let shownXp = ''
     let shownLevel = 0
     let shownSlots = ''
+    let shownParty = ''
     let shownSeen = 0
     let shownNote: string | null = null
     let shownChoices: Choice[] | null = null
@@ -564,6 +568,15 @@ export default function GameScreen({ accountId, character, color, name, net, men
         shownSlots = slotKey
         setSlots(slotsOf(me))
       }
+      // Marcos del grupo: vida, nivel y caídos de cada jugador
+      if (net) {
+        const next = partyOf(game.players, me.id)
+        const key = partyKey(next)
+        if (key !== shownParty) {
+          shownParty = key
+          setParty(next)
+        }
+      }
       // Bestiario: cada enemigo nuevo que aparece se guarda en el progreso de la cuenta
       if (game.seen.size !== shownSeen) {
         shownSeen = game.seen.size
@@ -754,6 +767,7 @@ export default function GameScreen({ accountId, character, color, name, net, men
       {notice && <div className="game-notice" role="status">{notice}</div>}
       {netNote && <div className="game-net-note" role="status">{netNote}</div>}
       <GameSlots weapons={slots.weapons} passives={slots.passives} style={spot('armas')} />
+      {net && party.length > 0 && <PartyFrames party={party} meId={accountId} style={spot('grupo')} />}
       {editingHud && (
         <HudEditor
           field={fieldRef.current}

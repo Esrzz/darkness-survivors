@@ -150,7 +150,7 @@ export default function RoomModal({ accountId, name, onClose, onStart }: Props) 
     <div className="modal-backdrop" role="presentation">
       <section className="modal room-modal" role="dialog" aria-modal="true" aria-labelledby="room-title">
         <header className="room-head">
-          <h2 id="room-title">Sala</h2>
+          <h2 id="room-title">Multijugador</h2>
           {state && (
             <div className="room-code">
               <span aria-label="Código de la sala">{state.code}</span>
@@ -170,14 +170,27 @@ export default function RoomModal({ accountId, name, onClose, onStart }: Props) 
                 const character = CHARACTERS.find((c) => c.id === p.character)
                 const linked = p.id === accountId || (isHost ? mesh?.isOpen(p.id) : p.id === state.hostId ? mesh?.isOpen(p.id) : true)
                 return (
-                  <li key={p.id} className={p.id === accountId ? 'me' : ''}>
-                    <strong>{p.name}</strong>
-                    {p.id === state.hostId && <small className="room-tag">Anfitrión</small>}
-                    <span className="room-player-character">{character?.name ?? 'Eligiendo personaje…'}</span>
-                    {!linked && <small className="room-tag">Conectando…</small>}
+                  <li key={p.id} className={`${p.id === accountId ? 'me' : ''}${character ? '' : ' picking'}`}>
+                    <div className="room-player-portrait">
+                      {character ? <Portrait character={character.id} color={p.color || defaultColorOf(character.id)} size="mini" /> : <span aria-hidden="true">?</span>}
+                    </div>
+                    <div className="room-player-info">
+                      <strong>{p.name}</strong>
+                      <span className="room-player-character">{character?.name ?? 'Eligiendo personaje…'}</span>
+                    </div>
+                    <div className="room-player-tags">
+                      {p.id === state.hostId && <small className="room-tag">Anfitrión</small>}
+                      {!linked && <small className="room-tag pending">Conectando…</small>}
+                    </div>
                   </li>
                 )
               })}
+              {Array.from({ length: ROOM_MAX_PLAYERS - state.players.length }, (_, i) => (
+                <li key={`free-${i}`} className="free" aria-hidden="true">
+                  <div className="room-player-portrait" />
+                  <span>Lugar libre</span>
+                </li>
+              ))}
             </ul>
 
             <h3>Tu personaje</h3>
@@ -193,11 +206,19 @@ export default function RoomModal({ accountId, name, onClose, onStart }: Props) 
             <h3>Mapa</h3>
             <div className="room-maps">
               {ROOM_MAPS.map((m) => {
-                const votes = state.players.filter((p) => p.vote === m.id).length
+                const voters = state.players.filter((p) => p.vote === m.id)
                 return (
                   <button key={m.id} type="button" className={`room-map${me.vote === m.id ? ' selected' : ''}`} aria-pressed={me.vote === m.id} onClick={() => vote(m.id)}>
                     <strong>{m.name}</strong>
-                    <small>{votes === 1 ? '1 voto' : `${votes} votos`}</small>
+                    <small>{voters.length === 1 ? '1 voto' : `${voters.length} votos`}</small>
+                    {/* Quién lo votó: el retrato de cada uno (con su nombre al pasar el mouse) */}
+                    <span className="room-voters" aria-label={voters.length ? `Votado por ${voters.map((p) => p.name).join(', ')}` : undefined}>
+                      {voters.map((p) => (
+                        <span key={p.id} className="room-voter" title={p.name}>
+                          {p.character ? <Portrait character={p.character} color={p.color || defaultColorOf(p.character)} size="mini" /> : p.name.slice(0, 1)}
+                        </span>
+                      ))}
+                    </span>
                   </button>
                 )
               })}

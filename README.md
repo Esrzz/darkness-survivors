@@ -8,7 +8,8 @@ que va creciendo de a poco (primero con armas). Viene de _Into the darkness_, de
   perfil + contraseña. Si la cuenta de Discord no tiene contraseña, se pide crearla (`PasswordModal`); se cambia desde
   Configuración → Cuenta. **Entrar como invitado** (para probar en varios dispositivos): sin Discord ni token,
   nombre «Invitado NNNN»; cada entrada arranca de cero y al cerrar sesión se borra lo que guardó.
-- Fondo animado (`AuroraBackground`: aurora + catedral) y pantalla inicial con el botón Jugar y un «Invitar amigo» que abre la sala para jugar en red (`StartScreen`).
+- Fondo animado (`AuroraBackground`: aurora + catedral) y pantalla inicial con Jugar, Bestiario, Logros, Cosméticos y «Multijugador», que abre la sala para jugar en red (`StartScreen`).
+  Ventanas y botones llevan el marco de hierro (`public/ui/menu/marco.png`, recorte de 80 px en 9 partes).
 - Configuración (`SettingsModal`, la tuerca del encabezado), rescatada de _Into the darkness_: Video, Jugabilidad (zoom,
   sonido, tamaño de la interfaz), Atajos (movimiento), Cuenta (contraseña) y Otros. Se guarda en este navegador
   (`localStorage['ds-settings']`, `settingsStore.ts`). La partida ya usa algunas opciones (límite de FPS, mostrar FPS,
@@ -18,16 +19,17 @@ que va creciendo de a poco (primero con armas). Viene de _Into the darkness_, de
 - La partida (`GameScreen` + `src/game/`): mapa Pradera, enemigos (cuervos en bandadas, zombis, fantasmas), gemas de
   experiencia, subida de nivel con 6 armas (las 4 iniciales más Rayo y Antorcha) y 8 pasivas, signos de pregunta, HUD con
   minimapa y reloj, pausa y derrota. Movimiento con los atajos de Configuración (WASD de fábrica) y las flechas.
-- Colección (`CollectionModal`): Bestiario y Logros. El progreso se guarda por cuenta en este navegador
+- Colección (`CollectionModal`): Bestiario, Logros (todavía vacío) y Cosméticos (los colores de cada personaje). El progreso se guarda por cuenta en este navegador
   (`localStorage['ds-progress:<id>']`, `progress.ts`).
 
-- Jugar con amigos (`RoomModal`): «Invitar amigo» crea una sala con un código de 5 letras; el amigo lo escribe en
+- Jugar con amigos (`RoomModal`): «Multijugador» crea una sala con un código de 5 letras; el amigo lo escribe en
   «¿Te pasaron un código?». Hasta 4 jugadores. Cada uno elige personaje y vota el mapa (por ahora solo «Llanuras
-  pampeanas»); para comenzar tienen que haber elegido y votado todos, y no puede haber empate. El anfitrión decide la
+  pampeanas»; en cada mapa se ven los retratos de quienes lo votaron); para comenzar tienen que haber elegido y votado todos, y no puede haber empate. El anfitrión decide la
   «Pausa compartida» (si alguien abre Configuración, se frena para todos). En la partida: experiencia compartida (cada
   uno elige su mejora y la partida espera a que elijan todos), un enemigo más por cada jugador y cada gema da menos
   (se sube de nivel al ritmo de un jugador solo), los signos de pregunta son de quien los toca y un caído se revive
-  quedándose quieto a su lado 3 segundos. Si se van todos o caen todos, termina.
+  quedándose quieto a su lado 3 segundos. Si se van todos o caen todos, termina. Arriba a la izquierda, los marcos del
+  grupo (`PartyFrames`: retrato, nivel y vida de cada uno; se mueven con «Mover todo» como «Grupo»).
 
 ## Cómo funciona el juego en red
 - `worker/index.ts`: además de servir `dist/`, atiende `/api/rooms`. Cada sala es un Durable Object (`Room`, con SQLite:

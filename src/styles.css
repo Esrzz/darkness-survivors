@@ -186,7 +186,7 @@ button, input { font: inherit; color: inherit; }
 .mode-card {
   --frame: 26px;
   border: var(--frame) solid transparent;
-  border-image: url('/ui/menu/marco.png') 58 fill / var(--frame) stretch;
+  border-image: url('/ui/menu/marco.png') 80 fill / var(--frame) stretch;
   box-shadow: 0 18px 50px #000c;
   padding: 4px 2px 2px; min-height: 280px; background-origin: border-box;
 }
@@ -255,7 +255,7 @@ img { -webkit-user-drag: none; }
 .st-ui-row .st-value { text-align: right; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 10px; }
 /* Marco de hierro, como en el menú principal */
-.settings-modal { --frame: 32px; border: var(--frame) solid transparent; border-image: url('/ui/menu/marco.png') 58 fill / var(--frame) stretch; box-shadow: 0 18px 50px #000c; padding: 2px 8px 6px; }
+.settings-modal { --frame: 32px; border: var(--frame) solid transparent; border-image: url('/ui/menu/marco.png') 80 fill / var(--frame) stretch; box-shadow: 0 18px 50px #000c; padding: 2px 8px 6px; }
 .settings-modal::before, .settings-modal::after { display: none; }
 
 /* Prototipo jugable: mapa temporal blanco */
@@ -364,18 +364,19 @@ img { -webkit-user-drag: none; }
 }
 
 /* ---------- Botones con marco de hierro ----------
-   public/ui/menu/marco.png en 9 partes. En la imagen, la barra del marco va de 3 a 21 px de los 58 del recorte: con
+   public/ui/menu/marco.png en 9 partes. En la imagen, la barra del marco va de 5 a 28 px de los 80 del recorte: con
    `outset` el marco se corre hacia afuera para que la barra quede justo sobre el borde del botón (sin el hueco que deja
    la parte transparente del recorte). */
 .btn.framed {
   --frame: 24px;
   border: 0;
-  border-image: url('/ui/menu/marco.png') 58 / var(--frame) / calc(var(--frame) * 0.22) stretch;
+  border-image: url('/ui/menu/marco.png') 80 / var(--frame) / calc(var(--frame) * 0.22) stretch;
   background: linear-gradient(#1f1714, #120d0c);
   padding: 8px 18px; min-height: 50px;
 }
 .btn.framed:hover:not(:disabled) { background: linear-gradient(#2c1f1a, #1a1210); filter: brightness(1.1); }
 .mode-extras { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.mode-extras .btn.framed { padding-inline: 10px; }
 .mode-cards { row-gap: 22px; }
 
 /* Panel de armas y pasivas: más grande y con fondo oscuro parejo para que los íconos se lean sobre el pasto */
@@ -435,13 +436,25 @@ img { -webkit-user-drag: none; }
 .bestiary-body dd { margin: 0; font-size: 17px; }
 .bestiary-body small { color: var(--ember); font-size: 13px; }
 .bestiary-note { margin: 6px 0 0; color: var(--muted); font-size: 14px; }
-.unlocks { display: flex; flex-direction: column; gap: 12px; }
-.unlock-row h3 { font-size: 14px; letter-spacing: 0.12em; text-transform: uppercase; margin-bottom: 6px; }
-.unlock-row h3 small { color: var(--muted); font-size: 12px; margin-left: 6px; }
-.unlock-swatches { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; }
-.unlock-swatch { display: grid; place-items: center; height: 34px; border: 1px solid #e4d4b466; box-shadow: inset 0 0 8px #0008; font-size: 14px; }
-.unlock-swatch.locked { background: #0a0708; border-color: var(--line-soft); opacity: 0.7; }
-.unlock-swatch.base { outline: 1px solid var(--ember); outline-offset: 2px; }
+.collection-empty { text-align: center; padding: 40px 0; }
+/* Cosméticos: cada personaje con sus colores puestos; los bloqueados en sombra */
+.cosmetics { display: flex; flex-direction: column; gap: 14px; }
+.cosmetic-row h3 { font-size: 14px; letter-spacing: 0.12em; text-transform: uppercase; margin-bottom: 6px; }
+.cosmetic-row h3 small { color: var(--muted); font-size: 12px; margin-left: 6px; }
+.cosmetic-colors { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; }
+.cosmetic {
+  margin: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px 4px;
+  background: radial-gradient(ellipse at 50% 70%, #2a1e18, #0d0a0a 75%); border: 1px solid var(--line-soft);
+}
+.cosmetic:hover { border-color: var(--line); }
+.cosmetic.base { border-color: #8a6a2a; }
+.cosmetic.locked { background: #0a0708; }
+.cosmetic.locked .character-portrait { filter: brightness(0) opacity(0.5); }
+.cosmetic figcaption { display: flex; align-items: center; gap: 4px; font: 11px var(--serif); letter-spacing: 0.04em; color: var(--muted); white-space: nowrap; }
+.cosmetic figcaption i { width: 8px; height: 8px; border: 1px solid #e4d4b466; }
+.cosmetic.locked figcaption i { display: none; }
+.character-portrait-mini { width: 40px; height: 54px; }
+@media (max-width: 600px) { .cosmetic-colors { grid-template-columns: repeat(4, 1fr); } }
 
 /* Elegir mejora: las armas con tinte rojo y las pasivas con tinte azul, y una etiqueta arriba a la derecha */
 .game-choice { position: relative; }
@@ -499,3 +512,112 @@ img { -webkit-user-drag: none; }
 .game-board-map { flex: 1; min-width: 0; height: 100%; }
 .game-board-hero { display: flex; align-items: center; gap: 12px; font: 600 16px var(--serif); letter-spacing: 0.1em; text-transform: uppercase; color: #f6ead0; }
 .game-board-portrait { width: 62px; height: 84px; flex: none; }
+
+/* ---------- Experiencia: botones que responden, marcos parejos, ventanas suaves y teclado ----------
+   Todas las ventanas (.card y .modal) y los botones llevan el marco de hierro (public/ui/menu/marco.png, 9 partes). */
+.card, .modal {
+  --frame: 30px;
+  border: var(--frame) solid transparent;
+  border-image: url('/ui/menu/marco.png') 80 fill / var(--frame) stretch;
+  box-shadow: 0 18px 50px #000c;
+  padding: 4px 10px 8px;
+}
+.card::before, .card::after, .modal::before, .modal::after { display: none; }
+.btn:not(.small):not(.game-choice):not(.framed) {
+  --frame: 20px;
+  border: 0;
+  border-image: url('/ui/menu/marco.png') 80 / var(--frame) / calc(var(--frame) * 0.22) stretch;
+  margin: 3px;
+}
+.btn.ghost:hover:not(:disabled) { background: #1a141199; }
+
+/* Botones: brillan al pasar el mouse y se hunden al hacer clic */
+.btn, .mode-card, .character-card, .room-character, .room-map, .color-arrow, .color-current, .st-choice, .st-keycap, .st-tab, .unlock-swatch {
+  transition: background 0.15s, border-color 0.15s, box-shadow 0.15s, filter 0.15s, transform 0.08s ease-out, color 0.15s;
+}
+.btn:hover:not(:disabled) { box-shadow: 0 0 16px #c27a3a40; filter: brightness(1.12); }
+.btn.primary:hover:not(:disabled) { box-shadow: 0 0 22px #b3262d66; }
+.character-card:hover, .room-character:hover, .room-map:hover, .color-arrow:hover:not(:disabled), .st-choice:hover, .st-keycap:hover { box-shadow: 0 0 12px #c27a3a33; }
+.mode-card:hover { box-shadow: 0 18px 50px #000c, 0 0 26px #b3262d44; }
+.btn:active:not(:disabled), .character-card:active, .room-character:active, .room-map:active, .color-arrow:active:not(:disabled),
+.color-current:active:not(:disabled), .st-choice:active, .st-keycap:active, .st-tab:active {
+  transform: translateY(1px) scale(0.97); filter: brightness(0.9);
+}
+.mode-card:active { transform: scale(0.985); filter: brightness(0.95); }
+
+/* Teclado: se ve qué está seleccionado al moverse con Tab (con el mouse no aparece) */
+:focus-visible { outline: 2px solid var(--ember); outline-offset: 3px; }
+:focus:not(:focus-visible) { outline: none; }
+.btn:focus-visible, .mode-card:focus-visible, .character-card:focus-visible, .room-character:focus-visible, .room-map:focus-visible {
+  outline: 2px solid #f0b86a; outline-offset: 4px; box-shadow: 0 0 18px #c27a3a66;
+}
+.st-close:focus-visible { outline-offset: 0; }
+
+/* Ventanas: aparecen con un fundido corto */
+.modal-backdrop { animation: backdrop-in 0.18s ease-out; }
+.modal-backdrop > .modal, .modal-backdrop > section { animation: modal-in 0.22s cubic-bezier(0.2, 0.8, 0.3, 1); }
+@keyframes backdrop-in { from { opacity: 0; } }
+@keyframes modal-in { from { opacity: 0; transform: translateY(12px) scale(0.97); } }
+@media (prefers-reduced-motion: reduce) {
+  .modal-backdrop, .modal-backdrop > .modal, .modal-backdrop > section { animation: none; }
+  .btn:active:not(:disabled), .mode-card:active { transform: none; }
+}
+
+/* Selector de color: flechas, el color actual y, debajo, un punto por color desbloqueado; el personaje se ve con el elegido */
+.color-stepper { flex-wrap: wrap; row-gap: 8px; }
+.color-current { min-width: 150px; }
+.color-current-swatch { width: 22px; height: 22px; border-radius: 50%; }
+.color-dots { flex-basis: 100%; display: flex; justify-content: center; gap: 6px; }
+.color-dot { width: 12px; height: 12px; padding: 0; border-radius: 50%; border: 1px solid #e4d4b455; cursor: pointer; opacity: 0.55; transition: opacity 0.15s, transform 0.15s, box-shadow 0.15s; }
+.color-dot:hover { opacity: 0.9; }
+.color-dot.on { opacity: 1; transform: scale(1.3); box-shadow: 0 0 0 2px #0a0708, 0 0 0 3px var(--ember); }
+.character-focus-stage { display: grid; place-items: center; width: 150px; height: 150px; border-radius: 50%; background: radial-gradient(circle at 50% 60%, #3a2418 0, #150e0c 55%, transparent 72%); }
+.character-focus-stage .character-portrait { animation: focus-in 0.25s ease-out; }
+@keyframes focus-in { from { opacity: 0.4; transform: translateY(4px); } }
+
+/* Sala multijugador: los cuatro lugares con el retrato de cada uno y, en cada mapa, quién lo votó */
+.room-modal { width: min(600px, 100%); gap: 12px; }
+.room-modal h3 { padding-bottom: 4px; border-bottom: 1px solid var(--line-soft); }
+.room-code { padding: 4px 6px 4px 16px; background: #0b090a; border: 1px solid var(--line-soft); }
+.room-players { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.room-players li { align-items: center; gap: 10px; padding: 6px 10px 6px 6px; min-height: 64px; background: linear-gradient(90deg, #17110f, #0b090a); }
+.room-players li.me { border-color: #8a6a2a; box-shadow: inset 0 0 12px #c27a3a22; }
+.room-players li.free { justify-content: flex-start; color: #5f584d; font-style: italic; font-size: 15px; background: #0a0708; border-style: dashed; }
+.room-player-portrait { flex: none; display: grid; place-items: center; width: 48px; height: 52px; overflow: hidden; background: radial-gradient(ellipse at 50% 70%, #2a1e18, #0d0a0a 75%); border: 1px solid var(--line-soft); color: var(--muted); font: 20px var(--serif); }
+.room-player-portrait .character-portrait-mini { width: 36px; height: 49px; }
+.room-player-info { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+.room-player-info strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 15px var(--serif); letter-spacing: 0.04em; }
+.room-player-character { margin-left: 0; font-size: 14px; }
+.room-players li.picking .room-player-character { font-style: italic; }
+.room-player-tags { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.room-tag { padding: 0 6px; border: 1px solid #8a6a2a88; background: #2a1d1288; }
+.room-tag.pending { color: var(--muted); border-color: var(--line-soft); animation: st-pulse 1.4s ease-in-out infinite; }
+.room-characters .character-portrait-card { width: 52px; height: 70px; }
+.room-map { align-items: flex-start; text-align: left; padding: 10px 12px; min-height: 92px; background: linear-gradient(180deg, #1d2a18cc, #0b090a 80%); }
+.room-map strong { font-weight: 500; color: var(--text); }
+.room-voters { display: flex; gap: 4px; margin-top: auto; min-height: 30px; }
+.room-voter { display: grid; place-items: center; width: 28px; height: 30px; overflow: hidden; background: #0d0a0a; border: 1px solid #8a6a2a; font: 13px var(--serif); color: var(--text); animation: modal-in 0.2s ease-out; }
+.room-voter .character-portrait-mini { width: 22px; height: 30px; }
+.room-pause { padding: 8px 10px; background: #0b090a; border: 1px solid var(--line-soft); }
+.room-start .btn { min-width: 200px; }
+.room-join { justify-content: center; }
+@media (max-width: 560px) { .room-players { grid-template-columns: 1fr; } }
+
+/* Marcos del grupo (en red), al estilo de los MMO: arriba a la izquierda, debajo de las armas */
+.party { position: absolute; z-index: 3; top: 150px; left: 12px; display: flex; flex-direction: column; gap: 4px; width: 230px; pointer-events: none; }
+.party-frame { display: flex; align-items: center; gap: 6px; padding: 3px 6px 3px 3px; background: linear-gradient(90deg, rgba(14, 11, 10, 0.9), rgba(14, 11, 10, 0.72)); border: 1px solid #6b5536; box-shadow: 0 2px 8px #0008; }
+.party-frame.me { border-color: #a8844a; }
+.party-portrait { position: relative; flex: none; display: grid; place-items: center; width: 40px; height: 40px; overflow: hidden; border: 2px solid; border-radius: 50%; background: radial-gradient(circle at 50% 70%, #3a2a20, #0d0a0a 75%); }
+.party-portrait .character-portrait-mini { position: absolute; left: 50%; top: 1px; transform: translateX(-50%); width: 50px; height: 68px; }
+.party-level { position: absolute; right: -1px; bottom: -1px; min-width: 16px; padding: 0 2px; text-align: center; font: 700 10px/14px var(--serif); color: #ffe7a8; background: #1a1210; border: 1px solid #a8844a; border-radius: 8px; }
+.party-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.party-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 13px var(--serif); letter-spacing: 0.04em; color: #f6ead0; text-shadow: 0 1px 2px #000; }
+.party-bar { position: relative; height: 16px; background: #1a0d0d; border: 1px solid #000; box-shadow: inset 0 0 4px #000; overflow: hidden; }
+.party-bar i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(180deg, #5fd45f, #2f9a2f 55%, #1f6e1f); transition: width 0.2s ease-out; }
+.party-bar span { position: relative; display: block; text-align: center; font: 700 11px/16px var(--serif); color: #fff; text-shadow: 0 1px 1px #000, 0 0 3px #000; font-variant-numeric: tabular-nums; }
+.party-frame.low .party-bar i { background: linear-gradient(180deg, #e0a040, #b8661f 55%, #8a3d12); }
+.party-frame.low .party-portrait { animation: party-low 0.9s ease-in-out infinite; }
+@keyframes party-low { 50% { box-shadow: 0 0 10px #e0343c; } }
+.party-frame.down { filter: grayscale(1); opacity: 0.85; }
+.party-frame.down .party-bar i { background: linear-gradient(180deg, #c9b98f, #8a7a52); }
+@media (max-width: 600px) { .party { top: 190px; left: 8px; width: 190px; } }

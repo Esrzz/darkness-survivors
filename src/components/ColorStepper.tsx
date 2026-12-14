@@ -23,6 +23,13 @@ export default function ColorStepper({ color, onChange, options }: Props) {
         <span>{selected.label}</span>
       </button>
       <button type="button" className="color-arrow" aria-label="Color siguiente" disabled={single} onClick={() => move(1)}>›</button>
+      {!single && (
+        <div className="color-dots" aria-hidden="true">
+          {list.map((item, i) => (
+            <button key={item.id} type="button" tabIndex={-1} className={`color-dot${i === index ? ' on' : ''}`} style={{ backgroundColor: item.swatch }} onClick={() => onChange(item.id)} />
+          ))}
+        </div>
+      )}
     </div>
   )
 }

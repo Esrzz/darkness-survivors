@@ -1,0 +1,68 @@
+import { maxHealth, type Player } from '../game/engine'
+import { COLORS } from '../lib/color'
+import { Portrait } from './CharacterSelectModal'
+
+/** Lo que muestra el marco de un jugador (se actualiza solo cuando algo de esto cambia) */
+export interface PartyMember {
+  id: string
+  name: string
+  character: string
+  color: string
+  level: number
+  health: number
+  max: number
+  down: boolean
+  revive: number
+}
+
+export const partyOf = (players: Player[], meId: string): PartyMember[] =>
+  [...players]
+    .sort((a, b) => (a.id === meId ? -1 : b.id === meId ? 1 : 0))
+    .map((p) => ({
+      id: p.id,
+      name: p.name,
+      character: p.character,
+      color: p.color,
+      level: p.level,
+      health: Math.max(0, Math.ceil(p.health)),
+      max: Math.round(maxHealth(p)),
+      down: p.down,
+      revive: Math.round(p.revive * 20) / 20,
+    }))
+
+/** Clave para saber si hay que volver a dibujar los marcos */
+export const partyKey = (party: PartyMember[]): string =>
+  party.map((m) => `${m.id}:${m.health}/${m.max}:${m.level}:${m.down ? 1 : 0}:${m.revive}`).join('|')
+
+interface Props {
+  party: PartyMember[]
+  meId: string
+  style?: React.CSSProperties
+}
+
+/** Marcos del grupo, al estilo de los MMO: retrato con su color, nombre, nivel y barra de vida; caído, en gris con lo que lleva de revivir. */
+export default function PartyFrames({ party, meId, style }: Props) {
+  return (
+    <div className="party" data-hud="grupo" style={style} aria-label="Grupo">
+      {party.map((m) => {
+        const swatch = COLORS.find((c) => c.id === m.color)?.swatch ?? '#c9b98f'
+        const ratio = m.max > 0 ? Math.min(1, m.health / m.max) : 0
+        return (
+          <div key={m.id} className={`party-frame${m.down ? ' down' : ''}${m.id === meId ? ' me' : ''}${!m.down && ratio <= 0.3 ? ' low' : ''}`}>
+            <div className="party-portrait" style={{ borderColor: swatch }}>
+              <Portrait character={m.character} color={m.color} size="mini" />
+              <span className="party-level">{m.level}</span>
+            </div>
+            <div className="party-body">
+              <span className="party-name">{m.name}</span>
+              <div className="party-bar">
+                <i style={{ width: `${(m.down ? m.revive : ratio) * 100}%` }} />
+                <span>{m.down ? `Caído · ${Math.round(m.revive * 100)} %` : `${m.health} / ${m.max}`}</span>
+              </div>
+            </div>
+          </div>
+        )
+      })}
+    </div>
+  )
+}

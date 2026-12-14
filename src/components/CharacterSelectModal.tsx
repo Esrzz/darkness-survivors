@@ -15,7 +15,7 @@ interface Props {
   onCancel: () => void
 }
 
-export function Portrait({ character, color, size }: { character: string; color: string; size: 'card' | 'focus' }) {
+export function Portrait({ character, color, size }: { character: string; color: string; size: 'card' | 'focus' | 'mini' }) {
   const canvas = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => {
@@ -111,8 +111,10 @@ export default function CharacterSelectModal({ accountId, currentCharacter, curr
         </div>
 
         <div className="character-focus">
-          {/* El personaje se ve siempre con su color por defecto; el color elegido se aplica recién en la partida */}
-          <Portrait character={selected.id} color={defaultColorOf(selected.id)} size="focus" />
+          {/* Vista previa: el personaje con el color elegido */}
+          <div className="character-focus-stage">
+            <Portrait character={selected.id} color={color} size="focus" />
+          </div>
           <h3>{selected.name}</h3>
           <p>Color</p>
           <ColorStepper color={color} onChange={setColorId} options={unlocked} />

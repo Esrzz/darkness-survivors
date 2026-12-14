@@ -3,8 +3,15 @@ import { ENEMY_INFO, type EnemyKind } from '../game/engine'
 import { CHARACTERS, defaultColorOf } from '../game/sprite'
 import { COLORS } from '../lib/color'
 import { COLOR_UNLOCK_LEVEL, onProgress, readProgress, unlockedColors } from '../lib/progress'
+import { Portrait } from './CharacterSelectModal'
 
-export type CollectionTab = 'bestiario' | 'logros'
+export type CollectionTab = 'bestiario' | 'logros' | 'cosmeticos'
+
+const TABS: { id: CollectionTab; label: string }[] = [
+  { id: 'bestiario', label: 'Bestiario' },
+  { id: 'logros', label: 'Logros' },
+  { id: 'cosmeticos', label: 'Cosméticos' },
+]
 
 interface Props {
   accountId: string
@@ -71,27 +78,31 @@ function Bestiary({ known }: { known: EnemyKind[] }) {
   )
 }
 
-function Unlocks({ accountId }: { accountId: string }) {
+/** Colores de cada personaje: los desbloqueados se ven puestos; los que faltan, en sombra con candado. */
+function Cosmetics({ accountId }: { accountId: string }) {
   return (
-    <div className="unlocks">
+    <div className="cosmetics">
       <p className="st-hint">Cada vez que un personaje llega al nivel {COLOR_UNLOCK_LEVEL} en una partida, desbloquea un color nuevo.</p>
       {CHARACTERS.map((character) => {
         const owned = unlockedColors(accountId, character.id)
         return (
-          <section key={character.id} className="unlock-row">
+          <section key={character.id} className="cosmetic-row">
             <h3>{character.name} <small>{owned.length} / {COLORS.length}</small></h3>
-            <div className="unlock-swatches">
+            <div className="cosmetic-colors">
               {COLORS.map((color) => {
                 const has = owned.includes(color.id)
                 return (
-                  <span
+                  <figure
                     key={color.id}
-                    className={`unlock-swatch${has ? '' : ' locked'}${color.id === defaultColorOf(character.id) ? ' base' : ''}`}
-                    style={has ? { backgroundColor: color.swatch } : undefined}
+                    className={`cosmetic${has ? '' : ' locked'}${color.id === defaultColorOf(character.id) ? ' base' : ''}`}
                     title={has ? color.label : 'Bloqueado'}
                   >
-                    {!has && '🔒'}
-                  </span>
+                    <Portrait character={character.id} color={color.id} size="mini" />
+                    <figcaption>
+                      <i style={{ backgroundColor: has ? color.swatch : undefined }} aria-hidden="true" />
+                      {has ? color.label : '🔒'}
+                    </figcaption>
+                  </figure>
                 )
               })}
             </div>
@@ -102,12 +113,13 @@ function Unlocks({ accountId }: { accountId: string }) {
   )
 }
 
-/** Bestiario y Logros, en dos pestañas. Lo que todavía no se descubrió se ve tapado (como en Vampire Survivors). */
+/** Bestiario, Logros y Cosméticos, en tres pestañas. Lo que todavía no se descubrió se ve tapado (como en Vampire Survivors). */
 export default function CollectionModal({ accountId, tab: initialTab, onClose }: Props) {
   const [tab, setTab] = useState<CollectionTab>(initialTab)
   // Se vuelve a leer si el progreso cambia mientras está abierto
   const revision = useSyncExternalStore(onProgress, () => localStorage.getItem(`ds-progress:${accountId}`) ?? '')
   const progress = readProgress(accountId)
+  const label = TABS.find((t) => t.id === tab)?.label ?? ''
   void revision
 
   useEffect(() => {
@@ -120,16 +132,21 @@ export default function CollectionModal({ accountId, tab: initialTab, onClose }:
 
   return (
     <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-      <section className="modal collection-modal" role="dialog" aria-modal="true" aria-label={tab === 'bestiario' ? 'Bestiario' : 'Logros'}>
+      <section className="modal collection-modal" role="dialog" aria-modal="true" aria-label={label}>
         <div className="st-header">
-          <h2>{tab === 'bestiario' ? 'Bestiario' : 'Logros'}</h2>
+          <h2>{label}</h2>
           <button type="button" className="st-close" aria-label="Cerrar" onClick={onClose}>×</button>
         </div>
         <div className="st-tabs" role="tablist">
-          <button type="button" role="tab" aria-selected={tab === 'bestiario'} className={`st-tab${tab === 'bestiario' ? ' on' : ''}`} onClick={() => setTab('bestiario')}>Bestiario</button>
-          <button type="button" role="tab" aria-selected={tab === 'logros'} className={`st-tab${tab === 'logros' ? ' on' : ''}`} onClick={() => setTab('logros')}>Logros</button>
+          {TABS.map((t) => (
+            <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className={`st-tab${tab === t.id ? ' on' : ''}`} onClick={() => setTab(t.id)}>
+              {t.label}
+            </button>
+          ))}
         </div>
-        {tab === 'bestiario' ? <Bestiary known={progress.bestiary} /> : <Unlocks accountId={accountId} />}
+        {tab === 'bestiario' && <Bestiary known={progress.bestiary} />}
+        {tab === 'logros' && <p className="st-hint collection-empty">Todavía no hay logros.</p>}
+        {tab === 'cosmeticos' && <Cosmetics accountId={accountId} />}
       </section>
     </div>
   )

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { PW_MAX, PW_MIN, pwSet, validPassword } from '../lib/password'
 
 interface Props {
@@ -20,6 +20,16 @@ export default function PasswordModal({ mode, token, onDone, onCancel, onSession
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
+  // Cambiar se cierra con Esc o tocando afuera; crear es obligatoria y no se cierra así
+  useEffect(() => {
+    if (mode !== 'change') return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code === 'Escape') onCancel()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [mode, onCancel])
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!validPassword(pw)) return setError(`Usá entre ${PW_MIN} y ${PW_MAX} caracteres.`)
@@ -39,7 +49,7 @@ export default function PasswordModal({ mode, token, onDone, onCancel, onSession
   }
 
   return (
-    <div className="modal-backdrop" role="presentation">
+    <div className="modal-backdrop" role="presentation" onMouseDown={(e) => mode === 'change' && e.target === e.currentTarget && onCancel()}>
       <form className="modal pw-modal" role="dialog" aria-modal="true" aria-labelledby="pw-title" onSubmit={submit}>
         <div className="pw-body">
           <h2 id="pw-title">{mode === 'create' ? 'Creá una contraseña para tu perfil' : 'Cambiar contraseña'}</h2>

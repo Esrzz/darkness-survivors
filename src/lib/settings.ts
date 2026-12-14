@@ -45,13 +45,14 @@ export interface Settings {
 }
 
 /** Partes del HUD que se pueden mover y agrandar con Move anything. */
-export type HudPart = 'armas' | 'experiencia' | 'minimapa' | 'reloj' | 'fps'
+export type HudPart = 'armas' | 'experiencia' | 'minimapa' | 'reloj' | 'fps' | 'grupo'
 export const HUD_PARTS: { id: HudPart; label: string }[] = [
   { id: 'armas', label: 'Armas y pasivas' },
   { id: 'experiencia', label: 'Experiencia' },
   { id: 'minimapa', label: 'Minimapa' },
   { id: 'reloj', label: 'Reloj' },
   { id: 'fps', label: 'Métricas' },
+  { id: 'grupo', label: 'Grupo' },
 ]
 /** Lugar de una parte del HUD: su centro, en fracción del ancho y del alto de la pantalla (0 a 1), y su escala. */
 export interface HudSpot {
