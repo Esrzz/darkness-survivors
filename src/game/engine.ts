@@ -1198,7 +1198,8 @@ export function eraserWait(p: Player, weapon: Weapon, clock: number): { left: nu
   if (weapon.id !== 'pentagrama' && weapon.id !== 'luna') return null
   const base = weapon.id === 'luna' ? LUNA.interval : pentagramaStats(weapon.level).interval
   const reloj = p.passives.find((passive) => passive.id === 'reloj')?.level ?? 0
-  const total = (base * (1 - ERASER_RELOJ_PER_LEVEL[weapon.id] * reloj)) / statsOf(p.character).attackSpeed
+  // Tiempos fijos por balance: la velocidad de ataque del personaje no los cambia, solo el Reloj de arena
+  const total = base * (1 - ERASER_RELOJ_PER_LEVEL[weapon.id] * reloj)
   if (!Number.isFinite(weapon.firedAt)) return { left: 0, total }
   return { left: Math.max(0, weapon.firedAt + total - clock), total }
 }
