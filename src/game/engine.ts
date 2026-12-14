@@ -36,21 +36,33 @@ const OTHERS_RAMP = 180
 const OTHERS_SHARE = 0.6
 /** Velocidad de los enemigos a los `clock` segundos de partida */
 export const enemySpeed = (clock: number): number => ENEMY_SPEED + (ENEMY_SPEED_PER_MINUTE * clock) / 60
-export const ENEMY_HP = 3
+export const ENEMY_HP = 4
 export const ENEMY_DAMAGE = 4
 /** Radio de colisión: igual que el del jugador, porque ahora el dibujo de los enemigos mide lo mismo */
 export const ENEMY_RADIUS = 18
 export const ENEMY_HIT_INTERVAL = 0.85
 export const ENEMY_CONTACT = PLAYER_RADIUS + ENEMY_RADIUS
-export const SPAWN_INTERVAL = 1.5
-/** Dificultad por tiempo de partida: +1 de vida a los enemigos cada minuto y +10 % de frecuencia de aparición cada 40 s (el triple de rápido que la escala original, de 3 min y 2 min) */
-const HP_STEP_SECONDS = 60
+export const SPAWN_INTERVAL = 1
+/**
+ * Dificultad por tiempo de partida. Aparición: +11,3 % de frecuencia cada 40 s (a los 10 minutos, unos 5 por segundo; a
+ * los 30, unos 120 por segundo: un infierno). Vida: crece cada vez más rápido, 1,5 por minuto más 0,04 por minuto al
+ * cuadrado (a los 10 minutos 23; a los 30, 85).
+ */
 const SPAWN_STEP_SECONDS = 40
-/** El cuervo gana vida con el tiempo, pero la mitad de rápido que los demás (+1 cada 2 minutos) */
-const RAVEN_HP_STEP_SECONDS = 2 * HP_STEP_SECONDS
-const SPAWN_RATE_PER_STEP = 1.1
+const SPAWN_RATE_PER_STEP = 1.113
+const HP_PER_MINUTE = 1.5
+const HP_PER_MINUTE_SQUARED = 0.04
+/** Tope de enemigos vivos a la vez (por rendimiento y por lo que viaja en red): si se llega, no aparecen más hasta que mueran */
+const MAX_ENEMIES = 1000
+/** Como mucho tantas apariciones por jugador en un mismo paso (si el paso fue largo, el resto se pierde) */
+const MAX_SPAWNS_PER_STEP = 8
+/** Vida que gana un enemigo con el tiempo; el cuervo gana la mitad */
+const hpGrowth = (clock: number): number => {
+  const minutes = clock / 60
+  return HP_PER_MINUTE * minutes + HP_PER_MINUTE_SQUARED * minutes * minutes
+}
 /** Vida con que aparece un enemigo a los `clock` segundos de partida */
-export const enemyHp = (clock: number): number => ENEMY_HP + Math.floor(clock / HP_STEP_SECONDS)
+export const enemyHp = (clock: number): number => ENEMY_HP + Math.floor(hpGrowth(clock))
 /** Segundos entre apariciones a los `clock` segundos de partida */
 export const spawnInterval = (clock: number): number => SPAWN_INTERVAL / SPAWN_RATE_PER_STEP ** Math.floor(clock / SPAWN_STEP_SECONDS)
 /**
@@ -64,12 +76,12 @@ export const ENEMY_INFO: Record<EnemyKind, { name: string; hp: number; damage: n
     hp: RAVEN_HP,
     damage: ENEMY_DAMAGE,
     speed: ENEMY_SPEED + RAVEN_EXTRA_START,
-    hpPerMinute: 60 / RAVEN_HP_STEP_SECONDS,
+    hpPerMinute: HP_PER_MINUTE / 2,
     speedPerMinute: ENEMY_SPEED_PER_MINUTE,
     note: `Los primeros ${RAVEN_EXTRA_RAMP / 60} minutos acelera además ${(((RAVEN_EXTRA_SPEED - RAVEN_EXTRA_START) * 60) / RAVEN_EXTRA_RAMP).toLocaleString('es-AR')} por minuto. Llega en bandadas cada ${WAVE_INTERVAL} s.`,
   },
-  zombie: { name: 'Zombi', hp: ENEMY_HP, damage: ENEMY_DAMAGE, speed: ENEMY_SPEED, hpPerMinute: 60 / HP_STEP_SECONDS, speedPerMinute: ENEMY_SPEED_PER_MINUTE },
-  ghost: { name: 'Fantasma', hp: ENEMY_HP, damage: ENEMY_DAMAGE, speed: ENEMY_SPEED, hpPerMinute: 60 / HP_STEP_SECONDS, speedPerMinute: ENEMY_SPEED_PER_MINUTE },
+  zombie: { name: 'Zombi', hp: ENEMY_HP, damage: ENEMY_DAMAGE, speed: ENEMY_SPEED, hpPerMinute: HP_PER_MINUTE, speedPerMinute: ENEMY_SPEED_PER_MINUTE, note: 'Su vida sube cada vez más rápido con los minutos.' },
+  ghost: { name: 'Fantasma', hp: ENEMY_HP, damage: ENEMY_DAMAGE, speed: ENEMY_SPEED, hpPerMinute: HP_PER_MINUTE, speedPerMinute: ENEMY_SPEED_PER_MINUTE, note: 'Su vida sube cada vez más rápido con los minutos.' },
 }
 
 /** Los enemigos aparecen justo afuera de lo que se ve, a esta distancia del borde de la pantalla */
@@ -468,7 +480,7 @@ function pickKind(game: Game): EnemyKind {
 }
 
 function addEnemy(game: Game, kind: EnemyKind, x: number, y: number): void {
-  const hp = kind === 'cuervo' ? RAVEN_HP + Math.floor(game.clock / RAVEN_HP_STEP_SECONDS) : enemyHp(game.clock)
+  const hp = kind === 'cuervo' ? RAVEN_HP + Math.floor(hpGrowth(game.clock) / 2) : enemyHp(game.clock)
   game.enemies.push({ id: game.nextEnemyId++, kind, x, y, hp, maxHp: hp, hitCooldown: 0, phase: game.rng(), kx: 0, ky: 0, hurtAt: -Infinity })
   game.seen.add(kind)
 }
@@ -1073,9 +1085,13 @@ export function step(game: Game, dt: number): void {
 
   // Aparición de enemigos: uno por cada jugador en pie, en el borde de su pantalla
   game.spawnTimer -= dt
-  if (game.spawnTimer <= 0) {
+  for (let n = 0; game.spawnTimer <= 0; n++) {
     game.spawnTimer += spawnInterval(game.clock)
-    for (const p of alive) spawnEnemy(game, p)
+    if (n >= MAX_SPAWNS_PER_STEP) {
+      game.spawnTimer = Math.max(game.spawnTimer, 0.001)
+      break
+    }
+    for (const p of alive) if (game.enemies.length < MAX_ENEMIES) spawnEnemy(game, p)
   }
 
   // Oleadas de cuervos, una bandada por jugador en pie (si se salta tiempo con la tecla de desarrollo, cae una sola y la próxima sigue el calendario)
