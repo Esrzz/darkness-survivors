@@ -2,7 +2,7 @@
 // Para agregar otra arma o pasiva: su entrada en WEAPONS / PASSIVES y el efecto donde se usa.
 import type { Game, Player } from './engine'
 import { sound } from './sound'
-import { createWeapon, alabardaStats, antorchaStats, pentagramaStats, arcoStats, kunaiStats, rayoStats, sigiloStats, slashStats, type WeaponId } from './weapons'
+import { createWeapon, ESPINAS, espinasStats, alabardaStats, antorchaStats, pentagramaStats, arcoStats, kunaiStats, rayoStats, sigiloStats, slashStats, type WeaponId } from './weapons'
 
 export type PassiveId =
   | 'reloj' | 'guantelete' | 'botas' | 'iman' | 'corazon' | 'lente' | 'pluma' | 'biblia' | 'sabiduria'
@@ -30,6 +30,7 @@ export const WEAPONS: Record<WeaponId, { name: string; maxLevel: number; icon: s
   alabarda: { name: 'Alabarda', maxLevel: 8, icon: '/game/icons/alabarda.png' },
   pentagrama: { name: 'Pentagrama', maxLevel: 8, icon: '/game/icons/pentagrama.png' },
   luna: { name: 'Luna carmesí', maxLevel: 1, icon: '/game/icons/luna.png' },
+  espinas: { name: 'Espinas', maxLevel: 8, icon: '/game/icons/espinas.png' },
 }
 
 /**
@@ -122,6 +123,7 @@ const INTRO: Record<WeaponId | PassiveId, string> = {
   alabarda: 'Barre hacia donde mirás y suelta un eco que sigue de largo y golpea a todo lo que cruza.',
   pentagrama: 'Cada tanto borra a todos los enemigos de la pantalla, y quizás también las gemas y los signos de pregunta.',
   luna: 'Evolución del Pentagrama: mata a todos los enemigos de la pantalla y atrae toda la experiencia del mapa.',
+  espinas: `Cuando un enemigo te golpea, recibe ${ESPINAS.damage} de daño y sale despedido.`,
   sabiduria: `Ganás un ${XP_PERCENT} % más de experiencia.`,
   armadura: `Recibís un ${pc(ARMOR_PER_LEVEL)} % menos de daño.`,
   colmillo: `Te curás el ${pc(STEAL_PER_LEVEL)} % del daño que hacés.`,
@@ -148,6 +150,7 @@ const fasterBy = (before: number, after: number) => Math.round((1 - after / befo
 
 /** Lo que suma subir `id` al nivel `level` (2 o más). Los números salen de las mismas reglas que usa el juego. */
 function upgradeText(id: WeaponId | PassiveId, level: number): string {
+  if (id === 'espinas') return `Las espinas pegan ${plural(espinasStats(level).damage - espinasStats(level - 1).damage, 'punto', 'puntos')} más fuerte.`
   if (id === 'tajo') {
     const before = slashStats(level - 1)
     const after = slashStats(level)

@@ -70,6 +70,7 @@ export interface Sprites {
   /** El círculo del Sigilo sagrado y su ícono */
   sigil: HTMLImageElement
   sigilIcon: HTMLImageElement
+  thornsIcon: HTMLImageElement
   /** Antorcha: en vuelo, la hoja del fuego del suelo y su ícono */
   torch: HTMLImageElement
   fire: HTMLImageElement
@@ -207,6 +208,8 @@ export function createSprites(dpr: number, map: MapId = 'pradera'): Sprites {
   rayoIcon.src = '/game/icons/rayo.png'
   const sigil = new Image()
   sigil.src = '/game/spells/sigilo.webp'
+  const thornsIcon = new Image()
+  thornsIcon.src = '/game/icons/espinas.png'
   const sigilIcon = new Image()
   sigilIcon.src = '/game/icons/sigilo.png'
   const sword = new Image()
@@ -230,7 +233,7 @@ export function createSprites(dpr: number, map: MapId = 'pradera'): Sprites {
   fire.src = '/game/antorcha/fuego.png'
   const torchIcon = new Image()
   torchIcon.src = '/game/icons/antorcha.png'
-  return { dpr, zombie, ghost, raven, gem, arrow, kunai, rayo, rayoIcon, sigil, sigilIcon, torch, fire, torchIcon, player: null, others: {}, sword, halberd, pentagram, moon, pentagramIcon, moonIcon, ground: createGround(MAPS[map], dpr), enemySheets: {}, playerHurt: new Map(), chest: makeChest(dpr) }
+  return { dpr, zombie, ghost, raven, gem, arrow, kunai, rayo, rayoIcon, sigil, sigilIcon, thornsIcon, torch, fire, torchIcon, player: null, others: {}, sword, halberd, pentagram, moon, pentagramIcon, moonIcon, ground: createGround(MAPS[map], dpr), enemySheets: {}, playerHurt: new Map(), chest: makeChest(dpr) }
 }
 
 /** Signo de pregunta del suelo: un medallón dorado que brilla, con el signo en el medio. */
@@ -584,7 +587,7 @@ function drawLevelFlash(ctx: CanvasRenderingContext2D, x: number, y: number, wea
 
   // Arma que sube: aparece rápido, se queda y se apaga al final
   // El rayo y el sigilo no tienen un arma que dibujar: sube su ícono
-  const icon = weapon === 'rayo' ? sprites.rayoIcon : weapon === 'sigilo' ? sprites.sigilIcon : weapon === 'antorcha' ? sprites.torchIcon : weapon === 'pentagrama' ? sprites.pentagramIcon : weapon === 'luna' ? sprites.moonIcon : null
+  const icon = weapon === 'rayo' ? sprites.rayoIcon : weapon === 'sigilo' ? sprites.sigilIcon : weapon === 'antorcha' ? sprites.torchIcon : weapon === 'pentagrama' ? sprites.pentagramIcon : weapon === 'luna' ? sprites.moonIcon : weapon === 'espinas' ? sprites.thornsIcon : null
   const image = icon ?? (weapon === 'arco' ? sprites.arrow : weapon === 'kunai' ? sprites.kunai : weapon === 'alabarda' ? sprites.halberd : sprites.sword)
   if (image.complete && image.naturalWidth) {
     const length = weapon === 'arco' ? 62 : weapon === 'kunai' || icon ? 44 : weapon === 'alabarda' ? 70 : 56

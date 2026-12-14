@@ -5,7 +5,7 @@ import { growthAt, statsOf } from './characters'
 import { MAP_RULES, type MapId } from './maps'
 import type { SoundId } from '../lib/audio'
 import { sound } from './sound'
-import { ANTORCHA, antorchaStats, fireHits, type Fire, type Torch, createWeapon, KNOCKBACK, ARCO, arcoStats, KUNAI, kunaiStats, LEVEL_FLASH_TIME, RAYO_DELAY, RAYO_TIME, rayoStats, sigilHits, SIGILO, sigiloStats, SLASH, slashStats, swingHits, ALABARDA, alabardaStats, echoHits, type Echo, eraseDelay, LUNA, pentagramaStats, SWING_DELAY, type Kunai, type LevelFlash, type Sigil, type Strike, type Weapon, type WeaponId } from './weapons'
+import { ANTORCHA, antorchaStats, espinasStats, fireHits, type Fire, type Torch, createWeapon, KNOCKBACK, ARCO, arcoStats, KUNAI, kunaiStats, LEVEL_FLASH_TIME, RAYO_DELAY, RAYO_TIME, rayoStats, sigilHits, SIGILO, sigiloStats, SLASH, slashStats, swingHits, ALABARDA, alabardaStats, echoHits, type Echo, eraseDelay, LUNA, pentagramaStats, SWING_DELAY, type Kunai, type LevelFlash, type Sigil, type Strike, type Weapon, type WeaponId } from './weapons'
 
 /** Velocidad base del jugador (la pasiva Botas la multiplica) */
 export const PLAYER_SPEED = 230
@@ -1340,6 +1340,7 @@ export function step(game: Game, dt: number): void {
   const ravenSpeed = baseSpeed + ravenExtraSpeed(game.clock)
   const knockFade = Math.exp(-KNOCK_DECAY * dt)
   let kept = 0
+  const thornKills = new Set<Player>()
   for (let i = 0; i < enemies.length; i++) {
     const e = enemies[i]
     if (e.hitCooldown > 0) e.hitCooldown -= dt
@@ -1372,9 +1373,18 @@ export function step(game: Game, dt: number): void {
       p.hurtAt = game.clock
       sound(p, statsOf(p.character).voice === 'mujer' ? 'jugadora-herida' : 'jugador-herido')
       e.hitCooldown = ENEMY_HIT_INTERVAL
+      // Espinas: el que golpea recibe daño y sale despedido (lo afectan daño, críticos, Rabia, Ejecutor, robo de vida y empuje)
+      const thorns = p.weapons.find((w) => w.id === 'espinas')
+      if (thorns) {
+        thorns.firedAt = game.clock
+        hurt(game, p, e, espinasStats(thorns.level).damage * bonuses.get(p)!.damage, -ex, -ey, KNOCKBACK.espinas, 'espinas')
+        if (e.hp <= 0) thornKills.add(p)
+      }
     }
   }
   enemies.length = kept
+  // Los que mataron las espinas (no se sacan en medio del recorrido de arriba)
+  for (const p of thornKills) reap(game, p)
 
   // Armas: atacan solas, haya o no enemigos a tiro (las de un caído se quedan quietas; lo que ya lanzó termina)
   for (const p of game.players) {
@@ -1382,6 +1392,7 @@ export function step(game: Game, dt: number): void {
     if (!p.down) {
       for (const weapon of p.weapons) {
         weapon.cooldown -= dt
+        if (weapon.id === 'espinas') continue // no se dispara: responde a los golpes (ver el contacto con enemigos)
         if (weapon.cooldown <= 0 && !fire(game, p, weapon, bonus)) weapon.cooldown = 0
       }
     }

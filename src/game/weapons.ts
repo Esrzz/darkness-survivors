@@ -1,7 +1,7 @@
 // Armas del jugador. Cada una ataca sola cuando se cumple su tiempo de recarga; para agregar otra: su id acá, sus
 // datos, su golpe en `fire` y su dibujo en render.ts.
 
-export type WeaponId = 'tajo' | 'arco' | 'rayo' | 'kunai' | 'sigilo' | 'antorcha' | 'alabarda' | 'pentagrama' | 'luna'
+export type WeaponId = 'tajo' | 'arco' | 'rayo' | 'kunai' | 'sigilo' | 'antorcha' | 'alabarda' | 'pentagrama' | 'luna' | 'espinas'
 
 export interface Weapon {
   id: WeaponId
@@ -395,6 +395,14 @@ export function echoHits(echo: Echo, dx: number, dy: number, r: number): boolean
  * en que se inspira): espera 90 s, que bajan a 60 s al nivel 8; los objetos se salvan un 10 %, 25 %, 45 % o 65 % de las veces.
  * La animación ocupa la pantalla: `frames` cuadros a `fps`, y borra en el cuadro `hitFrame` (el más brillante).
  */
+/** Espinas: cuando un enemigo te golpea, recibe daño (no se dispara sola) */
+export const ESPINAS = { damage: 3, damageStep: 2 }
+
+/** Daño de las espinas: 3 en el primer nivel y 2 más por cada nivel */
+export function espinasStats(level: number): { damage: number } {
+  return { damage: ESPINAS.damage + ESPINAS.damageStep * Math.max(0, level - 1) }
+}
+
 export const PENTAGRAMA = { interval: 90, frames: 9, fps: 20, hitFrame: 4 }
 
 export function pentagramaStats(level: number): { interval: number; spare: number } {
@@ -430,6 +438,7 @@ export const KNOCKBACK: Record<WeaponId, number> = {
   rayo: 14,
   kunai: 8,
   sigilo: 40,
+  espinas: 30,
   /** Solo el estallido al caer empuja; el fuego del suelo no */
   antorcha: 18,
   alabarda: 26,
