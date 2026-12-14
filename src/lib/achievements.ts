@@ -7,9 +7,11 @@ import { CHARACTERS } from '../game/sprite'
 import { MAX_WEAPONS, WEAPONS } from '../game/upgrades'
 import type { Player } from '../game/engine'
 import type { WeaponId } from '../game/weapons'
-import { readProgress, saveProgress, type AchievementStats } from './progress'
+import { addRun, readProgress, saveProgress, unlockColors, type AchievementStats, type CharacterStats } from './progress'
+import { COLORS } from './color'
+import { defaultColorOf } from '../game/sprite'
 
-export type AchievementGroup = 'supervivencia' | 'matanza' | 'armas' | 'grupo'
+export type AchievementGroup = 'supervivencia' | 'matanza' | 'armas' | 'colores' | 'grupo'
 type Metric = keyof AchievementStats
 
 export interface Achievement {
@@ -25,6 +27,7 @@ export const ACHIEVEMENT_GROUPS: { id: AchievementGroup; label: string; icon: st
   { id: 'supervivencia', label: 'Supervivencia', icon: '/game/icons/reloj.png' },
   { id: 'matanza', label: 'Matanza', icon: '/game/icons/guantelete.png' },
   { id: 'armas', label: 'Armas y nivel', icon: '/game/icons/tajo.png' },
+  { id: 'colores', label: 'Colores', icon: '/game/icons/trebol.png' },
   { id: 'grupo', label: 'Multijugador', icon: '/game/icons/corazon.png' },
 ]
 
@@ -45,6 +48,10 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'arma-maxima', group: 'armas', name: 'Maestro de armas', description: 'Llevá un arma a su nivel máximo.', metric: 'weaponMax', goal: 1 },
   { id: 'arsenal', group: 'armas', name: 'Arsenal completo', description: `Tené ${WEAPON_COUNT} armas a la vez.`, metric: 'bestWeapons', goal: WEAPON_COUNT },
   { id: 'personajes', group: 'armas', name: 'Polifacético', description: 'Jugá una partida con cada personaje.', metric: 'characters', goal: CHARACTERS.length },
+  { id: 'color-1', group: 'colores', name: 'Un toque de color', description: 'Desbloqueá un color cumpliendo su tarea.', metric: 'colorsUnlocked', goal: 1 },
+  { id: 'color-10', group: 'colores', name: 'Paleta', description: 'Desbloqueá 10 colores.', metric: 'colorsUnlocked', goal: 10 },
+  { id: 'color-personaje', group: 'colores', name: 'Vestuario completo', description: 'Desbloqueá todos los colores de un personaje.', metric: 'bestCharacterColors', goal: COLORS.length - 1 },
+  { id: 'color-todos', group: 'colores', name: 'Arcoíris', description: 'Desbloqueá todos los colores de todos los personajes.', metric: 'colorsUnlocked', goal: (COLORS.length - 1) * CHARACTERS.length },
   { id: 'grupo', group: 'grupo', name: 'Compañía', description: 'Jugá una partida en grupo.', metric: 'groupGames', goal: 1 },
   { id: 'revivir', group: 'grupo', name: 'Ángel guardián', description: 'Reviví a un compañero.', metric: 'revives', goal: 1 },
   { id: 'grupo-15', group: 'grupo', name: 'Hermandad', description: 'Sobreviví 15 minutos en grupo.', metric: 'bestGroupTime', goal: 15 * 60 },
@@ -59,6 +66,8 @@ export interface RunStats {
   character: string
   group: boolean
   revives: number
+  /** Lo que la partida suma a las tareas de los colores del personaje */
+  characterRun: CharacterStats
 }
 
 export const runOf = (me: Player, time: number, group: boolean): RunStats => ({
@@ -69,6 +78,16 @@ export const runOf = (me: Player, time: number, group: boolean): RunStats => ({
   character: me.character,
   group,
   revives: me.revives,
+  characterRun: {
+    kills: me.kills,
+    levels: me.level - 1,
+    healed: me.healed,
+    crit: me.critDamage,
+    time,
+    apples: me.apples,
+    chests: me.chests,
+    ghosts: me.killsByKind.ghost ?? 0,
+  },
 })
 
 /** Lo guardado más la partida en curso */
@@ -85,6 +104,8 @@ function merge(stats: AchievementStats, run: RunStats | null): AchievementStats 
     groupGames: stats.groupGames + (run.group ? 1 : 0),
     revives: stats.revives + run.revives,
     bestGroupTime: run.group ? Math.max(stats.bestGroupTime, run.time) : stats.bestGroupTime,
+    colorsUnlocked: stats.colorsUnlocked,
+    bestCharacterColors: stats.bestCharacterColors,
   }
 }
 
@@ -95,19 +116,30 @@ export const metricValue = (stats: AchievementStats, metric: Metric): number => 
 }
 
 /**
- * Revisa los logros con lo guardado más la partida en curso: desbloquea los que se cumplen y los devuelve. Con `commit`
- * (al terminar la partida) la partida se suma a lo guardado; si no (durante la partida), solo se miran.
+ * Revisa los logros y las tareas de los colores con lo guardado más la partida en curso: desbloquea lo que se cumple y
+ * lo devuelve. Con `commit` (al terminar la partida) la partida se suma a lo guardado; si no (durante la partida), solo se
+ * miran.
  */
-export function checkAchievements(accountId: string, run: RunStats | null, commit: boolean): Achievement[] {
+export function checkAchievements(accountId: string, run: RunStats | null, commit: boolean): { achievements: Achievement[]; colors: string[] } {
   const progress = readProgress(accountId)
   const stats = merge(progress.stats, run)
+  // Colores: las tareas del personaje de la partida
+  let colors: string[] = []
+  if (run) {
+    const characterStats = addRun(progress.characterStats[run.character], run.characterRun)
+    colors = unlockColors(progress, run.character, characterStats)
+    if (commit) progress.characterStats[run.character] = characterStats
+  }
+  const extra = CHARACTERS.map((c) => (progress.colors[c.id] ?? []).filter((id) => id !== defaultColorOf(c.id)).length)
+  stats.colorsUnlocked = extra.reduce((a, b) => a + b, 0)
+  stats.bestCharacterColors = Math.max(0, ...extra)
   const gained = ACHIEVEMENTS.filter((a) => !progress.achievements[a.id] && metricValue(stats, a.metric) >= a.goal)
-  if (!gained.length && !commit) return []
+  if (!gained.length && !colors.length && !commit) return { achievements: [], colors }
   const now = Date.now()
   for (const a of gained) progress.achievements[a.id] = now
   if (commit) progress.stats = stats
   saveProgress(accountId, progress)
-  return gained
+  return { achievements: gained, colors }
 }
 
 /** Lo guardado más la partida en curso, sin guardar nada (para mostrar el progreso) */

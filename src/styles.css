@@ -442,6 +442,28 @@ img { -webkit-user-drag: none; }
 /* Cosméticos: cada personaje con sus colores puestos; los bloqueados en sombra */
 .cosmetics { display: flex; flex-direction: column; gap: 14px; }
 /* ---------- Desbloqueados: armas, evoluciones y colores ---------- */
+.color-character { border: 1px solid #3a2a22; background: #160f0e; transition: border-color 0.15s; }
+.color-character.open { border-color: #8a6a2a; }
+.color-character-head { display: grid; grid-template-columns: auto auto 1fr auto auto; align-items: center; gap: 12px; width: 100%; padding: 6px 12px; background: none; border: 0; color: inherit; cursor: pointer; text-align: left; }
+.color-character-head .character-portrait { height: 56px; }
+.color-character-head strong { font: 600 15px var(--serif); letter-spacing: 0.1em; text-transform: uppercase; }
+.color-character-head small { color: var(--muted); font-size: 12px; }
+.color-swatches { display: flex; gap: 4px; justify-self: end; }
+.color-swatches i { width: 14px; height: 14px; border-radius: 50%; border: 1px solid #0008; }
+.color-swatches i.locked { opacity: 0.18; }
+.color-character-arrow { color: var(--muted); transition: transform 0.15s; }
+.color-character.open .color-character-arrow { transform: rotate(180deg); }
+.color-tasks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 4px 10px 12px; animation: color-open 0.18s ease-out; }
+@keyframes color-open { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+.color-task { margin: 0; min-width: 0; overflow: hidden; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 6px; border: 1px solid #2a201b; background: #1c1412; text-align: center; }
+.color-task.locked { background: #0d0a0a; }
+.color-task.locked .character-portrait { filter: brightness(0) opacity(0.5); }
+.color-task figcaption { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 100%; }
+.color-task b { display: flex; align-items: center; gap: 4px; font: 600 12px var(--serif); letter-spacing: 0.06em; }
+.color-task b i { width: 9px; height: 9px; border-radius: 50%; }
+.color-task small { font: 12px/1.3 var(--body); color: var(--text); opacity: 0.8; }
+.color-task .achievement-progress { width: 100%; }
+.color-done { font: 600 11px var(--serif); color: #e8c46a; font-style: normal; letter-spacing: 0.06em; }
 .unlocked { display: flex; flex-direction: column; gap: 22px; }
 .unlocked-section h3, .unlocked-title { font-size: 14px; letter-spacing: 0.12em; text-transform: uppercase; margin-bottom: 8px; }
 .unlocked-section h3 small { color: var(--muted); font-size: 12px; margin-left: 6px; }

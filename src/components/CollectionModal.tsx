@@ -2,7 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { ENEMY_INFO, type EnemyKind } from '../game/engine'
 import { CHARACTERS, defaultColorOf } from '../game/sprite'
 import { COLORS } from '../lib/color'
-import { COLOR_UNLOCK_LEVEL, onProgress, readProgress, unlockedColors } from '../lib/progress'
+import { COLOR_TASKS, emptyCharacterStats, onProgress, readProgress, unlockedColors } from '../lib/progress'
 import { Portrait } from './CharacterSelectModal'
 import { ACHIEVEMENT_GROUPS, ACHIEVEMENTS, metricValue } from '../lib/achievements'
 import { formatTime } from '../lib/ranking'
@@ -179,42 +179,80 @@ function Arsenal({ known }: { known: WeaponId[] }) {
   )
 }
 
-/** Colores de cada personaje: los desbloqueados se ven puestos; los que faltan, en sombra con candado. */
-function Cosmetics({ accountId }: { accountId: string }) {
+/**
+ * Colores: cada personaje una sola vez (con sus colores en chiquito); al pasar el mouse o hacer clic se despliega con cada
+ * color, su tarea y cuánto falta.
+ */
+function Cosmetics({ accountId, progress }: { accountId: string; progress: Progress }) {
+  const [open, setOpen] = useState<string | null>(null)
+  const [hover, setHover] = useState<string | null>(null)
+  const shown = hover ?? open
   return (
     <div className="cosmetics">
       <h3 className="unlocked-title">Colores</h3>
-      <p className="st-hint">Cada vez que un personaje llega al nivel {COLOR_UNLOCK_LEVEL} en una partida, desbloquea un color nuevo.</p>
+      <p className="st-hint">Cada color se gana cumpliendo su tarea con ese personaje, en varias partidas: cada partida suma como mucho un tercio de la meta.</p>
       {CHARACTERS.map((character) => {
         const owned = unlockedColors(accountId, character.id)
+        const base = defaultColorOf(character.id)
+        const stats = progress.characterStats[character.id] ?? emptyCharacterStats()
+        const expanded = shown === character.id
         return (
-          <section key={character.id} className="cosmetic-row">
-            <h3>{character.name} <small>{owned.length} / {COLORS.length}</small></h3>
-            <div className="cosmetic-colors">
-              {COLORS.map((color) => {
-                const has = owned.includes(color.id)
-                return (
-                  <figure
-                    key={color.id}
-                    className={`cosmetic${has ? '' : ' locked'}${color.id === defaultColorOf(character.id) ? ' base' : ''}`}
-                    title={has ? color.label : 'Bloqueado'}
-                  >
-                    <Portrait character={character.id} color={color.id} size="mini" />
-                    <figcaption>
-                      <i style={{ backgroundColor: has ? color.swatch : undefined }} aria-hidden="true" />
-                      {has ? color.label : '🔒'}
-                    </figcaption>
-                  </figure>
-                )
-              })}
-            </div>
+          <section
+            key={character.id}
+            className={`color-character${expanded ? ' open' : ''}`}
+            onMouseEnter={() => setHover(character.id)}
+            onMouseLeave={() => setHover(null)}
+          >
+            <button type="button" className="color-character-head" aria-expanded={expanded} onClick={() => setOpen((current) => (current === character.id ? null : character.id))}>
+              <Portrait character={character.id} color={base} size="mini" />
+              <strong>{character.name}</strong>
+              <small>{owned.length} / {COLORS.length}</small>
+              <span className="color-swatches" aria-hidden="true">
+                {COLORS.map((color) => (
+                  <i key={color.id} className={owned.includes(color.id) ? '' : 'locked'} style={{ backgroundColor: color.swatch }} />
+                ))}
+              </span>
+              <span className="color-character-arrow" aria-hidden="true">▾</span>
+            </button>
+            {expanded && (
+              <div className="color-tasks">
+                {COLORS.map((color) => {
+                  const has = owned.includes(color.id)
+                  const task = COLOR_TASKS[color.id]
+                  const value = Math.min(task.goal, stats[task.stat])
+                  const show = (v: number) => (task.unit === 'time' ? `${Math.floor(v / 60)} min` : number(Math.floor(v)))
+                  return (
+                    <figure key={color.id} className={`color-task${has ? '' : ' locked'}`}>
+                      <Portrait character={character.id} color={color.id} size="mini" />
+                      <figcaption>
+                        <b><i style={{ backgroundColor: color.swatch }} aria-hidden="true" />{color.label}</b>
+                        {color.id === base ? (
+                          <small>Color inicial</small>
+                        ) : (
+                          <>
+                            <small>{task.text}</small>
+                            {has ? (
+                              <em className="color-done">Desbloqueado</em>
+                            ) : (
+                              <span className="achievement-progress">
+                                <i style={{ width: `${(value / task.goal) * 100}%` }} />
+                                <em>{show(value)} / {show(task.goal)}</em>
+                              </span>
+                            )}
+                          </>
+                        )}
+                      </figcaption>
+                    </figure>
+                  )
+                })}
+              </div>
+            )}
           </section>
         )
       })}
     </div>
   )
 }
-
 /** Bestiario, Logros y Desbloqueados (armas, evoluciones y colores), en tres pestañas. Lo que todavía no se descubrió se ve tapado (como en Vampire Survivors). */
 export default function CollectionModal({ accountId, tab: initialTab, onClose }: Props) {
   const [tab, setTab] = useState<CollectionTab>(initialTab)
@@ -251,7 +289,7 @@ export default function CollectionModal({ accountId, tab: initialTab, onClose }:
         {tab === 'desbloqueados' && (
           <div className="unlocked">
             <Arsenal known={progress.weapons} />
-            <Cosmetics accountId={accountId} />
+            <Cosmetics accountId={accountId} progress={progress} />
           </div>
         )}
       </section>

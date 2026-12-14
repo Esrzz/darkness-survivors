@@ -5,7 +5,7 @@ import { getSettings, updateSettings, useSettings } from '../lib/settingsStore'
 import type { HudLayout, HudPart } from '../lib/settings'
 import HudEditor from './HudEditor'
 import { createSprites, draw, drawBigMap, drawMinimap, WALK_FPS } from '../game/render'
-import { COLOR_UNLOCK_LEVEL, discoverEnemies, discoverWeapons, unlockNextColor } from '../lib/progress'
+import { discoverEnemies, discoverWeapons } from '../lib/progress'
 import { COLORS } from '../lib/color'
 import { playMusic, playSound, preloadSounds, type SoundId } from '../lib/audio'
 import { CHARACTERS, FRAME_HEIGHT, FRAME_WIDTH, loadPlayerSheet, PREVIEW_WIDTH, WALK_FRAMES } from '../game/sprite'
@@ -254,7 +254,13 @@ export default function GameScreen({ accountId, character, color, name, net, sol
     let shownKey: string | null = null
     /** Invitado: lo que acaba de elegir. Hasta que el anfitrión lo aplique, las fotos que llegan todavía traen esas opciones y no se vuelven a mostrar */
     let pickedKey: string | null = null
-    let colorUnlocked = false
+    /** Avisa los colores que se acaban de desbloquear con sus tareas */
+    const announceColors = (ids: string[]) => {
+      if (!ids.length) return
+      const labels = ids.map((id) => COLORS.find((c) => c.id === id)?.label ?? id)
+      setNotice(`Nuevo color de ${CHARACTERS.find((c) => c.id === game.player.character)?.name ?? ''}: ${labels.join(', ')}`)
+      playSound('logro')
+    }
     let lastStep = -1
     preloadSounds()
     playMusic('pradera')
@@ -648,7 +654,11 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         sampleHistory(game.clock)
         const players = game.players.map(summaryOf)
         // La partida se suma a las cifras de los logros (y se revisan por última vez)
-        if (!game.dev) runAchievements.push(...checkAchievements(accountId, runOf(me, game.clock, !!net), true))
+        if (!game.dev) {
+          const gained = checkAchievements(accountId, runOf(me, game.clock, !!net), true)
+          runAchievements.push(...gained.achievements)
+          announceColors(gained.colors)
+        }
         setFinish({ time: game.clock, me: summaryOf(me), players, history, achievements: [...runAchievements] })
         finishRun(game.clock, game.dev, interrupted, game.players)
         setOver((current) => current || '')
@@ -704,16 +714,6 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         shownSeen = game.seen.size
         discoverEnemies(accountId, game.seen)
       }
-      // Llegar al nivel 50 desbloquea un color nuevo del personaje (uno por partida)
-      if (!colorUnlocked && me.level >= COLOR_UNLOCK_LEVEL) {
-        colorUnlocked = true
-        const unlocked = unlockNextColor(accountId, me.character)
-        const label = COLORS.find((c) => c.id === unlocked)?.label
-        if (label) {
-          setNotice(`Nuevo color desbloqueado: ${label}`)
-          playSound('logro')
-        }
-      }
 
       // DPS: una muestra por segundo de partida
       const second = Math.floor(game.clock)
@@ -722,11 +722,12 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         // Logros: una revisión por segundo de partida (las de prueba no ganan logros)
         if (!game.dev && !game.over) {
           const gained = checkAchievements(accountId, runOf(me, game.clock, !!net), false)
-          if (gained.length) {
-            runAchievements.push(...gained)
-            setNotice(`Logro: ${gained.map((a) => a.name).join(', ')}`)
+          if (gained.achievements.length) {
+            runAchievements.push(...gained.achievements)
+            setNotice(`Logro: ${gained.achievements.map((a) => a.name).join(', ')}`)
             playSound('logro')
           }
+          announceColors(gained.colors)
         }
         for (const p of game.players) {
           const list = dpsSamples.get(p.id) ?? []

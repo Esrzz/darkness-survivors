@@ -290,12 +290,24 @@ export interface Player {
   killsByKind: Partial<Record<EnemyKind, number>>
   /** Compañeros que revivió (para los logros) */
   revives: number
+  /** Para las tareas de los colores: vida curada, daño hecho con críticos, manzanas comidas y signos de pregunta abiertos */
+  healed: number
+  critDamage: number
+  apples: number
+  chests: number
   /** Caído: sin vida, quieto y sin atacar hasta que un compañero lo reviva */
   down: boolean
   /** Cuánto lleva de revivir (0 a 1) */
   revive: number
   /** Sonidos de este jugador en este paso (sus armas, sus golpes, su daño): solo los escucha él */
   sounds: SoundId[]
+}
+
+/** Cura al jugador hasta su vida máxima y anota lo que de verdad curó */
+export function heal(p: Player, amount: number): void {
+  const before = p.health
+  p.health = Math.min(maxHealth(p), p.health + amount)
+  if (p.health > before) p.healed += p.health - before
 }
 
 /** Vida máxima del jugador: la base, lo que suma su personaje y lo que suma el Amuleto del enamorado. */
@@ -382,6 +394,10 @@ function createPlayer(seed: PlayerSeed, x: number, y: number, width: number, hei
     weaponDamage: {},
     killsByKind: {},
     revives: 0,
+    healed: 0,
+    critDamage: 0,
+    apples: 0,
+    chests: 0,
     down: false,
     revive: 0,
     sounds: [],
@@ -453,6 +469,7 @@ function placeChests(game: Game): void {
 /** Da un nivel de un arma del mapa al azar entre las que todavía pueden subir (si no se tenía, la agrega aunque los casilleros estén llenos). */
 function openChest(game: Game, p: Player): void {
   // Trébol: con suerte, da hasta LUCKY_CHEST mejoras más
+  p.chests++
   const times = 1 + luckyExtras(p.mods.luck, LUCKY_CHEST, game.rng)
   for (let i = 0; i < times; i++) openChestOnce(game, p)
 }
@@ -496,7 +513,8 @@ function hurt(game: Game, p: Player, enemy: Enemy, damage: number, dirX: number,
     p.damageDone += done
     p.weaponDamage[weapon] = (p.weaponDamage[weapon] ?? 0) + done
     // Colmillo de vampiro: cura parte del daño, sin tope
-    if (m.steal > 0 && !p.down) p.health = Math.min(maxHealth(p), p.health + done * m.steal)
+    if (m.steal > 0 && !p.down) heal(p, done * m.steal)
+    if (crit) p.critDamage += done
   }
   enemy.hp -= dealt
   sound(p, crit ? 'critico' : 'golpe')
@@ -1510,7 +1528,7 @@ export function step(game: Game, dt: number): void {
     updateStrikes(game, p)
     updateTorches(game, p)
     updateOrbits(game, p)
-    if (!p.down && bonus.regen > 0) p.health = Math.min(maxHealth(p), p.health + bonus.regen * dt)
+    if (!p.down && bonus.regen > 0) heal(p, bonus.regen * dt)
   }
 
   updateDots(game)
@@ -1523,7 +1541,8 @@ export function step(game: Game, dt: number): void {
     if (!near) continue
     if (near.distance <= GEM_PICKUP + 8) {
       apples.splice(i, 1)
-      near.player.health = Math.min(maxHealth(near.player), near.player.health + APPLE_HEAL)
+      heal(near.player, APPLE_HEAL)
+      near.player.apples++
       sound(near.player, 'mejora')
       continue
     }

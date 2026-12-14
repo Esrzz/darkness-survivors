@@ -433,7 +433,10 @@ export function applyChoice(game: Game, player: Player, index: number): void {
     if (owned) owned.level = choice.level
     else p.passives.push({ id: choice.id as PassiveId, level: 1 })
     // Amuleto del enamorado: además de subir el máximo, cura lo que sumó (si no, la barra quedaría más vacía que antes)
-    if (choice.id === 'corazon') p.health += HEALTH_PER_LEVEL
+    if (choice.id === 'corazon') {
+      p.health += HEALTH_PER_LEVEL
+      p.healed += HEALTH_PER_LEVEL
+    }
   }
   sound(p, 'elegir')
   p.choices = null

@@ -8,8 +8,39 @@ import type { WeaponId } from '../game/weapons'
 import { WEAPONS } from '../game/upgrades'
 import { COLORS } from './color'
 
-/** Nivel de partida que hay que alcanzar con un personaje para desbloquearle un color nuevo */
-export const COLOR_UNLOCK_LEVEL = 50
+/** Lo que lleva hecho cada personaje, sumando sus partidas (para las tareas de los colores) */
+export interface CharacterStats {
+  kills: number
+  /** Niveles subidos */
+  levels: number
+  /** Vida curada (Colmillo, regeneración, manzanas, Amuleto) */
+  healed: number
+  /** Daño hecho con críticos */
+  crit: number
+  /** Segundos jugados */
+  time: number
+  apples: number
+  chests: number
+  ghosts: number
+}
+export const emptyCharacterStats = (): CharacterStats => ({ kills: 0, levels: 0, healed: 0, crit: 0, time: 0, apples: 0, chests: 0, ghosts: 0 })
+
+/**
+ * Tarea de cada color: una cifra del personaje que hay que llevar hasta `goal`. Cada partida suma como mucho un tercio de
+ * la meta (`RUN_SHARE`), así que hacen falta al menos 3 partidas. El color con el que empieza cada personaje ya lo tiene.
+ */
+export const COLOR_TASKS: Record<string, { stat: keyof CharacterStats; goal: number; text: string; unit?: 'time' }> = {
+  rojo: { stat: 'kills', goal: 30000, text: 'Matá 30.000 enemigos' },
+  dorado: { stat: 'levels', goal: 300, text: 'Subí 300 niveles' },
+  verde: { stat: 'healed', goal: 6000, text: 'Curate 6.000 de vida' },
+  naranja: { stat: 'crit', goal: 300000, text: 'Hacé 300.000 de daño crítico' },
+  violeta: { stat: 'time', goal: 90 * 60, text: 'Sobreviví 90 minutos', unit: 'time' },
+  rosa: { stat: 'apples', goal: 30, text: 'Comé 30 manzanas' },
+  plateado: { stat: 'chests', goal: 18, text: 'Abrí 18 signos de pregunta' },
+  negro: { stat: 'ghosts', goal: 5000, text: 'Matá 5.000 fantasmas' },
+}
+/** Lo más que suma una sola partida a cada tarea, en parte de la meta */
+export const RUN_SHARE = 1 / 3
 
 export interface Progress {
   /** Colores desbloqueados de cada personaje (el color por defecto siempre lo está) */
@@ -22,6 +53,8 @@ export interface Progress {
   achievements: Record<string, number>
   /** Cifras acumuladas de las partidas (sin las de prueba) */
   stats: AchievementStats
+  /** Lo hecho con cada personaje para las tareas de los colores (cada partida, recortada a `RUN_SHARE` de cada meta) */
+  characterStats: Record<string, CharacterStats>
 }
 
 /** Lo que miran los logros: mejores marcas de una partida, sumas de todas y cosas que pasaron alguna vez */
@@ -42,21 +75,32 @@ export interface AchievementStats {
   revives: number
   /** Segundos de la partida en grupo más larga */
   bestGroupTime: number
+  /** Colores desbloqueados con tareas, en total y del personaje que más tiene (sin contar los de entrada) */
+  colorsUnlocked: number
+  bestCharacterColors: number
 }
 
-const emptyStats = (): AchievementStats => ({ bestTime: 0, killsTotal: 0, bestKills: 0, bestLevel: 0, weaponMax: 0, bestWeapons: 0, characters: [], groupGames: 0, revives: 0, bestGroupTime: 0 })
+const emptyStats = (): AchievementStats => ({ bestTime: 0, killsTotal: 0, bestKills: 0, bestLevel: 0, weaponMax: 0, bestWeapons: 0, characters: [], groupGames: 0, revives: 0, bestGroupTime: 0, colorsUnlocked: 0, bestCharacterColors: 0 })
 
 const KINDS: EnemyKind[] = ['cuervo', 'zombie', 'ghost']
 const key = (accountId: string) => `ds-progress:${accountId}`
 const listeners = new Set<() => void>()
 
 export function readProgress(accountId: string): Progress {
-  const progress: Progress = { colors: {}, bestiary: [], weapons: [], achievements: {}, stats: emptyStats() }
+  const progress: Progress = { colors: {}, bestiary: [], weapons: [], achievements: {}, stats: emptyStats(), characterStats: {} }
   try {
     const data = JSON.parse(localStorage.getItem(key(accountId)) ?? '{}') as Partial<Progress>
     if (data.colors && typeof data.colors === 'object') {
       for (const [character, list] of Object.entries(data.colors)) {
         if (Array.isArray(list)) progress.colors[character] = list.filter((id) => COLORS.some((c) => c.id === id))
+      }
+    }
+    if (data.characterStats && typeof data.characterStats === 'object') {
+      for (const [character, saved] of Object.entries(data.characterStats)) {
+        if (!CHARACTERS.some((c) => c.id === character) || !saved || typeof saved !== 'object') continue
+        const stats = emptyCharacterStats()
+        for (const k of Object.keys(stats) as (keyof CharacterStats)[]) if (Number.isFinite(saved[k])) stats[k] = Math.max(0, Number(saved[k]))
+        progress.characterStats[character] = stats
       }
     }
     if (Array.isArray(data.weapons)) progress.weapons = data.weapons.filter((id): id is WeaponId => id in WEAPONS)
@@ -98,16 +142,32 @@ export function unlockedColors(accountId: string, characterId: string): string[]
   return COLORS.filter((c) => owned.has(c.id)).map((c) => c.id)
 }
 
-/** Desbloquea el siguiente color del personaje (en el orden de `COLORS`). Devuelve su id, o null si ya tenía todos. */
-export function unlockNextColor(accountId: string, characterId: string): string | null {
-  if (!CHARACTERS.some((c) => c.id === characterId)) return null
-  const owned = unlockedColors(accountId, characterId)
-  const next = COLORS.find((c) => !owned.includes(c.id))
-  if (!next) return null
-  const progress = readProgress(accountId)
-  progress.colors[characterId] = [...(progress.colors[characterId] ?? []), next.id]
-  saveProgress(accountId, progress)
-  return next.id
+/** Lo que suma una partida a las cifras del personaje: cada tarea, recortada a `RUN_SHARE` de su meta */
+export function addRun(saved: CharacterStats | undefined, run: CharacterStats): CharacterStats {
+  const total = { ...(saved ?? emptyCharacterStats()) }
+  for (const k of Object.keys(total) as (keyof CharacterStats)[]) {
+    const task = Object.values(COLOR_TASKS).find((t) => t.stat === k)
+    total[k] += task ? Math.min(run[k], task.goal * RUN_SHARE) : run[k]
+  }
+  return total
+}
+
+/**
+ * Desbloquea los colores del personaje cuyas tareas ya se cumplen con `stats` (lo guardado más, si hay, la partida en
+ * curso). Devuelve los ids nuevos. No guarda: lo hace quien llama.
+ */
+export function unlockColors(progress: Progress, characterId: string, stats: CharacterStats): string[] {
+  const base = defaultColorOf(characterId)
+  const owned = new Set(progress.colors[characterId] ?? [])
+  const gained: string[] = []
+  for (const color of COLORS) {
+    const task = COLOR_TASKS[color.id]
+    if (color.id === base || owned.has(color.id) || !task || stats[task.stat] < task.goal) continue
+    owned.add(color.id)
+    gained.push(color.id)
+  }
+  if (gained.length) progress.colors[characterId] = COLORS.filter((c) => owned.has(c.id)).map((c) => c.id)
+  return gained
 }
 
 /** Suma al Bestiario los enemigos vistos; devuelve true si había alguno nuevo. */

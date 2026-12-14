@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { CHARACTERS, FRAME_HEIGHT, FRAME_WIDTH, PREVIEW_WIDTH, defaultColorOf, loadPlayerSheet } from '../game/sprite'
 import { MAX_HEALTH, PLAYER_SPEED } from '../game/engine'
 import { growthText, statsOf } from '../game/characters'
-import { COLOR_UNLOCK_LEVEL, unlockedColors } from '../lib/progress'
+import { unlockedColors } from '../lib/progress'
 import { COLORS } from '../lib/color'
 import { WEAPONS } from '../game/upgrades'
 import ColorStepper from './ColorStepper'
@@ -64,7 +64,7 @@ export default function CharacterSelectModal({ accountId, currentCharacter, curr
   const [characterId, setCharacterId] = useState(currentCharacter)
   const [colorId, setColorId] = useState(currentColor)
   const selected = CHARACTERS.find((character) => character.id === characterId) ?? CHARACTERS[0]
-  // Solo se eligen colores desbloqueados (se gana uno nuevo cada vez que el personaje llega al nivel 50 en una partida)
+  // Solo se eligen colores desbloqueados (cada uno se gana con su tarea: ver Desbloqueados)
   const unlocked = unlockedColors(accountId, selected.id)
   const color = unlocked.includes(colorId) ? colorId : defaultColorOf(selected.id)
   const choose = (id: string) => {
@@ -119,7 +119,7 @@ export default function CharacterSelectModal({ accountId, currentCharacter, curr
           <p>Color</p>
           <ColorStepper color={color} onChange={setColorId} options={unlocked} />
           <small className="character-color-hint">
-            {unlocked.length < COLORS.length ? `${unlocked.length} de ${COLORS.length} colores · llegá al nivel ${COLOR_UNLOCK_LEVEL} para desbloquear otro` : 'Todos los colores desbloqueados'}
+            {unlocked.length < COLORS.length ? `${unlocked.length} de ${COLORS.length} colores · las tareas para desbloquear los demás están en Desbloqueados` : 'Todos los colores desbloqueados'}
           </small>
         </div>
 
