@@ -103,6 +103,9 @@ export const GEM_VALUE = 1
 /** Tope de gemas sueltas en el mapa: pasado esto, cada gema nueva se queda con el valor de la más vieja que no se ve
  * (en partidas largas se juntaban miles por todo el mapa y frenaban el juego) */
 const MAX_GEMS = 400
+/** Gemas azules en la pantalla de un jugador a partir de las cuales la experiencia de lo que muere ahí se junta en una sola
+ * gema roja (muchas gemas dibujadas a la vez bajaban los cuadros por segundo) */
+const SCREEN_GEMS = 120
 /** Radio base con que se atraen las gemas (la pasiva Imán lo multiplica) */
 export const GEM_MAGNET = 90
 export const GEM_SPEED = 340
@@ -177,6 +180,8 @@ export interface Gem {
   value: number
   /** La Profecía sangrienta la atrae: va hacia el jugador en pie más cercano esté donde esté */
   pull?: boolean
+  /** Gema roja: junta la experiencia de lo que muere mientras hay demasiadas gemas azules en esa pantalla */
+  red?: boolean
 }
 
 /** Manzana: la suelta muy de vez en cuando un enemigo al morir; cura al que la toca */
@@ -688,6 +693,12 @@ function spawnWave(game: Game, number: number, p: Player): void {
   }
 }
 
+/** ¿El punto está dentro de la pantalla del jugador (sin margen)? */
+function onScreen(p: Player, x: number, y: number): boolean {
+  const { x: left, y: top } = p.view
+  return x >= left && x <= left + p.view.width && y >= top && y <= top + p.view.height
+}
+
 /** ¿El punto ya salió de lo que se ve (con un margen)? */
 function outOfView(p: Player, x: number, y: number): boolean {
   const { x: left, y: top } = p.view
@@ -752,9 +763,27 @@ function reap(game: Game, p: Player): void {
   enemies.length = kept
 }
 
-/** Deja una gema; si ya hay demasiadas, absorbe el valor de la más vieja que nadie tiene en pantalla (la experiencia no se pierde). */
+/**
+ * Deja una gema. Si en la pantalla de alguien que la ve ya hay SCREEN_GEMS azules, su experiencia va a la gema roja de esa
+ * pantalla (o nace una). Si en el mapa ya hay demasiadas, absorbe el valor de la más vieja que nadie tiene en pantalla.
+ * La experiencia nunca se pierde.
+ */
 function dropGem(game: Game, x: number, y: number, value: number): void {
   const gems = game.gems
+  for (const q of game.players) {
+    if (!onScreen(q, x, y)) continue
+    let blue = 0
+    let red: Gem | undefined
+    for (const g of gems) {
+      if (!onScreen(q, g.x, g.y)) continue
+      if (!g.red) blue++
+      else if (!g.pull && !red) red = g
+    }
+    if (blue < SCREEN_GEMS) continue
+    if (red) red.value += value
+    else gems.push({ x, y, value, red: true })
+    return
+  }
   if (gems.length >= MAX_GEMS) {
     for (let i = 0; i < gems.length; i++) {
       const old = gems[i]

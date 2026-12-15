@@ -47,6 +47,7 @@ export interface Sprites {
   ghost: HTMLImageElement
   raven: HTMLImageElement
   gem: HTMLCanvasElement
+  redGem: HTMLCanvasElement
   /** La flecha del arco, horizontal y con la punta a la derecha */
   arrow: HTMLImageElement
   /** El kunai en vuelo, horizontal y con la punta a la derecha */
@@ -198,30 +199,9 @@ export function createSprites(dpr: number, map: MapId = 'pradera'): Sprites {
   ghost.src = '/game/ghost.png'
   const raven = new Image()
   raven.src = '/game/raven.png'
-  // Gema: rombo azul violáceo con una cara más clara
-  const gem = makeSprite(14 + PAD * 2, dpr, (ctx) => {
-    const c = PAD + 7
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.3)'
-    ctx.shadowBlur = 3 * dpr
-    ctx.shadowOffsetY = 1 * dpr
-    ctx.fillStyle = '#3d4a8a'
-    ctx.beginPath()
-    ctx.moveTo(c, c - 7)
-    ctx.lineTo(c + 5, c)
-    ctx.lineTo(c, c + 7)
-    ctx.lineTo(c - 5, c)
-    ctx.closePath()
-    ctx.fill()
-    ctx.shadowColor = 'transparent'
-    ctx.fillStyle = '#8fa0e0'
-    ctx.beginPath()
-    ctx.moveTo(c, c - 5)
-    ctx.lineTo(c + 3, c - 1)
-    ctx.lineTo(c, c + 1)
-    ctx.lineTo(c - 3, c - 1)
-    ctx.closePath()
-    ctx.fill()
-  })
+  // Gema: rombo azul violáceo con una cara más clara. La roja junta la experiencia cuando hay demasiadas en pantalla
+  const gem = makeGem(dpr, '#3d4a8a', '#8fa0e0')
+  const redGem = makeGem(dpr, '#8f1d22', '#f07a6e')
   const rayoIcon = new Image()
   rayoIcon.src = '/game/icons/rayo.png'
   const sigil = new Image()
@@ -265,7 +245,7 @@ export function createSprites(dpr: number, map: MapId = 'pradera'): Sprites {
     axe: image('/game/hacha.png'),
     axeVerdugo: image('/game/verdugo.png'),
   }
-  return { ...evolved, dpr, zombie, ghost, raven, gem, arrow, kunai, rayo, rayoIcon, sigil, sigilIcon, thornsIcon, orbs, apple, magnet, coin, torch, fire, torchIcon, player: null, others: {}, sword, halberd, pentagram, moon, pentagramIcon, moonIcon, ground: createGround(MAPS[map], dpr), enemySheets: {}, playerHurt: new Map(), chest: makeChest(dpr) }
+  return { ...evolved, dpr, zombie, ghost, raven, gem, redGem, arrow, kunai, rayo, rayoIcon, sigil, sigilIcon, thornsIcon, orbs, apple, magnet, coin, torch, fire, torchIcon, player: null, others: {}, sword, halberd, pentagram, moon, pentagramIcon, moonIcon, ground: createGround(MAPS[map], dpr), enemySheets: {}, playerHurt: new Map(), chest: makeChest(dpr) }
 }
 
 /** Signo de pregunta del suelo: un medallón dorado que brilla, con el signo en el medio. */
@@ -803,6 +783,7 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   // Gemas de experiencia, por debajo de los enemigos
   const gems = game.gems
   const gw = sprites.gem.width / dpr
+  const rw = gw * RED_GEM_SCALE
   const gemLeft = camX - gw
   const gemRight = camX + view.width + gw
   const gemTop = camY - gw
@@ -810,7 +791,8 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   for (let i = 0; i < gems.length; i++) {
     const gem = gems[i]
     if (gem.x < gemLeft || gem.x > gemRight || gem.y < gemTop || gem.y > gemBottom) continue
-    ctx.drawImage(sprites.gem, gem.x - gw / 2, gem.y - gw / 2, gw, gw)
+    if (gem.red) ctx.drawImage(sprites.redGem, gem.x - rw / 2, gem.y - rw / 2, rw, rw)
+    else ctx.drawImage(sprites.gem, gem.x - gw / 2, gem.y - gw / 2, gw, gw)
   }
 
   // Manzanas, imanes y monedas: flotando apenas (las monedas, más chicas)
@@ -1464,4 +1446,34 @@ export function drawBigMap(ctx: CanvasRenderingContext2D, game: Game, width: num
   ctx.arc(ox + game.player.x * scale, oy + game.player.y * scale, 4.5, 0, Math.PI * 2)
   ctx.fill()
   ctx.stroke()
+}
+
+/** La gema roja se dibuja más grande, para que se note que vale por muchas */
+const RED_GEM_SCALE = 1.5
+
+/** Gema de experiencia: rombo de un color con una cara más clara */
+function makeGem(dpr: number, dark: string, light: string): HTMLCanvasElement {
+  return makeSprite(14 + PAD * 2, dpr, (ctx) => {
+    const c = PAD + 7
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.3)'
+    ctx.shadowBlur = 3 * dpr
+    ctx.shadowOffsetY = 1 * dpr
+    ctx.fillStyle = dark
+    ctx.beginPath()
+    ctx.moveTo(c, c - 7)
+    ctx.lineTo(c + 5, c)
+    ctx.lineTo(c, c + 7)
+    ctx.lineTo(c - 5, c)
+    ctx.closePath()
+    ctx.fill()
+    ctx.shadowColor = 'transparent'
+    ctx.fillStyle = light
+    ctx.beginPath()
+    ctx.moveTo(c, c - 5)
+    ctx.lineTo(c + 3, c - 1)
+    ctx.lineTo(c, c + 1)
+    ctx.lineTo(c - 3, c - 1)
+    ctx.closePath()
+    ctx.fill()
+  })
 }

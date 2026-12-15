@@ -58,8 +58,10 @@ export interface Snapshot {
   players: PlayerSnap[]
   /** De a 8: id, tipo, x, y, vida, vida máxima, fase, último golpe */
   enemies: number[]
-  /** De a 2: x, y */
+  /** De a 2: x, y (azules) */
   gems: number[]
+  /** Gemas rojas cerca de su pantalla: x, y de cada una */
+  redGems?: number[]
   /** Manzanas cerca de su pantalla: x, y de cada una */
   apples?: number[]
   /** Imanes del suelo cerca de su pantalla: x, y de cada uno */
@@ -147,7 +149,8 @@ export function makeSnapshot(game: Game, to: Player, n: number, sounds: SoundId[
     enemies.push(e.id, KINDS.indexOf(e.kind), r1(e.x), r1(e.y), r1(e.hp), e.maxHp, r2(e.phase), time(e.hurtAt))
   }
   const gems: number[] = []
-  for (const g of game.gems) if (near(g.x, g.y)) gems.push(r1(g.x), r1(g.y))
+  const redGems: number[] = []
+  for (const g of game.gems) if (near(g.x, g.y)) (g.red ? redGems : gems).push(r1(g.x), r1(g.y))
   const dying: number[] = []
   for (const d of game.dying) if (near(d.x, d.y)) dying.push(KINDS.indexOf(d.kind), r1(d.x), r1(d.y), r2(d.phase), r2(d.at))
   // Golpes de los últimos instantes (el invitado los junta con los que ya tenía); los más nuevos, como mucho HITS_PER_SNAP
@@ -174,6 +177,7 @@ export function makeSnapshot(game: Game, to: Player, n: number, sounds: SoundId[
     enemies,
     gems,
     chests: game.chests.flatMap((c) => [r1(c.x), r1(c.y)]),
+    redGems,
     apples: game.apples.filter((a) => near(a.x, a.y)).flatMap((a) => [r1(a.x), r1(a.y)]),
     magnets: game.magnets.filter((a) => near(a.x, a.y)).flatMap((a) => [r1(a.x), r1(a.y)]),
     coins: game.coins.filter((a) => near(a.x, a.y)).flatMap((a) => [r1(a.x), r1(a.y)]),
@@ -235,6 +239,8 @@ export function applySnapshot(game: Game, snap: Snapshot, myId: string): { x: nu
   }
   game.gems = []
   for (let i = 0; i < snap.gems.length; i += 2) game.gems.push({ x: snap.gems[i], y: snap.gems[i + 1], value: 0 })
+  const redGems = snap.redGems ?? []
+  for (let i = 0; i < redGems.length; i += 2) game.gems.push({ x: redGems[i], y: redGems[i + 1], value: 0, red: true })
   game.apples = []
   const apples = snap.apples ?? []
   for (let i = 0; i < apples.length; i += 2) game.apples.push({ x: apples[i], y: apples[i + 1] })
