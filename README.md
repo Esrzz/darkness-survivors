@@ -17,7 +17,7 @@ que va creciendo de a poco (primero con armas). Viene de _Into the darkness_, de
 - Antes de jugar se elige personaje (`CharacterSelectModal`): Kirian (Espada de combate), Luna (Arco de novato), Miles
   (Kunai) y Aaron (Sigilo sagrado), cada uno con su color desbloqueable (`ColorModal`).
 - La partida (`GameScreen` + `src/game/`): mapa Pradera, enemigos (cuervos en bandadas, zombis, fantasmas), gemas de
-  experiencia, subida de nivel con 8 armas (las 4 iniciales más Rayo, Antorcha, Alabarda, que barre hacia donde mirás y suelta un eco, Pentagrama, que borra la pantalla y evoluciona en Profecía sangrienta con Sabiduría, y Sol y Luna, que giran alrededor y evolucionan juntos en Eclipse con Imán; evoluciones en `EVOLUTIONS` de `upgrades.ts`) (más Espinas, que responde a los golpes) y 18 pasivas; manzanas que curan, signos de pregunta, HUD con
+  experiencia, subida de nivel con 8 armas (las 4 iniciales más Rayo, Antorcha, Alabarda, que barre hacia donde mirás y suelta un eco, Pentagrama, que borra la pantalla y evoluciona en Profecía sangrienta con Sabiduría, y Sol y Luna, que giran alrededor y evolucionan juntos en Eclipse con Imán; evoluciones en `EVOLUTIONS` de `upgrades.ts`) (más Espinas, que responde a los golpes, y Calavera, que atraviesa a todos y rebota en los bordes de la pantalla) y 18 pasivas; manzanas que curan, signos de pregunta, HUD con
   minimapa y reloj, pausa y derrota. Movimiento con los atajos de Configuración (WASD de fábrica) y las flechas.
 - Mapas (`src/game/maps.ts`, imágenes en `public/game/maps/<n>/`): «Llanuras pampeanas» (cuervos y zombis) y «Teodelina
   fúnebre» (cuervos, zombis y fantasmas; cementerio). Jugando solo se elige en `MapSelectModal` antes del personaje.

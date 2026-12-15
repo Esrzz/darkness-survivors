@@ -1,7 +1,7 @@
 // Armas del jugador. Cada una ataca sola cuando se cumple su tiempo de recarga; para agregar otra: su id acá, sus
 // datos, su golpe en `fire` y su dibujo en render.ts.
 
-export type WeaponId = 'tajo' | 'arco' | 'rayo' | 'kunai' | 'sigilo' | 'antorcha' | 'alabarda' | 'pentagrama' | 'luna' | 'espinas' | 'sol' | 'lunar' | 'eclipse' | 'compuesto' | 'gemelos' | 'vampirica' | 'tormenta' | 'hacha' | 'verdugo' | 'rey'
+export type WeaponId = 'tajo' | 'arco' | 'rayo' | 'kunai' | 'sigilo' | 'antorcha' | 'alabarda' | 'pentagrama' | 'luna' | 'espinas' | 'sol' | 'lunar' | 'eclipse' | 'compuesto' | 'gemelos' | 'vampirica' | 'tormenta' | 'hacha' | 'verdugo' | 'rey' | 'calavera'
 
 export interface Weapon {
   id: WeaponId
@@ -602,6 +602,69 @@ export interface Axe {
 }
 
 /**
+ * Calavera: sale hacia el enemigo más cercano de los que se ven, atraviesa a todos sin gastar su daño y rebota contra los
+ * bordes de la pantalla de quien la lanzó hasta que se apaga. No pega fuerte, pero vuelve a pegar en cada pasada. Con el
+ * Lente salen más, la Pluma las hace más rápidas y la Biblia las agranda; la Punta de obsidiana no le suma nada (ya
+ * atraviesa a todos).
+ */
+export const CALAVERA = {
+  interval: 3.6,
+  damage: 2,
+  speed: 400,
+  /** Radio de golpe (lo agranda el área) */
+  radius: 22,
+  /** Segundos que vuela, y los que tarda en aparecer y en apagarse */
+  duration: 4,
+  fade: 0.25,
+  /** Cada cuánto puede pegarle una misma calavera al mismo enemigo: lo que tarda en cruzarlo, así es un golpe por pasada */
+  hitEvery: 0.5,
+  /** Separación entre calaveras cuando salen varias (radianes) */
+  spread: 0.5,
+  /** Cuadros de la hoja (abre y cierra la mandíbula) */
+  frames: 5,
+  fps: 10,
+}
+
+/** Lo que mejora la calavera por nivel: sale más seguido, cada 2 niveles pega 1 más y en el nivel 5 sale una más. */
+export function calaveraStats(level: number): { interval: number; damage: number; count: number } {
+  const n = Math.max(0, level - 1)
+  return {
+    interval: CALAVERA.interval * 0.95 ** n,
+    damage: CALAVERA.damage + Math.floor(n / 2),
+    count: 1 + Math.floor(n / 4),
+  }
+}
+
+/** Una calavera en vuelo */
+export interface Skull {
+  x: number
+  y: number
+  vx: number
+  vy: number
+  damage: number
+  radius: number
+  /** Segundos que lleva volando, y los que vuela en total */
+  age: number
+  duration: number
+  /** Reloj del último golpe a cada enemigo (no viaja en red) */
+  hitAt: Map<object, number>
+}
+
+/**
+ * Mueve la calavera `dt` segundos y la hace rebotar en los bordes de `view`. Los bordes se mueven con la cámara: si uno la
+ * alcanza, la empuja hacia adentro. Lo usan el motor y, entre foto y foto, la pantalla del invitado.
+ */
+export function moveSkull(s: Skull, view: { x: number; y: number; width: number; height: number }, dt: number): void {
+  const bounce = (at: number, v: number, lo: number, hi: number): [number, number] => {
+    if (at < lo) return [Math.min(hi, lo + Math.min(lo - at, Math.abs(v) * dt)), Math.abs(v)]
+    if (at > hi) return [Math.max(lo, hi - Math.min(at - hi, Math.abs(v) * dt)), -Math.abs(v)]
+    return [at, v]
+  }
+  ;[s.x, s.vx] = bounce(s.x + s.vx * dt, s.vx, view.x + s.radius, view.x + view.width - s.radius)
+  ;[s.y, s.vy] = bounce(s.y + s.vy * dt, s.vy, view.y + s.radius, view.y + view.height - s.radius)
+}
+
+/**
  * Eco de la Alabarda del rey: media onda de 180° (abierta hacia atrás) de `radius` px (por el área). Cada parte de la onda
  * avanza derecho y rebota sola al llegar al borde, así la onda se dobla contra la pared en vez de rebotar entera; justo
  * después de rebotar, esa parte tiembla `shake` segundos.
@@ -744,6 +807,8 @@ export const KNOCKBACK: Record<WeaponId, number> = {
   /** La tormenta atrae: su golpe casi no empuja */
   tormenta: 4,
   hacha: 24,
+  /** Pasa por encima de todos: apenas los mueve */
+  calavera: 6,
   verdugo: 30,
   /** La Alabarda del rey empuja mucho, con el barrido y con los ecos */
   rey: 70,

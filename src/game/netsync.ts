@@ -4,7 +4,7 @@
 import type { SoundId } from '../lib/audio'
 import { ENEMY_CONTACT, enemySpeed, followCamera, pruneHits, ravenExtraSpeed, type DevAction, type EnemyKind, type Game, type Player } from './engine'
 import { passiveBonus, withShop } from './upgrades'
-import type { Echo, Kunai } from './weapons'
+import { moveSkull, type Echo, type Kunai } from './weapons'
 import { deflateSync, inflateSync } from 'fflate'
 
 const KINDS: EnemyKind[] = ['cuervo', 'zombie', 'ghost']
@@ -30,7 +30,8 @@ function rounded<T>(value: T): T {
   return value
 }
 
-type PlayerSnap = Omit<Player, 'input' | 'remote' | 'target' | 'sounds' | 'crit' | 'mods' | 'weapons' | 'projectiles' | 'kunais' | 'echoes' | 'axes'> & {
+type PlayerSnap = Omit<Player, 'input' | 'remote' | 'target' | 'sounds' | 'crit' | 'mods' | 'weapons' | 'projectiles' | 'kunais' | 'echoes' | 'axes' | 'skulls'> & {
+  skulls: Omit<Player['skulls'][number], 'hitAt'>[]
   axes: Omit<Player['axes'][number], 'hit'>[]
   weapons: { id: Player['weapons'][number]['id']; level: number; firedAt: number; swings: Player['weapons'][number]['swings']; sigil: Player['weapons'][number]['sigil'] }[]
   projectiles: { x: number; y: number; vx: number; vy: number; angle: number; damage: number; compuesto?: boolean }[]
@@ -126,6 +127,7 @@ function snapPlayer(p: Player, near: (x: number, y: number) => boolean): PlayerS
     weapons: p.weapons.map((w) => ({ id: w.id, level: w.level, firedAt: time(w.firedAt), swings: rounded(w.swings), sigil: rounded(w.sigil), orbit: rounded(w.orbit) })),
     projectiles: p.projectiles.filter((d) => near(d.x, d.y)).map((d) => ({ x: r1(d.x), y: r1(d.y), vx: r1(d.vx), vy: r1(d.vy), angle: r2(d.angle), damage: r1(d.damage), ...(d.compuesto ? { compuesto: true } : {}) })),
     kunais: p.kunais.filter((k) => near(k.x, k.y)).map((k) => ({ weapon: k.weapon, x: r1(k.x), y: r1(k.y), angle: r2(k.angle), speed: r1(k.speed), damage: r1(k.damage), phase: k.phase, left: r1(k.left) })),
+    skulls: p.skulls.map(({ hitAt: _hitAt, ...k }) => rounded(k)),
     axes: p.axes.filter((a) => near(a.x, a.y)).map(({ hit: _hit, ...a }) => rounded(a)),
     echoes: p.echoes.filter((e) => near(e.x, e.y) || !!e.rey).map((e) => ({ ...(e.rey ? { rey: rounded(e.rey) } : {}), x: r1(e.x), y: r1(e.y), angle: r2(e.angle), speed: r1(e.speed), damage: r1(e.damage), size: r2(e.size), left: r1(e.left), range: r1(e.range) })),
     strikes: rounded(p.strikes.filter((s) => near(s.x, s.y))),
@@ -217,6 +219,7 @@ export function applySnapshot(game: Game, snap: Snapshot, myId: string): { x: nu
       kunais: s.kunais.map((k) => ({ ...k, hit: [], pierce: 0 })),
       echoes: s.echoes.map((e) => ({ ...e, hit: [], pierce: 0 })),
       axes: s.axes.map((a) => ({ ...a, hit: [] })),
+      skulls: s.skulls.map((k) => ({ ...k, hitAt: new Map() })),
     }
     if (s.id === myId && mine) {
       hostMe = { x: s.x, y: s.y }
@@ -304,7 +307,7 @@ export class Smoother {
   private frames: Frame[] = []
   /** Reloj de la partida menos el de esta pantalla (en segundos), medido y suavizado */
   private offset: number | null = null
-  private base = new WeakMap<object, { x: number; y: number; left?: number }>()
+  private base = new WeakMap<object, { x: number; y: number; left?: number; vx?: number; vy?: number; age?: number }>()
   /** Ida y vuelta con el anfitrión (segundos), medida con pings */
   private rtt = 0.06
   /** Enemigos: dónde se dibujó cada uno el cuadro anterior (para corregir de a poco al llegar cada foto) */
@@ -339,6 +342,7 @@ export class Smoother {
       for (const k of p.kunais) this.base.set(k, own ? { x: k.x + shiftX, y: k.y + shiftY } : { x: k.x, y: k.y })
       for (const e of p.echoes) this.base.set(e, own && !e.rey ? { x: e.x + shiftX, y: e.y + shiftY, left: e.left } : { x: e.x, y: e.y, left: e.left })
       for (const a of p.axes) this.base.set(a, own ? { x: a.x + shiftX, y: a.y + shiftY } : { x: a.x, y: a.y })
+      for (const k of p.skulls) this.base.set(k, { x: k.x + (own ? shiftX : 0), y: k.y + (own ? shiftY : 0), vx: k.vx, vy: k.vy, age: k.age })
       if (own) {
         for (const t of p.torches) {
           t.fromX += shiftX
@@ -450,6 +454,13 @@ export class Smoother {
         const move = Math.min(e.left, e.speed * t)
         e.x = o.x + Math.cos(e.angle) * move
         e.y = o.y + Math.sin(e.angle) * move
+      }
+      // Las calaveras rebotan en los bordes de la pantalla de quien las lanzó, igual que en el motor
+      for (const k of p.skulls) {
+        const o = this.base.get(k)
+        if (!o) continue
+        Object.assign(k, { x: o.x, y: o.y, vx: o.vx, vy: o.vy, age: (o.age ?? 0) + t })
+        moveSkull(k, p.view, t)
       }
       for (const a of p.axes) {
         const o = this.base.get(a)

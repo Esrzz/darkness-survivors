@@ -18,6 +18,7 @@ export type SoundId =
   | 'sigilo'
   | 'antorcha'
   | 'antorcha-impacto'
+  | 'calavera'
   | 'critico'
   | 'espinas'
   | 'pentagrama'
@@ -82,6 +83,8 @@ export const SOUNDS: Record<SoundId, SoundDef> = {
   sigilo: { files: sfx('sigilo'), volume: 0.26, voices: 1 },
   antorcha: { files: sfx('antorcha', 2), volume: 0.23, gap: 0.08, voices: 2, pitch: 0.06 },
   'antorcha-impacto': { files: sfx('antorcha-impacto'), volume: 0.4, gap: 0.08, voices: 2, pitch: 0.06 },
+  // Usa el sonido de la antorcha al arrojarse, más grave
+  calavera: { files: sfx('antorcha', 2), volume: 0.2, gap: 0.12, voices: 2, pitch: 0.06, rate: 0.7 },
   critico: { files: sfx('critico'), volume: 0.4, gap: 0.08, voices: 2, pitch: 0.05 },
   // Impacto en un enemigo: en grupos grandes pegan decenas a la vez; con el espacio mínimo y 2 voces no se amontona
   golpe: { files: sfx('golpe', 2), volume: 0.2, gap: 0.12, voices: 2, pitch: 0.1 },
