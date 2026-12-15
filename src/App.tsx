@@ -10,6 +10,7 @@ import PasswordModal from './components/PasswordModal'
 import SettingsModal from './components/SettingsModal'
 import RoomModal, { type NetSession } from './components/RoomModal'
 import RankingModal from './components/RankingModal'
+import PatchNotesModal from './components/PatchNotesModal'
 import MapSelectModal, { readLastMap, storeLastMap } from './components/MapSelectModal'
 import type { MapId } from './game/maps'
 import StartScreen from './components/StartScreen'
@@ -58,6 +59,7 @@ export default function App() {
   // Jugar con amigos: la sala abierta y, al comenzar, la partida en red
   const [roomOpen, setRoomOpen] = useState(false)
   const [rankingOpen, setRankingOpen] = useState(false)
+  const [patchNotesOpen, setPatchNotesOpen] = useState(false)
   const [net, setNet] = useState<NetSession | null>(null)
   // Cada partida en red de la misma sala es una pantalla nueva; al volver a la sala, esta sigue abierta
   const [netRound, setNetRound] = useState(0)
@@ -153,7 +155,7 @@ export default function App() {
         <>
           {!playing && <Header accountId={session.id} name={name} avatar={member?.avatar ?? null} onLogout={logout} onSettings={() => setSettingsOpen(true)} />}
           {!playing ? (
-            <StartScreen onPlay={() => setMapSelectOpen(true)} onCollection={setCollection} onInvite={() => setRoomOpen(true)} onRanking={() => setRankingOpen(true)} onShop={() => setShopOpen(true)} />
+            <StartScreen onPlay={() => setMapSelectOpen(true)} onCollection={setCollection} onInvite={() => setRoomOpen(true)} onRanking={() => setRankingOpen(true)} onShop={() => setShopOpen(true)} onPatchNotes={() => setPatchNotesOpen(true)} />
           ) : (
             <GameScreen
               key={netRound}
@@ -227,6 +229,7 @@ export default function App() {
             />
           )}
           {rankingOpen && !playing && <RankingModal onClose={() => setRankingOpen(false)} />}
+          {patchNotesOpen && !playing && <PatchNotesModal onClose={() => setPatchNotesOpen(false)} />}
           {shopOpen && !playing && <ShopModal accountId={session.id} onClose={() => setShopOpen(false)} />}
           {collection && !playing && <CollectionModal accountId={session.id} tab={collection} onClose={() => setCollection(null)} />}
           {mapSelectOpen && !playing && (

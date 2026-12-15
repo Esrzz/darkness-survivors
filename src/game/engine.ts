@@ -1637,12 +1637,17 @@ function moveProjectiles(game: Game, p: Player, dt: number): void {
   reap(game, p)
 }
 
+/** Sabiduría: la única pasiva que vale para todo el grupo; las de cada jugador se suman y todos ganan lo mismo. */
+export function groupXp(players: Player[]): number {
+  return players.reduce((total, p) => total + passiveBonus(withShop(p)).xp - 1, 1)
+}
+
 /** Suma experiencia a todos (es compartida); cada nivel completado deja una mejora por elegir a cada uno. */
 function gainXp(game: Game, amount: number): void {
   let leveled = false
+  const xp = groupXp(game.players)
   for (const p of game.players) {
-    // Sabiduría: más experiencia para quien la tiene
-    p.xp += amount * passiveBonus(withShop(p)).xp
+    p.xp += amount * xp
     while (p.xp >= xpForNext(p.level)) {
       p.xp -= xpForNext(p.level)
       p.level++

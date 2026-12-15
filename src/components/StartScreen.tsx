@@ -6,10 +6,11 @@ interface Props {
   onInvite: () => void
   onRanking: () => void
   onShop: () => void
+  onPatchNotes: () => void
 }
 
-/** Primera pantalla después del login: Jugar, Bestiario, Logros, Ranking, Desbloqueados, Tienda y Multijugador (la sala para jugar en red). */
-export default function StartScreen({ onPlay, onCollection, onInvite, onRanking, onShop }: Props) {
+/** Primera pantalla después del login: Jugar, Bestiario, Logros, Ranking, Desbloqueados, Tienda y Multijugador (la sala para jugar en red); abajo, las notas del parche. */
+export default function StartScreen({ onPlay, onCollection, onInvite, onRanking, onShop, onPatchNotes }: Props) {
   return (
     <main className="stage mode-select">
       <div className="mode-cards">
@@ -25,6 +26,9 @@ export default function StartScreen({ onPlay, onCollection, onInvite, onRanking,
           <button type="button" className="btn big framed mode-wide" onClick={onInvite}>Multijugador</button>
         </div>
       </div>
+      <footer className="start-footer">
+        <button type="button" className="link start-patch" onClick={onPatchNotes}>Notas del parche</button>
+      </footer>
     </main>
   )
 }

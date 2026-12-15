@@ -1,14 +1,14 @@
 // Estadísticas actuales de un jugador para el tablero (Tab): su personaje, lo que ganó por nivel y sus pasivas, con las
 // mismas cuentas que usa la partida (ver `step` en engine.ts).
 import { growthAt, statsOf } from './characters'
-import { CRIT_MULTIPLIER, GEM_MAGNET, maxHealth, PLAYER_SPEED, type Player } from './engine'
+import { CRIT_MULTIPLIER, GEM_MAGNET, groupXp, maxHealth, PLAYER_SPEED, type Player } from './engine'
 import { passiveBonus, withShop } from './upgrades'
 
 const pct = (v: number) => `${Math.round(v * 100)} %`
 const num = (v: number) => v.toLocaleString('es-AR', { maximumFractionDigits: 1 })
 
-/** Filas [nombre, valor] */
-export function playerStats(p: Player): [string, string][] {
+/** Filas [nombre, valor]; `players` es el grupo entero, para la experiencia (la Sabiduría es compartida) */
+export function playerStats(p: Player, players: Player[]): [string, string][] {
   const character = statsOf(p.character)
   const growth = growthAt(p.character, p.level)
   const bonus = passiveBonus(withShop(p))
@@ -23,7 +23,7 @@ export function playerStats(p: Player): [string, string][] {
     ['Área', pct(bonus.size * (1 + growth.area))],
     ['Velocidad de proyectil', pct(bonus.shot * (1 + growth.shot))],
     ['Proyectiles extra', `+${bonus.extra}`],
-    ['Experiencia', pct(bonus.xp)],
+    ['Experiencia', pct(groupXp(players))],
     ['Daño recibido', pct(bonus.armor)],
     ['Robo de vida', `${num(bonus.steal * 100)} %`],
     ['Suerte', `${num(bonus.luck * 100)} %`],

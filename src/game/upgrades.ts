@@ -220,7 +220,7 @@ const INTRO: Record<WeaponId | PassiveId, string> = {
   verdugo: 'Evolución del Hacha: arroja hachas en todas las direcciones que giran en espiral, atraviesan a todos y pegan el doble.',
   rey: 'Evolución de la Alabarda: barre media vuelta, pega mucho más fuerte y empuja más lejos. Sus ondas atraviesan a todos los enemigos y rebotan en los bordes de la pantalla.',
   espinas: `Cuando un enemigo te golpea, recibe ${ESPINAS.damage} de daño y sale despedido.`,
-  sabiduria: `Ganás un ${XP_PERCENT} % más de experiencia.`,
+  sabiduria: `Todo el grupo gana un ${XP_PERCENT} % más de experiencia.`,
   armadura: `Recibís un ${pc(ARMOR_PER_LEVEL)} % menos de daño.`,
   colmillo: `Te curás el ${pc(STEAL_PER_LEVEL)} % del daño que hacés.`,
   ojo: `Un ${pc(CRIT_PER_LEVEL)} % más de probabilidad de crítico.`,
@@ -348,7 +348,7 @@ function upgradeText(id: WeaponId | PassiveId, level: number): string {
   if (id === 'ejecutor') return `Un ${pc(EXECUTE_PER_LEVEL)} % más de daño a enemigos con poca vida (en total, ${pc(EXECUTE_PER_LEVEL * level)} %).`
   if (id === 'mancuernas') return `Un ${pc(KNOCK_PER_LEVEL)} % más de empuje (en total, ${pc(KNOCK_PER_LEVEL * level)} %).`
   if (id === 'tumba') return `Una resurrección más (en total, ${level}).`
-  if (id === 'sabiduria') return `Un ${XP_PERCENT} % más de experiencia (en total, ${XP_PERCENT * level} %).`
+  if (id === 'sabiduria') return `Un ${XP_PERCENT} % más de experiencia para todo el grupo (en total, ${XP_PERCENT * level} %).`
   if (id === 'reloj') return `Un ${COOLDOWN_PERCENT} % menos de espera entre ataques (en total, ${COOLDOWN_PERCENT * level} %).`
   if (id === 'guantelete') return 'Tus armas y hechizos pegan más fuerte.'
   if (id === 'biblia') return 'Tus hechizos y orbes se agrandan un poco más.'
