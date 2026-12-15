@@ -38,6 +38,8 @@ interface Peer {
 /** Reintentos del anfitrión cuando una conexión falla, y la espera entre ellos (crece con cada intento) */
 const MAX_RETRIES = 4
 const RETRY_DELAY = 1500
+/** Bytes en espera en el canal rápido a partir de los cuales se saltea la foto (unas pocas fotos) */
+const BUSY_BYTES = 64 * 1024
 
 export interface MeshHandlers {
   onChange: () => void
@@ -122,6 +124,15 @@ export class Mesh {
     } catch {
       /* el canal se está cerrando */
     }
+  }
+
+  /**
+   * ¿El canal rápido con `to` tiene muchos bytes esperando salir? Entonces la red no da abasto y conviene saltear la
+   * foto: si se siguen encolando, la demora crece y, al llenarse la cola, el navegador corta el canal.
+   */
+  busy(to: string): boolean {
+    const channel = this.peers.get(to)?.fast
+    return !!channel && channel.bufferedAmount > BUSY_BYTES
   }
 
   /** Lo manda a todos los conectados (el anfitrión: a cada invitado; un invitado: al anfitrión) */

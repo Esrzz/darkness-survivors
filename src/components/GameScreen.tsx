@@ -652,7 +652,8 @@ export default function GameScreen({ accountId, character, color, name, net, sol
           lastSnapshot = Math.max(lastSnapshot + SNAPSHOT_EVERY, now - SNAPSHOT_EVERY)
           const stopped = pausedBy.length > 0 || choosing(game)
           for (const p of game.players) {
-            if (p === me) continue
+            // Si su conexión está atascada, esta foto se saltea (los sonidos esperan a la próxima)
+            if (p === me || net.mesh.busy(p.id)) continue
             net.mesh.send(p.id, encodeSnapshot(makeSnapshot(game, p, ++snapshotNumber, guestSounds.get(p.id) ?? [], stopped, pausedBy)), true)
             guestSounds.set(p.id, [])
           }

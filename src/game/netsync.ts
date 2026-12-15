@@ -5,6 +5,7 @@ import type { SoundId } from '../lib/audio'
 import { ENEMY_CONTACT, enemySpeed, followCamera, ravenExtraSpeed, type EnemyKind, type Game, type Player } from './engine'
 import { passiveBonus } from './upgrades'
 import type { Kunai } from './weapons'
+import { deflateSync, inflateSync } from 'fflate'
 
 const KINDS: EnemyKind[] = ['cuervo', 'zombie', 'ghost']
 
@@ -17,6 +18,17 @@ const r1 = (n: number) => Math.round(n * 10) / 10
 const r2 = (n: number) => Math.round(n * 100) / 100
 /** -Infinity no viaja en JSON */
 const time = (n: number) => (Number.isFinite(n) ? r2(n) : -1e9)
+/** Copia con los números a centésimas (los que no son finitos, como -Infinity, van como -1e9): achica la foto */
+function rounded<T>(value: T): T {
+  if (typeof value === 'number') return (Number.isFinite(value) ? r2(value) : -1e9) as T
+  if (Array.isArray(value)) return value.map(rounded) as T
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {}
+    for (const [k, v] of Object.entries(value)) out[k] = rounded(v)
+    return out as T
+  }
+  return value
+}
 
 type PlayerSnap = Omit<Player, 'input' | 'remote' | 'target' | 'sounds' | 'crit' | 'mods' | 'weapons' | 'projectiles' | 'kunais' | 'echoes'> & {
   weapons: { id: Player['weapons'][number]['id']; level: number; firedAt: number; swings: Player['weapons'][number]['swings']; sigil: Player['weapons'][number]['sigil'] }[]
@@ -54,7 +66,11 @@ export interface Snapshot {
   sounds: SoundId[]
 }
 
-function snapPlayer(p: Player): PlayerSnap {
+/**
+ * Un jugador para la foto de quien mira con `near`: sus disparos, golpes y fuegos solo si caen cerca de esa pantalla
+ * (en partidas largas eran la mayor parte de la foto y no se ven)
+ */
+function snapPlayer(p: Player, near: (x: number, y: number) => boolean): PlayerSnap {
   return {
     id: p.id,
     name: p.name,
@@ -87,13 +103,13 @@ function snapPlayer(p: Player): PlayerSnap {
     down: p.down,
     revive: r2(p.revive),
     passives: p.passives,
-    weapons: p.weapons.map((w) => ({ id: w.id, level: w.level, firedAt: time(w.firedAt), swings: w.swings, sigil: w.sigil, orbit: w.orbit })),
-    projectiles: p.projectiles.map((d) => ({ x: r1(d.x), y: r1(d.y), vx: r1(d.vx), vy: r1(d.vy), angle: r2(d.angle), damage: d.damage, ...(d.compuesto ? { compuesto: true } : {}) })),
-    kunais: p.kunais.map((k) => ({ weapon: k.weapon, x: r1(k.x), y: r1(k.y), angle: r2(k.angle), speed: k.speed, damage: k.damage, phase: k.phase, left: r1(k.left) })),
-    echoes: p.echoes.map((e) => ({ x: r1(e.x), y: r1(e.y), angle: r2(e.angle), speed: e.speed, damage: e.damage, size: r2(e.size), left: r1(e.left), range: e.range })),
-    strikes: p.strikes,
-    torches: p.torches,
-    fires: p.fires,
+    weapons: p.weapons.map((w) => ({ id: w.id, level: w.level, firedAt: time(w.firedAt), swings: rounded(w.swings), sigil: rounded(w.sigil), orbit: rounded(w.orbit) })),
+    projectiles: p.projectiles.filter((d) => near(d.x, d.y)).map((d) => ({ x: r1(d.x), y: r1(d.y), vx: r1(d.vx), vy: r1(d.vy), angle: r2(d.angle), damage: r1(d.damage), ...(d.compuesto ? { compuesto: true } : {}) })),
+    kunais: p.kunais.filter((k) => near(k.x, k.y)).map((k) => ({ weapon: k.weapon, x: r1(k.x), y: r1(k.y), angle: r2(k.angle), speed: r1(k.speed), damage: r1(k.damage), phase: k.phase, left: r1(k.left) })),
+    echoes: p.echoes.filter((e) => near(e.x, e.y)).map((e) => ({ x: r1(e.x), y: r1(e.y), angle: r2(e.angle), speed: r1(e.speed), damage: r1(e.damage), size: r2(e.size), left: r1(e.left), range: r1(e.range) })),
+    strikes: rounded(p.strikes.filter((s) => near(s.x, s.y))),
+    torches: rounded(p.torches.filter((t) => near(t.toX, t.toY) || near(t.fromX, t.fromY))),
+    fires: rounded(p.fires.filter((f) => near(f.x, f.y))),
     flashes: p.flashes,
   }
 }
@@ -126,7 +142,7 @@ export function makeSnapshot(game: Game, to: Player, n: number, sounds: SoundId[
     pausedBy,
     over: game.over,
     seen: [...game.seen],
-    players: game.players.map(snapPlayer),
+    players: game.players.map((p) => snapPlayer(p, near)),
     enemies,
     gems,
     chests: game.chests.flatMap((c) => [r1(c.x), r1(c.y)]),
@@ -403,7 +419,7 @@ export type HostMessage = { t: 'pong'; c: number } | { t: 'ping'; c: number }
 // falta para dibujarlo: su id (los 16 bits de abajo alcanzan para distinguir a los vivos), tipo y fase de animación en
 // un byte, la vida como fracción (para la barra) y la vida máxima (hasta 255).
 
-const VERSION = 2
+const VERSION = 3
 const NO_TIME = 255
 const u16 = (n: number) => Math.max(0, Math.min(65535, Math.round(n)))
 /** Cuánto pasó desde `at` hasta `clock`, en ms (0-254); 255 si fue hace más o nunca */
@@ -412,7 +428,7 @@ const age = (clock: number, at: number) => {
   return ms >= 0 && ms < NO_TIME ? ms : NO_TIME
 }
 
-export function encodeSnapshot(snap: Snapshot): ArrayBuffer {
+function encodeRaw(snap: Snapshot): ArrayBuffer {
   const { enemies, gems, dying, ...rest } = snap
   const json = new TextEncoder().encode(JSON.stringify(rest))
   const ne = enemies.length / 8
@@ -461,7 +477,7 @@ export function encodeSnapshot(snap: Snapshot): ArrayBuffer {
 }
 
 /** null si no es una foto (o es de otra versión) */
-export function decodeSnapshot(buffer: ArrayBuffer): Snapshot | null {
+function decodeRaw(buffer: ArrayBuffer): Snapshot | null {
   try {
     const view = new DataView(buffer)
     if (view.getUint8(0) !== VERSION) return null
@@ -488,6 +504,21 @@ export function decodeSnapshot(buffer: ArrayBuffer): Snapshot | null {
     o += 2
     for (let i = 0; i < nd; i++, o += 7) dying.push(view.getUint8(o), view.getUint16(o + 1), view.getUint16(o + 3), view.getUint8(o + 5) / 255, time(view.getUint8(o + 6)))
     return { ...rest, enemies, gems, dying }
+  } catch {
+    return null
+  }
+}
+
+/** La foto en bytes y comprimida (achica de 2 a 5 veces: las fotos grandes se partían en pedazos y se perdían) */
+export function encodeSnapshot(snap: Snapshot): ArrayBuffer {
+  const packed = deflateSync(new Uint8Array(encodeRaw(snap)), { level: 3 })
+  return packed.buffer.slice(packed.byteOffset, packed.byteOffset + packed.byteLength) as ArrayBuffer
+}
+
+export function decodeSnapshot(buffer: ArrayBuffer): Snapshot | null {
+  try {
+    const raw = inflateSync(new Uint8Array(buffer))
+    return decodeRaw(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength) as ArrayBuffer)
   } catch {
     return null
   }
