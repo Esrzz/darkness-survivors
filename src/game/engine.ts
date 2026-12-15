@@ -558,8 +558,11 @@ function openChestOnce(game: Game, p: Player): void {
   if (!pool.length) return
   const id = pool[Math.floor(game.rng() * pool.length)]
   const owned = p.weapons.find((w) => w.id === id)
-  if (owned) owned.level++
-  else p.weapons.push(createWeapon(id))
+  if (owned) {
+    owned.level++
+    // El Pentagrama, al subir de nivel, se activa en el momento
+    if (owned.id === 'pentagrama') owned.firedAt = -Infinity
+  } else p.weapons.push(createWeapon(id))
   p.flashes.push({ weapon: id, at: game.clock })
   game.revision++
   sound(p, 'cofre')

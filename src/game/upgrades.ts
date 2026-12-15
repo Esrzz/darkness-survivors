@@ -514,7 +514,11 @@ export function applyChoice(game: Game, player: Player, index: number): void {
     const owned = p.weapons.find((w) => w.id === choice.id)
     const evolution = EVOLUTIONS[choice.id as WeaponId]
     const base = evolution ? p.weapons.findIndex((w) => evolution.from.includes(w.id)) : -1
-    if (owned) owned.level = choice.level
+    if (owned) {
+      owned.level = choice.level
+      // El Pentagrama, al subir de nivel, se activa en el momento (y desde ahí vuelve a contar su espera)
+      if (owned.id === 'pentagrama') owned.firedAt = -Infinity
+    }
     // La evolución ocupa el casillero de la primera de las armas que evolucionan; las otras se van
     else if (evolution && base >= 0) {
       p.weapons[base] = createWeapon(choice.id as WeaponId)
