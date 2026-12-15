@@ -45,6 +45,8 @@ export interface Snapshot {
   gems: number[]
   /** Manzanas cerca de su pantalla: x, y de cada una */
   apples?: number[]
+  /** Imanes del suelo cerca de su pantalla: x, y de cada uno */
+  magnets?: number[]
   /** De a 2: x, y */
   chests: number[]
   /** De a 5: tipo, x, y, fase, cuándo murió */
@@ -129,6 +131,7 @@ export function makeSnapshot(game: Game, to: Player, n: number, sounds: SoundId[
     gems,
     chests: game.chests.flatMap((c) => [r1(c.x), r1(c.y)]),
     apples: game.apples.filter((a) => near(a.x, a.y)).flatMap((a) => [r1(a.x), r1(a.y)]),
+    magnets: game.magnets.filter((a) => near(a.x, a.y)).flatMap((a) => [r1(a.x), r1(a.y)]),
     dying,
     sounds,
   }
@@ -186,6 +189,9 @@ export function applySnapshot(game: Game, snap: Snapshot, myId: string): { x: nu
   game.apples = []
   const apples = snap.apples ?? []
   for (let i = 0; i < apples.length; i += 2) game.apples.push({ x: apples[i], y: apples[i + 1] })
+  game.magnets = []
+  const magnets = snap.magnets ?? []
+  for (let i = 0; i < magnets.length; i += 2) game.magnets.push({ x: magnets[i], y: magnets[i + 1] })
   game.chests = []
   for (let i = 0; i < snap.chests.length; i += 2) game.chests.push({ x: snap.chests[i], y: snap.chests[i + 1] })
   game.dying = []

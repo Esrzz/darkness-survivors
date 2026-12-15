@@ -174,7 +174,9 @@ export interface Apple {
 }
 /** Probabilidad de que un enemigo suelte una manzana al morir, y cuánto cura */
 export const APPLE_CHANCE = 0.003
-export const APPLE_HEAL = 20
+export const APPLE_HEAL = 36
+/** Imán del suelo: cae como la manzana y, al tocarlo, toda la experiencia del mapa va hacia los jugadores */
+export const MAGNET_CHANCE = 0.003
 
 /** Flecha en vuelo */
 export interface Projectile {
@@ -340,6 +342,8 @@ export interface Game {
   enemies: Enemy[]
   gems: Gem[]
   apples: Apple[]
+  /** Imanes del suelo (mismo formato que las manzanas) */
+  magnets: Apple[]
   spawnTimer: number
   /** Reloj en que cae la próxima oleada de cuervos */
   nextWave: number
@@ -433,6 +437,7 @@ export function createGame(seeds: PlayerSeed[], width: number, height: number, r
     enemies: [],
     gems: [],
     apples: [],
+    magnets: [],
     spawnTimer: SPAWN_INTERVAL,
     nextWave: WAVE_INTERVAL,
     chests: [],
@@ -618,6 +623,26 @@ function outOfView(p: Player, x: number, y: number): boolean {
   return x < left - SPAWN_MARGIN || x > left + p.view.width + SPAWN_MARGIN || y < top - SPAWN_MARGIN || y > top + p.view.height + SPAWN_MARGIN
 }
 
+/** Lo que se junta del suelo al tocarlo (manzanas e imanes): el Eclipse lo trae hacia el jugador en pie más cercano */
+function pickUp(game: Game, list: Apple[], dt: number, take: (p: Player) => void): void {
+  for (let i = list.length - 1; i >= 0; i--) {
+    const item = list[i]
+    const near = nearestAlive(game, item.x, item.y)
+    if (!near) continue
+    if (near.distance <= GEM_PICKUP + 8) {
+      list.splice(i, 1)
+      take(near.player)
+      sound(near.player, 'mejora')
+      continue
+    }
+    if (item.pull) {
+      const move = Math.min(near.distance, GEM_PULL_SPEED * dt)
+      item.x += ((near.player.x - item.x) / near.distance) * move
+      item.y += ((near.player.y - item.y) / near.distance) * move
+    }
+  }
+}
+
 /** Saca de la partida a los enemigos sin vida y suelta sus gemas. */
 function reap(game: Game, p: Player): void {
   const enemies = game.enemies
@@ -631,6 +656,7 @@ function reap(game: Game, p: Player): void {
       if (!enemy.erased) {
         dropGem(game, enemy.x, enemy.y, GEM_VALUE / game.players.length)
         if (game.rng() < APPLE_CHANCE) game.apples.push({ x: enemy.x, y: enemy.y })
+        else if (game.rng() < MAGNET_CHANCE) game.magnets.push({ x: enemy.x, y: enemy.y })
       }
       game.dying.push({ kind: enemy.kind, x: enemy.x, y: enemy.y, phase: enemy.phase, at: game.clock })
     }
@@ -779,7 +805,7 @@ function updateOrbits(game: Game, p: Player): void {
       if (id === 'eclipse' || weapon.level >= WEAPONS[id].maxLevel) {
         const reach = (orbit.size + ORBIT_PICKUP) * (id === 'eclipse' ? p.mods.magnet : 1)
         for (const gem of game.gems) if (!gem.pull && (gem.x - ox) ** 2 + (gem.y - oy) ** 2 <= reach * reach) gem.pull = true
-        if (id === 'eclipse') for (const apple of game.apples) if (!apple.pull && (apple.x - ox) ** 2 + (apple.y - oy) ** 2 <= reach * reach) apple.pull = true
+        if (id === 'eclipse') for (const apple of [...game.apples, ...game.magnets]) if (!apple.pull && (apple.x - ox) ** 2 + (apple.y - oy) ** 2 <= reach * reach) apple.pull = true
       }
     }
     if (killed) reap(game, p)
@@ -1644,25 +1670,15 @@ export function step(game: Game, dt: number): void {
 
   updateDots(game)
 
-  // Manzanas: curan al primero que las toca (no las atrae el Imán; sí el Eclipse)
-  const apples = game.apples
-  for (let i = apples.length - 1; i >= 0; i--) {
-    const apple = apples[i]
-    const near = nearestAlive(game, apple.x, apple.y)
-    if (!near) continue
-    if (near.distance <= GEM_PICKUP + 8) {
-      apples.splice(i, 1)
-      heal(near.player, APPLE_HEAL)
-      near.player.apples++
-      sound(near.player, 'mejora')
-      continue
-    }
-    if (apple.pull) {
-      const move = Math.min(near.distance, GEM_PULL_SPEED * dt)
-      apple.x += ((near.player.x - apple.x) / near.distance) * move
-      apple.y += ((near.player.y - apple.y) / near.distance) * move
-    }
-  }
+  // Manzanas: curan al primero que las toca. Imanes: toda la experiencia del mapa va hacia los jugadores.
+  // No los atrae el Imán; sí el Eclipse
+  pickUp(game, game.apples, dt, (p) => {
+    heal(p, APPLE_HEAL)
+    p.apples++
+  })
+  pickUp(game, game.magnets, dt, () => {
+    for (const gem of game.gems) gem.pull = true
+  })
 
   // Gemas: se acercan al jugador en pie más cercano si está a tiro de su imán y dan experiencia (a todos) al tocarlo
   const gems = game.gems

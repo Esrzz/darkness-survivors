@@ -74,6 +74,8 @@ export interface Sprites {
   /** Sol, Luna y Eclipse (el dibujo que gira) y la manzana del suelo */
   orbs: Record<OrbitalId, HTMLImageElement>
   apple: HTMLImageElement
+  /** Imán del suelo (el ícono de la pasiva) */
+  magnet: HTMLImageElement
   /** Antorcha: en vuelo, la hoja del fuego del suelo y su ícono */
   torch: HTMLImageElement
   fire: HTMLImageElement
@@ -246,6 +248,7 @@ export function createSprites(dpr: number, map: MapId = 'pradera'): Sprites {
   torchIcon.src = '/game/icons/antorcha.png'
   const orbs = { sol: image('/game/sol.png'), lunar: image('/game/lunar.png'), eclipse: image('/game/eclipse.png') }
   const apple = image('/game/manzana.png')
+  const magnet = image('/game/icons/iman.png')
   const evolved = {
     arrowCompuesto: image('/game/arrow-compuesto.png'),
     kunaiGemelos: image('/game/kunai-gemelos.png'),
@@ -253,7 +256,7 @@ export function createSprites(dpr: number, map: MapId = 'pradera'): Sprites {
     tormenta: image('/game/tormenta.webp'),
     tormentaIcon: image('/game/icons/tormenta.png'),
   }
-  return { ...evolved, dpr, zombie, ghost, raven, gem, arrow, kunai, rayo, rayoIcon, sigil, sigilIcon, thornsIcon, orbs, apple, torch, fire, torchIcon, player: null, others: {}, sword, halberd, pentagram, moon, pentagramIcon, moonIcon, ground: createGround(MAPS[map], dpr), enemySheets: {}, playerHurt: new Map(), chest: makeChest(dpr) }
+  return { ...evolved, dpr, zombie, ghost, raven, gem, arrow, kunai, rayo, rayoIcon, sigil, sigilIcon, thornsIcon, orbs, apple, magnet, torch, fire, torchIcon, player: null, others: {}, sword, halberd, pentagram, moon, pentagramIcon, moonIcon, ground: createGround(MAPS[map], dpr), enemySheets: {}, playerHurt: new Map(), chest: makeChest(dpr) }
 }
 
 /** Signo de pregunta del suelo: un medallón dorado que brilla, con el signo en el medio. */
@@ -724,10 +727,11 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
     ctx.drawImage(sprites.gem, gem.x - gw / 2, gem.y - gw / 2, gw, gw)
   }
 
-  // Manzanas: un poco más grandes que las gemas y flotando apenas
-  const apple = sprites.apple
-  if (apple.complete && apple.naturalWidth) {
-    for (const a of game.apples) {
+  // Manzanas e imanes: un poco más grandes que las gemas y flotando apenas
+  for (const [image, list] of [[sprites.apple, game.apples], [sprites.magnet, game.magnets]] as const) {
+    if (!image.complete || !image.naturalWidth) continue
+    const apple = image
+    for (const a of list) {
       if (a.x < gemLeft - 20 || a.x > gemRight + 20 || a.y < gemTop - 20 || a.y > gemBottom + 20) continue
       drawShadow(ctx, a.x, a.y + 12)
       const bob = Math.sin(game.clock * 3 + a.x) * 2
