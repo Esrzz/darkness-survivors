@@ -62,9 +62,9 @@ export interface Snapshot {
   gems: number[]
   /** Gemas rojas cerca de su pantalla: x, y de cada una */
   redGems?: number[]
-  /** Manzanas cerca de su pantalla: x, y de cada una */
+  /** Todas las manzanas del mapa: x, y de cada una */
   apples?: number[]
-  /** Imanes del suelo cerca de su pantalla: x, y de cada uno */
+  /** Todos los imanes del suelo: x, y de cada uno */
   magnets?: number[]
   /** Monedas del suelo cerca de su pantalla: x, y de cada una */
   coins?: number[]
@@ -178,8 +178,9 @@ export function makeSnapshot(game: Game, to: Player, n: number, sounds: SoundId[
     gems,
     chests: game.chests.flatMap((c) => [r1(c.x), r1(c.y)]),
     redGems,
-    apples: game.apples.filter((a) => near(a.x, a.y)).flatMap((a) => [r1(a.x), r1(a.y)]),
-    magnets: game.magnets.filter((a) => near(a.x, a.y)).flatMap((a) => [r1(a.x), r1(a.y)]),
+    // Todas (son pocas, con tope): el invitado también las ve en su minimapa
+    apples: game.apples.flatMap((a) => [r1(a.x), r1(a.y)]),
+    magnets: game.magnets.flatMap((a) => [r1(a.x), r1(a.y)]),
     coins: game.coins.filter((a) => near(a.x, a.y)).flatMap((a) => [r1(a.x), r1(a.y)]),
     dying,
     hits,

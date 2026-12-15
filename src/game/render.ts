@@ -1262,6 +1262,11 @@ const MINIMAP_REACH = 2.6
  * en pantalla. Los signos que quedan fuera del círculo se marcan en el borde, en la dirección en que están.
  * `size` es su diámetro en CSS.
  */
+/** Manzanas e imanes en el minimapa: su mismo dibujo, a este tamaño (px) */
+const MINI_PICKUP = 10
+const MINI_APPLE = typeof Image === 'undefined' ? ({} as HTMLImageElement) : Object.assign(new Image(), { src: '/game/manzana.png' })
+const MINI_MAGNET = typeof Image === 'undefined' ? ({} as HTMLImageElement) : Object.assign(new Image(), { src: '/game/icons/iman.png' })
+
 export function drawMinimap(ctx: CanvasRenderingContext2D, game: Game, size: number, dpr: number, square = false): void {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
   ctx.clearRect(0, 0, size, size)
@@ -1288,6 +1293,23 @@ export function drawMinimap(ctx: CanvasRenderingContext2D, game: Game, size: num
   const enemies = game.enemies
   for (let i = 0; i < enemies.length; i++) ctx.fillRect(r + (enemies[i].x - p.x) * scale - 1, r + (enemies[i].y - p.y) * scale - 1, 2, 2)
   ctx.restore()
+  // Manzanas e imanes: su dibujo chiquito, en su lugar (afuera, pegados al borde y más tenues)
+  for (const [image, list] of [[MINI_APPLE, game.apples], [MINI_MAGNET, game.magnets]] as const) {
+    if (!image.complete || !image.naturalWidth) continue
+    for (const item of list) {
+      let dx = (item.x - p.x) * scale
+      let dy = (item.y - p.y) * scale
+      const d = Math.hypot(dx, dy)
+      const inside = d <= r - 6
+      if (!inside) {
+        dx *= (r - 6) / d
+        dy *= (r - 6) / d
+      }
+      ctx.globalAlpha = inside ? 1 : 0.6
+      ctx.drawImage(image, r + dx - MINI_PICKUP / 2, r + dy - MINI_PICKUP / 2, MINI_PICKUP, MINI_PICKUP)
+    }
+  }
+  ctx.globalAlpha = 1
   // Signos de pregunta: adentro, en su lugar; afuera, pegados al borde
   ctx.fillStyle = '#ffd36a'
   ctx.strokeStyle = '#3a2410'

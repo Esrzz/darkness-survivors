@@ -196,7 +196,17 @@ export const APPLE_CHANCE = 0.003
 /** Parte de la vida máxima que cura la manzana */
 export const APPLE_HEAL = 0.8
 /** Imán del suelo: cae como la manzana y, al tocarlo, toda la experiencia del mapa va hacia los jugadores */
-export const MAGNET_CHANCE = 0.003
+export const MAGNET_CHANCE = 0.0015
+/** Como mucho una manzana cada tanto (s) y un imán cada tanto; en el mapa, a lo sumo tantas: si cae otra, se va la más vieja */
+const APPLE_EVERY = 15
+const MAGNET_EVERY = 45
+const MAX_APPLES = 15
+const MAX_MAGNETS = 5
+/** Las manzanas se juntan con tocarlas con cualquier parte del cuerpo (la cabeza incluida): hasta acá del centro a los
+ * costados, y hasta acá por arriba y por abajo (el dibujo del personaje sobresale PLAYER_TOP por arriba) */
+const APPLE_REACH_X = PLAYER_RADIUS + 16
+const APPLE_REACH_UP = PLAYER_TOP + 14
+const APPLE_REACH_DOWN = PLAYER_BOTTOM + 12
 /** Monedas: las suelta esta parte de los enemigos al morir; se juntan como las gemas y se suman a la cuenta al terminar */
 export const COIN_CHANCE = 0.05
 
@@ -394,6 +404,9 @@ export interface Game {
   enemies: Enemy[]
   gems: Gem[]
   apples: Apple[]
+  /** Cuándo cayó la última manzana y el último imán (ver APPLE_EVERY y MAGNET_EVERY) */
+  appleAt: number
+  magnetAt: number
   /** Imanes del suelo (mismo formato que las manzanas) */
   magnets: Apple[]
   /** Monedas del suelo (mismo formato que las manzanas) */
@@ -501,6 +514,8 @@ export function createGame(seeds: PlayerSeed[], width: number, height: number, r
     enemies: [],
     gems: [],
     apples: [],
+    appleAt: -Infinity,
+    magnetAt: -Infinity,
     magnets: [],
     coins: [],
     spawnTimer: SPAWN_INTERVAL,
@@ -705,10 +720,36 @@ function outOfView(p: Player, x: number, y: number): boolean {
   return x < left - SPAWN_MARGIN || x > left + p.view.width + SPAWN_MARGIN || y < top - SPAWN_MARGIN || y > top + p.view.height + SPAWN_MARGIN
 }
 
-/** Lo que se junta del suelo al tocarlo (manzanas e imanes): el Eclipse lo trae hacia el jugador en pie más cercano */
-function pickUp(game: Game, list: Apple[], dt: number, take: (p: Player) => void, magnet?: (p: Player) => number): void {
+/** Deja una manzana o un imán; si ya hay `max` en el mapa, se va el más viejo */
+function dropPickup(list: Apple[], x: number, y: number, max: number): void {
+  if (list.length >= max) list.splice(0, list.length - max + 1)
+  list.push({ x, y })
+}
+
+/** ¿La manzana toca el cuerpo de algún jugador en pie (de la cabeza a los pies)? */
+function touchingBody(game: Game, x: number, y: number): Player | null {
+  for (const p of game.players) {
+    if (p.down) continue
+    const dy = y - p.y
+    if (Math.abs(x - p.x) <= APPLE_REACH_X && dy >= -APPLE_REACH_UP && dy <= APPLE_REACH_DOWN) return p
+  }
+  return null
+}
+
+/**
+ * Lo que se junta del suelo al tocarlo (manzanas, imanes y monedas): el Eclipse lo trae hacia el jugador en pie más
+ * cercano. Con `body`, alcanza con tocarlo con cualquier parte del cuerpo (manzanas).
+ */
+function pickUp(game: Game, list: Apple[], dt: number, take: (p: Player) => void, magnet?: (p: Player) => number, body = false): void {
   for (let i = list.length - 1; i >= 0; i--) {
     const item = list[i]
+    const toucher = body ? touchingBody(game, item.x, item.y) : null
+    if (toucher) {
+      list.splice(i, 1)
+      take(toucher)
+      sound(toucher, 'mejora')
+      continue
+    }
     const near = nearestAlive(game, item.x, item.y)
     if (!near) continue
     if (near.distance <= GEM_PICKUP + 8) {
@@ -753,8 +794,15 @@ function reap(game: Game, p: Player): void {
       p.killsByKind[enemy.kind] = (p.killsByKind[enemy.kind] ?? 0) + 1
       if (!enemy.erased) {
         dropGem(game, enemy.x, enemy.y, (GEM_VALUE * enemy.maxHp) / game.players.length)
-        if (game.rng() < APPLE_CHANCE) game.apples.push({ x: enemy.x, y: enemy.y })
-        else if (game.rng() < MAGNET_CHANCE) game.magnets.push({ x: enemy.x, y: enemy.y })
+        if (game.rng() < APPLE_CHANCE) {
+          if (game.clock - game.appleAt >= APPLE_EVERY) {
+            dropPickup(game.apples, enemy.x, enemy.y, MAX_APPLES)
+            game.appleAt = game.clock
+          }
+        } else if (game.rng() < MAGNET_CHANCE && game.clock - game.magnetAt >= MAGNET_EVERY) {
+          dropPickup(game.magnets, enemy.x, enemy.y, MAX_MAGNETS)
+          game.magnetAt = game.clock
+        }
         if (game.rng() < COIN_CHANCE) game.coins.push({ x: enemy.x + 8, y: enemy.y + 4 })
       }
       game.dying.push({ kind: enemy.kind, x: enemy.x, y: enemy.y, phase: enemy.phase, at: game.clock })
@@ -2000,10 +2048,17 @@ export function step(game: Game, dt: number): void {
 
   // Manzanas: curan al primero que las toca. Imanes: toda la experiencia del mapa va hacia los jugadores.
   // No los atrae el Imán; sí el Eclipse
-  pickUp(game, game.apples, dt, (p) => {
-    heal(p, APPLE_HEAL * maxHealth(p))
-    p.apples++
-  })
+  pickUp(
+    game,
+    game.apples,
+    dt,
+    (p) => {
+      heal(p, APPLE_HEAL * maxHealth(p))
+      p.apples++
+    },
+    undefined,
+    true,
+  )
   pickUp(game, game.magnets, dt, () => {
     for (const gem of game.gems) gem.pull = true
     for (const coin of game.coins) coin.pull = true
