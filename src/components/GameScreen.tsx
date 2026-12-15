@@ -61,6 +61,13 @@ function moveKeys(binds: KeyBinds): Record<ActionId, string[]> {
   return out
 }
 const MAX_DT = 0.05
+/**
+ * Cuánto mundo ve cada jugador, en píxeles del mapa: lo de una pantalla Full HD. En pantallas más grandes o más chicas la
+ * imagen se agranda o se achica (`zoomFor`), así nadie ve más que otro.
+ */
+const VIEW_AREA = 1920 * 1080
+/** Escala de la pantalla al mundo: la misma superficie de mapa para todos, redondeada para no rehacer dibujos por nada */
+const zoomFor = (width: number, height: number) => Math.round(Math.sqrt(Math.max(1, width * height) / VIEW_AREA) * 100) / 100
 /** Diámetro base del minimapa redondo (la escala de Interfaz → Minimapa lo agranda o achica) */
 const MINIMAP_SIZE = 140
 /** El minimapa se redibuja cada tantos cuadros: alcanza y ahorra */
@@ -163,6 +170,8 @@ export default function GameScreen({ accountId, character, color, name, net, sol
   /** Aviso fijo arriba en red: pausa compartida, alguien eligiendo mejora */
   const [netNote, setNetNote] = useState<string | null>(null)
   const gameRef = useRef<Game | null>(null)
+  /** Escala de la pantalla al mundo, para pasar el puntero a coordenadas del mapa */
+  const zoomRef = useRef(1)
   /** Confirmación de salida abierta */
   const pausedRef = useRef(false)
   const [paused, setPaused] = useState(false)
@@ -225,6 +234,8 @@ export default function GameScreen({ accountId, character, color, name, net, sol
     const keys = new Set<string>()
     let dpr = window.devicePixelRatio || 1
     let dirty = true
+    /** Escala de la pantalla al mundo (ver `zoomFor`) */
+    let zoom = 1
     let sprites = createSprites(dpr, mapId)
     let disposed = false
     const seeds: PlayerSeed[] = net
@@ -269,7 +280,10 @@ export default function GameScreen({ accountId, character, color, name, net, sol
     let shownY = NaN
 
     const rect = field.getBoundingClientRect()
-    const game = createGame(seeds, rect.width || window.innerWidth, rect.height || window.innerHeight, Math.random, accountId, mapId)
+    const startWidth = rect.width || window.innerWidth
+    const startHeight = rect.height || window.innerHeight
+    const startZoom = zoomFor(startWidth, startHeight)
+    const game = createGame(seeds, startWidth / startZoom, startHeight / startZoom, Math.random, accountId, mapId)
     gameRef.current = game
     // En red, el anfitrión no mueve a los invitados: cada uno se mueve en su navegador y avisa dónde está
     if (net && isHost) for (const p of game.players) p.remote = p.id !== accountId
@@ -277,10 +291,17 @@ export default function GameScreen({ accountId, character, color, name, net, sol
     const fit = () => {
       const r = field.getBoundingClientRect()
       dpr = window.devicePixelRatio || 1
-      if (sprites.dpr !== dpr) sprites = { ...createSprites(dpr, mapId), player: sprites.player, others: sprites.others }
+      zoom = zoomFor(r.width, r.height)
+      zoomRef.current = zoom
+      // El nombre sigue a la cabeza del personaje, que se agranda con la pantalla
+      identity.style.setProperty('--zoom', String(zoom))
+      shownX = NaN
+      // Los dibujos se hacen a la escala final (píxeles del dispositivo por píxel del mapa)
+      const scale = dpr * zoom
+      if (sprites.dpr !== scale) sprites = { ...createSprites(scale, mapId), player: sprites.player, others: sprites.others }
       canvas.width = Math.max(1, Math.round(r.width * dpr))
       canvas.height = Math.max(1, Math.round(r.height * dpr))
-      resizeGame(game, game.player, r.width, r.height)
+      resizeGame(game, game.player, r.width / zoom, r.height / zoom)
       dirty = true
     }
     fit()
@@ -757,8 +778,8 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         dirty = false
         draw(ctx, game, sprites)
         const p = game.player
-        const screenX = p.x - p.view.x
-        const screenY = p.y - p.view.y
+        const screenX = (p.x - p.view.x) * zoom
+        const screenY = (p.y - p.view.y) * zoom
         if (screenX !== shownX || screenY !== shownY) {
           shownX = screenX
           shownY = screenY
@@ -924,7 +945,8 @@ export default function GameScreen({ accountId, character, color, name, net, sol
     if (!game || game.over || game.player.choices || game.player.down || pausedRef.current || menuRef.current) return
     const rect = event.currentTarget.getBoundingClientRect()
     const view = game.player.view
-    game.player.target = { x: event.clientX - rect.left + view.x, y: event.clientY - rect.top + view.y }
+    const zoom = zoomRef.current
+    game.player.target = { x: (event.clientX - rect.left) / zoom + view.x, y: (event.clientY - rect.top) / zoom + view.y }
   }
 
   return (
