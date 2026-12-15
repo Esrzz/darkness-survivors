@@ -2,7 +2,7 @@
 // mismas cuentas que usa la partida (ver `step` en engine.ts).
 import { growthAt, statsOf } from './characters'
 import { CRIT_MULTIPLIER, GEM_MAGNET, maxHealth, PLAYER_SPEED, type Player } from './engine'
-import { passiveBonus } from './upgrades'
+import { passiveBonus, withShop } from './upgrades'
 
 const pct = (v: number) => `${Math.round(v * 100)} %`
 const num = (v: number) => v.toLocaleString('es-AR', { maximumFractionDigits: 1 })
@@ -11,7 +11,7 @@ const num = (v: number) => v.toLocaleString('es-AR', { maximumFractionDigits: 1 
 export function playerStats(p: Player): [string, string][] {
   const character = statsOf(p.character)
   const growth = growthAt(p.character, p.level)
-  const bonus = passiveBonus(p.passives)
+  const bonus = passiveBonus(withShop(p))
   return [
     ['Nivel', String(p.level)],
     ['Vida', `${Math.ceil(p.health)} / ${maxHealth(p)}`],

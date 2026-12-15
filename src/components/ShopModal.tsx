@@ -1,0 +1,94 @@
+import { useEffect, useState } from 'react'
+import { introOf, PASSIVES, type PassiveId } from '../game/upgrades'
+import { playSound } from '../lib/audio'
+import { buyPassive, buyReroll, onProgress, readProgress, REROLL_PRICE, shopMax, shopPrice } from '../lib/progress'
+
+interface Props {
+  accountId: string
+  onClose: () => void
+}
+
+const number = (n: number) => n.toLocaleString('es-AR')
+
+/** Precio con el ícono de la moneda */
+const Price = ({ amount }: { amount: number }) => (
+  <span className="shop-price">
+    <img src="/game/icons/moneda.png" alt="" draggable={false} />
+    {number(amount)}
+  </span>
+)
+
+/**
+ * Tienda: rerolls (se gastan al usarlos, en cualquier partida) y niveles de pasivas que tienen todos los personajes desde
+ * el principio de cada partida, sin ocupar casillero.
+ */
+export default function ShopModal({ accountId, onClose }: Props) {
+  const [progress, setProgress] = useState(() => readProgress(accountId))
+  useEffect(() => onProgress(() => setProgress(readProgress(accountId))), [accountId])
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code === 'Escape') {
+        e.stopImmediatePropagation()
+        onClose()
+      }
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [onClose])
+
+  const buy = (done: boolean) => playSound(done ? 'mejora' : 'boton-clic')
+
+  return (
+    <div className="modal-backdrop" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <section className="modal shop-modal" role="dialog" aria-modal="true" aria-labelledby="shop-title">
+        <div className="st-header">
+          <h2 id="shop-title">Tienda</h2>
+          <button type="button" className="st-close" aria-label="Cerrar" onClick={onClose}>×</button>
+        </div>
+        <p className="shop-wallet">
+          Tenés <Price amount={progress.coins} />
+        </p>
+
+        <h3 className="shop-section">Rerolls</h3>
+        <div className="shop-item">
+          <img className="shop-icon" src="/game/icons/reroll.png" alt="" draggable={false} />
+          <div className="shop-body">
+            <strong>Reroll</strong>
+            <small>Al subir de nivel, vuelve a sortear las mejoras. Se gasta al usarlo, en cualquier partida.</small>
+            <span className="shop-level">Tenés {progress.rerolls}</span>
+          </div>
+          <button type="button" className="btn shop-buy" disabled={progress.coins < REROLL_PRICE} onClick={() => buy(buyReroll(accountId))}>
+            <Price amount={REROLL_PRICE} />
+          </button>
+        </div>
+
+        <h3 className="shop-section">Pasivas</h3>
+        <p className="st-hint shop-hint">Las tienen todos tus personajes desde el principio de cada partida, sin ocupar casillero.</p>
+        <div className="shop-grid">
+          {(Object.keys(PASSIVES) as PassiveId[]).map((id) => {
+            const level = progress.shop[id] ?? 0
+            const max = shopMax(id)
+            const full = level >= max
+            const price = shopPrice(level + 1)
+            return (
+              <div key={id} className={`shop-item${full ? ' full' : ''}`}>
+                <img className="shop-icon" src={PASSIVES[id].icon} alt="" draggable={false} />
+                <div className="shop-body">
+                  <strong>{PASSIVES[id].name}</strong>
+                  <small>{introOf(id)}</small>
+                  <span className="shop-level">
+                    Nivel {level}/{max}
+                  </span>
+                </div>
+                <button type="button" className="btn shop-buy" disabled={full || progress.coins < price} onClick={() => buy(buyPassive(accountId, id))}>
+                  {full ? 'Máximo' : <Price amount={price} />}
+                </button>
+              </div>
+            )
+          })}
+        </div>
+      </section>
+    </div>
+  )
+}

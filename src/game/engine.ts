@@ -1,6 +1,6 @@
 // Simulación del juego: sin React ni DOM, solo datos y reglas. El tiempo del juego (`clock`) solo avanza dentro de
 // `step`, así que pausar (no llamar a `step`) congela también los cooldowns.
-import { evolvedAway, LUCKY_CHEST, luckyExtras, offerChoices, passiveBonus, WEAPONS, type Choice, type Passive, type PassiveBonus } from './upgrades'
+import { evolvedAway, LUCKY_CHEST, luckyExtras, offerChoices, passiveBonus, withShop, WEAPONS, type Choice, type Passive, type PassiveBonus } from './upgrades'
 import { growthAt, statsOf } from './characters'
 import { MAP_RULES, type MapId } from './maps'
 import type { SoundId } from '../lib/audio'
@@ -178,6 +178,8 @@ export const APPLE_CHANCE = 0.003
 export const APPLE_HEAL = 0.8
 /** Imán del suelo: cae como la manzana y, al tocarlo, toda la experiencia del mapa va hacia los jugadores */
 export const MAGNET_CHANCE = 0.003
+/** Monedas: las suelta esta parte de los enemigos al morir; se juntan como las gemas y se suman a la cuenta al terminar */
+export const COIN_CHANCE = 0.05
 
 /** Flecha en vuelo */
 export interface Projectile {
@@ -237,6 +239,8 @@ export interface PlayerSeed {
   name: string
   character: string
   color: string
+  /** Pasivas compradas en la tienda (ver `withShop`) */
+  shop?: Passive[]
 }
 
 export interface Player {
@@ -306,6 +310,10 @@ export interface Player {
   critDamage: number
   apples: number
   chests: number
+  /** Monedas que juntó en esta partida */
+  coins: number
+  /** Pasivas compradas en la tienda: no ocupan casillero y se suman a las de la partida (ver `withShop`) */
+  shop: Passive[]
   /** Caído: sin vida, quieto y sin atacar hasta que un compañero lo reviva */
   down: boolean
   /** Cuánto lleva de revivir (0 a 1) */
@@ -323,7 +331,7 @@ export function heal(p: Player, amount: number): void {
 
 /** Vida máxima del jugador: la base, lo que suma su personaje y lo que suma el Amuleto del enamorado. */
 export const maxHealth = (player: Player): number =>
-  MAX_HEALTH + statsOf(player.character).health + growthAt(player.character, player.level).health + passiveBonus(player.passives).health
+  MAX_HEALTH + statsOf(player.character).health + growthAt(player.character, player.level).health + passiveBonus(withShop(player)).health
 
 /** Para revivir a un compañero caído hay que quedarse quieto a esta distancia, durante tantos segundos; vuelve con esta parte de la vida */
 export const REVIVE_RADIUS = 70
@@ -345,6 +353,8 @@ export interface Game {
   apples: Apple[]
   /** Imanes del suelo (mismo formato que las manzanas) */
   magnets: Apple[]
+  /** Monedas del suelo (mismo formato que las manzanas) */
+  coins: Apple[]
   spawnTimer: number
   /** Reloj en que cae la próxima oleada de cuervos */
   nextWave: number
@@ -383,6 +393,8 @@ function createPlayer(seed: PlayerSeed, x: number, y: number, width: number, hei
     moving: false,
     weapons: [createWeapon(stats.weapon)],
     passives: [],
+    shop: seed.shop ?? [],
+    coins: 0,
     character: seed.character,
     hurtAt: -Infinity,
     view: { x: 0, y: 0, width, height },
@@ -439,6 +451,7 @@ export function createGame(seeds: PlayerSeed[], width: number, height: number, r
     gems: [],
     apples: [],
     magnets: [],
+    coins: [],
     spawnTimer: SPAWN_INTERVAL,
     nextWave: WAVE_INTERVAL,
     chests: [],
@@ -625,7 +638,7 @@ function outOfView(p: Player, x: number, y: number): boolean {
 }
 
 /** Lo que se junta del suelo al tocarlo (manzanas e imanes): el Eclipse lo trae hacia el jugador en pie más cercano */
-function pickUp(game: Game, list: Apple[], dt: number, take: (p: Player) => void): void {
+function pickUp(game: Game, list: Apple[], dt: number, take: (p: Player) => void, magnet?: (p: Player) => number): void {
   for (let i = list.length - 1; i >= 0; i--) {
     const item = list[i]
     const near = nearestAlive(game, item.x, item.y)
@@ -633,11 +646,12 @@ function pickUp(game: Game, list: Apple[], dt: number, take: (p: Player) => void
     if (near.distance <= GEM_PICKUP + 8) {
       list.splice(i, 1)
       take(near.player)
-      sound(near.player, 'mejora')
+      if (!magnet) sound(near.player, 'mejora')
       continue
     }
-    if (item.pull) {
-      const move = Math.min(near.distance, GEM_PULL_SPEED * dt)
+    const drawn = !item.pull && magnet && near.distance <= magnet(near.player)
+    if (item.pull || drawn) {
+      const move = Math.min(near.distance, (item.pull ? GEM_PULL_SPEED : GEM_SPEED) * dt)
       item.x += ((near.player.x - item.x) / near.distance) * move
       item.y += ((near.player.y - item.y) / near.distance) * move
     }
@@ -658,6 +672,7 @@ function reap(game: Game, p: Player): void {
         dropGem(game, enemy.x, enemy.y, (GEM_VALUE * enemy.maxHp) / game.players.length)
         if (game.rng() < APPLE_CHANCE) game.apples.push({ x: enemy.x, y: enemy.y })
         else if (game.rng() < MAGNET_CHANCE) game.magnets.push({ x: enemy.x, y: enemy.y })
+        if (game.rng() < COIN_CHANCE) game.coins.push({ x: enemy.x + 8, y: enemy.y + 4 })
       }
       game.dying.push({ kind: enemy.kind, x: enemy.x, y: enemy.y, phase: enemy.phase, at: game.clock })
     }
@@ -806,7 +821,7 @@ function updateOrbits(game: Game, p: Player): void {
       if (id === 'eclipse' || weapon.level >= WEAPONS[id].maxLevel) {
         const reach = (orbit.size + ORBIT_PICKUP) * (id === 'eclipse' ? p.mods.magnet : 1)
         for (const gem of game.gems) if (!gem.pull && (gem.x - ox) ** 2 + (gem.y - oy) ** 2 <= reach * reach) gem.pull = true
-        if (id === 'eclipse') for (const apple of [...game.apples, ...game.magnets]) if (!apple.pull && (apple.x - ox) ** 2 + (apple.y - oy) ** 2 <= reach * reach) apple.pull = true
+        if (id === 'eclipse') for (const apple of [...game.apples, ...game.magnets, ...game.coins]) if (!apple.pull && (apple.x - ox) ** 2 + (apple.y - oy) ** 2 <= reach * reach) apple.pull = true
       }
     }
     if (killed) reap(game, p)
@@ -1436,7 +1451,7 @@ function gainXp(game: Game, amount: number): void {
   let leveled = false
   for (const p of game.players) {
     // Sabiduría: más experiencia para quien la tiene
-    p.xp += amount * passiveBonus(p.passives).xp
+    p.xp += amount * passiveBonus(withShop(p)).xp
     while (p.xp >= xpForNext(p.level)) {
       p.xp -= xpForNext(p.level)
       p.level++
@@ -1499,7 +1514,7 @@ function nearestAlive(game: Game, x: number, y: number): { player: Player; dista
 }
 
 /** Velocidad de movimiento de un jugador (personaje y pasivas), en veces la base */
-const speedOf = (p: Player): number => statsOf(p.character).speed * passiveBonus(p.passives).speed
+const speedOf = (p: Player): number => statsOf(p.character).speed * passiveBonus(withShop(p)).speed
 
 /** En red, el invitado se mueve a sí mismo con esto (las mismas reglas que el anfitrión). */
 export function walk(game: Game, p: Player, dt: number): void {
@@ -1554,7 +1569,7 @@ export function step(game: Game, dt: number): void {
   const bonuses = new Map<Player, Bonus & ReturnType<typeof passiveBonus>>()
   for (const p of game.players) {
     const character = statsOf(p.character)
-    const bonus = passiveBonus(p.passives)
+    const bonus = passiveBonus(withShop(p))
     bonus.cooldown /= character.attackSpeed
     bonus.speed *= character.speed
     // Lo que el personaje ganó por nivel
@@ -1679,7 +1694,19 @@ export function step(game: Game, dt: number): void {
   })
   pickUp(game, game.magnets, dt, () => {
     for (const gem of game.gems) gem.pull = true
+    for (const coin of game.coins) coin.pull = true
   })
+  // Monedas: como las gemas, las acerca el Imán
+  pickUp(
+    game,
+    game.coins,
+    dt,
+    (p) => {
+      p.coins++
+      sound(p, 'moneda')
+    },
+    (p) => GEM_MAGNET * bonuses.get(p)!.magnet,
+  )
 
   // Gemas: se acercan al jugador en pie más cercano si está a tiro de su imán y dan experiencia (a todos) al tocarlo
   const gems = game.gems

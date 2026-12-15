@@ -5,11 +5,11 @@ import { getSettings, updateSettings, useSettings } from '../lib/settingsStore'
 import type { HudLayout, HudPart } from '../lib/settings'
 import HudEditor from './HudEditor'
 import { createSprites, draw, drawBigMap, drawMinimap, WALK_FPS } from '../game/render'
-import { discoverEnemies, discoverWeapons } from '../lib/progress'
+import { addCoins, discoverEnemies, discoverWeapons, onProgress, readProgress, shopMax, shopPassives, spendReroll } from '../lib/progress'
 import { COLORS } from '../lib/color'
 import { playMusic, playSound, preloadSounds, type SoundId } from '../lib/audio'
 import { CHARACTERS, FRAME_HEIGHT, FRAME_WIDTH, loadPlayerSheet, PREVIEW_WIDTH, WALK_FRAMES } from '../game/sprite'
-import { applyChoice, relatedTo, type Choice } from '../game/upgrades'
+import { applyChoice, PASSIVES, relatedTo, rerollChoices, type Choice, type PassiveId } from '../game/upgrades'
 import { applySnapshot, decodeSnapshot, encodeSnapshot, makeSnapshot, Smoother, type GuestMessage, type HostMessage, type Snapshot } from '../game/netsync'
 import type { NetSession } from './RoomModal'
 import GameSlots, { slotsOf, type Slots } from './GameSlots'
@@ -100,6 +100,8 @@ interface Finish {
   history: { times: number[]; series: Record<string, number[]> }
   /** Logros ganados en esta partida */
   achievements: Achievement[]
+  /** Monedas que se sumaron a la cuenta */
+  coins: number
 }
 /** En red: el anfitrión manda 45 fotos de la partida por segundo y cada invitado avisa su posición 60 veces por segundo */
 const SNAPSHOT_EVERY = 1000 / 45
@@ -214,6 +216,11 @@ export default function GameScreen({ accountId, character, color, name, net, sol
   const sendMenuRef = useRef<(open: boolean) => void>(() => undefined)
   /** Elegir mejora (lo arma el bucle: solo o anfitrión la aplica; el invitado se la pide al anfitrión) */
   const pickRef = useRef<(index: number) => void>(() => undefined)
+  /** Gastar un reroll en las mejoras que se ofrecen ahora */
+  const rerollRef = useRef<() => void>(() => undefined)
+  /** Rerolls comprados sin usar */
+  const [rerolls, setRerolls] = useState(() => readProgress(accountId).rerolls)
+  useEffect(() => onProgress(() => setRerolls(readProgress(accountId).rerolls)), [accountId])
 
   // Todo el juego vive en este efecto: el bucle corre fuera de React y dibuja directo en el canvas.
   // React solo se entera cuando cambia algo de la interfaz (pausa, fin de la partida).
@@ -239,8 +246,18 @@ export default function GameScreen({ accountId, character, color, name, net, sol
     let sprites = createSprites(dpr, mapId)
     let disposed = false
     const seeds: PlayerSeed[] = net
-      ? net.state.players.map((p) => ({ id: p.id, name: p.name, character: p.character ?? CHARACTERS[0].id, color: p.color }))
-      : [{ id: accountId, name, character, color }]
+      ? net.state.players.map((p) => ({ id: p.id, name: p.name, character: p.character ?? CHARACTERS[0].id, color: p.color, ...(p.id === accountId ? { shop: shopPassives(accountId) } : {}) }))
+      : [{ id: accountId, name, character, color, shop: shopPassives(accountId) }]
+    /** Las monedas de la partida ya se sumaron a la cuenta */
+    let coinsSaved = false
+    /** Suma a la cuenta las monedas que juntó todo el grupo (sin las de partidas de prueba); devuelve cuántas */
+    const saveCoins = (): number => {
+      if (coinsSaved || game.dev) return 0
+      coinsSaved = true
+      const total = game.players.reduce((sum, p) => sum + (p.coins ?? 0), 0)
+      addCoins(accountId, total)
+      return total
+    }
     // Hojas de cada personaje con su color (la propia y las de los compañeros)
     for (const seed of seeds) {
       loadPlayerSheet(seed.character, seed.color).then((sheet) => {
@@ -401,6 +418,14 @@ export default function GameScreen({ accountId, character, color, name, net, sol
             if (msg.w > 0 && msg.h > 0 && (msg.w !== p.view.width || msg.h !== p.view.height)) resizeGame(game, p, Math.min(msg.w, 4000), Math.min(msg.h, 4000))
           } else if (msg.t === 'pick') {
             applyChoice(game, p, msg.i)
+          } else if (msg.t === 'reroll') {
+            rerollChoices(game, p)
+          } else if (msg.t === 'shop') {
+            if (game.clock > 10 || !Array.isArray(msg.passives)) return
+            p.shop = msg.passives
+              .filter((x) => x && x.id in PASSIVES && Number.isFinite(x.level))
+              .map((x) => ({ id: x.id as PassiveId, level: Math.max(0, Math.min(shopMax(x.id as PassiveId), Math.floor(x.level))) }))
+              .filter((x) => x.level > 0)
           } else if (msg.t === 'menu') {
             if (msg.open) menus.add(from)
             else menus.delete(from)
@@ -530,6 +555,23 @@ export default function GameScreen({ accountId, character, color, name, net, sol
       dirty = true
     }
     pickRef.current = pickChoice
+
+    /** Reroll: gasta uno de la cuenta y vuelve a sortear (el invitado se lo pide al anfitrión) */
+    let rerolledKey: string | null = null
+    rerollRef.current = () => {
+      const key = choiceKey(game.player)
+      if (!shownChoices || !key || key === rerolledKey || !spendReroll(accountId)) return
+      playSound('elegir')
+      if (isGuest) {
+        rerolledKey = key
+        net!.mesh.broadcast({ t: 'reroll' } satisfies GuestMessage)
+      } else rerollChoices(game, game.player)
+      dirty = true
+    }
+    // El invitado le cuenta al anfitrión qué compró en la tienda (unas veces al empezar, por si el primer aviso se pierde)
+    const shopTimers = isGuest
+      ? [0, 1000, 2500, 5000].map((ms) => window.setTimeout(() => net!.mesh.broadcast({ t: 'shop', passives: shopPassives(accountId) } satisfies GuestMessage), ms))
+      : []
 
     let frame = 0
     let last = performance.now()
@@ -681,7 +723,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
           runAchievements.push(...gained.achievements)
           announceColors(gained.colors)
         }
-        setFinish({ time: game.clock, me: summaryOf(me), players, history, achievements: [...runAchievements] })
+        setFinish({ time: game.clock, me: summaryOf(me), players, history, achievements: [...runAchievements], coins: saveCoins() })
         finishRun(game.clock, game.dev, interrupted, game.players)
         setOver((current) => current || '')
       }
@@ -857,6 +899,9 @@ export default function GameScreen({ accountId, character, color, name, net, sol
       disposed = true
       // Salir a mitad de partida: lo jugado igual suma a las cifras de los logros
       if (!game.over && !game.dev && game.clock > 0) checkAchievements(accountId, runOf(game.player, game.clock, !!net), true)
+      saveCoins()
+      shopTimers.forEach((t) => window.clearTimeout(t))
+      rerollRef.current = () => undefined
       cancelAnimationFrame(frame)
       ticker?.terminate()
       observer.disconnect()
@@ -1104,6 +1149,13 @@ export default function GameScreen({ accountId, character, color, name, net, sol
               </button>
               )
             })}
+            {rerolls > 0 && (
+              <button type="button" className="btn game-reroll" onClick={() => rerollRef.current()}>
+                <img src="/game/icons/reroll.png" alt="" draggable={false} />
+                <span>Volver a sortear</span>
+                <small>Te quedan {rerolls}</small>
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -1116,6 +1168,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
           players={finish.players}
           history={finish.history}
           achievements={finish.achievements}
+          coins={finish.coins}
           record={record}
           onRanking={() => setRankingOpen(true)}
           onExit={onExit}

@@ -5,7 +5,7 @@
 import { CHARACTERS, defaultColorOf } from '../game/sprite'
 import type { EnemyKind } from '../game/engine'
 import type { WeaponId } from '../game/weapons'
-import { WEAPONS } from '../game/upgrades'
+import { PASSIVES, WEAPONS, type Passive, type PassiveId } from '../game/upgrades'
 import { COLORS } from './color'
 
 /** Lo que lleva hecho cada personaje, sumando sus partidas (para las tareas de los colores) */
@@ -53,6 +53,12 @@ export interface Progress {
   stats: AchievementStats
   /** Lo hecho con cada personaje, sumando sus partidas, para las tareas de los colores */
   characterStats: Record<string, CharacterStats>
+  /** Monedas para la tienda (se juntan en las partidas) */
+  coins: number
+  /** Rerolls comprados sin usar: cada uno vuelve a sortear las mejoras una vez, en cualquier partida */
+  rerolls: number
+  /** Nivel comprado de cada pasiva en la tienda: lo tienen todos los personajes */
+  shop: Partial<Record<PassiveId, number>>
 }
 
 /** Lo que miran los logros: mejores marcas de una partida, sumas de todas y cosas que pasaron alguna vez */
@@ -85,7 +91,7 @@ const key = (accountId: string) => `ds-progress:${accountId}`
 const listeners = new Set<() => void>()
 
 export function readProgress(accountId: string): Progress {
-  const progress: Progress = { colors: {}, bestiary: [], weapons: [], achievements: {}, stats: emptyStats(), characterStats: {} }
+  const progress: Progress = { colors: {}, bestiary: [], weapons: [], achievements: {}, stats: emptyStats(), characterStats: {}, coins: 0, rerolls: 0, shop: {} }
   try {
     const data = JSON.parse(localStorage.getItem(key(accountId)) ?? '{}') as Partial<Progress>
     if (data.colors && typeof data.colors === 'object') {
@@ -99,6 +105,13 @@ export function readProgress(accountId: string): Progress {
         const stats = emptyCharacterStats()
         for (const k of Object.keys(stats) as (keyof CharacterStats)[]) if (Number.isFinite(saved[k])) stats[k] = Math.max(0, Number(saved[k]))
         progress.characterStats[character] = stats
+      }
+    }
+    if (Number.isFinite(data.coins)) progress.coins = Math.max(0, Math.floor(Number(data.coins)))
+    if (Number.isFinite(data.rerolls)) progress.rerolls = Math.max(0, Math.floor(Number(data.rerolls)))
+    if (data.shop && typeof data.shop === 'object') {
+      for (const [id, level] of Object.entries(data.shop)) {
+        if (id in PASSIVES && Number.isFinite(level)) progress.shop[id as PassiveId] = Math.min(shopMax(id as PassiveId), Math.max(0, Math.floor(Number(level))))
       }
     }
     if (Array.isArray(data.weapons)) progress.weapons = data.weapons.filter((id): id is WeaponId => id in WEAPONS)
@@ -197,6 +210,63 @@ export function discoverWeapons(accountId: string, ids: Iterable<WeaponId>): boo
   }
   if (!added) return false
   progress.weapons = [...known]
+  saveProgress(accountId, progress)
+  return true
+}
+
+// ---------- Tienda ----------
+
+/** Precio de un reroll */
+export const REROLL_PRICE = 100
+/** Precio de cada nivel de pasiva en la tienda: este número por el nivel que se compra (200, 400, 600…) */
+export const SHOP_PRICE_PER_LEVEL = 200
+/** Tope de nivel de las pasivas en la tienda que no llegan al de la partida */
+const SHOP_MAX: Partial<Record<PassiveId, number>> = { lente: 2, tumba: 1 }
+
+export const shopMax = (id: PassiveId): number => SHOP_MAX[id] ?? PASSIVES[id].maxLevel
+/** Precio del próximo nivel de la pasiva (`level` es el que se compraría) */
+export const shopPrice = (level: number): number => SHOP_PRICE_PER_LEVEL * level
+
+/** Las pasivas compradas, para empezar la partida con ellas */
+export function shopPassives(accountId: string): Passive[] {
+  const shop = readProgress(accountId).shop
+  return (Object.entries(shop) as [PassiveId, number][]).filter(([, level]) => level > 0).map(([id, level]) => ({ id, level }))
+}
+
+/** Suma las monedas de una partida */
+export function addCoins(accountId: string, amount: number): void {
+  if (amount <= 0) return
+  const progress = readProgress(accountId)
+  progress.coins += Math.floor(amount)
+  saveProgress(accountId, progress)
+}
+
+/** Compra un reroll; false si no alcanzan las monedas */
+export function buyReroll(accountId: string): boolean {
+  const progress = readProgress(accountId)
+  if (progress.coins < REROLL_PRICE) return false
+  progress.coins -= REROLL_PRICE
+  progress.rerolls++
+  saveProgress(accountId, progress)
+  return true
+}
+
+/** Gasta un reroll; false si no quedaba ninguno */
+export function spendReroll(accountId: string): boolean {
+  const progress = readProgress(accountId)
+  if (progress.rerolls <= 0) return false
+  progress.rerolls--
+  saveProgress(accountId, progress)
+  return true
+}
+
+/** Compra el próximo nivel de la pasiva; false si no alcanzan las monedas o ya está al tope */
+export function buyPassive(accountId: string, id: PassiveId): boolean {
+  const progress = readProgress(accountId)
+  const level = (progress.shop[id] ?? 0) + 1
+  if (level > shopMax(id) || progress.coins < shopPrice(level)) return false
+  progress.coins -= shopPrice(level)
+  progress.shop[id] = level
   saveProgress(accountId, progress)
   return true
 }

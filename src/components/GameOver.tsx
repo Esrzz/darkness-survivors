@@ -44,6 +44,8 @@ interface Props {
   record: RecordInfo
   /** Logros ganados en esta partida */
   achievements: Achievement[]
+  /** Monedas que se sumaron a la cuenta (las de todo el grupo) */
+  coins: number
   onRanking: () => void
   onExit: () => void
 }
@@ -85,7 +87,7 @@ function DamageChart({ players, history }: { players: PlayerSummary[]; history: 
 }
 
 /** Final de partida: tiempo, récord, nivel, enemigos, armas y (en red) cómo le fue a cada uno. */
-export default function GameOver({ note, time, mapName, me, players, history, record, achievements, onRanking, onExit }: Props) {
+export default function GameOver({ note, time, mapName, me, players, history, record, achievements, coins, onRanking, onExit }: Props) {
   const killsTotal = players.reduce((sum, p) => sum + p.kills, 0)
   const byKind = (kind: EnemyKind) => players.reduce((sum, p) => sum + (p.killsByKind[kind] ?? 0), 0)
   const group = players.length > 1
@@ -135,6 +137,10 @@ export default function GameOver({ note, time, mapName, me, players, history, re
           <div className="over-box">
             <h3>Nivel alcanzado</h3>
             <strong className="over-big">{me.level}</strong>
+          </div>
+          <div className="over-box">
+            <h3>Monedas{group ? ' (grupo)' : ''}</h3>
+            <strong className="over-big over-coins"><img src="/game/icons/moneda.png" alt="" draggable={false} />{number(coins)}</strong>
           </div>
           <div className="over-box">
             <h3>Enemigos eliminados{group ? ' (grupo)' : ''}</h3>

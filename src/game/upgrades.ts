@@ -252,7 +252,7 @@ function upgradeText(id: WeaponId | PassiveId, level: number): string {
     const before = kunaiStats(level - 1)
     const after = kunaiStats(level)
     const parts: string[] = []
-    if (after.damage > before.damage) parts.push(`Pega ${plural(after.damage - before.damage, 'punto', 'puntos')} más fuerte, al ir y al volver.`)
+    if (after.damage > before.damage) parts.push('Hace más daño a la ida y a la vuelta.')
     if (after.count > before.count) parts.push(`Sale ${plural(after.count - before.count, 'kunai', 'kunais')} más.`)
     if (after.speed > before.speed) parts.push(`Vuela un ${Math.round((after.speed / before.speed - 1) * 100)} % más rápido.`)
     return parts.join(' ')
@@ -360,6 +360,21 @@ export interface PassiveBonus {
   pierce: number
 }
 
+/**
+ * Las pasivas que cuentan para los bonos: las de la partida más las compradas en la tienda (estas no ocupan casillero y
+ * se suman a la misma pasiva; para evolucionar cuenta solo la de la partida)
+ */
+export function withShop(p: { passives: Passive[]; shop?: Passive[] }): Passive[] {
+  if (!p.shop?.length) return p.passives
+  const out = p.passives.map((x) => ({ ...x }))
+  for (const s of p.shop) {
+    const same = out.find((x) => x.id === s.id)
+    if (same) same.level += s.level
+    else out.push({ ...s })
+  }
+  return out
+}
+
 export function passiveBonus(passives: Passive[]): PassiveBonus {
   return {
     armor: 1 - ARMOR_PER_LEVEL * passiveLevel(passives, 'armadura'),
@@ -417,7 +432,7 @@ export function buildChoices(game: Game, player: Player): Choice[] {
     ;[pool[i], pool[j]] = [pool[j], pool[i]]
   }
   // Trébol: con suerte, hasta LUCKY_CHOICES opciones más
-  const count = CHOICES_PER_LEVEL + luckyExtras(passiveBonus(passives).luck, LUCKY_CHOICES, game.rng)
+  const count = CHOICES_PER_LEVEL + luckyExtras(passiveBonus(withShop(player)).luck, LUCKY_CHOICES, game.rng)
   return [...evolutions, ...pool].slice(0, Math.max(count, evolutions.length))
 }
 
@@ -430,6 +445,13 @@ export function offerChoices(game: Game, player: Player): void {
     return
   }
   player.choices = choices
+}
+
+/** Reroll: vuelve a sortear las mejoras que se le ofrecen ahora */
+export function rerollChoices(game: Game, player: Player): void {
+  if (!player.choices) return
+  player.choices = null
+  offerChoices(game, player)
 }
 
 /** Aplica la opción elegida (`index` dentro de `player.choices`) y ofrece la siguiente si se subieron varios niveles juntos. */

@@ -3,7 +3,7 @@
 // la vuelca en su propia copia de `Game` y la dibuja igual que si la corriera él.
 import type { SoundId } from '../lib/audio'
 import { ENEMY_CONTACT, enemySpeed, followCamera, ravenExtraSpeed, type EnemyKind, type Game, type Player } from './engine'
-import { passiveBonus } from './upgrades'
+import { passiveBonus, withShop } from './upgrades'
 import type { Kunai } from './weapons'
 import { deflateSync, inflateSync } from 'fflate'
 
@@ -59,6 +59,8 @@ export interface Snapshot {
   apples?: number[]
   /** Imanes del suelo cerca de su pantalla: x, y de cada uno */
   magnets?: number[]
+  /** Monedas del suelo cerca de su pantalla: x, y de cada una */
+  coins?: number[]
   /** De a 2: x, y */
   chests: number[]
   /** De a 5: tipo, x, y, fase, cuándo murió */
@@ -98,6 +100,8 @@ function snapPlayer(p: Player, near: (x: number, y: number) => boolean): PlayerS
     critDamage: Math.round(p.critDamage),
     apples: p.apples,
     chests: p.chests,
+    coins: p.coins,
+    shop: p.shop,
     gravesUsed: p.gravesUsed,
     shieldUntil: r2(p.shieldUntil),
     down: p.down,
@@ -148,6 +152,7 @@ export function makeSnapshot(game: Game, to: Player, n: number, sounds: SoundId[
     chests: game.chests.flatMap((c) => [r1(c.x), r1(c.y)]),
     apples: game.apples.filter((a) => near(a.x, a.y)).flatMap((a) => [r1(a.x), r1(a.y)]),
     magnets: game.magnets.filter((a) => near(a.x, a.y)).flatMap((a) => [r1(a.x), r1(a.y)]),
+    coins: game.coins.filter((a) => near(a.x, a.y)).flatMap((a) => [r1(a.x), r1(a.y)]),
     dying,
     sounds,
   }
@@ -174,7 +179,7 @@ export function applySnapshot(game: Game, snap: Snapshot, myId: string): { x: nu
       target: null,
       sounds: [],
       crit: 0,
-      mods: passiveBonus(s.passives),
+      mods: passiveBonus(withShop(s)),
       weapons: s.weapons.map((w) => ({ ...w, cooldown: 0, queue: [], erased: true })),
       projectiles: s.projectiles.map((d) => ({ ...d, hit: [], pierce: 0 })),
       kunais: s.kunais.map((k) => ({ ...k, hit: [], pierce: 0 })),
@@ -208,6 +213,9 @@ export function applySnapshot(game: Game, snap: Snapshot, myId: string): { x: nu
   game.magnets = []
   const magnets = snap.magnets ?? []
   for (let i = 0; i < magnets.length; i += 2) game.magnets.push({ x: magnets[i], y: magnets[i + 1] })
+  game.coins = []
+  const coins = snap.coins ?? []
+  for (let i = 0; i < coins.length; i += 2) game.coins.push({ x: coins[i], y: coins[i + 1] })
   game.chests = []
   for (let i = 0; i < snap.chests.length; i += 2) game.chests.push({ x: snap.chests[i], y: snap.chests[i + 1] })
   game.dying = []
@@ -403,6 +411,10 @@ export type GuestMessage =
   | { t: 'in'; n: number; x: number; y: number; moving: boolean; facing: 1 | -1; dirX: number; dirY: number; w: number; h: number }
   /** Eligió la mejora `i` */
   | { t: 'pick'; i: number }
+  /** Gastó un reroll: vuelve a sortear sus mejoras */
+  | { t: 'reroll' }
+  /** Las pasivas que compró en la tienda (las manda al empezar) */
+  | { t: 'shop'; passives: { id: string; level: number }[] }
   /** Abrió o cerró un menú (cuenta para la pausa compartida) */
   | { t: 'menu'; open: boolean }
   /** Para medir la demora: quien lo recibe lo devuelve tal cual como `pong` (lo usan los dos lados) */

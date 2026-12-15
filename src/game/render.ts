@@ -76,6 +76,7 @@ export interface Sprites {
   apple: HTMLImageElement
   /** Imán del suelo (el ícono de la pasiva) */
   magnet: HTMLImageElement
+  coin: HTMLImageElement
   /** Antorcha: en vuelo, la hoja del fuego del suelo y su ícono */
   torch: HTMLImageElement
   fire: HTMLImageElement
@@ -249,6 +250,7 @@ export function createSprites(dpr: number, map: MapId = 'pradera'): Sprites {
   const orbs = { sol: image('/game/sol.png'), lunar: image('/game/lunar.png'), eclipse: image('/game/eclipse.png') }
   const apple = image('/game/manzana.png')
   const magnet = image('/game/icons/iman.png')
+  const coin = image('/game/moneda.png')
   const evolved = {
     arrowCompuesto: image('/game/arrow-compuesto.png'),
     kunaiGemelos: image('/game/kunai-gemelos.png'),
@@ -256,7 +258,7 @@ export function createSprites(dpr: number, map: MapId = 'pradera'): Sprites {
     tormenta: image('/game/tormenta.webp'),
     tormentaIcon: image('/game/icons/tormenta.png'),
   }
-  return { ...evolved, dpr, zombie, ghost, raven, gem, arrow, kunai, rayo, rayoIcon, sigil, sigilIcon, thornsIcon, orbs, apple, magnet, torch, fire, torchIcon, player: null, others: {}, sword, halberd, pentagram, moon, pentagramIcon, moonIcon, ground: createGround(MAPS[map], dpr), enemySheets: {}, playerHurt: new Map(), chest: makeChest(dpr) }
+  return { ...evolved, dpr, zombie, ghost, raven, gem, arrow, kunai, rayo, rayoIcon, sigil, sigilIcon, thornsIcon, orbs, apple, magnet, coin, torch, fire, torchIcon, player: null, others: {}, sword, halberd, pentagram, moon, pentagramIcon, moonIcon, ground: createGround(MAPS[map], dpr), enemySheets: {}, playerHurt: new Map(), chest: makeChest(dpr) }
 }
 
 /** Signo de pregunta del suelo: un medallón dorado que brilla, con el signo en el medio. */
@@ -727,15 +729,19 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
     ctx.drawImage(sprites.gem, gem.x - gw / 2, gem.y - gw / 2, gw, gw)
   }
 
-  // Manzanas e imanes: un poco más grandes que las gemas y flotando apenas
-  for (const [image, list] of [[sprites.apple, game.apples], [sprites.magnet, game.magnets]] as const) {
+  // Manzanas, imanes y monedas: flotando apenas (las monedas, más chicas)
+  const pickups = [
+    [sprites.apple, game.apples, APPLE_SIZE],
+    [sprites.magnet, game.magnets, APPLE_SIZE],
+    [sprites.coin, game.coins, COIN_SIZE],
+  ] as const
+  for (const [image, list, size] of pickups) {
     if (!image.complete || !image.naturalWidth) continue
-    const apple = image
     for (const a of list) {
       if (a.x < gemLeft - 20 || a.x > gemRight + 20 || a.y < gemTop - 20 || a.y > gemBottom + 20) continue
-      drawShadow(ctx, a.x, a.y + 12)
+      drawShadow(ctx, a.x, a.y + size * 0.4)
       const bob = Math.sin(game.clock * 3 + a.x) * 2
-      ctx.drawImage(apple, a.x - APPLE_SIZE / 2, a.y - APPLE_SIZE / 2 - 6 + bob, APPLE_SIZE, APPLE_SIZE)
+      ctx.drawImage(image, a.x - size / 2, a.y - size / 2 - size * 0.2 + bob, size, size)
     }
   }
 
@@ -876,6 +882,8 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
 
 /** Lado de la manzana en pantalla */
 const APPLE_SIZE = 30
+/** Lado de la moneda en pantalla */
+const COIN_SIZE = 20
 /** Lo que mide el dibujo de cada orbe respecto de su radio de golpe (el Sol y el Eclipse tienen rayos alrededor) */
 const ORB_ART: Record<OrbitalId, number> = { sol: 3.2, lunar: 3.1, eclipse: 3.2 }
 

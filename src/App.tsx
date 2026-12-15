@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import AuroraBackground from './components/AuroraBackground'
 import CharacterSelectModal from './components/CharacterSelectModal'
 import CollectionModal, { type CollectionTab } from './components/CollectionModal'
+import ShopModal from './components/ShopModal'
 import Header from './components/Header'
 import GameScreen from './components/GameScreen'
 import LoginScreen from './components/LoginScreen'
@@ -53,6 +54,7 @@ export default function App() {
   const [chosenCharacter, setChosenCharacter] = useState<{ id: string; character: string } | null>(null)
   const [hudEditing, setHudEditing] = useState(false)
   const [collection, setCollection] = useState<CollectionTab | null>(null)
+  const [shopOpen, setShopOpen] = useState(false)
   // Jugar con amigos: la sala abierta y, al comenzar, la partida en red
   const [roomOpen, setRoomOpen] = useState(false)
   const [rankingOpen, setRankingOpen] = useState(false)
@@ -146,9 +148,9 @@ export default function App() {
         <LoginScreen members={members} error={loginError} onToken={takeToken} onGuest={enterAsGuest} />
       ) : (
         <>
-          {!playing && <Header name={name} avatar={member?.avatar ?? null} onLogout={logout} onSettings={() => setSettingsOpen(true)} />}
+          {!playing && <Header accountId={session.id} name={name} avatar={member?.avatar ?? null} onLogout={logout} onSettings={() => setSettingsOpen(true)} />}
           {!playing ? (
-            <StartScreen onPlay={() => setMapSelectOpen(true)} onCollection={setCollection} onInvite={() => setRoomOpen(true)} onRanking={() => setRankingOpen(true)} />
+            <StartScreen onPlay={() => setMapSelectOpen(true)} onCollection={setCollection} onInvite={() => setRoomOpen(true)} onRanking={() => setRankingOpen(true)} onShop={() => setShopOpen(true)} />
           ) : (
             <GameScreen
               accountId={session.id}
@@ -203,6 +205,7 @@ export default function App() {
             />
           )}
           {rankingOpen && !playing && <RankingModal onClose={() => setRankingOpen(false)} />}
+          {shopOpen && !playing && <ShopModal accountId={session.id} onClose={() => setShopOpen(false)} />}
           {collection && !playing && <CollectionModal accountId={session.id} tab={collection} onClose={() => setCollection(null)} />}
           {mapSelectOpen && !playing && (
             <MapSelectModal

@@ -1,6 +1,9 @@
+import { useEffect, useState } from 'react'
 import Avatar from './Avatar'
+import { onProgress, readProgress } from '../lib/progress'
 
 interface Props {
+  accountId: string
   name: string
   avatar: string | null
   onLogout: () => void
@@ -15,7 +18,12 @@ const Gear = () => (
   </svg>
 )
 
-export default function Header({ name, avatar, onLogout, onSettings }: Props) {
+export default function Header({ accountId, name, avatar, onLogout, onSettings }: Props) {
+  const [coins, setCoins] = useState(() => readProgress(accountId).coins)
+  useEffect(() => {
+    setCoins(readProgress(accountId).coins)
+    return onProgress(() => setCoins(readProgress(accountId).coins))
+  }, [accountId])
   return (
     <header className="topbar">
       <div className="topbar-brand">
@@ -23,6 +31,12 @@ export default function Header({ name, avatar, onLogout, onSettings }: Props) {
         <span className="brand-name">Darkness Survivors</span>
       </div>
       <div className="topbar-user">
+        {/* Monedas de la cuenta; el + (comprar monedas) todavía no funciona */}
+        <div className="topbar-coins" title="Monedas">
+          <img src="/game/icons/moneda.png" alt="" draggable={false} />
+          <span>{coins.toLocaleString('es-AR')}</span>
+          <button type="button" className="topbar-coins-add" aria-label="Comprar monedas" title="Comprar monedas: muy pronto">+</button>
+        </div>
         <Avatar name={name} src={avatar} size={34} />
         <span className="user-name">{name}</span>
         <button type="button" className="link with-icon" onClick={onSettings}>
