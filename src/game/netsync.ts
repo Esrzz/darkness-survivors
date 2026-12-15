@@ -4,6 +4,7 @@
 import type { SoundId } from '../lib/audio'
 import { ENEMY_CONTACT, enemySpeed, followCamera, ravenExtraSpeed, type EnemyKind, type Game, type Player } from './engine'
 import { passiveBonus } from './upgrades'
+import type { Kunai } from './weapons'
 
 const KINDS: EnemyKind[] = ['cuervo', 'zombie', 'ghost']
 
@@ -19,8 +20,8 @@ const time = (n: number) => (Number.isFinite(n) ? r2(n) : -1e9)
 
 type PlayerSnap = Omit<Player, 'input' | 'remote' | 'target' | 'sounds' | 'crit' | 'mods' | 'weapons' | 'projectiles' | 'kunais' | 'echoes'> & {
   weapons: { id: Player['weapons'][number]['id']; level: number; firedAt: number; swings: Player['weapons'][number]['swings']; sigil: Player['weapons'][number]['sigil'] }[]
-  projectiles: { x: number; y: number; vx: number; vy: number; angle: number; damage: number }[]
-  kunais: { x: number; y: number; angle: number; speed: number; damage: number; phase: 'out' | 'back'; left: number }[]
+  projectiles: { x: number; y: number; vx: number; vy: number; angle: number; damage: number; compuesto?: boolean }[]
+  kunais: { weapon: Kunai['weapon']; x: number; y: number; angle: number; speed: number; damage: number; phase: Kunai['phase']; left: number }[]
   echoes: { x: number; y: number; angle: number; speed: number; damage: number; size: number; left: number; range: number }[]
 }
 
@@ -85,8 +86,8 @@ function snapPlayer(p: Player): PlayerSnap {
     revive: r2(p.revive),
     passives: p.passives,
     weapons: p.weapons.map((w) => ({ id: w.id, level: w.level, firedAt: time(w.firedAt), swings: w.swings, sigil: w.sigil, orbit: w.orbit })),
-    projectiles: p.projectiles.map((d) => ({ x: r1(d.x), y: r1(d.y), vx: r1(d.vx), vy: r1(d.vy), angle: r2(d.angle), damage: d.damage })),
-    kunais: p.kunais.map((k) => ({ x: r1(k.x), y: r1(k.y), angle: r2(k.angle), speed: k.speed, damage: k.damage, phase: k.phase, left: r1(k.left) })),
+    projectiles: p.projectiles.map((d) => ({ x: r1(d.x), y: r1(d.y), vx: r1(d.vx), vy: r1(d.vy), angle: r2(d.angle), damage: d.damage, ...(d.compuesto ? { compuesto: true } : {}) })),
+    kunais: p.kunais.map((k) => ({ weapon: k.weapon, x: r1(k.x), y: r1(k.y), angle: r2(k.angle), speed: k.speed, damage: k.damage, phase: k.phase, left: r1(k.left) })),
     echoes: p.echoes.map((e) => ({ x: r1(e.x), y: r1(e.y), angle: r2(e.angle), speed: e.speed, damage: e.damage, size: r2(e.size), left: r1(e.left), range: e.range })),
     strikes: p.strikes,
     torches: p.torches,

@@ -4,7 +4,7 @@ import { drawSigil } from './sigil'
 import { drawFires, drawTorches } from './torch'
 import { DEATH_TIME, ENEMY_HURT_TIME, maxHealth, PLAYER_HURT_TIME, type EnemyKind, type Game, type Player, ENEMY_SPEED, ENEMY_SPEED_PER_MINUTE } from './engine'
 import { FRAME_HEIGHT, FRAME_WIDTH, WALK_FRAMES } from './sprite'
-import { ALABARDA, isOrbital, LEVEL_FLASH_TIME, LUNA, ORBIT_OFFSET_Y, ORBITALS, orbPosition, orbScale, PENTAGRAMA, RAYO, SLASH, type Echo, type OrbitalId, type Strike, type Swing, type WeaponId } from './weapons'
+import { ALABARDA, isOrbital, LEVEL_FLASH_TIME, LUNA, ORBIT_OFFSET_Y, ORBITALS, orbPosition, orbScale, PENTAGRAMA, RAYO, SLASH, GEMELOS, stormFrame, type Echo, type OrbitalId, type Strike, type Swing, type WeaponId } from './weapons'
 
 // Dibujo del juego en un <canvas>. Los sprites se preparan una sola vez (las gemas se pre-dibujan en un canvas
 // fuera de pantalla, los enemigos vienen de una hoja) y cada cuadro solo se copia con drawImage: es lo que permite
@@ -87,6 +87,14 @@ export interface Sprites {
   chest: HTMLCanvasElement
   /** La flecha con su contorno claro, armada una vez al cargar */
   arrowLit?: HTMLCanvasElement
+  /** Evoluciones: flecha del Arco compuesto (y con contorno), kunai gemelo, Espada vampírica (horizontales, punta a la
+   * derecha), hoja de la Tormenta magnética (12 cuadros en fila, con el suelo a la misma altura) y su ícono */
+  arrowCompuesto: HTMLImageElement
+  arrowCompuestoLit?: HTMLCanvasElement
+  kunaiGemelos: HTMLImageElement
+  swordVampirica: HTMLImageElement
+  tormenta: HTMLImageElement
+  tormentaIcon: HTMLImageElement
 }
 
 /** Margen del contorno claro de la flecha */
@@ -238,7 +246,14 @@ export function createSprites(dpr: number, map: MapId = 'pradera'): Sprites {
   torchIcon.src = '/game/icons/antorcha.png'
   const orbs = { sol: image('/game/sol.png'), lunar: image('/game/lunar.png'), eclipse: image('/game/eclipse.png') }
   const apple = image('/game/manzana.png')
-  return { dpr, zombie, ghost, raven, gem, arrow, kunai, rayo, rayoIcon, sigil, sigilIcon, thornsIcon, orbs, apple, torch, fire, torchIcon, player: null, others: {}, sword, halberd, pentagram, moon, pentagramIcon, moonIcon, ground: createGround(MAPS[map], dpr), enemySheets: {}, playerHurt: new Map(), chest: makeChest(dpr) }
+  const evolved = {
+    arrowCompuesto: image('/game/arrow-compuesto.png'),
+    kunaiGemelos: image('/game/kunai-gemelos.png'),
+    swordVampirica: image('/game/sword-vampirica.png'),
+    tormenta: image('/game/tormenta.webp'),
+    tormentaIcon: image('/game/icons/tormenta.png'),
+  }
+  return { ...evolved, dpr, zombie, ghost, raven, gem, arrow, kunai, rayo, rayoIcon, sigil, sigilIcon, thornsIcon, orbs, apple, torch, fire, torchIcon, player: null, others: {}, sword, halberd, pentagram, moon, pentagramIcon, moonIcon, ground: createGround(MAPS[map], dpr), enemySheets: {}, playerHurt: new Map(), chest: makeChest(dpr) }
 }
 
 /** Signo de pregunta del suelo: un medallón dorado que brilla, con el signo en el medio. */
@@ -296,6 +311,25 @@ function drawStrike(ctx: CanvasRenderingContext2D, strike: Strike, clock: number
     RAYO_FRAME_WIDTH * scale, RAYO_FRAME_HEIGHT * scale,
   )
 }
+/** Hoja de la Tormenta magnética: cuadros de 288 × 336, con el suelo (donde cae) a 236 del borde de arriba */
+const STORM_FRAME_WIDTH = 288
+const STORM_FRAME_HEIGHT = 336
+const STORM_GROUND = 236
+/** Radio de golpe al que corresponde el dibujo a escala 1 (el estallido mide unos 266 px de ancho) */
+const STORM_SCALE_RADIUS = 83
+
+function drawStorm(ctx: CanvasRenderingContext2D, strike: Strike, clock: number, sheet: HTMLImageElement) {
+  const frame = stormFrame(clock - strike.at)
+  if (frame < 0) return
+  const scale = strike.radius / STORM_SCALE_RADIUS
+  ctx.drawImage(
+    sheet,
+    frame * STORM_FRAME_WIDTH, 0, STORM_FRAME_WIDTH, STORM_FRAME_HEIGHT,
+    strike.x - (STORM_FRAME_WIDTH * scale) / 2, strike.y + RAYO_FEET - STORM_GROUND * scale,
+    STORM_FRAME_WIDTH * scale, STORM_FRAME_HEIGHT * scale,
+  )
+}
+
 const SWORD_LENGTH = 64
 const ARROW_LENGTH = 40
 const KUNAI_LENGTH = 42
@@ -309,7 +343,11 @@ const SWING_TIME = 0.2
  * barrido termina, se queda un momento entera y se apaga. Tiene tres capas: un resplandor ancho y tenue, el filo
  * azul acero y un brillo blanco en el borde de afuera. Se dibuja sumando luz (`lighter`) para que brille sobre el pasto.
  */
-function drawTrail(ctx: CanvasRenderingContext2D, head: number, t: number, fade: number, radius = SLASH.radius, from = SLASH.from) {
+/** Colores del halo (resplandor, filo y borde): el de la espada, azul acero; el de la Espada vampírica, de sangre */
+const TRAIL_STEEL = ['120, 150, 230', '150, 175, 235', '255, 255, 255']
+const TRAIL_BLOOD = ['200, 20, 30', '235, 50, 50', '255, 190, 180']
+
+function drawTrail(ctx: CanvasRenderingContext2D, head: number, t: number, fade: number, radius = SLASH.radius, from = SLASH.from, colors = TRAIL_STEEL) {
   const tail = Math.max(toRadians(from - 8), head - toRadians(150))
   if (head - tail < 0.02) return
   const outer = radius + 2
@@ -336,15 +374,16 @@ function drawTrail(ctx: CanvasRenderingContext2D, head: number, t: number, fade:
   // Mientras barre, la media luna crece; al terminar se ensancha un poco al apagarse
   const grow = t < 1 ? 1 : 1 + 0.25 * (t - 1)
   ctx.save()
-  ctx.globalCompositeOperation = 'lighter'
-  crescent(34 * grow, '120, 150, 230', 0.28 * fade) // resplandor
-  crescent(18 * grow, '150, 175, 235', 0.75 * fade) // filo azul acero
-  crescent(7, '255, 255, 255', 0.95 * fade) // brillo del borde
+  // La luz se suma para que brille; el halo de sangre no (sumado al pasto verde, el rojo se vuelve amarillo)
+  ctx.globalCompositeOperation = colors === TRAIL_BLOOD ? 'source-over' : 'lighter'
+  crescent(34 * grow, colors[0], 0.28 * fade) // resplandor
+  crescent(18 * grow, colors[1], 0.75 * fade) // filo
+  crescent(7, colors[2], 0.95 * fade) // brillo del borde
   ctx.restore()
 }
 
 /** La espada barre el abanico dejando un halo de luz; la espada se va con el barrido y el halo se apaga un poco después. */
-function drawSlash(ctx: CanvasRenderingContext2D, x: number, y: number, facing: 1 | -1, since: number, sword: HTMLImageElement, size = 1) {
+function drawSlash(ctx: CanvasRenderingContext2D, x: number, y: number, facing: 1 | -1, since: number, sword: HTMLImageElement, size = 1, blood = false) {
   // Un golpe de la cadena que todavía no se dio (o, en red, que se dibuja un instante antes) no se ve
   if (since < 0 || since >= SLASH.time) return
   const t = since / SWING_TIME // 0..1 mientras barre; más de 1 cuando ya terminó
@@ -353,7 +392,7 @@ function drawSlash(ctx: CanvasRenderingContext2D, x: number, y: number, facing: 
   ctx.save()
   ctx.translate(x + SLASH.originX * facing, y + SLASH.originY)
   ctx.scale(facing * size, size)
-  drawTrail(ctx, angle, t, 1 - linger)
+  drawTrail(ctx, angle, t, 1 - linger, SLASH.radius, SLASH.from, blood ? TRAIL_BLOOD : TRAIL_STEEL)
   if (sword.complete && sword.naturalWidth && t < 1.35) {
     const height = (SWORD_LENGTH * sword.naturalHeight) / sword.naturalWidth
     ctx.globalAlpha = t < 1 ? 1 : Math.max(0, 1 - (t - 1) / 0.35)
@@ -593,9 +632,10 @@ function drawLevelFlash(ctx: CanvasRenderingContext2D, x: number, y: number, wea
   // Arma que sube: aparece rápido, se queda y se apaga al final
   // El rayo y el sigilo no tienen un arma que dibujar: sube su ícono
   const icon = weapon === 'rayo' ? sprites.rayoIcon : weapon === 'sigilo' ? sprites.sigilIcon : weapon === 'antorcha' ? sprites.torchIcon : weapon === 'pentagrama' ? sprites.pentagramIcon : weapon === 'luna' ? sprites.moonIcon : weapon === 'espinas' ? sprites.thornsIcon : isOrbital(weapon) ? sprites.orbs[weapon] : null
-  const image = icon ?? (weapon === 'arco' ? sprites.arrow : weapon === 'kunai' ? sprites.kunai : weapon === 'alabarda' ? sprites.halberd : sprites.sword)
+  const drawn: Partial<Record<WeaponId, HTMLImageElement>> = { arco: sprites.arrow, kunai: sprites.kunai, alabarda: sprites.halberd, compuesto: sprites.arrowCompuesto, gemelos: sprites.kunaiGemelos, vampirica: sprites.swordVampirica, tormenta: sprites.tormentaIcon }
+  const image = icon ?? drawn[weapon] ?? sprites.sword
   if (image.complete && image.naturalWidth) {
-    const length = weapon === 'arco' ? 62 : weapon === 'kunai' || icon ? 44 : weapon === 'alabarda' ? 70 : 56
+    const length = weapon === 'arco' || weapon === 'compuesto' ? 62 : weapon === 'kunai' || weapon === 'gemelos' || weapon === 'tormenta' || icon ? 44 : weapon === 'alabarda' ? 70 : 56
     const height = (length * image.naturalHeight) / image.naturalWidth
     const alpha = Math.min(1, t / 0.15) * Math.min(1, (1 - t) / 0.35)
     // Arranca justo arriba de la barra de vida (la cabeza está a PLAYER_HEIGHT - PLAYER_FEET sobre el centro) y sube
@@ -767,12 +807,18 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   ctx.fillStyle = '#d8323a'
   for (let i = 0; i < bars.length; i++) ctx.fillRect(bars[i].x - 17, bars[i].y + ENEMY_BAR_Y + 1, (34 * Math.max(0, bars[i].hp)) / bars[i].maxHp, 4)
 
-  // Flechas en vuelo, giradas hacia donde van
+  // Flechas en vuelo, giradas hacia donde van (las del Arco compuesto, con su propio dibujo)
   const arrow = sprites.arrow
+  const strong = sprites.arrowCompuesto
   if (arrow.complete && arrow.naturalWidth) {
-    const dh = (ARROW_LENGTH * arrow.naturalHeight) / arrow.naturalWidth
-    const lit = (sprites.arrowLit ??= outlinedArrow(arrow, dh, dpr))
+    const plainHeight = (ARROW_LENGTH * arrow.naturalHeight) / arrow.naturalWidth
+    const plain = (sprites.arrowLit ??= outlinedArrow(arrow, plainHeight, dpr))
+    const strongReady = strong.complete && strong.naturalWidth > 0
+    const strongHeight = strongReady ? (ARROW_LENGTH * strong.naturalHeight) / strong.naturalWidth : plainHeight
+    const strongLit = strongReady ? (sprites.arrowCompuestoLit ??= outlinedArrow(strong, strongHeight, dpr)) : plain
     for (const q of players) for (const d of q.projectiles) {
+      const lit = d.compuesto ? strongLit : plain
+      const dh = d.compuesto ? strongHeight : plainHeight
       ctx.save()
       ctx.translate(d.x, d.y)
       ctx.rotate(d.angle)
@@ -782,17 +828,18 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   }
 
   // Kunais en vuelo, girados hacia donde van (al volver, el mismo dibujo apunta hacia el jugador)
-  const kunai = sprites.kunai
-  if (kunai.complete && kunai.naturalWidth) {
-    const kh = (KUNAI_LENGTH * kunai.naturalHeight) / kunai.naturalWidth
-    for (const q of players) for (const k of q.kunais) {
-      ctx.save()
-      ctx.translate(k.x, k.y)
-      ctx.rotate(k.angle)
-      ctx.imageSmoothingQuality = 'high'
-      ctx.drawImage(kunai, -KUNAI_LENGTH / 2, -kh / 2, KUNAI_LENGTH, kh)
-      ctx.restore()
-    }
+  for (const q of players) for (const k of q.kunais) {
+    const twin = k.weapon === 'gemelos'
+    const image = twin ? sprites.kunaiGemelos : sprites.kunai
+    if (!image.complete || !image.naturalWidth) continue
+    const length = twin ? GEMELOS.length : KUNAI_LENGTH
+    const kh = (length * image.naturalHeight) / image.naturalWidth
+    ctx.save()
+    ctx.translate(k.x, k.y)
+    ctx.rotate(k.angle)
+    ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(image, -length / 2, -kh / 2, length, kh)
+    ctx.restore()
   }
 
   // Jugadores: el de esta pantalla al final, encima de los demás
@@ -804,6 +851,7 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   for (const q of players) {
     for (const weapon of q.weapons) {
       if (weapon.id === 'tajo') for (const swing of weapon.swings) drawSlash(ctx, q.x, q.y, swing.facing, game.clock - swing.at, sprites.sword, swing.size ?? 1)
+      if (weapon.id === 'vampirica') for (const swing of weapon.swings) drawSlash(ctx, q.x, q.y, swing.facing, game.clock - swing.at, sprites.swordVampirica, swing.size ?? 1, true)
       if (weapon.id === 'alabarda') for (const swing of weapon.swings) drawHalberd(ctx, q.x, q.y, swing, game.clock - swing.at, sprites.halberd)
     }
     for (const echo of q.echoes) drawEcho(ctx, echo)
@@ -811,7 +859,12 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
       if (weapon.id === 'pentagrama') drawEraser(ctx, game, q, false, game.clock - weapon.firedAt, sprites.pentagram)
       if (weapon.id === 'luna') drawEraser(ctx, game, q, true, game.clock - weapon.firedAt, sprites.moon)
     }
-    if (sprites.rayo.complete && sprites.rayo.naturalWidth) for (const strike of q.strikes) drawStrike(ctx, strike, game.clock, sprites.rayo)
+    for (const strike of q.strikes) {
+      const sheet = strike.storm ? sprites.tormenta : sprites.rayo
+      if (!sheet.complete || !sheet.naturalWidth) continue
+      if (strike.storm) drawStorm(ctx, strike, game.clock, sheet)
+      else drawStrike(ctx, strike, game.clock, sheet)
+    }
     drawTorches(ctx, sprites.torch, q.torches, game.clock)
     for (const flash of q.flashes) drawLevelFlash(ctx, q.x, q.y, flash.weapon, game.clock - flash.at, sprites)
   }

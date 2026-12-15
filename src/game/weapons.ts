@@ -1,7 +1,7 @@
 // Armas del jugador. Cada una ataca sola cuando se cumple su tiempo de recarga; para agregar otra: su id acá, sus
 // datos, su golpe en `fire` y su dibujo en render.ts.
 
-export type WeaponId = 'tajo' | 'arco' | 'rayo' | 'kunai' | 'sigilo' | 'antorcha' | 'alabarda' | 'pentagrama' | 'luna' | 'espinas' | 'sol' | 'lunar' | 'eclipse'
+export type WeaponId = 'tajo' | 'arco' | 'rayo' | 'kunai' | 'sigilo' | 'antorcha' | 'alabarda' | 'pentagrama' | 'luna' | 'espinas' | 'sol' | 'lunar' | 'eclipse' | 'compuesto' | 'gemelos' | 'vampirica' | 'tormenta'
 
 export interface Weapon {
   id: WeaponId
@@ -131,6 +131,18 @@ export function kunaiStats(level: number): { interval: number; damage: number; c
   }
 }
 
+/**
+ * Kunais gemelos (evolución del Kunai, con el Lente partido): cada kunai pega el doble que el Kunai al máximo y salen un 50 %
+ * más. Al ir a volver, cada uno se parte en dos mitades que van a dos enemigos nuevos (los más cercanos que no golpeó ni
+ * apunta otra mitad) y siguen de largo.
+ */
+export const GEMELOS = { damage: 2, count: 1.5, length: 46 }
+
+export function gemelosStats(extra: number): { interval: number; damage: number; count: number; speed: number } {
+  const base = kunaiStats(8)
+  return { interval: base.interval, damage: base.damage * GEMELOS.damage, count: Math.ceil((base.count + extra) * GEMELOS.count), speed: base.speed }
+}
+
 /** Un kunai que todavía no salió: cuándo sale, con qué daño y velocidad, y un blanco de reserva por si al salir no hay ninguno a la vista */
 export interface QueuedKunai {
   at: number
@@ -141,12 +153,15 @@ export interface QueuedKunai {
 
 /** Un kunai en vuelo: `out` hacia el blanco, `back` ya de regreso (pega otra vez a lo que cruza) */
 export interface Kunai {
+  /** Kunai o Kunais gemelos (el daño se anota a cada uno y los gemelos se parten al volver) */
+  weapon: 'kunai' | 'gemelos'
   x: number
   y: number
   angle: number
   speed: number
   damage: number
-  phase: 'out' | 'back'
+  /** `free`: mitad de un kunai gemelo, que va derecho a su enemigo y sigue de largo hasta salir de la pantalla */
+  phase: 'out' | 'back' | 'free'
   /** Píxeles que le quedan por recorrer en este tramo (de vuelta: hasta el jugador; después sigue hasta salir de la pantalla) */
   left: number
   /** Enemigos ya golpeados en este tramo */
@@ -221,7 +236,7 @@ export const SWING_DELAY = 0.12
 
 /** Tajo al frente: la espada barre un abanico delante del jugador y golpea a todo lo que alcanza. */
 export const SLASH = {
-  interval: 1.4,
+  interval: 2,
   damage: 1,
   /** Lo que dura el barrido en pantalla (el halo se queda un poco más que la espada) */
   time: 0.3,
@@ -235,11 +250,17 @@ export const SLASH = {
 }
 
 /** Lo que mejora el tajo por nivel: ataca más seguido y, cada 3 niveles, pega un punto más fuerte. */
-const SLASH_MIN_INTERVAL = 0.6
+const SLASH_MIN_INTERVAL = 0.9
 export function slashStats(level: number): { interval: number; damage: number } {
   const n = Math.max(0, level - 1)
   return { interval: Math.max(SLASH_MIN_INTERVAL, SLASH.interval * 0.92 ** n), damage: SLASH.damage + Math.floor(n / 3) }
 }
+
+/**
+ * Espada vampírica (evolución de la Espada de combate, con el Colmillo de vampiro): golpea como la espada al máximo, deja
+ * un halo rojo, te cura el doble de lo que da el Colmillo y cada golpe hace sangrar: un tercio del daño, al segundo.
+ */
+export const VAMPIRICA = { steal: 2, bleed: { part: 1 / 3, time: 1 } }
 
 /** Arco: apunta sola al enemigo más cercano de los que se ven en pantalla y atraviesa enemigos hasta gastar todo su daño. */
 export const ARCO = {
@@ -262,6 +283,17 @@ export function arcoStats(level: number): { interval: number; damage: number; co
     damage: ARCO.damage + Math.floor(n / 3),
     count: 1 + 2 * Math.floor(n / 2),
   }
+}
+
+/**
+ * Arco compuesto (evolución del Arco de novato, con el Ojo de águila): dispara como el arco al máximo pero cada flecha pega
+ * el triple, siempre es crítico y el crítico pega ×1 más (×3 en vez de ×2, más la Garra de cuervo).
+ */
+export const COMPUESTO = { damage: 3, critBonus: 1 }
+
+export function compuestoStats(): { interval: number; damage: number; count: number } {
+  const base = arcoStats(8)
+  return { ...base, damage: base.damage * COMPUESTO.damage }
 }
 
 /**
@@ -295,6 +327,33 @@ export function rayoStats(level: number): { interval: number; damage: number; co
   }
 }
 
+/**
+ * Tormenta magnética (evolución del Rayo, con el Imán): cae como el rayo al máximo, pero cada rayo golpea dos veces en el
+ * mismo lugar, con `again` segundos entre uno y otro. Entre los dos golpes atrae hacia el centro a los enemigos que están a
+ * `pull` veces su radio de golpe (el Imán lo agranda; el área agranda el golpe y, con él, la atracción).
+ *
+ * Su hoja tiene 12 cuadros (`frames`): el remolino que anuncia, el rayo (golpea en `hitFrame`), el estallido, los anillos
+ * que atraen (se repiten hasta el segundo golpe), otra vez el rayo y el estallido, y se apaga.
+ */
+export const TORMENTA = { again: 1, pull: 3, pullSpeed: 300, frames: 12, fps: 16, hitFrame: 2 }
+/** Segundos del primer golpe y del segundo, desde que cae */
+export const STORM_FIRST = TORMENTA.hitFrame / TORMENTA.fps
+export const STORM_SECOND = STORM_FIRST + TORMENTA.again
+/** Lo que dura en pantalla: el segundo golpe y lo que queda de la hoja después (estallido y apagarse: cuadros 3, 4 y 8 a 11) */
+export const STORM_TIME = STORM_SECOND + 7 / TORMENTA.fps
+
+/** Cuadro de la hoja de la tormenta a los `age` segundos de caer (-1 si ya terminó) */
+export function stormFrame(age: number): number {
+  const f = TORMENTA.fps
+  if (age < 0 || age >= STORM_TIME) return -1
+  if (age < STORM_FIRST + 3 / f) return Math.floor(age * f) // remolino, rayo, golpe y estallido (0 a 4)
+  // Anillos que atraen (5 a 7, en vuelta) hasta el cuadro anterior al segundo rayo
+  const second = STORM_SECOND - 1 / f
+  if (age < second) return 5 + (Math.floor((age - STORM_FIRST - 3 / f) * f) % 3)
+  // Segundo rayo (1 y 2, golpea en 2), estallido (3, 4) y se apaga (8 a 11)
+  return [1, 2, 3, 4, 8, 9, 10, 11][Math.min(7, Math.floor((age - second) * f))]
+}
+
 /** Un rayo en camino: ya tiene su blanco y su daño; golpea en `at + RAYO_DELAY` */
 export interface Strike {
   x: number
@@ -305,6 +364,8 @@ export interface Strike {
   radius: number
   /** Ya golpeó (el dibujo sigue hasta terminar la animación) */
   hit: boolean
+  /** Tormenta magnética: radio de la atracción, y si ya dio el segundo golpe */
+  storm?: { pull: number; second: boolean }
 }
 
 /**
@@ -519,6 +580,11 @@ export const KNOCKBACK: Record<WeaponId, number> = {
   lunar: 10,
   /** El Eclipse empuja fuerte */
   eclipse: 44,
+  compuesto: 40,
+  gemelos: 8,
+  vampirica: 20,
+  /** La tormenta atrae: su golpe casi no empuja */
+  tormenta: 4,
 }
 
 export const createWeapon = (id: WeaponId): Weapon => ({ id, level: 1, cooldown: 0, firedAt: -Infinity, swings: [], queue: [], sigil: null, erased: true })

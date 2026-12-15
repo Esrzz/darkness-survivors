@@ -34,6 +34,10 @@ export const WEAPONS: Record<WeaponId, { name: string; maxLevel: number; icon: s
   sol: { name: 'Sol', maxLevel: 8, icon: '/game/icons/sol.png' },
   lunar: { name: 'Luna', maxLevel: 8, icon: '/game/icons/lunar.png' },
   eclipse: { name: 'Eclipse', maxLevel: 1, icon: '/game/icons/eclipse.png' },
+  compuesto: { name: 'Arco compuesto', maxLevel: 1, icon: '/game/icons/compuesto.png' },
+  gemelos: { name: 'Kunais gemelos', maxLevel: 1, icon: '/game/icons/gemelos.png' },
+  vampirica: { name: 'Espada vampírica', maxLevel: 1, icon: '/game/icons/vampirica.png' },
+  tormenta: { name: 'Tormenta magnética', maxLevel: 1, icon: '/game/icons/tormenta.png' },
 }
 
 /**
@@ -43,6 +47,10 @@ export const WEAPONS: Record<WeaponId, { name: string; maxLevel: number; icon: s
 export const EVOLUTIONS: Partial<Record<WeaponId, { from: WeaponId[]; passive: PassiveId }>> = {
   luna: { from: ['pentagrama'], passive: 'sabiduria' },
   eclipse: { from: ['sol', 'lunar'], passive: 'iman' },
+  compuesto: { from: ['arco'], passive: 'ojo' },
+  gemelos: { from: ['kunai'], passive: 'lente' },
+  vampirica: { from: ['tajo'], passive: 'colmillo' },
+  tormenta: { from: ['rayo'], passive: 'iman' },
 }
 
 /** ¿El arma ya se gastó en una evolución que el jugador tiene? (entonces no se vuelve a ofrecer) */
@@ -75,8 +83,10 @@ export const PASSIVES: Record<PassiveId, { name: string; maxLevel: number; icon:
 
 /** Armas a las que les cambia algo cada pasiva (las que no figuran, como Botas o Imán, son del personaje). Ver `bonus` en engine.ts. */
 const ORBITING: WeaponId[] = ['sol', 'lunar', 'eclipse']
-const HITTING: WeaponId[] = ['tajo', 'arco', 'rayo', 'kunai', 'sigilo', 'antorcha', 'alabarda', 'espinas', ...ORBITING]
-const FIRING: WeaponId[] = ['tajo', 'arco', 'rayo', 'kunai', 'sigilo', 'antorcha', 'alabarda', 'pentagrama', 'luna', ...ORBITING]
+/** Evoluciones que golpean (las afectan las mismas pasivas que a su arma) */
+const EVOLVED: WeaponId[] = ['compuesto', 'gemelos', 'vampirica', 'tormenta']
+const HITTING: WeaponId[] = ['tajo', 'arco', 'rayo', 'kunai', 'sigilo', 'antorcha', 'alabarda', 'espinas', ...ORBITING, ...EVOLVED]
+const FIRING: WeaponId[] = ['tajo', 'arco', 'rayo', 'kunai', 'sigilo', 'antorcha', 'alabarda', 'pentagrama', 'luna', ...ORBITING, ...EVOLVED]
 export const PASSIVE_WEAPONS: Partial<Record<PassiveId, WeaponId[]>> = {
   reloj: FIRING,
   guantelete: HITTING,
@@ -86,9 +96,10 @@ export const PASSIVE_WEAPONS: Partial<Record<PassiveId, WeaponId[]>> = {
   ejecutor: HITTING,
   colmillo: HITTING,
   mancuernas: HITTING,
-  lente: ['tajo', 'arco', 'rayo', 'kunai', 'antorcha', 'alabarda', ...ORBITING],
-  pluma: ['arco', 'kunai', 'antorcha', 'alabarda', ...ORBITING],
-  biblia: ['tajo', 'rayo', 'sigilo', 'antorcha', 'alabarda', ...ORBITING],
+  lente: ['tajo', 'arco', 'rayo', 'kunai', 'antorcha', 'alabarda', ...ORBITING, ...EVOLVED],
+  pluma: ['arco', 'kunai', 'antorcha', 'alabarda', ...ORBITING, 'compuesto', 'gemelos'],
+  biblia: ['tajo', 'rayo', 'sigilo', 'antorcha', 'alabarda', ...ORBITING, 'vampirica', 'tormenta'],
+  iman: ['eclipse', 'tormenta'],
 }
 
 /** De lo que ya tiene el jugador, lo que se relaciona con la opción: para una pasiva, las armas que mejora; para un arma, las pasivas que la mejoran. */
@@ -162,6 +173,10 @@ const INTRO: Record<WeaponId | PassiveId, string> = {
   sol: 'Un sol sale a girar a tu alrededor y quema a los enemigos que toca.',
   lunar: 'Una luna sale a girar cerca tuyo y golpea a los enemigos que toca.',
   eclipse: 'Evolución del Sol y la Luna: un eclipse gira lejos a tu alrededor, empuja y quema a los enemigos, y te trae la experiencia y los objetos que toca.',
+  compuesto: 'Evolución del Arco de novato: sus flechas pegan el triple, siempre son crítico y el crítico pega más.',
+  gemelos: 'Evolución del Kunai: pegan el doble, salen más y, al volver, cada uno se parte en dos que buscan enemigos nuevos.',
+  vampirica: 'Evolución de la Espada de combate: deja un halo de sangre, te cura el doble con el Colmillo y hace sangrar a los que corta.',
+  tormenta: 'Evolución del Rayo: cada rayo atrae a los enemigos hacia donde cae y, un segundo después, vuelve a caer en el mismo lugar.',
   espinas: `Cuando un enemigo te golpea, recibe ${ESPINAS.damage} de daño y sale despedido.`,
   sabiduria: `Ganás un ${XP_PERCENT} % más de experiencia.`,
   armadura: `Recibís un ${pc(ARMOR_PER_LEVEL)} % menos de daño.`,

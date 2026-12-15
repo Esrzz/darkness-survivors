@@ -5,7 +5,7 @@ import { growthAt, statsOf } from './characters'
 import { MAP_RULES, type MapId } from './maps'
 import type { SoundId } from '../lib/audio'
 import { sound } from './sound'
-import { ANTORCHA, antorchaStats, espinasStats, fireHits, type Fire, type Torch, createWeapon, KNOCKBACK, ARCO, arcoStats, KUNAI, kunaiStats, LEVEL_FLASH_TIME, RAYO_DELAY, RAYO_TIME, rayoStats, sigilHits, SIGILO, sigiloStats, SLASH, slashStats, swingHits, ALABARDA, alabardaStats, echoHits, type Echo, eraseDelay, ERASER_RELOJ_PER_LEVEL, LUNA, pentagramaStats, SWING_DELAY, ECLIPSE_BURN, isOrbital, ORBIT_HIT_EVERY, ORBIT_OFFSET_Y, ORBITALS, orbHits, orbitalStats, orbPosition, orbScale, type OrbitalId, type Kunai, type LevelFlash, type Sigil, type Strike, type Weapon, type WeaponId } from './weapons'
+import { ANTORCHA, antorchaStats, espinasStats, fireHits, type Fire, type Torch, createWeapon, KNOCKBACK, ARCO, arcoStats, KUNAI, kunaiStats, LEVEL_FLASH_TIME, RAYO_DELAY, RAYO_TIME, rayoStats, sigilHits, SIGILO, sigiloStats, SLASH, slashStats, swingHits, ALABARDA, alabardaStats, echoHits, type Echo, eraseDelay, ERASER_RELOJ_PER_LEVEL, LUNA, pentagramaStats, SWING_DELAY, ECLIPSE_BURN, isOrbital, COMPUESTO, compuestoStats, gemelosStats, VAMPIRICA, TORMENTA, STORM_FIRST, STORM_SECOND, STORM_TIME, ORBIT_HIT_EVERY, ORBIT_OFFSET_Y, ORBITALS, orbHits, orbitalStats, orbPosition, orbScale, type OrbitalId, type Kunai, type LevelFlash, type Sigil, type Strike, type Weapon, type WeaponId } from './weapons'
 
 /** Velocidad base del jugador (la pasiva Botas la multiplica) */
 export const PLAYER_SPEED = 230
@@ -108,8 +108,11 @@ export const GEM_SPEED = 340
 /** Velocidad de las gemas que atrae la Profecía sangrienta */
 const GEM_PULL_SPEED = 1300
 export const GEM_PICKUP = PLAYER_RADIUS
-/** Experiencia que hace falta para pasar del nivel `level` al siguiente */
-export const xpForNext = (level: number) => 3 + 2 * level
+/**
+ * Experiencia que hace falta para pasar del nivel `level` al siguiente: cada nivel pide 3 más que el aumento anterior
+ * (nivel 1: 3; nivel 2: 3 + 6 = 9; nivel 3: 9 + 9 = 18; nivel 4: 30; nivel 5: 45…).
+ */
+export const xpForNext = (level: number) => (3 * level * (level + 1)) / 2
 
 /** Empujón: la velocidad del retroceso se apaga a este ritmo (por segundo); el recorrido total es fuerza / ritmo */
 const KNOCK_DECAY = 12
@@ -184,6 +187,8 @@ export interface Projectile {
   damage: number
   /** Ya golpeados: no los golpea dos veces */
   hit: Enemy[]
+  /** Flecha del Arco compuesto (siempre crítico) */
+  compuesto?: boolean
 }
 
 export type EnemyKind = 'zombie' | 'ghost' | 'cuervo'
@@ -209,7 +214,8 @@ export interface Enemy {
   /** Reloj del juego del último golpe recibido (para el destello rojo) */
   hurtAt: number
   /** Quemadura del Eclipse: cuánto pega, cuándo pega la próxima, hasta cuándo dura y quién la dejó (no viaja en red) */
-  dot?: { damage: number; next: number; until: number; by: Player }
+  /** Daño que sigue con el tiempo (quemadura del Eclipse, sangrado de la Espada vampírica): `damage` cada `every` segundos */
+  dot?: { damage: number; next: number; every: number; until: number; by: Player; weapon: WeaponId }
 }
 
 /** Lo que ve un jugador: la esquina superior izquierda (en coordenadas del mapa) y el tamaño de su pantalla */
@@ -495,11 +501,12 @@ function openChestOnce(game: Game, p: Player): void {
  * Daña a un enemigo: tira el crítico, marca el destello rojo y lo empuja `knock` píxeles en la dirección (`dirX`, `dirY`)
  * (no hace falta que venga normalizada). Devuelve el daño hecho.
  */
-function hurt(game: Game, p: Player, enemy: Enemy, damage: number, dirX: number, dirY: number, knock: number, weapon: WeaponId): number {
+/** `sureCrit`: el golpe es crítico seguro y pega ese tanto más (Arco compuesto) */
+function hurt(game: Game, p: Player, enemy: Enemy, damage: number, dirX: number, dirY: number, knock: number, weapon: WeaponId, sureCrit?: number): number {
   const m = p.mods
-  const crit = p.crit > 0 && game.rng() < p.crit
+  const crit = sureCrit !== undefined || (p.crit > 0 && game.rng() < p.crit)
   // Garra de cuervo: los críticos pegan más
-  let dealt = crit ? damage * (CRIT_MULTIPLIER + m.critDamage) : damage
+  let dealt = crit ? damage * (CRIT_MULTIPLIER + m.critDamage + (sureCrit ?? 0)) : damage
   // Ejecutor: más daño a los que tienen la mitad de vida o menos
   if (m.execute > 0 && enemy.hp > 0 && enemy.hp <= enemy.maxHp * EXECUTE_BELOW) dealt *= 1 + m.execute
   // Rabia: más daño cuanta menos vida queda, desde la mitad (todo el extra con la vida en cero)
@@ -513,7 +520,8 @@ function hurt(game: Game, p: Player, enemy: Enemy, damage: number, dirX: number,
     p.damageDone += done
     p.weaponDamage[weapon] = (p.weaponDamage[weapon] ?? 0) + done
     // Colmillo de vampiro: cura parte del daño, sin tope
-    if (m.steal > 0 && !p.down) heal(p, done * m.steal)
+    // (la Espada vampírica cura el doble)
+    if (m.steal > 0 && !p.down) heal(p, done * m.steal * (weapon === 'vampirica' ? VAMPIRICA.steal : 1))
     if (crit) p.critDamage += done
   }
   enemy.hp -= dealt
@@ -648,9 +656,9 @@ type Bonus = { damage: number; cooldown: number; extra: number; shot: number; si
 
 /** Dispara el arma. Devuelve false si no tenía a quién apuntar (y entonces queda lista para cuando aparezca alguien). */
 function fire(game: Game, p: Player, weapon: Weapon, bonus: Bonus): boolean {
-  if (weapon.id === 'arco') return fireArco(game, p, weapon, bonus)
-  if (weapon.id === 'rayo') return fireRayo(game, p, weapon, bonus)
-  if (weapon.id === 'kunai') return fireKunai(game, p, weapon, bonus)
+  if (weapon.id === 'arco' || weapon.id === 'compuesto') return fireArco(game, p, weapon, bonus)
+  if (weapon.id === 'rayo' || weapon.id === 'tormenta') return fireRayo(game, p, weapon, bonus)
+  if (weapon.id === 'kunai' || weapon.id === 'gemelos') return fireKunai(game, p, weapon, bonus)
   if (weapon.id === 'sigilo') return castSigil(game, p, weapon, bonus)
   if (weapon.id === 'antorcha') return throwTorch(game, p, weapon, bonus)
   if (weapon.id === 'alabarda') return swingHalberd(game, p, weapon, bonus)
@@ -662,7 +670,8 @@ function fire(game: Game, p: Player, weapon: Weapon, bonus: Bonus): boolean {
     sound(p, weapon.id === 'luna' ? 'luna' : 'pentagrama')
     return true
   }
-  const stats = slashStats(weapon.level)
+  // Espada de combate o Espada vampírica (que golpea como la espada al máximo)
+  const stats = slashStats(weapon.id === 'vampirica' ? 8 : weapon.level)
   weapon.cooldown += stats.interval * bonus.cooldown
   weapon.firedAt = game.clock
   // Un golpe al frente; con el Lente partido, un golpe más por nivel en cadena rápida, alternando atrás y adelante
@@ -759,7 +768,7 @@ function updateOrbits(game: Game, p: Player): void {
         if (id === 'eclipse' && enemy.hp > 0) {
           // Quemadura: 1/4 del daño base, una vez por segundo durante 2 s (se renueva si lo vuelve a tocar)
           const damage = ORBITALS.eclipse.damage * ECLIPSE_BURN.part * p.mods.damage
-          enemy.dot = { damage, next: game.clock + ECLIPSE_BURN.every, until: game.clock + ECLIPSE_BURN.time, by: p }
+          enemy.dot = { damage, next: game.clock + ECLIPSE_BURN.every, every: ECLIPSE_BURN.every, until: game.clock + ECLIPSE_BURN.time, by: p, weapon: 'eclipse' }
         }
         killed = true
       }
@@ -782,8 +791,8 @@ function updateDots(game: Game): void {
     const dot = enemy.dot
     if (!dot || enemy.hp <= 0) continue
     if (game.clock >= dot.next) {
-      dot.next += ECLIPSE_BURN.every
-      hurt(game, dot.by, enemy, dot.damage, 0, 0, 0, 'eclipse')
+      dot.next += dot.every
+      hurt(game, dot.by, enemy, dot.damage, 0, 0, 0, dot.weapon)
       if (enemy.hp <= 0) killers.add(dot.by)
     }
     if (game.clock >= dot.until) enemy.dot = undefined
@@ -794,7 +803,7 @@ function updateDots(game: Game): void {
 /** Da los golpes de espada y alabarda que ya les toca, suelta los ecos de la alabarda y descarta los que terminaron de dibujarse. */
 function updateSwings(game: Game, p: Player): void {
   for (const weapon of p.weapons) {
-    if (weapon.id !== 'tajo' && weapon.id !== 'alabarda') continue
+    if (weapon.id !== 'tajo' && weapon.id !== 'alabarda' && weapon.id !== 'vampirica') continue
     const id = weapon.id
     for (const swing of weapon.swings) {
       // Alabarda esperando el golpe: sigue la mirada del jugador
@@ -808,7 +817,13 @@ function updateSwings(game: Game, p: Player): void {
         swing.done = true
         sound(p, 'espada')
         for (const enemy of game.enemies) {
-          if (swingHits(swing, p.x, p.y, enemy.x, enemy.y, ENEMY_RADIUS)) hurt(game, p, enemy, swing.damage, enemy.x - p.x, enemy.y - p.y, KNOCKBACK[id], id)
+          if (!swingHits(swing, p.x, p.y, enemy.x, enemy.y, ENEMY_RADIUS)) continue
+          const dealt = hurt(game, p, enemy, swing.damage, enemy.x - p.x, enemy.y - p.y, KNOCKBACK[id], id)
+          // Espada vampírica: el corte sangra un tercio de lo que pegó, al segundo
+          if (id === 'vampirica' && enemy.hp > 0) {
+            const at = game.clock + VAMPIRICA.bleed.time
+            enemy.dot = { damage: dealt * VAMPIRICA.bleed.part, next: at, every: VAMPIRICA.bleed.time, until: at, by: p, weapon: id }
+          }
         }
         reap(game, p)
       }
@@ -823,7 +838,7 @@ function updateSwings(game: Game, p: Player): void {
         }
       }
     }
-    const time = id === 'tajo' ? SLASH.time : ALABARDA.time
+    const time = id === 'alabarda' ? ALABARDA.time : SLASH.time
     weapon.swings = weapon.swings.filter((swing) => !swing.done || game.clock - swing.at < time)
   }
 }
@@ -939,7 +954,8 @@ function updateSigils(game: Game, p: Player): void {
 function fireArco(game: Game, p: Player, weapon: Weapon, bonus: Bonus): boolean {
   const target = pickVisibleTarget(game, p)
   if (!target) return false
-  const stats = arcoStats(weapon.level)
+  const compuesto = weapon.id === 'compuesto'
+  const stats = compuesto ? compuestoStats() : arcoStats(weapon.level)
   weapon.cooldown += stats.interval * bonus.cooldown
   weapon.firedAt = game.clock
   const base = Math.atan2(target.y - (p.y + SLASH.originY), target.x - p.x)
@@ -955,6 +971,7 @@ function fireArco(game: Game, p: Player, weapon: Weapon, bonus: Bonus): boolean 
       angle,
       damage: stats.damage * bonus.damage,
       hit: [],
+      ...(compuesto ? { compuesto: true } : {}),
     })
   }
   return true
@@ -1078,11 +1095,12 @@ function pickVisibleTarget(game: Game, p: Player): Enemy | null {
 function fireKunai(game: Game, p: Player, weapon: Weapon, bonus: Bonus): boolean {
   const target = pickVisibleTarget(game, p)
   if (!target) return false
-  const stats = kunaiStats(weapon.level)
+  const twins = weapon.id === 'gemelos'
+  const stats = twins ? gemelosStats(bonus.extra) : kunaiStats(weapon.level)
   // La espera corre desde que sale el primero: no se espera a que salga el último de la cola
   weapon.cooldown += stats.interval * bonus.cooldown
   weapon.firedAt = game.clock
-  for (let i = 0; i < stats.count + bonus.extra; i++) {
+  for (let i = 0; i < (twins ? stats.count : stats.count + bonus.extra); i++) {
     weapon.queue.push({ at: game.clock + i * KUNAI.delay, target, damage: stats.damage * bonus.damage, speed: stats.speed * bonus.shot })
   }
   return true
@@ -1091,7 +1109,8 @@ function fireKunai(game: Game, p: Player, weapon: Weapon, bonus: Bonus): boolean
 /** Saca de la cola los kunais que ya les toca, desde donde está el jugador en ese momento y hacia donde esté el blanco. */
 function launchKunais(game: Game, p: Player): void {
   for (const weapon of p.weapons) {
-    if (weapon.id !== 'kunai' || !weapon.queue.length) continue
+    if ((weapon.id !== 'kunai' && weapon.id !== 'gemelos') || !weapon.queue.length) continue
+    const id = weapon.id
     const waiting: typeof weapon.queue = []
     for (const q of weapon.queue) {
       if (game.clock < q.at) {
@@ -1105,7 +1124,7 @@ function launchKunais(game: Game, p: Player): void {
       const dx = target.x - x
       const dy = target.y - y
       sound(p, 'kunai')
-      p.kunais.push({ x, y, angle: Math.atan2(dy, dx), speed: q.speed, damage: q.damage, phase: 'out', left: Math.hypot(dx, dy) + KUNAI.overshoot, hit: [] })
+      p.kunais.push({ weapon: id, x, y, angle: Math.atan2(dy, dx), speed: q.speed, damage: q.damage, phase: 'out', left: Math.hypot(dx, dy) + KUNAI.overshoot, hit: [] })
     }
     weapon.queue = waiting
   }
@@ -1114,6 +1133,9 @@ function launchKunais(game: Game, p: Player): void {
 /** Mueve los kunais: al terminar la ida giran hacia el jugador y siguen de largo; golpean a lo que cruzan en cada tramo. */
 function updateKunais(game: Game, p: Player, dt: number): void {
   let kept = 0
+  // Mitades de kunais gemelos que nacen en este paso (se suman al final) y enemigos que ya tiene apuntados alguna mitad
+  const born: Kunai[] = []
+  const claimed = new Set<Enemy>()
   for (const k of p.kunais) {
     const move = k.speed * dt
     k.x += Math.cos(k.angle) * move
@@ -1123,7 +1145,7 @@ function updateKunais(game: Game, p: Player, dt: number): void {
     for (const enemy of game.enemies) {
       if (enemy.hp <= 0 || k.hit.includes(enemy)) continue
       if (Math.hypot(enemy.x - k.x, enemy.y - k.y) <= ENEMY_RADIUS + KUNAI.radius) {
-        hurt(game, p, enemy, k.damage, Math.cos(k.angle), Math.sin(k.angle), KNOCKBACK.kunai, 'kunai')
+        hurt(game, p, enemy, k.damage, Math.cos(k.angle), Math.sin(k.angle), KNOCKBACK[k.weapon], k.weapon)
         k.hit.push(enemy)
         // El primer enemigo que toca marca dónde da la vuelta
         if (firstHit) {
@@ -1131,6 +1153,11 @@ function updateKunais(game: Game, p: Player, dt: number): void {
           k.left = Math.min(k.left, ahead + KUNAI.overshoot)
         }
       }
+    }
+    if (k.left <= 0 && k.phase === 'out' && k.weapon === 'gemelos') {
+      // Kunais gemelos: en vez de volver, se parte en dos mitades que van a los enemigos nuevos más cercanos
+      splitKunai(game, p, k, claimed, born)
+      continue
     }
     if (k.left <= 0 && k.phase === 'out') {
       const dx = p.x - k.x
@@ -1141,10 +1168,33 @@ function updateKunais(game: Game, p: Player, dt: number): void {
       k.left = Math.hypot(dx, dy)
       k.hit = []
     }
-    if (k.left > 0 || (k.phase === 'back' && !outOfView(p, k.x, k.y))) p.kunais[kept++] = k
+    if (k.left > 0 || (k.phase !== 'out' && !outOfView(p, k.x, k.y))) p.kunais[kept++] = k
   }
   p.kunais.length = kept
+  p.kunais.push(...born)
   reap(game, p)
+}
+
+/** Separación de las dos mitades de un kunai gemelo cuando no tienen enemigo al que ir (radianes, a cada lado) */
+const SPLIT_SPREAD = 0.4
+
+/**
+ * Parte un kunai gemelo en dos mitades con su mismo daño. Cada una va al enemigo vivo más cercano que se vea, que el kunai
+ * no haya golpeado y que no tenga apuntado otra mitad; si no queda ninguno, sale hacia el jugador, abierta a un costado.
+ */
+function splitKunai(game: Game, p: Player, k: Kunai, claimed: Set<Enemy>, born: Kunai[]): void {
+  const back = Math.atan2(p.y + SLASH.originY - k.y, p.x - k.x)
+  const candidates = game.enemies
+    .filter((e) => e.hp > 0 && !k.hit.includes(e) && !claimed.has(e) && inView(p, e.x, e.y))
+    .map((e) => ({ e, d: (e.x - k.x) ** 2 + (e.y - k.y) ** 2 }))
+    .sort((a, b) => a.d - b.d)
+  sound(p, 'kunai-vuelta')
+  for (let i = 0; i < 2; i++) {
+    const target = candidates[i]?.e
+    if (target) claimed.add(target)
+    const angle = target ? Math.atan2(target.y - k.y, target.x - k.x) : back + (i === 0 ? -SPLIT_SPREAD : SPLIT_SPREAD)
+    born.push({ weapon: k.weapon, x: k.x, y: k.y, angle, speed: k.speed, damage: k.damage, phase: 'free', left: 0, hit: [...k.hit] })
+  }
 }
 
 /** El rayo elige al azar entre los enemigos que se ven en pantalla (distintos entre sí) y cae sobre ellos. */
@@ -1152,12 +1202,15 @@ function fireRayo(game: Game, p: Player, weapon: Weapon, bonus: Bonus): boolean 
   const { x: left, y: top } = p.view
   const visible = game.enemies.filter((e) => e.hp > 0 && e.x >= left && e.x <= left + p.view.width && e.y >= top && e.y <= top + p.view.height)
   if (!visible.length) return false
-  const stats = rayoStats(weapon.level)
+  // La Tormenta magnética cae como el rayo al máximo, y atrae desde `pull` veces su radio (el Imán lo agranda)
+  const storm = weapon.id === 'tormenta'
+  const stats = rayoStats(storm ? 8 : weapon.level)
   weapon.cooldown += stats.interval * bonus.cooldown
   weapon.firedAt = game.clock
   for (let i = 0; i < stats.count + bonus.extra && visible.length; i++) {
     const [target] = visible.splice(Math.floor(game.rng() * visible.length), 1)
-    p.strikes.push({ x: target.x, y: target.y, at: game.clock, damage: stats.damage * bonus.damage, radius: stats.radius * bonus.size, hit: false })
+    const radius = stats.radius * bonus.size
+    p.strikes.push({ x: target.x, y: target.y, at: game.clock, damage: stats.damage * bonus.damage, radius, hit: false, ...(storm ? { storm: { pull: radius * TORMENTA.pull * p.mods.magnet, second: false } } : {}) })
   }
   return true
 }
@@ -1248,19 +1301,43 @@ function updateTorches(game: Game, p: Player): void {
 }
 
 /** Hace caer los rayos: al llegar al suelo dañan a todo lo que esté dentro de su radio; después se descartan. */
-function updateStrikes(game: Game, p: Player): void {
+function updateStrikes(game: Game, p: Player, dt: number): void {
   const list = p.strikes
   let kept = 0
   for (const s of list) {
-    if (!s.hit && game.clock - s.at >= RAYO_DELAY) {
-      s.hit = true
+    const age = game.clock - s.at
+    const storm = s.storm
+    const id: WeaponId = storm ? 'tormenta' : 'rayo'
+    const blast = () => {
       sound(p, 'rayo')
       for (const enemy of game.enemies) {
-        if (Math.hypot(enemy.x - s.x, enemy.y - s.y) <= s.radius + ENEMY_RADIUS) hurt(game, p, enemy, s.damage, enemy.x - s.x, enemy.y - s.y, KNOCKBACK.rayo, 'rayo')
+        if (Math.hypot(enemy.x - s.x, enemy.y - s.y) <= s.radius + ENEMY_RADIUS) hurt(game, p, enemy, s.damage, enemy.x - s.x, enemy.y - s.y, KNOCKBACK[id], id)
       }
       reap(game, p)
     }
-    if (game.clock - s.at < RAYO_TIME) list[kept++] = s
+    if (!s.hit && age >= (storm ? STORM_FIRST : RAYO_DELAY)) {
+      s.hit = true
+      blast()
+    }
+    if (storm && s.hit && !storm.second) {
+      // Entre los dos golpes, atrae hacia el centro a los que están al alcance (sin pasarse del medio)
+      const pull = TORMENTA.pullSpeed * dt
+      for (const enemy of game.enemies) {
+        if (enemy.hp <= 0) continue
+        const dx = s.x - enemy.x
+        const dy = s.y - enemy.y
+        const d = Math.hypot(dx, dy)
+        if (d > storm.pull + ENEMY_RADIUS || d < 1) continue
+        const move = Math.min(pull, d * 0.5)
+        enemy.x += (dx / d) * move
+        enemy.y += (dy / d) * move
+      }
+      if (age >= STORM_SECOND) {
+        storm.second = true
+        blast()
+      }
+    }
+    if (age < (storm ? STORM_TIME : RAYO_TIME)) list[kept++] = s
   }
   list.length = kept
 }
@@ -1289,9 +1366,12 @@ function moveProjectiles(game: Game, p: Player, dt: number): void {
     crossed.sort((a, b) => a.along - b.along)
     for (const { enemy } of crossed) {
       if (d.damage <= 1e-9) break
-      // Atraviesa mientras le quede daño: a cada enemigo le saca como mucho lo que le queda de vida
-      const dealt = Math.min(d.damage, enemy.hp)
-      hurt(game, p, enemy, dealt, d.vx, d.vy, KNOCKBACK.arco, 'arco')
+      // Atraviesa mientras le quede daño: a cada enemigo le saca como mucho lo que le queda de vida (la del Arco compuesto,
+      // que siempre es crítico, gasta solo lo que hace falta antes de multiplicarse)
+      const times = d.compuesto ? CRIT_MULTIPLIER + p.mods.critDamage + COMPUESTO.critBonus : 1
+      const dealt = Math.min(d.damage, enemy.hp / times)
+      if (d.compuesto) hurt(game, p, enemy, dealt, d.vx, d.vy, KNOCKBACK.compuesto, 'compuesto', COMPUESTO.critBonus)
+      else hurt(game, p, enemy, dealt, d.vx, d.vy, KNOCKBACK.arco, 'arco')
       d.damage -= dealt
       d.hit.push(enemy)
     }
@@ -1535,7 +1615,7 @@ export function step(game: Game, dt: number): void {
     updateEchoes(game, p, dt)
     updateErasers(game, p)
     moveProjectiles(game, p, dt)
-    updateStrikes(game, p)
+    updateStrikes(game, p, dt)
     updateTorches(game, p)
     updateOrbits(game, p)
     if (!p.down && bonus.regen > 0) heal(p, bonus.regen * dt)
