@@ -144,6 +144,23 @@ function Arsenal({ known }: { known: WeaponId[] }) {
                 <div>
                   <strong>{has ? WEAPONS[id].name : '???'}</strong>
                   <small>{has ? introOf(id) : 'Todavía no la usaste.'}</small>
+                  {/* Con qué evoluciona: solo si esa evolución ya se descubrió */}
+                  {has &&
+                    (Object.entries(EVOLUTIONS) as [WeaponId, { from: WeaponId[]; passive: keyof typeof PASSIVES }][])
+                      .filter(([evo, rule]) => rule.from.includes(id) && known.includes(evo))
+                      .map(([evo, rule]) => (
+                        <span key={evo} className="unlocked-recipe">
+                          <em>Evoluciona con</em>
+                          {rule.from
+                            .filter((from) => from !== id)
+                            .map((from) => (
+                              <img key={from} src={WEAPONS[from].icon} alt={WEAPONS[from].name} title={`${WEAPONS[from].name} al máximo`} draggable={false} />
+                            ))}
+                          <img className="passive" src={PASSIVES[rule.passive].icon} alt={PASSIVES[rule.passive].name} title={PASSIVES[rule.passive].name} draggable={false} />
+                          <b>→</b>
+                          <img className="evolved" src={WEAPONS[evo].icon} alt={WEAPONS[evo].name} title={WEAPONS[evo].name} draggable={false} />
+                        </span>
+                      ))}
                 </div>
               </article>
             )

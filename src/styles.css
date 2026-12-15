@@ -411,6 +411,9 @@ img { -webkit-user-drag: none; }
 /* Reloj de fábrica: centrado debajo del minimapa (o en su lugar si está oculto) */
 .game-timer { top: calc(30px + var(--minimap-size, 140px) + 4px); left: auto; right: 14px; width: var(--minimap-size, 140px); transform: none; text-align: center; font-size: 17px; }
 .game-timer.no-minimap { top: 30px; }
+.game-timer-time { display: block; }
+.game-timer-coins { display: flex; align-items: center; justify-content: center; gap: 4px; margin-top: 2px; font-size: 14px; color: #f3d98a; }
+.game-timer-coins img { width: 16px; height: 16px; object-fit: contain; }
 
 /* ---------- Move anything ---------- */
 .hud-editor { position: absolute; inset: 0; z-index: 20; background: rgba(0, 0, 0, 0.25); }
@@ -490,6 +493,8 @@ img { -webkit-user-drag: none; }
 .unlocked-recipe img { width: 26px; height: 26px; padding: 1px; border-radius: 4px; background: #0008; border: 1px solid #a8452f; }
 .unlocked-recipe img.passive { border-color: #4f6fae; }
 .unlocked-recipe b { color: var(--muted); font-size: 14px; margin: 0 2px; }
+.unlocked-recipe img.evolved { border-color: #8a5ac0; box-shadow: 0 0 5px #8a5ac066; }
+.unlocked-recipe em { font-style: normal; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin-right: 4px; }
 .cosmetic-row h3 { font-size: 14px; letter-spacing: 0.12em; text-transform: uppercase; margin-bottom: 6px; }
 .cosmetic-row h3 small { color: var(--muted); font-size: 12px; margin-left: 6px; }
 .cosmetic-colors { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; }
@@ -518,10 +523,22 @@ img { -webkit-user-drag: none; }
 .game-choice.selected { border-color: #f2c46a !important; box-shadow: 0 0 0 2px #f2c46a, 0 0 22px #f2c46a66; transform: translateX(4px); z-index: 1; }
 .game-choice.selected::before { content: ''; position: absolute; left: -16px; top: 50%; border: 8px solid transparent; border-left: 10px solid #f2c46a; transform: translateY(-50%); filter: drop-shadow(0 0 4px #f2c46a); }
 .game-choice { transition: transform 0.08s, box-shadow 0.08s; }
-.game-choice-related { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 8px; }
-.game-choice .game-choice-related span { margin-right: 4px; font-size: 12px; }
-.game-choice-related img { width: 26px; height: 26px; object-fit: contain; border-radius: 4px; padding: 1px; background: #0008; border: 1px solid #a8452f; }
-.game-choice-related img.passive { border-color: #4f6fae; }
+.game-choice-links { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; row-gap: 6px; align-items: center; margin-top: 8px; padding-top: 7px; border-top: 1px solid #ffffff14; }
+/* Cada fila: la etiqueta en la primera columna (todas alineadas) y los íconos en la segunda */
+.game-choice-related { display: contents; }
+.game-choice .game-choice-related > span { font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; white-space: nowrap; }
+.game-choice-icons { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.game-choice-icons img { width: 26px; height: 26px; object-fit: contain; border-radius: 4px; padding: 1px; background: #0008; border: 1px solid #a8452f; }
+.game-choice-icons img.passive { border-color: #4f6fae; }
+.game-choice-icons img.evolved { border-color: #8a5ac0; box-shadow: 0 0 5px #8a5ac066; }
+/* En la receta, lo que todavía no tiene se ve apagado */
+.game-choice-recipe { display: inline-flex; align-items: center; gap: 3px; }
+.game-choice-recipe img:not(.owned):not(.evolved) { opacity: 0.45; filter: grayscale(0.6); }
+.game-choice-recipe i { font-style: normal; color: var(--muted); font-size: 13px; }
+/* Tecla de cada opción (1-6) y del reroll (R) */
+.game-choice { position: relative; }
+.game-reroll .game-choice-key { position: static; margin-left: 4px; }
+.game-choice-key { position: absolute; top: 6px; right: 8px; min-width: 18px; padding: 0 4px; font: 600 11px/16px var(--serif); text-align: center; color: var(--muted); border: 1px solid #ffffff26; border-radius: 3px; background: #0006; }
 .game-choice-meta { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .game-choice .game-choice-kind { flex: none; padding: 1px 8px; font: 600 11px var(--serif); letter-spacing: 0.16em; text-transform: uppercase; }
 .game-choice.weapon .game-choice-kind { color: #ffb59a; background: #5a1a14cc; border: 1px solid #a8452f; }

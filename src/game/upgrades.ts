@@ -115,6 +115,35 @@ export function relatedTo(choice: Pick<Choice, 'kind' | 'id'>, weapons: { id: st
     .map((x) => ({ kind: 'passive' as const, id: x.id, ...PASSIVES[x.id as PassiveId] }))
 }
 
+/** Ícono de un arma o pasiva para las tarjetas de mejora (`owned`: ya la tiene) */
+export interface LinkIcon {
+  kind: 'weapon' | 'passive'
+  id: string
+  icon: string
+  name: string
+  owned: boolean
+}
+
+/**
+ * Recetas de evolución en las que entra la opción, solo las de evoluciones ya conocidas (`known`): lo que le falta
+ * (las otras armas y la pasiva) y en qué evoluciona.
+ */
+export function evolvesWith(choice: Pick<Choice, 'kind' | 'id'>, weapons: { id: string }[], passives: { id: string }[], known: string[]): { needs: LinkIcon[]; into: LinkIcon }[] {
+  const has = (list: { id: string }[], id: string) => list.some((x) => x.id === id)
+  const out: { needs: LinkIcon[]; into: LinkIcon }[] = []
+  for (const [evo, rule] of Object.entries(EVOLUTIONS) as [WeaponId, { from: WeaponId[]; passive: PassiveId }][]) {
+    if (!known.includes(evo)) continue
+    const uses = choice.kind === 'passive' ? rule.passive === choice.id : rule.from.includes(choice.id as WeaponId)
+    if (!uses) continue
+    const needs: LinkIcon[] = rule.from
+      .filter((w) => w !== choice.id)
+      .map((w) => ({ kind: 'weapon' as const, id: w, icon: WEAPONS[w].icon, name: WEAPONS[w].name, owned: has(weapons, w) }))
+    if (choice.kind === 'weapon') needs.push({ kind: 'passive', id: rule.passive, icon: PASSIVES[rule.passive].icon, name: PASSIVES[rule.passive].name, owned: has(passives, rule.passive) })
+    out.push({ needs, into: { kind: 'weapon', id: evo, icon: WEAPONS[evo].icon, name: WEAPONS[evo].name, owned: has(weapons, evo) } })
+  }
+  return out
+}
+
 /** Qué da cada nivel de pasiva */
 const COOLDOWN_PER_LEVEL = 0.1 // Reloj de arena: cada nivel acorta la espera entre ataques un 10 %
 const DAMAGE_PER_LEVEL = 0.2 // Guantelete de hierro: cada nivel suma un 20 % de daño

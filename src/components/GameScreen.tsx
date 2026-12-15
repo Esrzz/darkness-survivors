@@ -9,7 +9,7 @@ import { addCoins, discoverEnemies, discoverWeapons, onProgress, readProgress, s
 import { COLORS } from '../lib/color'
 import { playMusic, playSound, preloadSounds, type SoundId } from '../lib/audio'
 import { CHARACTERS, FRAME_HEIGHT, FRAME_WIDTH, loadPlayerSheet, PREVIEW_WIDTH, WALK_FRAMES } from '../game/sprite'
-import { applyChoice, PASSIVES, relatedTo, rerollChoices, type Choice, type PassiveId } from '../game/upgrades'
+import { applyChoice, evolvesWith, PASSIVES, relatedTo, rerollChoices, type Choice, type PassiveId } from '../game/upgrades'
 import { applySnapshot, decodeSnapshot, encodeSnapshot, makeSnapshot, Smoother, type GuestMessage, type HostMessage, type Snapshot } from '../game/netsync'
 import type { NetSession } from './RoomModal'
 import GameSlots, { slotsOf, type Slots } from './GameSlots'
@@ -220,7 +220,17 @@ export default function GameScreen({ accountId, character, color, name, net, sol
   const rerollRef = useRef<() => void>(() => undefined)
   /** Rerolls comprados sin usar */
   const [rerolls, setRerolls] = useState(() => readProgress(accountId).rerolls)
-  useEffect(() => onProgress(() => setRerolls(readProgress(accountId).rerolls)), [accountId])
+  /** Armas conocidas (Desbloqueados): las recetas de evolución se muestran solo de las evoluciones ya conocidas */
+  const [known, setKnown] = useState<string[]>(() => readProgress(accountId).weapons)
+  useEffect(
+    () =>
+      onProgress(() => {
+        const progress = readProgress(accountId)
+        setRerolls(progress.rerolls)
+        setKnown(progress.weapons)
+      }),
+    [accountId],
+  )
 
   // Todo el juego vive en este efecto: el bucle corre fuera de React y dibuja directo en el canvas.
   // React solo se entera cuando cambia algo de la interfaz (pausa, fin de la partida).
@@ -230,7 +240,9 @@ export default function GameScreen({ accountId, character, color, name, net, sol
     const xpFill = xpRef.current
     const xpText = xpTextRef.current
     const identity = identityRef.current
-    const timerLabel = timerRef.current
+    const timerLabel = timerRef.current?.querySelector<HTMLElement>('.game-timer-time')
+    const coinLabel = timerRef.current?.querySelector<HTMLElement>('.game-timer-coins b')
+    let shownCoins = -1
     if (!field || !canvas || !xpFill || !xpText || !identity || !timerLabel) return
     const ctx = canvas.getContext('2d', { alpha: false })
     if (!ctx) return
@@ -472,6 +484,8 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         const count = shownChoices.length
         const index = Number(event.key) - 1
         if (Number.isInteger(index) && index >= 0 && index < count) pickChoice(index)
+        // R: volver a sortear (si R no está asignada a moverse)
+        if (event.code === 'KeyR' && !event.repeat && !Object.values(moveKeys(getSettings().keys)).some((list) => list.includes('KeyR'))) rerollRef.current()
         const move = moveKeys(getSettings().keys)
         const columns = count > 4 ? 2 : 1
         const shift = move.up.includes(event.code) ? -columns : move.down.includes(event.code) ? columns : columns > 1 && move.left.includes(event.code) ? -1 : columns > 1 && move.right.includes(event.code) ? 1 : 0
@@ -833,6 +847,12 @@ export default function GameScreen({ accountId, character, color, name, net, sol
           shownSeconds = seconds
           timerLabel.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
         }
+        // Monedas juntadas en la partida (todo el grupo: es lo que se suma a la cuenta)
+        const coins = game.players.reduce((sum, q) => sum + (q.coins ?? 0), 0)
+        if (coins !== shownCoins && coinLabel) {
+          shownCoins = coins
+          coinLabel.textContent = coins.toLocaleString('es-AR')
+        }
         if (p.level !== shownLevel && levelRef.current) {
           shownLevel = p.level
           levelRef.current.textContent = `Nv. ${p.level}`
@@ -1015,7 +1035,11 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         aria-label="Minimapa (V para mostrar u ocultar)"
       />
       <div ref={timerRef} className={`game-timer${minimap || editingHud ? '' : ' no-minimap'}`} data-hud="reloj" style={spot('reloj')} aria-label="Tiempo de partida">
-        0:00
+        <span className="game-timer-time">0:00</span>
+        <span className="game-timer-coins" aria-label="Monedas de la partida">
+          <img src="/game/icons/moneda.png" alt="" draggable={false} />
+          <b>0</b>
+        </span>
       </div>
       {notice && <div className="game-notice" role="status">{notice}</div>}
       {devMode && <div className="game-dev" role="status">Modo de prueba: esta partida no cuenta para el récord</div>}
@@ -1126,8 +1150,10 @@ export default function GameScreen({ accountId, character, color, name, net, sol
           <div key={choices.map((c) => c.id).join()} ref={choiceListRef} className={`modal game-choice-modal${choices.length > 4 ? " wide" : ""}`} role="dialog" aria-modal="true">
             {choices.map((choice, index) => {
               const related = relatedTo(choice, slots.weapons, slots.passives)
+              const evolves = evolvesWith(choice, slots.weapons, slots.passives, known)
               return (
               <button key={choice.id} type="button" className={`btn game-choice ${choice.kind}${index === selected ? ' selected' : ''}`} autoFocus={index === 0} onMouseEnter={() => setSelected(index)} onFocus={() => setSelected(index)} onClick={() => pickRef.current(index)}>
+                <kbd className="game-choice-key" aria-hidden="true">{index + 1}</kbd>
                 <img className="game-choice-icon" src={choice.icon} alt="" draggable={false} />
                 <div className="game-choice-body">
                   <strong>{choice.name}</strong>
@@ -1137,12 +1163,34 @@ export default function GameScreen({ accountId, character, color, name, net, sol
                     <span className="game-choice-kind">{choice.kind === 'weapon' ? 'Arma' : 'Pasiva'}</span>
                   </div>
                   <small className="game-choice-text">{choice.description}</small>
-                  {related.length > 0 && (
-                    <div className="game-choice-related">
-                      <span>{choice.kind === 'passive' ? 'Mejora a' : 'La mejoran'}</span>
-                      {related.map((r) => (
-                        <img key={r.id} className={r.kind} src={r.icon} alt={r.name} title={r.name} draggable={false} />
-                      ))}
+                  {(related.length > 0 || evolves.length > 0) && (
+                    <div className="game-choice-links">
+                      {related.length > 0 && (
+                        <div className="game-choice-related">
+                          <span>{choice.kind === 'passive' ? 'Afecta a' : 'La mejoran'}</span>
+                          <div className="game-choice-icons">
+                            {related.map((r) => (
+                              <img key={r.id} className={r.kind} src={r.icon} alt={r.name} title={r.name} draggable={false} />
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                      {evolves.length > 0 && (
+                        <div className="game-choice-related">
+                          <span>Evoluciona con</span>
+                          <div className="game-choice-icons">
+                            {evolves.map((e) => (
+                              <span key={e.into.id} className="game-choice-recipe">
+                                {e.needs.map((n) => (
+                                  <img key={n.id} className={`${n.kind}${n.owned ? ' owned' : ''}`} src={n.icon} alt={n.name} title={n.owned ? `${n.name} (la tenés)` : n.name} draggable={false} />
+                                ))}
+                                <i aria-hidden="true">→</i>
+                                <img className="weapon evolved" src={e.into.icon} alt={e.into.name} title={e.into.name} draggable={false} />
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
@@ -1154,6 +1202,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
                 <img src="/game/icons/reroll.png" alt="" draggable={false} />
                 <span>Volver a sortear</span>
                 <small>Te quedan {rerolls}</small>
+                <kbd className="game-choice-key" aria-hidden="true">R</kbd>
               </button>
             )}
           </div>
