@@ -97,7 +97,7 @@ const DESPAWN_EXTRA = 300
 /** El mapa mide esto veces el tamaño de la pantalla al empezar la partida, a lo ancho y a lo alto */
 export const WORLD_SCALE = 10
 
-/** Gemas de experiencia: la mata suelta una, el jugador la atrae al acercarse y la recoge al tocarla */
+/** Gemas de experiencia: la mata suelta una que vale GEM_VALUE por cada punto de vida máxima del enemigo; el jugador la atrae al acercarse y la recoge al tocarla */
 export const GEM_VALUE = 1
 /** Tope de gemas sueltas en el mapa: pasado esto, cada gema nueva se queda con el valor de la más vieja que no se ve
  * (en partidas largas se juntaban miles por todo el mapa y frenaban el juego) */
@@ -655,7 +655,7 @@ function reap(game: Game, p: Player): void {
       p.kills++
       p.killsByKind[enemy.kind] = (p.killsByKind[enemy.kind] ?? 0) + 1
       if (!enemy.erased) {
-        dropGem(game, enemy.x, enemy.y, GEM_VALUE / game.players.length)
+        dropGem(game, enemy.x, enemy.y, (GEM_VALUE * enemy.maxHp) / game.players.length)
         if (game.rng() < APPLE_CHANCE) game.apples.push({ x: enemy.x, y: enemy.y })
         else if (game.rng() < MAGNET_CHANCE) game.magnets.push({ x: enemy.x, y: enemy.y })
       }
