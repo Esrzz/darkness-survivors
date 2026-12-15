@@ -157,9 +157,9 @@ export function applySnapshot(game: Game, snap: Snapshot, myId: string): { x: nu
       crit: 0,
       mods: passiveBonus(s.passives),
       weapons: s.weapons.map((w) => ({ ...w, cooldown: 0, queue: [], erased: true })),
-      projectiles: s.projectiles.map((d) => ({ ...d, hit: [] })),
-      kunais: s.kunais.map((k) => ({ ...k, hit: [] })),
-      echoes: s.echoes.map((e) => ({ ...e, hit: [] })),
+      projectiles: s.projectiles.map((d) => ({ ...d, hit: [], pierce: 0 })),
+      kunais: s.kunais.map((k) => ({ ...k, hit: [], pierce: 0 })),
+      echoes: s.echoes.map((e) => ({ ...e, hit: [], pierce: 0 })),
     }
     if (s.id === myId && mine) {
       hostMe = { x: s.x, y: s.y }

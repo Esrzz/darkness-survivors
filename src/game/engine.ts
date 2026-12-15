@@ -189,6 +189,8 @@ export interface Projectile {
   hit: Enemy[]
   /** Flecha del Arco compuesto (siempre crítico) */
   compuesto?: boolean
+  /** Enemigos que todavía atraviesa sin gastar daño (Punta de obsidiana) */
+  pierce: number
 }
 
 export type EnemyKind = 'zombie' | 'ghost' | 'cuervo'
@@ -834,7 +836,7 @@ function updateSwings(game: Game, p: Player): void {
         for (let i = 0; i < count; i++) {
           const angle = base + (i - (count - 1) / 2) * ALABARDA.echoSpread
           const start = ALABARDA.echoStart * swing.size
-          p.echoes.push({ x: p.x + Math.cos(angle) * start, y: p.y + ALABARDA.originY + Math.sin(angle) * start, angle, speed, damage: swing.damage, size: swing.size, left: range, range, hit: [] })
+          p.echoes.push({ x: p.x + Math.cos(angle) * start, y: p.y + ALABARDA.originY + Math.sin(angle) * start, angle, speed, damage: swing.damage, size: swing.size, left: range, range, hit: [], pierce: p.mods.pierce })
         }
       }
     }
@@ -890,11 +892,17 @@ function updateEchoes(game: Game, p: Player, dt: number): void {
     echo.y += Math.sin(echo.angle) * move
     echo.left -= move
     for (const enemy of game.enemies) {
-      if (echo.hit.includes(enemy) || !echoHits(echo, enemy.x - echo.x, enemy.y - echo.y, ENEMY_RADIUS)) continue
+      if (echo.damage <= 1e-9) break
+      if (enemy.hp <= 0 || echo.hit.includes(enemy) || !echoHits(echo, enemy.x - echo.x, enemy.y - echo.y, ENEMY_RADIUS)) continue
       echo.hit.push(enemy)
-      hurt(game, p, enemy, echo.damage, Math.cos(echo.angle), Math.sin(echo.angle), KNOCKBACK.alabarda / 2, 'alabarda')
+      // Con la Punta de obsidiana atraviesa los primeros gratis; después gasta lo que le saca a cada uno y, sin daño, se apaga
+      const free = echo.pierce > 0
+      if (free) echo.pierce--
+      const dealt = free ? echo.damage : Math.min(echo.damage, enemy.hp)
+      hurt(game, p, enemy, dealt, Math.cos(echo.angle), Math.sin(echo.angle), KNOCKBACK.alabarda / 2, 'alabarda')
+      if (!free) echo.damage -= dealt
     }
-    if (echo.left > 0) p.echoes[kept++] = echo
+    if (echo.left > 0 && echo.damage > 1e-9) p.echoes[kept++] = echo
   }
   p.echoes.length = kept
   reap(game, p)
@@ -971,6 +979,7 @@ function fireArco(game: Game, p: Player, weapon: Weapon, bonus: Bonus): boolean 
       angle,
       damage: stats.damage * bonus.damage,
       hit: [],
+      pierce: p.mods.pierce,
       ...(compuesto ? { compuesto: true } : {}),
     })
   }
@@ -1124,7 +1133,7 @@ function launchKunais(game: Game, p: Player): void {
       const dx = target.x - x
       const dy = target.y - y
       sound(p, 'kunai')
-      p.kunais.push({ weapon: id, x, y, angle: Math.atan2(dy, dx), speed: q.speed, damage: q.damage, phase: 'out', left: Math.hypot(dx, dy) + KUNAI.overshoot, hit: [] })
+      p.kunais.push({ weapon: id, x, y, angle: Math.atan2(dy, dx), speed: q.speed, damage: q.damage, phase: 'out', left: Math.hypot(dx, dy) + KUNAI.overshoot, hit: [], pierce: p.mods.pierce })
     }
     weapon.queue = waiting
   }
@@ -1143,9 +1152,16 @@ function updateKunais(game: Game, p: Player, dt: number): void {
     k.left -= move
     const firstHit = k.phase === 'out' && !k.hit.length
     for (const enemy of game.enemies) {
+      if (k.damage <= 1e-9) break
       if (enemy.hp <= 0 || k.hit.includes(enemy)) continue
       if (Math.hypot(enemy.x - k.x, enemy.y - k.y) <= ENEMY_RADIUS + KUNAI.radius) {
-        hurt(game, p, enemy, k.damage, Math.cos(k.angle), Math.sin(k.angle), KNOCKBACK[k.weapon], k.weapon)
+        // A la ida atraviesa todo sin gastar daño; al volver (y las mitades de los gemelos), con la Punta de obsidiana
+        // atraviesa los primeros gratis y después gasta lo que le saca a cada uno
+        const spends = k.phase !== 'out' && k.pierce <= 0
+        if (k.phase !== 'out' && !spends) k.pierce--
+        const dealt = spends ? Math.min(k.damage, enemy.hp) : k.damage
+        hurt(game, p, enemy, dealt, Math.cos(k.angle), Math.sin(k.angle), KNOCKBACK[k.weapon], k.weapon)
+        if (spends) k.damage -= dealt
         k.hit.push(enemy)
         // El primer enemigo que toca marca dónde da la vuelta
         if (firstHit) {
@@ -1168,6 +1184,8 @@ function updateKunais(game: Game, p: Player, dt: number): void {
       k.left = Math.hypot(dx, dy)
       k.hit = []
     }
+    // Al gastar todo su daño, desaparece
+    if (k.damage <= 1e-9) continue
     if (k.left > 0 || (k.phase !== 'out' && !outOfView(p, k.x, k.y))) p.kunais[kept++] = k
   }
   p.kunais.length = kept
@@ -1193,7 +1211,7 @@ function splitKunai(game: Game, p: Player, k: Kunai, claimed: Set<Enemy>, born: 
     const target = candidates[i]?.e
     if (target) claimed.add(target)
     const angle = target ? Math.atan2(target.y - k.y, target.x - k.x) : back + (i === 0 ? -SPLIT_SPREAD : SPLIT_SPREAD)
-    born.push({ weapon: k.weapon, x: k.x, y: k.y, angle, speed: k.speed, damage: k.damage, phase: 'free', left: 0, hit: [...k.hit] })
+    born.push({ weapon: k.weapon, x: k.x, y: k.y, angle, speed: k.speed, damage: k.damage, phase: 'free', left: 0, hit: [...k.hit], pierce: k.pierce })
   }
 }
 
@@ -1210,7 +1228,7 @@ function fireRayo(game: Game, p: Player, weapon: Weapon, bonus: Bonus): boolean 
   for (let i = 0; i < stats.count + bonus.extra && visible.length; i++) {
     const [target] = visible.splice(Math.floor(game.rng() * visible.length), 1)
     const radius = stats.radius * bonus.size
-    p.strikes.push({ x: target.x, y: target.y, at: game.clock, damage: stats.damage * bonus.damage, radius, hit: false, ...(storm ? { storm: { pull: radius * TORMENTA.pull * p.mods.magnet, second: false } } : {}) })
+    p.strikes.push({ x: target.x, y: target.y, at: game.clock, damage: stats.damage * bonus.damage, radius, hit: false, ...(storm ? { storm: { pull: radius * TORMENTA.pull, force: TORMENTA.pullSpeed * p.mods.magnet, second: false } } : {}) })
   }
   return true
 }
@@ -1320,8 +1338,8 @@ function updateStrikes(game: Game, p: Player, dt: number): void {
       blast()
     }
     if (storm && s.hit && !storm.second) {
-      // Entre los dos golpes, atrae hacia el centro a los que están al alcance (sin pasarse del medio)
-      const pull = TORMENTA.pullSpeed * dt
+      // Entre los dos golpes, atrae hacia el centro a los que están al alcance (sin pasarse del medio); el Imán da la fuerza
+      const pull = storm.force * dt
       for (const enemy of game.enemies) {
         if (enemy.hp <= 0) continue
         const dx = s.x - enemy.x
@@ -1366,13 +1384,16 @@ function moveProjectiles(game: Game, p: Player, dt: number): void {
     crossed.sort((a, b) => a.along - b.along)
     for (const { enemy } of crossed) {
       if (d.damage <= 1e-9) break
-      // Atraviesa mientras le quede daño: a cada enemigo le saca como mucho lo que le queda de vida (la del Arco compuesto,
-      // que siempre es crítico, gasta solo lo que hace falta antes de multiplicarse)
+      // Con la Punta de obsidiana atraviesa los primeros sin gastar nada. Después atraviesa mientras le quede daño: a cada
+      // enemigo le saca como mucho lo que le queda de vida (la del Arco compuesto, que siempre es crítico, gasta solo lo que
+      // hace falta antes de multiplicarse)
       const times = d.compuesto ? CRIT_MULTIPLIER + p.mods.critDamage + COMPUESTO.critBonus : 1
-      const dealt = Math.min(d.damage, enemy.hp / times)
+      const free = d.pierce > 0
+      if (free) d.pierce--
+      const dealt = free ? d.damage : Math.min(d.damage, enemy.hp / times)
       if (d.compuesto) hurt(game, p, enemy, dealt, d.vx, d.vy, KNOCKBACK.compuesto, 'compuesto', COMPUESTO.critBonus)
       else hurt(game, p, enemy, dealt, d.vx, d.vy, KNOCKBACK.arco, 'arco')
-      d.damage -= dealt
+      if (!free) d.damage -= dealt
       d.hit.push(enemy)
     }
     d.x += sx

@@ -6,7 +6,7 @@ import { createWeapon, ESPINAS, espinasStats, orbitalStats, alabardaStats, antor
 
 export type PassiveId =
   | 'reloj' | 'guantelete' | 'botas' | 'iman' | 'corazon' | 'lente' | 'pluma' | 'biblia' | 'sabiduria'
-  | 'armadura' | 'colmillo' | 'ojo' | 'garra' | 'trebol' | 'rabia' | 'ejecutor' | 'mancuernas' | 'tumba'
+  | 'armadura' | 'colmillo' | 'ojo' | 'garra' | 'trebol' | 'rabia' | 'ejecutor' | 'mancuernas' | 'tumba' | 'obsidiana'
 
 export interface Passive {
   id: PassiveId
@@ -47,7 +47,7 @@ export const WEAPONS: Record<WeaponId, { name: string; maxLevel: number; icon: s
 export const EVOLUTIONS: Partial<Record<WeaponId, { from: WeaponId[]; passive: PassiveId }>> = {
   luna: { from: ['pentagrama'], passive: 'sabiduria' },
   eclipse: { from: ['sol', 'lunar'], passive: 'iman' },
-  compuesto: { from: ['arco'], passive: 'ojo' },
+  compuesto: { from: ['arco'], passive: 'obsidiana' },
   gemelos: { from: ['kunai'], passive: 'lente' },
   vampirica: { from: ['tajo'], passive: 'colmillo' },
   tormenta: { from: ['rayo'], passive: 'iman' },
@@ -79,6 +79,7 @@ export const PASSIVES: Record<PassiveId, { name: string; maxLevel: number; icon:
   ejecutor: { name: 'Ejecutor', maxLevel: 5, icon: '/game/icons/ejecutor.png' },
   mancuernas: { name: 'Mancuernas', maxLevel: 5, icon: '/game/icons/mancuernas.png' },
   tumba: { name: 'Tumba bendita', maxLevel: 3, icon: '/game/icons/tumba.png' },
+  obsidiana: { name: 'Punta de obsidiana', maxLevel: 5, icon: '/game/icons/obsidiana.png' },
 }
 
 /** Armas a las que les cambia algo cada pasiva (las que no figuran, como Botas o Imán, son del personaje). Ver `bonus` en engine.ts. */
@@ -100,6 +101,7 @@ export const PASSIVE_WEAPONS: Partial<Record<PassiveId, WeaponId[]>> = {
   pluma: ['arco', 'kunai', 'antorcha', 'alabarda', ...ORBITING, 'compuesto', 'gemelos'],
   biblia: ['tajo', 'rayo', 'sigilo', 'antorcha', 'alabarda', ...ORBITING, 'vampirica', 'tormenta'],
   iman: ['eclipse', 'tormenta'],
+  obsidiana: ['arco', 'kunai', 'alabarda', 'compuesto', 'gemelos'],
 }
 
 /** De lo que ya tiene el jugador, lo que se relaciona con la opción: para una pasiva, las armas que mejora; para un arma, las pasivas que la mejoran. */
@@ -164,10 +166,10 @@ const INTRO: Record<WeaponId | PassiveId, string> = {
   tajo: 'Un tajo de espada barre el frente y golpea a todo lo que alcanza.',
   arco: 'Dispara una flecha que apunta sola al enemigo más cercano y atraviesa enemigos hasta gastar todo su daño.',
   rayo: 'Un rayo cae del cielo sobre enemigos al azar de la pantalla y daña a todo lo que hay alrededor.',
-  kunai: 'Lanza un kunai al enemigo más cercano que se ve: lo atraviesa, da la vuelta y pega otra vez al volver.',
+  kunai: 'Lanza un kunai al enemigo más cercano que se ve: a la ida atraviesa todo, da la vuelta y, al volver, atraviesa enemigos hasta gastar su daño.',
   sigilo: 'Santifica el suelo debajo tuyo.',
   antorcha: 'Arroja una antorcha al enemigo más cercano que, al caer, estalla y prende fuego el suelo.',
-  alabarda: 'Barre hacia donde mirás y suelta un eco que sigue de largo y golpea a todo lo que cruza.',
+  alabarda: 'Barre hacia donde mirás y suelta un eco que sigue de largo y atraviesa enemigos hasta gastar su daño.',
   pentagrama: 'Cada tanto borra a todos los enemigos de la pantalla, y quizás también las gemas y los signos de pregunta.',
   luna: 'Evolución del Pentagrama: mata a todos los enemigos de la pantalla y atrae toda la experiencia del mapa.',
   sol: 'Un sol sale a girar a tu alrededor y quema a los enemigos que toca.',
@@ -176,7 +178,7 @@ const INTRO: Record<WeaponId | PassiveId, string> = {
   compuesto: 'Evolución del Arco de novato: sus flechas pegan el triple, siempre son crítico y el crítico pega más.',
   gemelos: 'Evolución del Kunai: pegan el doble, salen más y, al volver, cada uno se parte en dos que buscan enemigos nuevos.',
   vampirica: 'Evolución de la Espada de combate: deja un halo de sangre, te cura el doble con el Colmillo y hace sangrar a los que corta.',
-  tormenta: 'Evolución del Rayo: cada rayo atrae a los enemigos hacia donde cae y, un segundo después, vuelve a caer en el mismo lugar.',
+  tormenta: 'Evolución del Rayo: cada rayo atrae hacia el centro a los enemigos de donde cae y, un segundo después, vuelve a caer en el mismo lugar. El Imán aumenta la fuerza con que los atrae.',
   espinas: `Cuando un enemigo te golpea, recibe ${ESPINAS.damage} de daño y sale despedido.`,
   sabiduria: `Ganás un ${XP_PERCENT} % más de experiencia.`,
   armadura: `Recibís un ${pc(ARMOR_PER_LEVEL)} % menos de daño.`,
@@ -188,6 +190,7 @@ const INTRO: Record<WeaponId | PassiveId, string> = {
   ejecutor: `Un ${pc(EXECUTE_PER_LEVEL)} % más de daño a enemigos con la mitad de vida o menos.`,
   mancuernas: `Tus armas empujan un ${pc(KNOCK_PER_LEVEL)} % más.`,
   tumba: 'Si caés, te levantás una vez con la mitad de la vida.',
+  obsidiana: 'Tus flechas, kunais y ecos atraviesan 1 enemigo más antes de empezar a gastar su daño.',
   biblia: 'Aumenta el tamaño de tus hechizos.',
   reloj: `Tus armas atacan un ${COOLDOWN_PERCENT} % más seguido.`,
   guantelete: 'Aumenta el daño de tus armas y hechizos.',
@@ -287,6 +290,7 @@ function upgradeText(id: WeaponId | PassiveId, level: number): string {
   if (id === 'armadura') return `Un ${pc(ARMOR_PER_LEVEL)} % menos de daño recibido (en total, ${pc(ARMOR_PER_LEVEL * level)} %).`
   if (id === 'colmillo') return `Te curás un ${pc(STEAL_PER_LEVEL)} % más del daño que hacés (en total, ${pc(STEAL_PER_LEVEL * level)} %).`
   if (id === 'ojo') return `Un ${pc(CRIT_PER_LEVEL)} % más de probabilidad de crítico (en total, ${pc(CRIT_PER_LEVEL * level)} %).`
+  if (id === 'obsidiana') return `Atraviesan 1 enemigo más antes de gastar su daño (en total, ${level}).`
   if (id === 'garra') return `Tus críticos pegan ×${(2 + CRIT_DAMAGE_PER_LEVEL * level).toLocaleString('es-AR')}.`
   if (id === 'trebol') return `Más suerte (en total, ${pc(LUCK_PER_LEVEL * level)} %).`
   if (id === 'rabia') return `Hasta un ${pc(RAGE_PER_LEVEL * level)} % más de daño con poca vida.`
@@ -352,12 +356,15 @@ export interface PassiveBonus {
   knock: number
   /** Resurrecciones (Tumba bendita) */
   graves: number
+  /** Enemigos que atraviesan flechas, kunais y ecos antes de empezar a gastar su daño (Punta de obsidiana) */
+  pierce: number
 }
 
 export function passiveBonus(passives: Passive[]): PassiveBonus {
   return {
     armor: 1 - ARMOR_PER_LEVEL * passiveLevel(passives, 'armadura'),
     steal: STEAL_PER_LEVEL * passiveLevel(passives, 'colmillo'),
+    pierce: passiveLevel(passives, 'obsidiana'),
     crit: CRIT_PER_LEVEL * passiveLevel(passives, 'ojo'),
     critDamage: CRIT_DAMAGE_PER_LEVEL * passiveLevel(passives, 'garra'),
     luck: LUCK_PER_LEVEL * passiveLevel(passives, 'trebol'),

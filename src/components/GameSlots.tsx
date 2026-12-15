@@ -1,5 +1,5 @@
 import type { Player } from '../game/engine'
-import { MAX_PASSIVES, MAX_WEAPONS, PASSIVES, WEAPONS } from '../game/upgrades'
+import { EVOLUTIONS, MAX_PASSIVES, MAX_WEAPONS, PASSIVES, WEAPONS } from '../game/upgrades'
 import type { WeaponId } from '../game/weapons'
 import type { PassiveId } from '../game/upgrades'
 
@@ -26,6 +26,8 @@ interface RowItem {
   maxLevel: number
   /** Muestra el reloj de espera (lo llena GameScreen en cada cuadro, ver `data-cd`) */
   cd?: boolean
+  /** Es una evolución: su casillero va en violeta */
+  evolved?: boolean
 }
 
 function Row({ label, kind, total, items }: { label: string; kind: 'weapon' | 'passive'; total: number; items: RowItem[] }) {
@@ -35,7 +37,7 @@ function Row({ label, kind, total, items }: { label: string; kind: 'weapon' | 'p
         const item = items[index]
         if (!item) return <div key={index} className="game-slot empty" role="listitem" />
         return (
-          <div key={index} className={`game-slot${item.level >= item.maxLevel ? ' maxed' : ''}`} role="listitem">
+          <div key={index} className={`game-slot${item.level >= item.maxLevel ? ' maxed' : ''}${item.evolved ? ' evolved' : ''}`} role="listitem">
             <img src={item.icon} alt={item.name} draggable={false} />
             {item.cd && <span className="game-slot-cd" data-cd={index} hidden />}
             <span className="game-slot-level">{item.level}</span>
@@ -56,7 +58,7 @@ function Row({ label, kind, total, items }: { label: string; kind: 'weapon' | 'p
 export default function GameSlots({ weapons, passives, style }: Slots & { style?: React.CSSProperties }) {
   return (
     <div className="game-slots" data-hud="armas" style={style}>
-      <Row label="Armas" kind="weapon" total={MAX_WEAPONS} items={weapons.map((w) => ({ ...WEAPONS[w.id as WeaponId], level: w.level, cd: w.id === 'pentagrama' || w.id === 'luna' }))} />
+      <Row label="Armas" kind="weapon" total={MAX_WEAPONS} items={weapons.map((w) => ({ ...WEAPONS[w.id as WeaponId], level: w.level, cd: w.id === 'pentagrama' || w.id === 'luna', evolved: !!EVOLUTIONS[w.id as WeaponId] }))} />
       <Row label="Pasivas" kind="passive" total={MAX_PASSIVES} items={passives.map((x) => ({ ...PASSIVES[x.id as PassiveId], level: x.level }))} />
     </div>
   )

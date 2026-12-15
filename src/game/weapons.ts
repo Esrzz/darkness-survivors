@@ -109,7 +109,7 @@ export interface Swing {
  */
 export const KUNAI = {
   interval: 2,
-  damage: 1,
+  damage: 2,
   speed: 520,
   /** Segundos entre un kunai y el siguiente de la cola */
   delay: 0.1,
@@ -166,6 +166,8 @@ export interface Kunai {
   left: number
   /** Enemigos ya golpeados en este tramo */
   hit: object[]
+  /** Enemigos que todavía atraviesa sin gastar daño al volver (Punta de obsidiana); a la ida atraviesa todo sin gastar */
+  pierce: number
 }
 
 /**
@@ -265,7 +267,7 @@ export const VAMPIRICA = { steal: 2, bleed: { part: 1 / 3, time: 1 } }
 /** Arco: apunta sola al enemigo más cercano de los que se ven en pantalla y atraviesa enemigos hasta gastar todo su daño. */
 export const ARCO = {
   interval: 1.8,
-  damage: 1,
+  damage: 3,
   speed: 900,
   radius: 8,
   /** Separación entre flechas cuando salen varias juntas (radianes) */
@@ -304,7 +306,7 @@ export const RAYO = {
   interval: 2,
   damage: 2,
   /** Radio del daño en área en el primer nivel (más el de cada enemigo al medir el golpe) */
-  radius: 34,
+  radius: 29,
   /** Cuánto crece el radio cada 3 niveles */
   radiusStep: 8,
   frames: 11,
@@ -329,13 +331,14 @@ export function rayoStats(level: number): { interval: number; damage: number; co
 
 /**
  * Tormenta magnética (evolución del Rayo, con el Imán): cae como el rayo al máximo, pero cada rayo golpea dos veces en el
- * mismo lugar, con `again` segundos entre uno y otro. Entre los dos golpes atrae hacia el centro a los enemigos que están a
- * `pull` veces su radio de golpe (el Imán lo agranda; el área agranda el golpe y, con él, la atracción).
+ * mismo lugar, con `again` segundos entre uno y otro. Entre los dos golpes atrae hacia el centro a los enemigos que están
+ * dentro de su golpe y hasta un `pull` más allá (un 15 %), a `pullSpeed` px/s; el Imán multiplica esa fuerza, no el alcance
+ * (el área agranda el golpe y, con él, la atracción).
  *
  * Su hoja tiene 12 cuadros (`frames`): el remolino que anuncia, el rayo (golpea en `hitFrame`), el estallido, los anillos
  * que atraen (se repiten hasta el segundo golpe), otra vez el rayo y el estallido, y se apaga.
  */
-export const TORMENTA = { again: 1, pull: 3, pullSpeed: 300, frames: 12, fps: 16, hitFrame: 2 }
+export const TORMENTA = { again: 1, pull: 1.15, pullSpeed: 140, frames: 12, fps: 16, hitFrame: 2 }
 /** Segundos del primer golpe y del segundo, desde que cae */
 export const STORM_FIRST = TORMENTA.hitFrame / TORMENTA.fps
 export const STORM_SECOND = STORM_FIRST + TORMENTA.again
@@ -365,7 +368,7 @@ export interface Strike {
   /** Ya golpeó (el dibujo sigue hasta terminar la animación) */
   hit: boolean
   /** Tormenta magnética: radio de la atracción, y si ya dio el segundo golpe */
-  storm?: { pull: number; second: boolean }
+  storm?: { pull: number; force: number; second: boolean }
 }
 
 /**
@@ -503,6 +506,8 @@ export interface Echo {
   range: number
   /** Enemigos ya golpeados */
   hit: object[]
+  /** Enemigos que todavía atraviesa sin gastar daño (Punta de obsidiana); después, cada golpe gasta lo que le saca */
+  pierce: number
 }
 
 /** ¿El eco alcanza un círculo de radio `r`? `dx`/`dy` se miden desde el eco. */
