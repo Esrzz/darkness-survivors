@@ -172,9 +172,10 @@ export interface Apple {
   /** El Eclipse la tocó: va hacia el jugador en pie más cercano */
   pull?: boolean
 }
-/** Probabilidad de que un enemigo suelte una manzana al morir, y cuánto cura */
+/** Probabilidad de que un enemigo suelte una manzana al morir */
 export const APPLE_CHANCE = 0.003
-export const APPLE_HEAL = 36
+/** Parte de la vida máxima que cura la manzana */
+export const APPLE_HEAL = 0.8
 /** Imán del suelo: cae como la manzana y, al tocarlo, toda la experiencia del mapa va hacia los jugadores */
 export const MAGNET_CHANCE = 0.003
 
@@ -1673,7 +1674,7 @@ export function step(game: Game, dt: number): void {
   // Manzanas: curan al primero que las toca. Imanes: toda la experiencia del mapa va hacia los jugadores.
   // No los atrae el Imán; sí el Eclipse
   pickUp(game, game.apples, dt, (p) => {
-    heal(p, APPLE_HEAL)
+    heal(p, APPLE_HEAL * maxHealth(p))
     p.apples++
   })
   pickUp(game, game.magnets, dt, () => {
