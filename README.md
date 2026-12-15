@@ -86,7 +86,7 @@ migración `v1` lo crea en el primer deploy). Antes del primer deploy: `npx wran
 - `public/ui/menu/`: catedral, ilustración de Survivors y marco de hierro.
 - `public/game/`: personajes, íconos, mapas. `public/sfx/` y `public/music/`: sonidos.
 - `tools/patch-notes.ts`: arma las notas del parche desde `git log` al compilar. Ícono de cada commit: si la firma nombra
-  una IA, `public/game/ia/<id>.png` (claude, chatgpt, gemini, copilot, kiro, grok, deepseek; cuadrado, 64x64 o más; si
+  una IA, `public/game/ia/<id>.png` (claude, chatgpt, codex, gemini, copilot, kiro, grok, deepseek; cuadrado, 64x64 o más; si
   falta, su inicial); si no, la foto de Discord de Misunder.
 
 ## Sonidos

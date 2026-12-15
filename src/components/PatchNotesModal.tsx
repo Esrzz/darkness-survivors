@@ -12,7 +12,8 @@ const date = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('es
 /** Firmas de IA: si la firma nombra un modelo, va su ícono (`public/game/ia/<id>.png`; si falta, su inicial) */
 const AI = [
   { id: 'claude', name: 'Claude', match: /claude|opus|sonnet|haiku|fable|mythos|anthropic/i },
-  { id: 'chatgpt', name: 'ChatGPT', match: /chat\s*gpt|\bgpt|openai|codex/i },
+  { id: 'codex', name: 'Codex', match: /codex/i },
+  { id: 'chatgpt', name: 'ChatGPT', match: /chat\s*gpt|\bgpt|openai/i },
   { id: 'gemini', name: 'Gemini', match: /gemini|nano\s*banana|google/i },
   { id: 'copilot', name: 'Copilot', match: /copilot/i },
   { id: 'kiro', name: 'Kiro', match: /kiro/i },
