@@ -4,7 +4,7 @@
 import type { SoundId } from '../lib/audio'
 import { ENEMY_CONTACT, enemySpeed, followCamera, ravenExtraSpeed, type EnemyKind, type Game, type Player } from './engine'
 import { passiveBonus, withShop } from './upgrades'
-import type { Kunai } from './weapons'
+import type { Echo, Kunai } from './weapons'
 import { deflateSync, inflateSync } from 'fflate'
 
 const KINDS: EnemyKind[] = ['cuervo', 'zombie', 'ghost']
@@ -30,11 +30,12 @@ function rounded<T>(value: T): T {
   return value
 }
 
-type PlayerSnap = Omit<Player, 'input' | 'remote' | 'target' | 'sounds' | 'crit' | 'mods' | 'weapons' | 'projectiles' | 'kunais' | 'echoes'> & {
+type PlayerSnap = Omit<Player, 'input' | 'remote' | 'target' | 'sounds' | 'crit' | 'mods' | 'weapons' | 'projectiles' | 'kunais' | 'echoes' | 'axes'> & {
+  axes: Omit<Player['axes'][number], 'hit'>[]
   weapons: { id: Player['weapons'][number]['id']; level: number; firedAt: number; swings: Player['weapons'][number]['swings']; sigil: Player['weapons'][number]['sigil'] }[]
   projectiles: { x: number; y: number; vx: number; vy: number; angle: number; damage: number; compuesto?: boolean }[]
   kunais: { weapon: Kunai['weapon']; x: number; y: number; angle: number; speed: number; damage: number; phase: Kunai['phase']; left: number }[]
-  echoes: { x: number; y: number; angle: number; speed: number; damage: number; size: number; left: number; range: number }[]
+  echoes: { rey?: Echo['rey']; x: number; y: number; angle: number; speed: number; damage: number; size: number; left: number; range: number }[]
 }
 
 export interface Snapshot {
@@ -112,7 +113,8 @@ function snapPlayer(p: Player, near: (x: number, y: number) => boolean): PlayerS
     weapons: p.weapons.map((w) => ({ id: w.id, level: w.level, firedAt: time(w.firedAt), swings: rounded(w.swings), sigil: rounded(w.sigil), orbit: rounded(w.orbit) })),
     projectiles: p.projectiles.filter((d) => near(d.x, d.y)).map((d) => ({ x: r1(d.x), y: r1(d.y), vx: r1(d.vx), vy: r1(d.vy), angle: r2(d.angle), damage: r1(d.damage), ...(d.compuesto ? { compuesto: true } : {}) })),
     kunais: p.kunais.filter((k) => near(k.x, k.y)).map((k) => ({ weapon: k.weapon, x: r1(k.x), y: r1(k.y), angle: r2(k.angle), speed: r1(k.speed), damage: r1(k.damage), phase: k.phase, left: r1(k.left) })),
-    echoes: p.echoes.filter((e) => near(e.x, e.y)).map((e) => ({ x: r1(e.x), y: r1(e.y), angle: r2(e.angle), speed: r1(e.speed), damage: r1(e.damage), size: r2(e.size), left: r1(e.left), range: r1(e.range) })),
+    axes: p.axes.filter((a) => near(a.x, a.y)).map(({ hit: _hit, ...a }) => rounded(a)),
+    echoes: p.echoes.filter((e) => near(e.x, e.y) || !!e.rey).map((e) => ({ ...(e.rey ? { rey: rounded(e.rey) } : {}), x: r1(e.x), y: r1(e.y), angle: r2(e.angle), speed: r1(e.speed), damage: r1(e.damage), size: r2(e.size), left: r1(e.left), range: r1(e.range) })),
     strikes: rounded(p.strikes.filter((s) => near(s.x, s.y))),
     torches: rounded(p.torches.filter((t) => near(t.toX, t.toY) || near(t.fromX, t.fromY))),
     fires: rounded(p.fires.filter((f) => near(f.x, f.y))),
@@ -186,6 +188,7 @@ export function applySnapshot(game: Game, snap: Snapshot, myId: string): { x: nu
       projectiles: s.projectiles.map((d) => ({ ...d, hit: [], pierce: 0 })),
       kunais: s.kunais.map((k) => ({ ...k, hit: [], pierce: 0 })),
       echoes: s.echoes.map((e) => ({ ...e, hit: [], pierce: 0 })),
+      axes: s.axes.map((a) => ({ ...a, hit: [] })),
     }
     if (s.id === myId && mine) {
       hostMe = { x: s.x, y: s.y }
@@ -261,7 +264,7 @@ export class Smoother {
   private frames: Frame[] = []
   /** Reloj de la partida menos el de esta pantalla (en segundos), medido y suavizado */
   private offset: number | null = null
-  private base = new WeakMap<object, { x: number; y: number }>()
+  private base = new WeakMap<object, { x: number; y: number; left?: number }>()
   /** Ida y vuelta con el anfitrión (segundos), medida con pings */
   private rtt = 0.06
   /** Enemigos: dónde se dibujó cada uno el cuadro anterior (para corregir de a poco al llegar cada foto) */
@@ -294,7 +297,8 @@ export class Smoother {
       const own = p === me
       for (const d of p.projectiles) this.base.set(d, own ? { x: d.x + shiftX, y: d.y + shiftY } : { x: d.x, y: d.y })
       for (const k of p.kunais) this.base.set(k, own ? { x: k.x + shiftX, y: k.y + shiftY } : { x: k.x, y: k.y })
-      for (const e of p.echoes) this.base.set(e, own ? { x: e.x + shiftX, y: e.y + shiftY } : { x: e.x, y: e.y })
+      for (const e of p.echoes) this.base.set(e, own && !e.rey ? { x: e.x + shiftX, y: e.y + shiftY, left: e.left } : { x: e.x, y: e.y, left: e.left })
+      for (const a of p.axes) this.base.set(a, own ? { x: a.x + shiftX, y: a.y + shiftY } : { x: a.x, y: a.y })
       if (own) {
         for (const t of p.torches) {
           t.fromX += shiftX
@@ -398,9 +402,20 @@ export class Smoother {
       for (const e of p.echoes) {
         const o = this.base.get(e)
         if (!o) continue
+        // El eco del rey se dibuja según lo que recorrió (ver `reyEchoPoints`)
+        if (e.rey) {
+          e.left = Math.max(0, (o.left ?? e.left) - e.speed * t)
+          continue
+        }
         const move = Math.min(e.left, e.speed * t)
         e.x = o.x + Math.cos(e.angle) * move
         e.y = o.y + Math.sin(e.angle) * move
+      }
+      for (const a of p.axes) {
+        const o = this.base.get(a)
+        if (!o) continue
+        a.x = o.x + a.vx * t
+        a.y = o.y + a.vy * t + (a.gravity * t * t) / 2
       }
     }
     followCamera(game, game.player)
@@ -433,7 +448,7 @@ export type HostMessage = { t: 'pong'; c: number } | { t: 'ping'; c: number }
 // falta para dibujarlo: su id (los 16 bits de abajo alcanzan para distinguir a los vivos), tipo y fase de animación en
 // un byte, la vida como fracción (para la barra) y la vida máxima (hasta 255).
 
-const VERSION = 3
+const VERSION = 4
 const NO_TIME = 255
 const u16 = (n: number) => Math.max(0, Math.min(65535, Math.round(n)))
 /** Cuánto pasó desde `at` hasta `clock`, en ms (0-254); 255 si fue hace más o nunca */

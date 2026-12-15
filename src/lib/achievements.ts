@@ -62,6 +62,8 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'evo-gemelos', group: 'evoluciones', name: 'Sombras gemelas', description: 'Conseguí los Kunais gemelos.', metric: 'evolutions', goal: 1, item: 'gemelos' },
   { id: 'evo-vampirica', group: 'evoluciones', name: 'Sed de sangre', description: 'Conseguí la Espada vampírica.', metric: 'evolutions', goal: 1, item: 'vampirica' },
   { id: 'evo-tormenta', group: 'evoluciones', name: 'Ojo de la tormenta', description: 'Conseguí la Tormenta magnética.', metric: 'evolutions', goal: 1, item: 'tormenta' },
+  { id: 'evo-verdugo', group: 'evoluciones', name: 'Cabeza rodante', description: 'Conseguí el Hacha del verdugo.', metric: 'evolutions', goal: 1, item: 'verdugo' },
+  { id: 'evo-rey', group: 'evoluciones', name: 'Larga vida al rey', description: 'Conseguí la Alabarda del rey.', metric: 'evolutions', goal: 1, item: 'rey' },
   { id: 'evo-todas', group: 'evoluciones', name: 'Alquimista', description: 'Conseguí todas las evoluciones.', metric: 'evolutions', goal: Object.keys(EVOLUTIONS).length },
   { id: 'evo-dos', group: 'evoluciones', name: 'Doble evolución', description: 'Tené 2 evoluciones a la vez.', metric: 'bestEvolutions', goal: 2 },
   { id: 'robo-partida', group: 'vida', name: 'Sanguijuela', description: 'Robá 1.000 de vida en una partida.', metric: 'bestStolen', goal: 1000 },

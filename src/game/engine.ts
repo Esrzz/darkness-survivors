@@ -5,7 +5,7 @@ import { growthAt, statsOf } from './characters'
 import { MAP_RULES, type MapId } from './maps'
 import type { SoundId } from '../lib/audio'
 import { sound } from './sound'
-import { ANTORCHA, antorchaStats, espinasStats, fireHits, type Fire, type Torch, createWeapon, KNOCKBACK, ARCO, arcoStats, KUNAI, kunaiStats, LEVEL_FLASH_TIME, RAYO_DELAY, RAYO_TIME, rayoStats, sigilHits, SIGILO, sigiloStats, SLASH, slashStats, swingHits, ALABARDA, alabardaStats, echoHits, type Echo, eraseDelay, ERASER_RELOJ_PER_LEVEL, LUNA, pentagramaStats, SWING_DELAY, ECLIPSE_BURN, isOrbital, COMPUESTO, compuestoStats, gemelosStats, VAMPIRICA, TORMENTA, STORM_FIRST, STORM_SECOND, STORM_TIME, ORBIT_HIT_EVERY, ORBIT_OFFSET_Y, ORBITALS, orbHits, orbitalStats, orbPosition, orbScale, type OrbitalId, type Kunai, type LevelFlash, type Sigil, type Strike, type Weapon, type WeaponId } from './weapons'
+import { ANTORCHA, antorchaStats, espinasStats, fireHits, type Fire, type Torch, createWeapon, KNOCKBACK, ARCO, arcoStats, KUNAI, kunaiStats, LEVEL_FLASH_TIME, RAYO_DELAY, RAYO_TIME, rayoStats, sigilHits, SIGILO, sigiloStats, SLASH, slashStats, swingHits, ALABARDA, alabardaStats, HACHA, hachaStats, VERDUGO, verdugoStats, REY, reyStats, REY_ECHO, reyEchoPoints, type Axe, echoHits, type Echo, eraseDelay, ERASER_RELOJ_PER_LEVEL, LUNA, pentagramaStats, SWING_DELAY, ECLIPSE_BURN, isOrbital, COMPUESTO, compuestoStats, gemelosStats, VAMPIRICA, TORMENTA, STORM_FIRST, STORM_SECOND, STORM_TIME, ORBIT_HIT_EVERY, ORBIT_OFFSET_Y, ORBITALS, orbHits, orbitalStats, orbPosition, orbScale, type OrbitalId, type Kunai, type LevelFlash, type Sigil, type Strike, type Weapon, type WeaponId } from './weapons'
 
 /** Velocidad base del jugador (la pasiva Botas la multiplica) */
 export const PLAYER_SPEED = 230
@@ -279,6 +279,8 @@ export interface Player {
   kunais: Kunai[]
   /** Ecos de la alabarda en vuelo */
   echoes: Echo[]
+  /** Hachas en el aire */
+  axes: Axe[]
   strikes: Strike[]
   torches: Torch[]
   fires: Fire[]
@@ -413,6 +415,7 @@ function createPlayer(seed: PlayerSeed, x: number, y: number, width: number, hei
     projectiles: [],
     kunais: [],
     echoes: [],
+    axes: [],
     strikes: [],
     torches: [],
     fires: [],
@@ -718,7 +721,8 @@ function fire(game: Game, p: Player, weapon: Weapon, bonus: Bonus): boolean {
   if (weapon.id === 'kunai' || weapon.id === 'gemelos') return fireKunai(game, p, weapon, bonus)
   if (weapon.id === 'sigilo') return castSigil(game, p, weapon, bonus)
   if (weapon.id === 'antorcha') return throwTorch(game, p, weapon, bonus)
-  if (weapon.id === 'alabarda') return swingHalberd(game, p, weapon, bonus)
+  if (weapon.id === 'alabarda' || weapon.id === 'rey') return swingHalberd(game, p, weapon, bonus)
+  if (weapon.id === 'hacha' || weapon.id === 'verdugo') return throwAxes(game, p, weapon, bonus)
   if (isOrbital(weapon.id)) return launchOrbit(game, p, weapon, weapon.id, bonus)
   if (weapon.id === 'pentagrama' || weapon.id === 'luna') {
     // Solo los afecta la espera entre ataques (ver `eraserWait`); el borrado se hace al llegar la animación a su cuadro más brillante
@@ -747,20 +751,87 @@ const halberdAim = (p: Player): number => Math.atan2(p.dirY, p.dirX)
  */
 function swingHalberd(game: Game, p: Player, weapon: Weapon, bonus: Bonus): boolean {
   const angle = halberdAim(p)
-  const stats = alabardaStats(weapon.level)
+  const rey = weapon.id === 'rey'
+  const stats = rey ? reyStats() : alabardaStats(weapon.level)
   weapon.cooldown += stats.interval * bonus.cooldown
   weapon.firedAt = game.clock
   weapon.swings.push({
     at: game.clock + ALABARDA.windup,
     facing: Math.cos(angle) < 0 ? -1 : 1,
     angle,
+    spread: rey ? REY.spread : undefined,
     damage: stats.damage * bonus.damage,
     size: bonus.size,
     // La velocidad de proyectil hace que el eco vaya más rápido y más lejos
-    echo: { count: 1 + bonus.extra, speed: ALABARDA.echoSpeed * bonus.shot, range: stats.range * bonus.shot },
+    echo: { count: 1 + bonus.extra, speed: ALABARDA.echoSpeed * bonus.shot, range: stats.range * bonus.shot, bounce: rey },
     done: false,
   })
   return true
+}
+
+/**
+ * Hacha: salen hacia arriba (una sola, hacia adelante; con más, abiertas en abanico de atrás hacia adelante) y caen.
+ * Hacha del verdugo: salen en círculo, en todas las direcciones, y se tuercen en espiral.
+ */
+function throwAxes(game: Game, p: Player, weapon: Weapon, bonus: Bonus): boolean {
+  const verdugo = weapon.id === 'verdugo'
+  const stats = verdugo ? { ...verdugoStats(), pierce: -1 } : hachaStats(weapon.level)
+  weapon.cooldown += stats.interval * bonus.cooldown
+  weapon.firedAt = game.clock
+  const y = p.y + SLASH.originY - 10
+  if (verdugo) {
+    const count = stats.count + 2 * bonus.extra
+    const turn = game.rng() * Math.PI * 2
+    for (let i = 0; i < count; i++) {
+      const a = turn + (i * Math.PI * 2) / count
+      const speed = VERDUGO.speed * bonus.shot
+      p.axes.push({ weapon: 'verdugo', x: p.x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, gravity: 0, curl: VERDUGO.curl * bonus.shot, angle: a, spin: VERDUGO.spin, damage: stats.damage * bonus.damage, radius: VERDUGO.radius * bonus.size, left: -1, age: 0, hit: [] })
+    }
+  } else {
+    const count = stats.count + bonus.extra
+    // La Pluma acelera todo el vuelo: el mismo arco, recorrido antes
+    const shot = bonus.shot
+    for (let i = 0; i < count; i++) {
+      const t = count === 1 ? 0.35 + game.rng() * 0.65 : -0.45 + (1.45 * i) / (count - 1)
+      const vx = p.facing * HACHA.side * t * shot
+      const vy = -HACHA.up * (0.92 + game.rng() * 0.16) * shot
+      p.axes.push({ weapon: 'hacha', x: p.x, y, vx, vy, gravity: HACHA.gravity * shot * shot, curl: 0, angle: 0, spin: HACHA.spin * (vx >= 0 ? 1 : -1), damage: stats.damage * bonus.damage, radius: HACHA.radius * bonus.size, left: stats.pierce + p.mods.pierce, age: 0, hit: [] })
+    }
+  }
+  sound(p, 'espada')
+  return true
+}
+
+/** Mueve las hachas: cada una pega una vez a cada enemigo que toca; se van al gastar sus golpes o al salir de la pantalla. */
+function updateAxes(game: Game, p: Player, dt: number): void {
+  let kept = 0
+  for (const axe of p.axes) {
+    axe.age += dt
+    if (axe.curl) {
+      const c = Math.cos(axe.curl * dt)
+      const s = Math.sin(axe.curl * dt)
+      const vx = axe.vx * c - axe.vy * s
+      axe.vy = axe.vx * s + axe.vy * c
+      axe.vx = vx
+    }
+    axe.vy += axe.gravity * dt
+    axe.x += axe.vx * dt
+    axe.y += axe.vy * dt
+    axe.angle += axe.spin * dt
+    for (const enemy of game.enemies) {
+      if (axe.left === 0) break
+      if (enemy.hp <= 0 || axe.hit.includes(enemy) || !orbHits(axe.x, axe.y, axe.radius, enemy.x, enemy.y, ENEMY_RADIUS)) continue
+      axe.hit.push(enemy)
+      if (axe.left > 0) axe.left--
+      hurt(game, p, enemy, axe.damage, axe.weapon === 'verdugo' ? enemy.x - p.x : axe.vx, axe.weapon === 'verdugo' ? enemy.y - p.y : Math.abs(axe.vy) + 1, KNOCKBACK[axe.weapon], axe.weapon)
+    }
+    // Se va al gastar sus golpes, o al salir de la pantalla (el hacha, cayendo por abajo)
+    const v = p.view
+    const gone = axe.weapon === 'hacha' ? axe.vy > 0 && axe.y > v.y + v.height + 60 : outOfView(p, axe.x, axe.y)
+    if (axe.left !== 0 && !gone && axe.age < 6) p.axes[kept++] = axe
+  }
+  p.axes.length = kept
+  reap(game, p)
 }
 
 /** Margen con que un orbe junta lo que toca, además de su radio */
@@ -860,7 +931,7 @@ function updateDots(game: Game): void {
 /** Da los golpes de espada y alabarda que ya les toca, suelta los ecos de la alabarda y descarta los que terminaron de dibujarse. */
 function updateSwings(game: Game, p: Player): void {
   for (const weapon of p.weapons) {
-    if (weapon.id !== 'tajo' && weapon.id !== 'alabarda' && weapon.id !== 'vampirica') continue
+    if (weapon.id !== 'tajo' && weapon.id !== 'alabarda' && weapon.id !== 'rey' && weapon.id !== 'vampirica') continue
     const id = weapon.id
     for (const swing of weapon.swings) {
       // Alabarda esperando el golpe: sigue la mirada del jugador
@@ -891,11 +962,15 @@ function updateSwings(game: Game, p: Player): void {
         for (let i = 0; i < count; i++) {
           const angle = base + (i - (count - 1) / 2) * ALABARDA.echoSpread
           const start = ALABARDA.echoStart * swing.size
-          p.echoes.push({ x: p.x + Math.cos(angle) * start, y: p.y + ALABARDA.originY + Math.sin(angle) * start, angle, speed, damage: swing.damage, size: swing.size, left: range, range, hit: [], pierce: p.mods.pierce })
+          const sx = p.x + Math.cos(angle) * start
+          const sy = p.y + ALABARDA.originY + Math.sin(angle) * start
+          // El eco del rey rebota contra los bordes de la pantalla de cuando salió
+          const rey = swing.echo.bounce ? { sx, sy, bx: p.view.x, by: p.view.y, bw: p.view.width, bh: p.view.height } : undefined
+          p.echoes.push({ rey, x: sx, y: sy, angle, speed, damage: swing.damage, size: swing.size, left: range, range, hit: [], pierce: p.mods.pierce })
         }
       }
     }
-    const time = id === 'alabarda' ? ALABARDA.time : SLASH.time
+    const time = id === 'alabarda' || id === 'rey' ? ALABARDA.time : SLASH.time
     weapon.swings = weapon.swings.filter((swing) => !swing.done || game.clock - swing.at < time)
   }
 }
@@ -938,6 +1013,10 @@ function updateErasers(game: Game, p: Player): void {
   }
 }
 
+/** Último golpe de cada eco del rey a cada enemigo (no viaja en red) */
+const reyHitAt = new WeakMap<Echo, WeakMap<Enemy, number>>()
+const REY_HIT_EVERY = 0.5
+
 /** Mueve los ecos de la alabarda: pegan una vez a cada enemigo que cruzan y se apagan al llegar a su alcance. */
 function updateEchoes(game: Game, p: Player, dt: number): void {
   let kept = 0
@@ -946,6 +1025,27 @@ function updateEchoes(game: Game, p: Player, dt: number): void {
     echo.x += Math.cos(echo.angle) * move
     echo.y += Math.sin(echo.angle) * move
     echo.left -= move
+    if (echo.rey) {
+      // Alabarda del rey: cada parte de la media onda rebota sola contra el borde; pega a lo que toca cualquier parte, y al
+      // mismo enemigo como mucho cada `REY_HIT_EVERY`
+      const points = reyEchoPoints(echo)
+      echo.x = points[(points.length - 1) >> 1].x
+      echo.y = points[(points.length - 1) >> 1].y
+      let hits = reyHitAt.get(echo)
+      if (!hits) reyHitAt.set(echo, (hits = new WeakMap()))
+      const reach = ALABARDA.echoDepth * echo.size + ENEMY_RADIUS + (Math.PI * REY_ECHO.radius * echo.size) / (REY_ECHO.points - 1) / 2
+      for (const enemy of game.enemies) {
+        if (enemy.hp <= 0) continue
+        const last = hits.get(enemy)
+        if (last !== undefined && game.clock - last < REY_HIT_EVERY) continue
+        const point = points.find((q) => (q.x - enemy.x) ** 2 + (q.y - enemy.y) ** 2 <= reach * reach)
+        if (!point) continue
+        hits.set(enemy, game.clock)
+        hurt(game, p, enemy, echo.damage, enemy.x - p.x, enemy.y - p.y, KNOCKBACK.rey, 'rey')
+      }
+      if (echo.left > 0) p.echoes[kept++] = echo
+      continue
+    }
     for (const enemy of game.enemies) {
       if (echo.damage <= 1e-9) break
       if (enemy.hp <= 0 || echo.hit.includes(enemy) || !echoHits(echo, enemy.x - echo.x, enemy.y - echo.y, ENEMY_RADIUS)) continue
@@ -1589,6 +1689,7 @@ export function step(game: Game, dt: number): void {
     const growth = growthAt(p.character, p.level)
     bonus.shot *= 1 + growth.shot
     bonus.size *= 1 + growth.area
+    bonus.knock *= 1 + growth.knock
     p.crit = growth.crit + bonus.crit
     p.mods = bonus
     bonuses.set(p, bonus)
@@ -1690,6 +1791,7 @@ export function step(game: Game, dt: number): void {
     launchKunais(game, p)
     updateKunais(game, p, dt)
     updateEchoes(game, p, dt)
+    updateAxes(game, p, dt)
     updateErasers(game, p)
     moveProjectiles(game, p, dt)
     updateStrikes(game, p, dt)

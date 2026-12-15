@@ -2,7 +2,7 @@
 // Para agregar otra arma o pasiva: su entrada en WEAPONS / PASSIVES y el efecto donde se usa.
 import type { Game, Player } from './engine'
 import { sound } from './sound'
-import { createWeapon, ESPINAS, espinasStats, orbitalStats, alabardaStats, antorchaStats, pentagramaStats, arcoStats, kunaiStats, rayoStats, sigiloStats, slashStats, type WeaponId } from './weapons'
+import { createWeapon, ESPINAS, espinasStats, orbitalStats, alabardaStats, hachaStats, antorchaStats, pentagramaStats, arcoStats, kunaiStats, rayoStats, sigiloStats, slashStats, type WeaponId } from './weapons'
 
 export type PassiveId =
   | 'reloj' | 'guantelete' | 'botas' | 'iman' | 'corazon' | 'lente' | 'pluma' | 'biblia' | 'sabiduria'
@@ -38,6 +38,9 @@ export const WEAPONS: Record<WeaponId, { name: string; maxLevel: number; icon: s
   gemelos: { name: 'Kunais gemelos', maxLevel: 1, icon: '/game/icons/gemelos.png' },
   vampirica: { name: 'Espada vampírica', maxLevel: 1, icon: '/game/icons/vampirica.png' },
   tormenta: { name: 'Tormenta magnética', maxLevel: 1, icon: '/game/icons/tormenta.png' },
+  hacha: { name: 'Hacha', maxLevel: 8, icon: '/game/icons/hacha.png' },
+  verdugo: { name: 'Hacha del verdugo', maxLevel: 1, icon: '/game/icons/verdugo.png' },
+  rey: { name: 'Alabarda del rey', maxLevel: 1, icon: '/game/icons/rey.png' },
 }
 
 /**
@@ -51,6 +54,8 @@ export const EVOLUTIONS: Partial<Record<WeaponId, { from: WeaponId[]; passive: P
   gemelos: { from: ['kunai'], passive: 'lente' },
   vampirica: { from: ['tajo'], passive: 'colmillo' },
   tormenta: { from: ['rayo'], passive: 'iman' },
+  verdugo: { from: ['hacha'], passive: 'ejecutor' },
+  rey: { from: ['alabarda'], passive: 'biblia' },
 }
 
 /** ¿El arma ya se gastó en una evolución que el jugador tiene? (entonces no se vuelve a ofrecer) */
@@ -85,9 +90,9 @@ export const PASSIVES: Record<PassiveId, { name: string; maxLevel: number; icon:
 /** Armas a las que les cambia algo cada pasiva (las que no figuran, como Botas o Imán, son del personaje). Ver `bonus` en engine.ts. */
 const ORBITING: WeaponId[] = ['sol', 'lunar', 'eclipse']
 /** Evoluciones que golpean (las afectan las mismas pasivas que a su arma) */
-const EVOLVED: WeaponId[] = ['compuesto', 'gemelos', 'vampirica', 'tormenta']
-const HITTING: WeaponId[] = ['tajo', 'arco', 'rayo', 'kunai', 'sigilo', 'antorcha', 'alabarda', 'espinas', ...ORBITING, ...EVOLVED]
-const FIRING: WeaponId[] = ['tajo', 'arco', 'rayo', 'kunai', 'sigilo', 'antorcha', 'alabarda', 'pentagrama', 'luna', ...ORBITING, ...EVOLVED]
+const EVOLVED: WeaponId[] = ['compuesto', 'gemelos', 'vampirica', 'tormenta', 'verdugo', 'rey']
+const HITTING: WeaponId[] = ['tajo', 'arco', 'rayo', 'kunai', 'sigilo', 'antorcha', 'alabarda', 'hacha', 'espinas', ...ORBITING, ...EVOLVED]
+const FIRING: WeaponId[] = ['tajo', 'arco', 'rayo', 'kunai', 'sigilo', 'antorcha', 'alabarda', 'hacha', 'pentagrama', 'luna', ...ORBITING, ...EVOLVED]
 export const PASSIVE_WEAPONS: Partial<Record<PassiveId, WeaponId[]>> = {
   reloj: FIRING,
   guantelete: HITTING,
@@ -97,11 +102,11 @@ export const PASSIVE_WEAPONS: Partial<Record<PassiveId, WeaponId[]>> = {
   ejecutor: HITTING,
   colmillo: HITTING,
   mancuernas: HITTING,
-  lente: ['tajo', 'arco', 'rayo', 'kunai', 'antorcha', 'alabarda', ...ORBITING, ...EVOLVED],
-  pluma: ['arco', 'kunai', 'antorcha', 'alabarda', ...ORBITING, 'compuesto', 'gemelos'],
-  biblia: ['tajo', 'rayo', 'sigilo', 'antorcha', 'alabarda', ...ORBITING, 'vampirica', 'tormenta'],
+  lente: ['tajo', 'arco', 'rayo', 'kunai', 'antorcha', 'alabarda', 'hacha', ...ORBITING, ...EVOLVED],
+  pluma: ['arco', 'kunai', 'antorcha', 'alabarda', 'hacha', ...ORBITING, 'compuesto', 'gemelos', 'verdugo', 'rey'],
+  biblia: ['tajo', 'rayo', 'sigilo', 'antorcha', 'alabarda', 'hacha', ...ORBITING, 'vampirica', 'tormenta', 'verdugo', 'rey'],
   iman: ['eclipse', 'tormenta'],
-  obsidiana: ['arco', 'kunai', 'alabarda', 'compuesto', 'gemelos'],
+  obsidiana: ['arco', 'kunai', 'alabarda', 'hacha', 'compuesto', 'gemelos'],
 }
 
 /** De lo que ya tiene el jugador, lo que se relaciona con la opción: para una pasiva, las armas que mejora; para un arma, las pasivas que la mejoran. */
@@ -208,6 +213,9 @@ const INTRO: Record<WeaponId | PassiveId, string> = {
   gemelos: 'Evolución del Kunai: pegan el doble, salen más y, al volver, cada uno se parte en dos que buscan enemigos nuevos.',
   vampirica: 'Evolución de la Espada de combate: deja un halo de sangre, te cura el doble con el Colmillo y hace sangrar a los que corta.',
   tormenta: 'Evolución del Rayo: cada rayo atrae hacia el centro a los enemigos de donde cae y, un segundo después, vuelve a caer en el mismo lugar. El Imán aumenta la fuerza con que los atrae.',
+  hacha: 'Arroja un hacha hacia arriba que cae girando y pega fuerte a cada enemigo que cruza.',
+  verdugo: 'Evolución del Hacha: arroja hachas en todas las direcciones que giran en espiral, atraviesan a todos y pegan el doble.',
+  rey: 'Evolución de la Alabarda: barre media vuelta, pega mucho más fuerte y empuja mucho. Sus ecos atraviesan a todos y rebotan contra el borde de la pantalla.',
   espinas: `Cuando un enemigo te golpea, recibe ${ESPINAS.damage} de daño y sale despedido.`,
   sabiduria: `Ganás un ${XP_PERCENT} % más de experiencia.`,
   armadura: `Recibís un ${pc(ARMOR_PER_LEVEL)} % menos de daño.`,
@@ -306,6 +314,17 @@ function upgradeText(id: WeaponId | PassiveId, level: number): string {
     if (faster > 0) parts.push(`Ataca un ${faster} % más seguido.`)
     if (after.damage > before.damage) parts.push(`Pega ${plural(after.damage - before.damage, 'punto', 'puntos')} más fuerte.`)
     if (after.range > before.range) parts.push('El eco llega más lejos.')
+    return parts.join(' ')
+  }
+  if (id === 'hacha') {
+    const before = hachaStats(level - 1)
+    const after = hachaStats(level)
+    const parts: string[] = []
+    const faster = fasterBy(before.interval, after.interval)
+    if (faster > 0) parts.push(`Ataca un ${faster} % más seguido.`)
+    if (after.damage > before.damage) parts.push(`Pega ${plural(after.damage - before.damage, 'punto', 'puntos')} más fuerte.`)
+    if (after.count > before.count) parts.push(`Sale ${plural(after.count - before.count, 'hacha', 'hachas')} más.`)
+    if (after.pierce > before.pierce) parts.push(`Atraviesa ${plural(after.pierce - before.pierce, 'enemigo', 'enemigos')} más.`)
     return parts.join(' ')
   }
   if (id === 'pentagrama') {

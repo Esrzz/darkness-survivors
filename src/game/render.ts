@@ -4,7 +4,7 @@ import { drawSigil } from './sigil'
 import { drawFires, drawTorches } from './torch'
 import { DEATH_TIME, ENEMY_HURT_TIME, maxHealth, PLAYER_HURT_TIME, type EnemyKind, type Game, type Player, ENEMY_SPEED, ENEMY_SPEED_PER_MINUTE } from './engine'
 import { FRAME_HEIGHT, FRAME_WIDTH, WALK_FRAMES } from './sprite'
-import { ALABARDA, isOrbital, LEVEL_FLASH_TIME, LUNA, ORBIT_OFFSET_Y, ORBITALS, orbPosition, orbScale, PENTAGRAMA, RAYO, SLASH, GEMELOS, stormFrame, type Echo, type OrbitalId, type Strike, type Swing, type WeaponId } from './weapons'
+import { ALABARDA, HACHA, VERDUGO, reyEchoPoints, type Axe, isOrbital, LEVEL_FLASH_TIME, LUNA, ORBIT_OFFSET_Y, ORBITALS, orbPosition, orbScale, PENTAGRAMA, RAYO, SLASH, GEMELOS, stormFrame, type Echo, type OrbitalId, type Strike, type Swing, type WeaponId } from './weapons'
 
 // Dibujo del juego en un <canvas>. Los sprites se preparan una sola vez (las gemas se pre-dibujan en un canvas
 // fuera de pantalla, los enemigos vienen de una hoja) y cada cuadro solo se copia con drawImage: es lo que permite
@@ -58,8 +58,12 @@ export interface Sprites {
   /** Hojas de los compañeros (en red), por id de jugador */
   others: Record<string, HTMLCanvasElement>
   sword: HTMLImageElement
-  /** La alabarda, horizontal, con la punta a la derecha y la hoja abajo */
+  /** La alabarda, horizontal, con la punta a la derecha y la hoja abajo (y la del rey, igual) */
   halberd: HTMLImageElement
+  halberdRey: HTMLImageElement
+  /** El hacha y la del verdugo (diagonales, giran en el aire) */
+  axe: HTMLImageElement
+  axeVerdugo: HTMLImageElement
   /** Hojas de la activación del Pentagrama y de la Profecía sangrienta (luz sobre negro) y sus íconos */
   pentagram: HTMLImageElement
   moon: HTMLImageElement
@@ -257,6 +261,9 @@ export function createSprites(dpr: number, map: MapId = 'pradera'): Sprites {
     swordVampirica: image('/game/sword-vampirica.png'),
     tormenta: image('/game/tormenta.webp'),
     tormentaIcon: image('/game/icons/tormenta.png'),
+    halberdRey: image('/game/alabarda-rey.png'),
+    axe: image('/game/hacha.png'),
+    axeVerdugo: image('/game/verdugo.png'),
   }
   return { ...evolved, dpr, zombie, ghost, raven, gem, arrow, kunai, rayo, rayoIcon, sigil, sigilIcon, thornsIcon, orbs, apple, magnet, coin, torch, fire, torchIcon, player: null, others: {}, sword, halberd, pentagram, moon, pentagramIcon, moonIcon, ground: createGround(MAPS[map], dpr), enemySheets: {}, playerHurt: new Map(), chest: makeChest(dpr) }
 }
@@ -415,8 +422,8 @@ const HALBERD_LENGTH = 168
  * Golpe pesado de la alabarda: en vez de la media luna fina del tajo, un abanico lleno que se va llenando detrás de la
  * hoja, de luz ámbar que se apaga hacia el centro, con un filo dorado en el borde de afuera. `head` es el ángulo de la hoja.
  */
-function drawCleave(ctx: CanvasRenderingContext2D, head: number, fade: number) {
-  const from = toRadians(ALABARDA.from)
+function drawCleave(ctx: CanvasRenderingContext2D, head: number, fade: number, spread?: number) {
+  const from = toRadians(spread !== undefined ? -spread : ALABARDA.from)
   if (head - from < 0.02 || fade <= 0) return
   const outer = ALABARDA.radius
   const inner = outer * 0.35
@@ -458,14 +465,16 @@ function drawHalberd(ctx: CanvasRenderingContext2D, x: number, y: number, swing:
     return
   }
   const t = since / ALABARDA.swingTime
-  const angle = toRadians(ALABARDA.from + (ALABARDA.to - ALABARDA.from) * ease(Math.min(1, t)))
+  const from = swing.spread !== undefined ? -swing.spread : ALABARDA.from
+  const to = swing.spread !== undefined ? swing.spread : ALABARDA.to
+  const angle = toRadians(from + (to - from) * ease(Math.min(1, t)))
   const linger = Math.max(0, (since - ALABARDA.swingTime) / (ALABARDA.time - ALABARDA.swingTime))
   const direction = swing.angle ?? 0
   ctx.save()
   ctx.translate(x, y + ALABARDA.originY)
   ctx.rotate(direction)
   ctx.scale(swing.size, Math.cos(direction) < 0 ? -swing.size : swing.size)
-  drawCleave(ctx, angle, 1 - linger)
+  drawCleave(ctx, angle, 1 - linger, swing.spread)
   if (image.complete && image.naturalWidth && t < 1.4) {
     const height = (HALBERD_LENGTH * image.naturalHeight) / image.naturalWidth
     ctx.globalAlpha = t < 1 ? 1 : Math.max(0, 1 - (t - 1) / 0.4)
@@ -490,7 +499,7 @@ function drawHalberdWindup(ctx: CanvasRenderingContext2D, x: number, y: number, 
   ctx.rotate(direction)
   ctx.scale(swing.size, Math.cos(direction) < 0 ? -swing.size : swing.size)
   // Se echa hacia atrás de a poco (unos grados más allá del comienzo del barrido)
-  ctx.rotate(toRadians(ALABARDA.from - 12 * ease(k)))
+  ctx.rotate(toRadians((swing.spread !== undefined ? -swing.spread : ALABARDA.from) - 12 * ease(k)))
   ctx.globalAlpha = Math.min(1, age / 0.2)
   ctx.imageSmoothingQuality = 'high'
   // Brillo que crece en la hoja
@@ -508,19 +517,83 @@ function drawHalberdWindup(ctx: CanvasRenderingContext2D, x: number, y: number, 
   ctx.restore()
 }
 
+/** Colores del eco (ancho, color y opacidad de cada trazo): ámbar el de la Alabarda, dorado y más intenso el del rey */
+const ECHO_COLORS = [[16, '255, 140, 50', 0.22], [7, '255, 200, 110', 0.7], [2.5, '255, 250, 225', 0.9]] as const
+const REY_ECHO_COLORS = [[20, '255, 190, 60', 0.3], [9, '255, 225, 120', 0.8], [3, '255, 255, 235', 1]] as const
+
+/** Lado del hacha en pantalla (la del verdugo es más grande); el área la agranda */
+const AXE_SIZE = { hacha: 66, verdugo: 78 }
+
+/** Hachas en el aire, girando */
+function drawAxes(ctx: CanvasRenderingContext2D, axes: Axe[], sprites: Sprites) {
+  for (const axe of axes) {
+    const image = axe.weapon === 'verdugo' ? sprites.axeVerdugo : sprites.axe
+    if (!image.complete || !image.naturalWidth) continue
+    const base = axe.weapon === 'verdugo' ? VERDUGO.radius : HACHA.radius
+    const size = AXE_SIZE[axe.weapon] * (axe.radius / base)
+    ctx.save()
+    ctx.translate(axe.x, axe.y)
+    ctx.rotate(axe.angle)
+    if (axe.weapon === 'verdugo') {
+      ctx.shadowColor = 'rgba(255, 90, 40, 0.9)'
+      ctx.shadowBlur = 14
+    }
+    ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(image, -size / 2, -size / 2, size, size)
+    ctx.restore()
+  }
+}
+
 /**
  * Eco de la alabarda: una onda de choque ámbar (un arco de anillo, abierto hacia el jugador) con una réplica más tenue
  * detrás; se enciende al salir y se apaga al final de su recorrido.
  */
+/**
+ * Eco de la Alabarda del rey: media onda dorada de 180°, ya doblada contra los bordes donde rebota (ver `reyEchoPoints`),
+ * con una réplica tenue detrás; las partes que acaban de rebotar brillan más mientras tiemblan.
+ */
+function drawReyEcho(ctx: CanvasRenderingContext2D, echo: Echo, alpha: number) {
+  ctx.save()
+  ctx.globalCompositeOperation = 'lighter'
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+  for (const [back, strength] of [[18 * echo.size, 0.4], [0, 1]]) {
+    const points = reyEchoPoints(echo, back)
+    if (points.length < 2) continue
+    for (const [width, color, a] of REY_ECHO_COLORS) {
+      ctx.strokeStyle = `rgba(${color}, ${a * alpha * strength})`
+      ctx.lineWidth = width * echo.size
+      ctx.beginPath()
+      ctx.moveTo(points[0].x, points[0].y)
+      for (let i = 1; i < points.length; i++) ctx.lineTo(points[i].x, points[i].y)
+      ctx.stroke()
+    }
+    // Chispas donde la onda rebota
+    for (const q of points) {
+      if (q.shake <= 0) continue
+      ctx.fillStyle = `rgba(255, 240, 180, ${0.6 * q.shake * alpha * strength})`
+      ctx.beginPath()
+      ctx.arc(q.x, q.y, (4 + 6 * q.shake) * echo.size, 0, Math.PI * 2)
+      ctx.fill()
+    }
+  }
+  ctx.restore()
+}
+
 function drawEcho(ctx: CanvasRenderingContext2D, echo: Echo) {
   const travelled = echo.range - echo.left
   const alpha = Math.min(1, travelled / 30) * Math.min(1, echo.left / (echo.range * 0.4))
   if (alpha <= 0) return
+  if (echo.rey) {
+    drawReyEcho(ctx, echo, alpha)
+    return
+  }
   const w = ALABARDA.echoWidth * echo.size
   const bend = w * 1.6
   const span = Math.asin(w / bend)
   const ring = (back: number, strength: number) => {
-    for (const [width, color, a] of [[16, '255, 140, 50', 0.22], [7, '255, 200, 110', 0.7], [2.5, '255, 250, 225', 0.9]] as const) {
+    const colors = ECHO_COLORS
+    for (const [width, color, a] of colors) {
       ctx.strokeStyle = `rgba(${color}, ${a * alpha * strength})`
       ctx.lineWidth = width * echo.size
       ctx.beginPath()
@@ -636,11 +709,11 @@ function drawLevelFlash(ctx: CanvasRenderingContext2D, x: number, y: number, wea
 
   // Arma que sube: aparece rápido, se queda y se apaga al final
   // El rayo y el sigilo no tienen un arma que dibujar: sube su ícono
-  const icon = weapon === 'rayo' ? sprites.rayoIcon : weapon === 'sigilo' ? sprites.sigilIcon : weapon === 'antorcha' ? sprites.torchIcon : weapon === 'pentagrama' ? sprites.pentagramIcon : weapon === 'luna' ? sprites.moonIcon : weapon === 'espinas' ? sprites.thornsIcon : isOrbital(weapon) ? sprites.orbs[weapon] : null
-  const drawn: Partial<Record<WeaponId, HTMLImageElement>> = { arco: sprites.arrow, kunai: sprites.kunai, alabarda: sprites.halberd, compuesto: sprites.arrowCompuesto, gemelos: sprites.kunaiGemelos, vampirica: sprites.swordVampirica, tormenta: sprites.tormentaIcon }
+  const icon = weapon === 'hacha' ? sprites.axe : weapon === 'verdugo' ? sprites.axeVerdugo : weapon === 'rayo' ? sprites.rayoIcon : weapon === 'sigilo' ? sprites.sigilIcon : weapon === 'antorcha' ? sprites.torchIcon : weapon === 'pentagrama' ? sprites.pentagramIcon : weapon === 'luna' ? sprites.moonIcon : weapon === 'espinas' ? sprites.thornsIcon : isOrbital(weapon) ? sprites.orbs[weapon] : null
+  const drawn: Partial<Record<WeaponId, HTMLImageElement>> = { arco: sprites.arrow, kunai: sprites.kunai, alabarda: sprites.halberd, rey: sprites.halberdRey, compuesto: sprites.arrowCompuesto, gemelos: sprites.kunaiGemelos, vampirica: sprites.swordVampirica, tormenta: sprites.tormentaIcon }
   const image = icon ?? drawn[weapon] ?? sprites.sword
   if (image.complete && image.naturalWidth) {
-    const length = weapon === 'arco' || weapon === 'compuesto' ? 62 : weapon === 'kunai' || weapon === 'gemelos' || weapon === 'tormenta' || icon ? 44 : weapon === 'alabarda' ? 70 : 56
+    const length = weapon === 'arco' || weapon === 'compuesto' ? 62 : weapon === 'kunai' || weapon === 'gemelos' || weapon === 'tormenta' || icon ? 44 : weapon === 'alabarda' || weapon === 'rey' ? 70 : 56
     const height = (length * image.naturalHeight) / image.naturalWidth
     const alpha = Math.min(1, t / 0.15) * Math.min(1, (1 - t) / 0.35)
     // Arranca justo arriba de la barra de vida (la cabeza está a PLAYER_HEIGHT - PLAYER_FEET sobre el centro) y sube
@@ -863,8 +936,10 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
       if (weapon.id === 'tajo') for (const swing of weapon.swings) drawSlash(ctx, q.x, q.y, swing.facing, game.clock - swing.at, sprites.sword, swing.size ?? 1)
       if (weapon.id === 'vampirica') for (const swing of weapon.swings) drawSlash(ctx, q.x, q.y, swing.facing, game.clock - swing.at, sprites.swordVampirica, swing.size ?? 1, true)
       if (weapon.id === 'alabarda') for (const swing of weapon.swings) drawHalberd(ctx, q.x, q.y, swing, game.clock - swing.at, sprites.halberd)
+      if (weapon.id === 'rey') for (const swing of weapon.swings) drawHalberd(ctx, q.x, q.y, swing, game.clock - swing.at, sprites.halberdRey)
     }
     for (const echo of q.echoes) drawEcho(ctx, echo)
+    drawAxes(ctx, q.axes, sprites)
     for (const weapon of q.weapons) {
       if (weapon.id === 'pentagrama') drawEraser(ctx, game, q, false, game.clock - weapon.firedAt, sprites.pentagram)
       if (weapon.id === 'luna') drawEraser(ctx, game, q, true, game.clock - weapon.firedAt, sprites.moon)

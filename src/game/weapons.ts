@@ -1,7 +1,7 @@
 // Armas del jugador. Cada una ataca sola cuando se cumple su tiempo de recarga; para agregar otra: su id acá, sus
 // datos, su golpe en `fire` y su dibujo en render.ts.
 
-export type WeaponId = 'tajo' | 'arco' | 'rayo' | 'kunai' | 'sigilo' | 'antorcha' | 'alabarda' | 'pentagrama' | 'luna' | 'espinas' | 'sol' | 'lunar' | 'eclipse' | 'compuesto' | 'gemelos' | 'vampirica' | 'tormenta'
+export type WeaponId = 'tajo' | 'arco' | 'rayo' | 'kunai' | 'sigilo' | 'antorcha' | 'alabarda' | 'pentagrama' | 'luna' | 'espinas' | 'sol' | 'lunar' | 'eclipse' | 'compuesto' | 'gemelos' | 'vampirica' | 'tormenta' | 'hacha' | 'verdugo' | 'rey'
 
 export interface Weapon {
   id: WeaponId
@@ -94,8 +94,10 @@ export interface Swing {
   size: number
   /** Alabarda: hacia dónde golpea (radianes; el tajo solo va a la izquierda o a la derecha, según `facing`) */
   angle?: number
-  /** Alabarda: los ecos que salen al terminar el barrido */
-  echo?: { count: number; speed: number; range: number }
+  /** Alabarda del rey: grados a cada lado de hacia donde mira (la Alabarda usa los de `ALABARDA`) */
+  spread?: number
+  /** Alabarda: los ecos que salen al terminar el barrido (`bounce`: los de la Alabarda del rey) */
+  echo?: { count: number; speed: number; range: number; bounce?: boolean }
   /** Alabarda: los ecos ya salieron */
   echoed?: boolean
   /** Ya dañó a los enemigos (sigue dibujándose hasta terminar el barrido) */
@@ -493,8 +495,25 @@ export function alabardaStats(level: number): { interval: number; damage: number
   }
 }
 
+/**
+ * Alabarda del rey (evolución de la Alabarda, con la Biblia): sigue siendo una sola alabarda, pero barre 180°, pega el cuádruple
+ * que la Alabarda al máximo y empuja mucho. Sus ecos atraviesan a todos sin gastar su daño y rebotan contra el borde de la
+ * pantalla hasta terminar su recorrido (después de cada rebote pueden volver a pegarle al mismo enemigo).
+ */
+export const REY = { damage: 4, spread: 90, range: 1100 }
+
+export function reyStats(): { interval: number; damage: number; range: number } {
+  const base = alabardaStats(8)
+  return { interval: base.interval, damage: base.damage * REY.damage, range: REY.range }
+}
+
 /** Un eco de la alabarda en vuelo */
 export interface Echo {
+  /**
+   * Alabarda del rey: rebota contra el borde de la pantalla y no gasta su daño. `sx`/`sy`: de dónde salió el centro de la
+   * onda; `bx`..`bh`: la pantalla al salir, contra cuyos bordes rebota (ver `reyEchoPoints`).
+   */
+  rey?: { sx: number; sy: number; bx: number; by: number; bw: number; bh: number }
   x: number
   y: number
   angle: number
@@ -508,6 +527,123 @@ export interface Echo {
   hit: object[]
   /** Enemigos que todavía atraviesa sin gastar daño (Punta de obsidiana); después, cada golpe gasta lo que le saca */
   pierce: number
+}
+
+/**
+ * Hacha: se arroja hacia arriba, hacia adelante o un poco hacia atrás, y cae girando hasta salir de la pantalla. Pega
+ * fuerte a cada enemigo que cruza, hasta `pierce` enemigos. Con el Lente salen más, abiertas en abanico. La Pluma la hace
+ * más rápida (el mismo arco, recorrido antes), la Biblia la agranda y la Punta de obsidiana suma enemigos que atraviesa.
+ */
+export const HACHA = {
+  interval: 2.4,
+  minInterval: 1.4,
+  damage: 5,
+  /** Velocidad al salir hacia arriba y lo más que se abre a los costados (px/s), y la gravedad que la hace caer (px/s²) */
+  up: 760,
+  side: 230,
+  gravity: 1500,
+  /** Radio de golpe (lo agranda el área) */
+  radius: 24,
+  pierce: 3,
+  /** Vueltas en el aire (radianes por segundo) */
+  spin: 11,
+}
+
+/** Lo que mejora el hacha por nivel: ataca más seguido, pega 1 más por nivel, atraviesa 1 enemigo más cada 2 y sale un hacha más en los niveles 4 y 7. */
+export function hachaStats(level: number): { interval: number; damage: number; count: number; pierce: number } {
+  const n = Math.max(0, level - 1)
+  return {
+    interval: Math.max(HACHA.minInterval, HACHA.interval * 0.95 ** n),
+    damage: HACHA.damage + n,
+    count: 1 + Math.floor(n / 3),
+    pierce: HACHA.pierce + Math.floor(n / 2),
+  }
+}
+
+/**
+ * Hacha del verdugo (evolución del Hacha, con el Ejecutor): arroja hachas en todas las direcciones a la vez, que salen
+ * girando en espiral y atraviesan a todos los enemigos hasta salir de la pantalla. Cada una pega el doble que el Hacha al
+ * máximo. El Lente suma dos hachas por nivel.
+ */
+export const VERDUGO = { interval: 2.2, damage: 2, count: 8, speed: 420, curl: 0.9, radius: 30, spin: 13 }
+
+export function verdugoStats(): { interval: number; damage: number; count: number } {
+  return { interval: VERDUGO.interval, damage: hachaStats(8).damage * VERDUGO.damage, count: VERDUGO.count }
+}
+
+/** Un hacha en el aire */
+export interface Axe {
+  weapon: 'hacha' | 'verdugo'
+  x: number
+  y: number
+  vx: number
+  vy: number
+  /** Hacha: gravedad (px/s²). Hacha del verdugo: cuánto se tuerce su rumbo (radianes por segundo) */
+  gravity: number
+  curl: number
+  /** Ángulo del dibujo y cuánto gira por segundo */
+  angle: number
+  spin: number
+  damage: number
+  radius: number
+  /** Enemigos que todavía puede golpear (-1: todos) */
+  left: number
+  /** Segundos en el aire */
+  age: number
+  hit: object[]
+}
+
+/**
+ * Eco de la Alabarda del rey: media onda de 180° (abierta hacia atrás) de `radius` px (por el área). Cada parte de la onda
+ * avanza derecho y rebota sola al llegar al borde, así la onda se dobla contra la pared en vez de rebotar entera; justo
+ * después de rebotar, esa parte tiembla `shake` segundos.
+ */
+export const REY_ECHO = { radius: 80, points: 17, shake: 0.3, shakeSize: 9 }
+
+/** Dobla una coordenada que sigue derecho como si rebotara entre `lo` y `hi`; `side` es 1 o -1 según hacia dónde quedó yendo */
+function fold(u: number, lo: number, hi: number): { at: number; side: number; k: number } {
+  const span = Math.max(1, hi - lo)
+  const k = Math.floor((u - lo) / span)
+  const t = u - lo - k * span
+  return k % 2 === 0 ? { at: lo + t, side: 1, k } : { at: hi - t, side: -1, k }
+}
+
+/**
+ * Los puntos de la onda del rey ya rebotados (`back`: px más atrás, para la réplica tenue), con cuánto tiembla cada uno
+ * (de 0 a 1).
+ */
+export function reyEchoPoints(echo: Echo, back = 0): { x: number; y: number; shake: number }[] {
+  const r = echo.rey
+  if (!r) return []
+  const dx = Math.cos(echo.angle)
+  const dy = Math.sin(echo.angle)
+  const travelled = Math.max(0, echo.range - echo.left - back)
+  const cx = r.sx + dx * travelled
+  const cy = r.sy + dy * travelled
+  const radius = REY_ECHO.radius * echo.size
+  const out: { x: number; y: number; shake: number }[] = []
+  const since = (u: number, u0: number, lo: number, hi: number, v: number) => {
+    const span = Math.max(1, hi - lo)
+    const k = Math.floor((u - lo) / span)
+    if (k === Math.floor((u0 - lo) / span) || Math.abs(v) < 0.05) return Infinity
+    const past = v > 0 ? u - lo - k * span : (k + 1) * span - (u - lo)
+    return past / (Math.abs(v) * echo.speed)
+  }
+  for (let i = 0; i < REY_ECHO.points; i++) {
+    const a = -Math.PI / 2 + (Math.PI * i) / (REY_ECHO.points - 1)
+    const ox = radius * (Math.cos(a) * dx - Math.sin(a) * dy)
+    const oy = radius * (Math.cos(a) * dy + Math.sin(a) * dx)
+    const ux = cx + ox
+    const uy = cy + oy
+    const fx = fold(ux, r.bx, r.bx + r.bw)
+    const fy = fold(uy, r.by, r.by + r.bh)
+    // Temblor: fuerte al rebotar y se apaga; de lado a lado de la onda
+    const t = Math.min(since(ux, r.sx + ox, r.bx, r.bx + r.bw, dx), since(uy, r.sy + oy, r.by, r.by + r.bh, dy))
+    const shake = t < REY_ECHO.shake ? 1 - t / REY_ECHO.shake : 0
+    const wobble = shake * REY_ECHO.shakeSize * echo.size * Math.sin(t * 70 + i * 1.7)
+    out.push({ x: fx.at - dy * fx.side * wobble, y: fy.at + dx * fy.side * wobble, shake })
+  }
+  return out
 }
 
 /** ¿El eco alcanza un círculo de radio `r`? `dx`/`dy` se miden desde el eco. */
@@ -590,6 +726,10 @@ export const KNOCKBACK: Record<WeaponId, number> = {
   vampirica: 20,
   /** La tormenta atrae: su golpe casi no empuja */
   tormenta: 4,
+  hacha: 24,
+  verdugo: 30,
+  /** La Alabarda del rey empuja mucho, con el barrido y con los ecos */
+  rey: 70,
 }
 
 export const createWeapon = (id: WeaponId): Weapon => ({ id, level: 1, cooldown: 0, firedAt: -Infinity, swings: [], queue: [], sigil: null, erased: true })
@@ -618,5 +758,7 @@ export function swingHits(swing: Swing, px: number, py: number, x: number, y: nu
   const dy = y - (py + ALABARDA.originY)
   const c = Math.cos(swing.angle)
   const s = Math.sin(swing.angle)
-  return fanHits(dx * c + dy * s, -dx * s + dy * c, r, ALABARDA.radius * swing.size, ALABARDA.from, ALABARDA.to)
+  const from = swing.spread !== undefined ? -swing.spread : ALABARDA.from
+  const to = swing.spread !== undefined ? swing.spread : ALABARDA.to
+  return fanHits(dx * c + dy * s, -dx * s + dy * c, r, ALABARDA.radius * swing.size, from, to)
 }
