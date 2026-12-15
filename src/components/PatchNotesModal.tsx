@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { PatchNote } from '../../tools/patch-notes'
-import { FALLBACK_MEMBERS } from '../lib/profile'
+import { FALLBACK_MEMBERS, findAvatar } from '../lib/profile'
 import Avatar from './Avatar'
 
 interface Props {
@@ -13,20 +13,37 @@ const date = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('es
 const AI = [
   { id: 'claude', name: 'Claude', match: /claude|opus|sonnet|haiku|fable|mythos|anthropic/i },
   { id: 'chatgpt', name: 'ChatGPT', match: /chat\s*gpt|\bgpt|openai|codex/i },
-  { id: 'gemini', name: 'Gemini', match: /gemini/i },
+  { id: 'gemini', name: 'Gemini', match: /gemini|nano\s*banana|google/i },
   { id: 'copilot', name: 'Copilot', match: /copilot/i },
   { id: 'kiro', name: 'Kiro', match: /kiro/i },
   { id: 'grok', name: 'Grok', match: /grok/i },
   { id: 'deepseek', name: 'DeepSeek', match: /deepseek/i },
 ]
 
-/** Lo que no firmó una IA lo hizo Misunder: va su foto de Discord */
+/** Lo que no firmó una IA ni otro miembro del Discord lo hizo Misunder (con cualquiera de sus firmas): va su foto */
 const OWNER = FALLBACK_MEMBERS.find((m) => m.name === 'Misunder')
 
-function NoteIcon({ author }: { author: string }) {
-  const ai = AI.find((item) => item.match.test(author))
-  if (ai) return <Avatar name={ai.name} src={`/game/ia/${ai.id}.png`} size={28} />
-  return <Avatar name={OWNER?.name ?? author} src={OWNER?.avatar} size={28} />
+/** Quiénes firmaron: «Claude Sonnet 5.5, Misundertood» son dos. Cada uno con su ícono, sin repetir. */
+function signers(author: string): { key: string; name: string; src: string | null | undefined }[] {
+  const out: { key: string; name: string; src: string | null | undefined }[] = []
+  for (const part of author.split(/\s*(?:,|&|\+|\by\b)\s*/)) {
+    if (!part.trim()) continue
+    const ai = AI.find((item) => item.match.test(part))
+    const member = ai ? null : findAvatar(part, FALLBACK_MEMBERS)
+    const who = ai ? { key: ai.id, name: ai.name, src: `/game/ia/${ai.id}.png` } : member ? { key: member.id, name: member.name, src: member.avatar } : { key: 'owner', name: OWNER?.name ?? part, src: OWNER?.avatar }
+    if (!out.some((o) => o.key === who.key)) out.push(who)
+  }
+  return out.length ? out : [{ key: 'owner', name: OWNER?.name ?? author, src: OWNER?.avatar }]
+}
+
+function NoteIcons({ author }: { author: string }) {
+  return (
+    <span className="patch-icons">
+      {signers(author).map((who) => (
+        <Avatar key={who.key} name={who.name} src={who.src} size={28} />
+      ))}
+    </span>
+  )
 }
 
 /** Notas del parche: cada commit del repo (título, firma, fecha y el ícono de quién lo hizo), del más nuevo al más viejo. Salen de `git log` al compilar. */
@@ -62,7 +79,7 @@ export default function PatchNotesModal({ onClose }: Props) {
           <ol className="patch-list">
             {notes.map((note) => (
               <li key={note.hash}>
-                <NoteIcon author={note.author} />
+                <NoteIcons author={note.author} />
                 <div>
                   <p className="patch-title">{note.title}</p>
                   <span className="patch-meta">{note.author} · {date(note.date)}</span>
