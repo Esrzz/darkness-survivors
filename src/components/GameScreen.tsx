@@ -4,7 +4,7 @@ import { mouseCode, type KeyBinds, type MoveId } from '../lib/settings'
 import { getSettings, updateSettings, useSettings } from '../lib/settingsStore'
 import type { HudLayout, HudLook, HudLooks, HudPart } from '../lib/settings'
 import HudEditor from './HudEditor'
-import { createSprites, draw, drawBigMap, drawMinimap, minimapToWorld, WALK_FPS } from '../game/render'
+import { bigMapToWorld, createSprites, draw, drawBigMap, drawMinimap, minimapToWorld, WALK_FPS } from '../game/render'
 import { addCoins, discoverEnemies, discoverWeapons, onProgress, readProgress, shopMax, shopPassives, spendReroll } from '../lib/progress'
 import { COLORS } from '../lib/color'
 import { playMusic, playSound, preloadSounds, type SoundId } from '../lib/audio'
@@ -712,9 +712,24 @@ export default function GameScreen({ accountId, character, color, name, net, sol
       }
       return false
     }
+    // Alt: en red se mantiene apretado para marcar con la cruz (Alt + clic marca, como la rueda). Al soltarlo el navegador
+    // no abre su menú. Si se suelta con la ventana sin foco, lo corrige el próximo movimiento del mouse
+    const setMarking = (on: boolean) => field.classList.toggle('marking', on && !!net)
+    const onAlt = (event: KeyboardEvent) => {
+      if (event.key !== 'Alt') return
+      event.preventDefault()
+      setMarking(event.type === 'keydown')
+    }
     // Botones del mouse asignados (la rueda marca, de fábrica); solo sobre el campo, y sin el desplazamiento de la rueda
     const onMouseDown = (event: MouseEvent) => {
-      if (event.button === 0 || !field.contains(event.target as Node)) return
+      if (!field.contains(event.target as Node)) return
+      if (event.button === 0) {
+        if (event.altKey && net) {
+          event.preventDefault()
+          markRef.current(event.clientX, event.clientY)
+        }
+        return
+      }
       pointerRef.current = { x: event.clientX, y: event.clientY }
       if (gameAction(getSettings().keys, mouseCode(event.button), true, false)) event.preventDefault()
     }
@@ -723,6 +738,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
     }
     const onPointerMove = (event: PointerEvent) => {
       pointerRef.current = { x: event.clientX, y: event.clientY }
+      if (event.altKey !== field.classList.contains('marking')) setMarking(event.altKey)
     }
     markRef.current = (clientX, clientY) => {
       if (!net || game.over || menuRef.current) return
@@ -731,10 +747,18 @@ export default function GameScreen({ accountId, character, color, name, net, sol
       let x = (clientX - area.left) / zoom + view.x
       let y = (clientY - area.top) / zoom + view.y
       // Sobre el minimapa: el lugar del mapa que se ve ahí
+      const inside = (box: DOMRect | null | undefined): box is DOMRect => !!box && clientX >= box.left && clientX <= box.right && clientY >= box.top && clientY <= box.bottom
       const mini = minimapRef.current
       const box = mini && minimapOnRef.current ? mini.getBoundingClientRect() : null
-      if (box && clientX >= box.left && clientX <= box.right && clientY >= box.top && clientY <= box.bottom) {
+      // Sobre el mapa grande (M o Tab): el lugar del mundo que se ve ahí
+      const big = boardRef.current || rosterRef.current ? bigMapRef.current?.getBoundingClientRect() : null
+      if (inside(box)) {
         const spot = minimapToWorld(game, box.width, clientX - box.left, clientY - box.top)
+        x = spot.x
+        y = spot.y
+      } else if (inside(big)) {
+        const spot = bigMapToWorld(game, big.width, big.height, clientX - big.left, clientY - big.top)
+        if (spot.x < 0 || spot.y < 0 || spot.x > game.worldWidth || spot.y > game.worldHeight) return
         x = spot.x
         y = spot.y
       }
@@ -746,6 +770,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
     }
     // Al perder el foco se sueltan las teclas (si no, el personaje sigue caminando) y se abre Configuración
     const onBlur = () => {
+      setMarking(false)
       setBoard(false)
       setRoster(false)
       // En red la partida sigue (otros juegan): solo se sueltan las teclas. Jugando solo, se pausa con Configuración
@@ -755,6 +780,8 @@ export default function GameScreen({ accountId, character, color, name, net, sol
     const onVisibility = () => {
       if (document.hidden) onBlur()
     }
+    window.addEventListener('keydown', onAlt)
+    window.addEventListener('keyup', onAlt)
     window.addEventListener('keydown', onKeyDown)
     window.addEventListener('keyup', onKeyUp)
     window.addEventListener('mousedown', onMouseDown)
@@ -1178,6 +1205,8 @@ export default function GameScreen({ accountId, character, color, name, net, sol
       ticker?.terminate()
       packer?.terminate()
       observer.disconnect()
+      window.removeEventListener('keydown', onAlt)
+      window.removeEventListener('keyup', onAlt)
       window.removeEventListener('keydown', onKeyDown)
       window.removeEventListener('keyup', onKeyUp)
       window.removeEventListener('mousedown', onMouseDown)

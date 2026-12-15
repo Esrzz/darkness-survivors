@@ -1446,6 +1446,16 @@ export function drawBigMap(ctx: CanvasRenderingContext2D, game: Game, width: num
   ctx.arc(ox + game.player.x * scale, oy + game.player.y * scale, 4.5, 0, Math.PI * 2)
   ctx.fill()
   ctx.stroke()
+  // Marcas (rueda o Alt + clic): también en el mapa grande
+  for (const m of game.marks) drawMarkSign(ctx, ox + m.x * scale, oy + m.y * scale, game.clock - m.at, 0.75)
+}
+
+/** Lugar del mundo que está en (mx, my) del mapa grande de `width` × `height` (la inversa de `drawBigMap`). */
+export function bigMapToWorld(game: Game, width: number, height: number, mx: number, my: number): { x: number; y: number } {
+  const scale = Math.min(width / game.worldWidth, height / game.worldHeight)
+  const ox = (width - game.worldWidth * scale) / 2
+  const oy = (height - game.worldHeight * scale) / 2
+  return { x: (mx - ox) / scale, y: (my - oy) / scale }
 }
 
 /** La gema roja se dibuja más grande, para que se note que vale por muchas */

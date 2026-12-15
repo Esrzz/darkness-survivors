@@ -20,6 +20,12 @@ function readLocal(): Settings {
 let current: Settings = readLocal()
 const listeners = new Set<() => void>()
 
+/** El mouse elegido se aplica a toda la página con `data-cursor` en <html> (los dibujos están en styles.css) */
+function applyCursor() {
+  document.documentElement.dataset.cursor = current.other.cursor
+}
+applyCursor()
+
 function saveLocal() {
   try {
     localStorage.setItem(KEY, JSON.stringify(current))
@@ -43,6 +49,7 @@ export function updateSettings(change: (draft: Settings) => void) {
   change(draft)
   current = sanitizeSettings(draft)
   saveLocal()
+  applyCursor()
   listeners.forEach((l) => l())
 }
 

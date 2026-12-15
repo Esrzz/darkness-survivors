@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ACTIONS, bindKey, DEFAULT_KEYS, DEFAULT_SETTINGS, VOLUME_STEP, FPS_CAPS, keyLabel, MOUSE_BUTTONS, mouseCode, RESERVED_KEYS } from '../lib/settings'
+import { ACTIONS, bindKey, CURSORS, DEFAULT_KEYS, DEFAULT_SETTINGS, VOLUME_STEP, FPS_CAPS, keyLabel, MOUSE_BUTTONS, mouseCode, RESERVED_KEYS } from '../lib/settings'
 import type { ActionId, ActionInfo } from '../lib/settings'
 import { resetSettings, updateSettings, useSettings } from '../lib/settingsStore'
 import { useFullscreen } from '../lib/useFullscreen'
@@ -292,6 +292,34 @@ export default function SettingsModal({ onClose, onPassword, onMoveAnything }: P
                 <Toggle on={settings.other.lowHealth} label="Aviso de poca vida" onChange={() => updateSettings((s) => void (s.other.lowHealth = !s.other.lowHealth))} />
               </div>
               <p className="st-hint">Un borde rojo en la pantalla cuando te queda menos del 30 % de la vida.</p>
+              <div className="st-label">
+                <span>Mouse</span>
+              </div>
+              <div className="cursor-choices">
+                {CURSORS.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    data-cursor={c.id}
+                    className={`st-choice cursor-choice${settings.other.cursor === c.id ? ' on' : ''}`}
+                    onClick={() => updateSettings((s) => void (s.other.cursor = c.id))}
+                  >
+                    <span className="cursor-preview" aria-hidden="true">
+                      {c.id === 'system' ? (
+                        <small>El de tu computadora</small>
+                      ) : (
+                        <>
+                          <img src={`/ui/cursor/${c.id}@2x.png`} alt="" />
+                          <img src={`/ui/cursor/${c.id}-click@2x.png`} alt="" />
+                          <img src="/ui/cursor/cross@2x.png" alt="" />
+                        </>
+                      )}
+                    </span>
+                    {c.label}
+                  </button>
+                ))}
+              </div>
+              <p className="st-hint">Al pasar por cada uno se prueba. El brillo sale sobre lo que se puede apretar y al hacer clic; la cruz, con Alt apretado en una partida en red, para marcar en el mapa (Alt + clic marca).</p>
             </div>
           )}
 
