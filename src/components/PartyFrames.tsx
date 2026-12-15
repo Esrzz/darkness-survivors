@@ -3,6 +3,7 @@ import { COLORS } from '../lib/color'
 import { useMembers } from '../lib/members'
 import { useSettings } from '../lib/settingsStore'
 import Avatar from './Avatar'
+import { SlotRows, slotsOf, type Slots } from './GameSlots'
 import { Portrait } from './CharacterSelectModal'
 
 /** Lo que muestra el marco de un jugador (se actualiza solo cuando algo de esto cambia) */
@@ -16,6 +17,8 @@ export interface PartyMember {
   max: number
   down: boolean
   revive: number
+  /** Sus armas y pasivas (en red se ven en su marco) */
+  slots: Slots
 }
 
 export const partyOf = (players: Player[], meId: string): PartyMember[] =>
@@ -31,16 +34,21 @@ export const partyOf = (players: Player[], meId: string): PartyMember[] =>
       max: Math.round(maxHealth(p)),
       down: p.down,
       revive: Math.round(p.revive * 20) / 20,
+      slots: slotsOf(p),
     }))
 
 /** Clave para saber si hay que volver a dibujar los marcos */
 export const partyKey = (party: PartyMember[]): string =>
-  party.map((m) => `${m.id}:${m.health}/${m.max}:${m.level}:${m.down ? 1 : 0}:${m.revive}`).join('|')
+  party
+    .map((m) => `${m.id}:${m.health}/${m.max}:${m.level}:${m.down ? 1 : 0}:${m.revive}:${[...m.slots.weapons, ...m.slots.passives].map((s) => s.id + s.level).join(',')}`)
+    .join('|')
 
 interface Props {
   party: PartyMember[]
   meId: string
   style?: React.CSSProperties
+  /** En red: las armas y pasivas de cada uno van en su marco (jugando solo quedan en su barra de siempre) */
+  showSlots?: boolean
 }
 
 /**
@@ -48,7 +56,7 @@ interface Props {
  * borde de su color, nombre, nivel y barra de vida; caído, en gris con lo que lleva de revivir. Los invitados sin Discord
  * muestran su personaje.
  */
-export default function PartyFrames({ party, meId, style }: Props) {
+export default function PartyFrames({ party, meId, style, showSlots = false }: Props) {
   const characters = useSettings().other.partyCharacters
   const { members } = useMembers()
   return (
@@ -71,6 +79,11 @@ export default function PartyFrames({ party, meId, style }: Props) {
                 <i style={{ width: `${(m.down ? m.revive : ratio) * 100}%` }} />
                 <span>{m.down ? `Caído · ${Math.round(m.revive * 100)} %` : `${m.health} / ${m.max}`}</span>
               </div>
+              {showSlots && (
+                <div className="party-slots">
+                  <SlotRows weapons={m.slots.weapons} passives={m.slots.passives} compact cd={m.id === meId} />
+                </div>
+              )}
             </div>
           </div>
         )

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { choosing, createGame, eraserWait, GEM_PICKUP, devAdvance, devApply, type DevAction, removePlayer, resizeGame, step, walk, xpForNext, type Game, type PlayerSeed } from '../game/engine'
 import type { ActionId, KeyBinds } from '../lib/settings'
 import { getSettings, updateSettings, useSettings } from '../lib/settingsStore'
-import type { HudLayout, HudPart } from '../lib/settings'
+import type { HudLayout, HudLook, HudLooks, HudPart } from '../lib/settings'
 import HudEditor from './HudEditor'
 import { createSprites, draw, drawBigMap, drawMinimap, WALK_FPS } from '../game/render'
 import { addCoins, discoverEnemies, discoverWeapons, onProgress, readProgress, shopMax, shopPassives, spendReroll } from '../lib/progress'
@@ -156,6 +156,21 @@ interface BoardRow {
   kills: number
   dps: number
   down: boolean
+}
+
+/** Variables de CSS con el aspecto elegido en Move anything para una parte del HUD (las usa styles.css) */
+function lookVars(look: HudLook | undefined): React.CSSProperties | undefined {
+  if (!look) return undefined
+  const vars: Record<string, string> = {}
+  if (look.bg !== undefined || look.bgAlpha !== undefined) {
+    const hex = look.bg ?? '#0c0908'
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
+    vars['--hud-bg'] = `rgba(${r}, ${g}, ${b}, ${look.bgAlpha ?? 0.8})`
+  }
+  if (look.border !== undefined || look.borderWidth !== undefined) vars['--hud-border'] = `${look.borderWidth ?? 1}px solid ${look.border ?? '#6b5536'}`
+  if (look.radius !== undefined) vars['--hud-radius'] = `${look.radius}px`
+  if (look.pad !== undefined) vars['--hud-pad'] = `${look.pad}px`
+  return vars as React.CSSProperties
 }
 
 export default function GameScreen({ accountId, character, color, name, net, soloMap, menuOpen, onSettings, onExit, onNetStart, onNetLobby, editingHud, onEditHudDone }: Props) {
@@ -891,8 +906,8 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         shownSlots = slotKey
         setSlots(slotsOf(me))
       }
-      // Marcos del grupo: vida, nivel y caídos de cada jugador
-      if (net) {
+      // Marcos del grupo (también jugando solo, con el propio): vida, nivel, caídos y, en red, armas y pasivas de cada uno
+      {
         const next = partyOf(game.players, me.id)
         const key = partyKey(next)
         if (key !== shownParty) {
@@ -938,7 +953,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
       if (boardRef.current) dirty = true
       if (background) return
       // Reloj de espera de las armas lentas (Pentagrama, Profecía sangrienta): la parte oscura es lo que falta
-      for (const el of document.querySelectorAll<HTMLElement>('.game-slots [data-cd]')) {
+      for (const el of document.querySelectorAll<HTMLElement>('.game-slots [data-cd], .party-frame.me [data-cd]')) {
         const weapon = game.player.weapons[Number(el.dataset.cd)]
         const wait = weapon && eraserWait(game.player, weapon, game.clock)
         if (!wait || wait.left <= 0) {
@@ -983,7 +998,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
           if (mctx && size) {
             const real = Math.round(size * dpr)
             if (mini.width !== real) mini.width = mini.height = real
-            drawMinimap(mctx, game, size, dpr)
+            drawMinimap(mctx, game, size, dpr, mini.classList.contains('square'))
           }
         }
         const big = bigMapRef.current
@@ -1071,17 +1086,24 @@ export default function GameScreen({ accountId, character, color, name, net, sol
 
   // Move anything: mientras se edita, el HUD usa el borrador; Listo lo guarda en Configuración
   const [draftHud, setDraftHud] = useState<HudLayout>({})
+  const [draftLook, setDraftLook] = useState<HudLooks>({})
   useEffect(() => {
-    if (editingHud) setDraftHud(getSettings().hud)
+    if (editingHud) {
+      setDraftHud(getSettings().hud)
+      setDraftLook(getSettings().hudLook)
+    }
   }, [editingHud])
   const hud = editingHud ? draftHud : settings.hud
+  const looks = editingHud ? draftLook : settings.hudLook
   // El minimapa se agranda con su tamaño real (no estirando el dibujo), así se ve nítido
   const minimapSize = Math.round(MINIMAP_SIZE * (hud.minimapa?.scale ?? 1))
   /** Estilo de una parte movida (su centro en fracción de la pantalla y su escala); sin mover, queda la de fábrica (CSS) */
   const spot = (part: HudPart): React.CSSProperties | undefined => {
     const s = hud[part]
-    if (!s) return undefined
-    const style: React.CSSProperties = { left: `${s.x * 100}%`, top: `${s.y * 100}%`, right: 'auto', bottom: 'auto', transform: `translate(-50%, -50%) scale(${s.scale})`, transformOrigin: 'center' }
+    const look = lookVars(looks[part])
+    if (!s) return look
+    const style: React.CSSProperties = {
+      ...look, left: `${s.x * 100}%`, top: `${s.y * 100}%`, right: 'auto', bottom: 'auto', transform: `translate(-50%, -50%) scale(${s.scale})`, transformOrigin: 'center' }
     // La barra de experiencia es de lado a lado: al moverla conserva el ancho
     if (part === 'experiencia') style.width = '100%'
     if (part === 'minimapa') style.transform = 'translate(-50%, -50%)'
@@ -1149,7 +1171,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
       {/* De fábrica, el reloj va debajo del minimapa (si el minimapa se oculta, sube) */}
       <canvas
         ref={minimapRef}
-        className={`game-minimap${minimap || editingHud ? '' : ' hidden'}`}
+        className={`game-minimap${minimap || editingHud ? '' : ' hidden'}${looks.minimapa?.shape === 'cuadrado' ? ' square' : ''}`}
         data-hud="minimapa"
         style={{ width: minimapSize, height: minimapSize, ...spot('minimapa') }}
         aria-label="Minimapa (V para mostrar u ocultar)"
@@ -1187,16 +1209,22 @@ export default function GameScreen({ accountId, character, color, name, net, sol
           <button type="button" className="btn small danger" onClick={onExit}>Salir</button>
         </div>
       )}
-      <GameSlots weapons={slots.weapons} passives={slots.passives} style={spot('armas')} />
-      {net && party.length > 0 && <PartyFrames party={party} meId={accountId} style={spot('grupo')} />}
+      {/* Jugando solo, los casilleros van en su barra; en red, dentro del marco de cada uno en el grupo */}
+      {!net && <GameSlots weapons={slots.weapons} passives={slots.passives} style={spot('armas')} columns={looks.armas?.stack === 'columnas'} />}
+      {party.length > 0 && <PartyFrames party={party} meId={accountId} style={spot('grupo')} showSlots={!!net} />}
       {editingHud && (
         <HudEditor
           field={fieldRef.current}
           layout={draftHud}
           onChange={setDraftHud}
+          looks={draftLook}
+          onLook={setDraftLook}
           onCancel={onEditHudDone}
           onDone={() => {
-            updateSettings((s) => void (s.hud = draftHud))
+            updateSettings((s) => {
+              s.hud = draftHud
+              s.hudLook = draftLook
+            })
             onEditHudDone()
           }}
         />

@@ -184,7 +184,7 @@ export default function SettingsModal({ onClose, onPassword, onMoveAnything }: P
             <div className="st-row">
               <div className="st-label">
                 <span>Interfaz</span>
-                <button type="button" className="link" disabled={Object.keys(settings.hud).length === 0} onClick={() => resetSettings('hud')}>
+                <button type="button" className="link" disabled={Object.keys(settings.hud).length === 0 && Object.keys(settings.hudLook).length === 0} onClick={() => updateSettings((s) => void ((s.hud = {}), (s.hudLook = {})))}>
                   Volver a la de fábrica
                 </button>
               </div>

@@ -1114,7 +1114,7 @@ const MINIMAP_REACH = 2.6
  * en pantalla. Los signos que quedan fuera del círculo se marcan en el borde, en la dirección en que están.
  * `size` es su diámetro en CSS.
  */
-export function drawMinimap(ctx: CanvasRenderingContext2D, game: Game, size: number, dpr: number): void {
+export function drawMinimap(ctx: CanvasRenderingContext2D, game: Game, size: number, dpr: number, square = false): void {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
   ctx.clearRect(0, 0, size, size)
   const r = size / 2
@@ -1123,7 +1123,9 @@ export function drawMinimap(ctx: CanvasRenderingContext2D, game: Game, size: num
   const scale = r / (view.width * MINIMAP_REACH)
   ctx.save()
   ctx.beginPath()
-  ctx.arc(r, r, r - 1, 0, Math.PI * 2)
+  // Redondo de fábrica; cuadrado si se eligió en Move anything (el redondeo de las esquinas lo pone el CSS)
+  if (square) ctx.rect(0, 0, size, size)
+  else ctx.arc(r, r, r - 1, 0, Math.PI * 2)
   ctx.fillStyle = 'rgba(24, 30, 20, 0.8)'
   ctx.fill()
   ctx.clip()
@@ -1182,9 +1184,10 @@ export function drawMinimap(ctx: CanvasRenderingContext2D, game: Game, size: num
   ctx.arc(r, r, 3.5, 0, Math.PI * 2)
   ctx.fill()
   ctx.stroke()
-  // Aro
+  // Aro (o marco, si es cuadrado)
   ctx.beginPath()
-  ctx.arc(r, r, r - 1, 0, Math.PI * 2)
+  if (square) ctx.rect(1, 1, size - 2, size - 2)
+  else ctx.arc(r, r, r - 1, 0, Math.PI * 2)
   ctx.strokeStyle = 'rgba(200, 170, 110, 0.8)'
   ctx.lineWidth = 2
   ctx.stroke()

@@ -402,14 +402,17 @@ img { -webkit-user-drag: none; }
 .mode-cards { row-gap: 22px; }
 
 /* Panel de armas y pasivas: más grande y con fondo oscuro parejo para que los íconos se lean sobre el pasto */
-.game-slots { --slot: 46px; top: 30px; left: 12px; padding: 5px; background: rgba(12, 9, 8, 0.78); border: 1px solid #6b5536; box-shadow: 0 2px 10px #0008; }
+.game-slots { --slot: 46px; top: 30px; left: 12px; padding: var(--hud-pad, 5px); background: var(--hud-bg, rgba(12, 9, 8, 0.78)); border: var(--hud-border, 1px solid #6b5536); border-radius: var(--hud-radius, 0); box-shadow: 0 2px 10px #0008; }
+/* Move anything → Apilado en columnas: armas y pasivas una al lado de la otra, de arriba hacia abajo */
+.game-slots.columns { grid-auto-flow: column; align-items: start; }
+.game-slots.columns .game-slot-row { grid-template-columns: var(--slot); }
 .game-slot-row { gap: 4px; }
 .game-slot { border-color: #7a6040; background: rgba(34, 27, 22, 0.95); }
 .game-slot img { width: 90%; height: 90%; }
 .game-slot-level { font-size: 12px; }
 .game-slot-pips i { height: 4px; }
 .game-xp { height: 22px; }
-.game-xp-track { height: 20px; border: 1px solid #2d3a6b; border-top: 0; background: #1b1a22; box-shadow: inset 0 0 6px #000a; }
+.game-xp-track { box-sizing: border-box; height: 20px; padding: var(--hud-pad, 0); border: var(--hud-border, 1px solid #2d3a6b); border-top: var(--hud-border, 0); border-radius: var(--hud-radius, 0); background: var(--hud-bg, #1b1a22); box-shadow: inset 0 0 6px #000a; }
 .game-xp-fill { background: linear-gradient(180deg, #8fa0e0, #4a5aa8 60%, #33407e); }
 .game-xp-text { top: 24px; }
 /* Nivel adentro de la barra de experiencia, a la derecha (como en Vampire Survivors) */
@@ -417,7 +420,8 @@ img { -webkit-user-drag: none; }
   position: absolute; z-index: 1; top: 0; right: 10px; height: 20px; display: flex; align-items: center; pointer-events: none;
   color: #fff6dc; font: 700 15px var(--serif); letter-spacing: 0.08em; text-shadow: 0 1px 2px #000, 0 0 4px #000; font-variant-numeric: tabular-nums;
 }
-.game-minimap { position: absolute; z-index: 3; top: 30px; right: 14px; border-radius: 50%; pointer-events: none; box-shadow: 0 2px 10px #0009; }
+.game-minimap { position: absolute; z-index: 3; top: 30px; right: 14px; box-sizing: border-box; border: var(--hud-border, 0); border-radius: 50%; pointer-events: none; box-shadow: 0 2px 10px #0009; }
+.game-minimap.square { border-radius: var(--hud-radius, 0); background: var(--hud-bg, transparent); }
 /* Reloj de fábrica: centrado debajo del minimapa (o en su lugar si está oculto) */
 .game-timer { top: calc(30px + var(--minimap-size, 140px) + 4px); left: auto; right: 14px; width: var(--minimap-size, 140px); transform: none; text-align: center; font-size: 17px; }
 .game-timer.no-minimap { top: 30px; }
@@ -432,7 +436,7 @@ img { -webkit-user-drag: none; }
 .hud-editor-label { position: absolute; left: 0; bottom: 100%; padding: 1px 6px; white-space: nowrap; color: #241c18; background: #e8c76a; font: 600 12px var(--serif); letter-spacing: 0.04em; pointer-events: none; }
 .hud-editor-box.top .hud-editor-label { bottom: auto; top: 100%; }
 .hud-editor-handle { position: absolute; right: -7px; bottom: -7px; width: 14px; height: 14px; background: #e8c76a; border: 2px solid #241c18; cursor: nwse-resize; }
-.hud-editor-bar { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); width: min(560px, 92%); align-items: center; text-align: center; gap: 8px; cursor: grab; touch-action: none; }
+.hud-editor-bar { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); width: min(620px, 92%); align-items: center; text-align: center; gap: 8px; cursor: grab; touch-action: none; }
 .hud-editor-bar button { cursor: pointer; }
 .hud-editor-bar strong { font: 600 16px var(--serif); letter-spacing: 0.1em; text-transform: uppercase; }
 .hud-editor-bar span { color: var(--muted); font-size: 15px; }
@@ -694,7 +698,7 @@ img { -webkit-user-drag: none; }
 
 /* Marcos del grupo (en red), al estilo de los MMO: arriba a la izquierda, debajo de las armas */
 .party { position: absolute; z-index: 3; top: 150px; left: 12px; display: flex; flex-direction: column; gap: 4px; width: 230px; pointer-events: none; }
-.party-frame { display: flex; align-items: center; gap: 6px; padding: 3px 6px 3px 3px; background: linear-gradient(90deg, rgba(14, 11, 10, 0.9), rgba(14, 11, 10, 0.72)); border: 1px solid #6b5536; box-shadow: 0 2px 8px #0008; }
+.party-frame { display: flex; align-items: center; gap: 6px; padding: var(--hud-pad, 3px 6px 3px 3px); background: var(--hud-bg, linear-gradient(90deg, rgba(14, 11, 10, 0.9), rgba(14, 11, 10, 0.72))); border: var(--hud-border, 1px solid #6b5536); border-radius: var(--hud-radius, 0); box-shadow: 0 2px 8px #0008; }
 .party-frame.me { border-color: #a8844a; }
 .party-portrait { position: relative; flex: none; display: grid; place-items: center; width: 40px; height: 40px; overflow: hidden; border: 2px solid; border-radius: 50%; background: radial-gradient(circle at 50% 70%, #3a2a20, #0d0a0a 75%); }
 .party-portrait .character-portrait-mini { position: absolute; left: 50%; top: 1px; transform: translateX(-50%); width: 50px; height: 68px; }
@@ -881,3 +885,28 @@ img { -webkit-user-drag: none; }
 .game-net-away p { margin: 0; }
 .game-net-away-how { font-size: 13px; color: var(--muted); }
 .game-net-away-code { font: 700 32px var(--serif); letter-spacing: 0.2em; color: #f3d98a; user-select: all; }
+
+/* En red: armas y pasivas de cada uno en su marco del grupo (solo los casilleros ocupados, chicos) */
+.party-slots { display: grid; gap: 2px; margin-top: 2px; --slot: 22px; }
+.party-slots .game-slot-row { display: flex; flex-wrap: wrap; gap: 2px; }
+.party-slots .game-slot-row:empty { display: none; }
+.party-slots .game-slot { width: var(--slot); height: var(--slot); }
+.party-slots .game-slot img { width: 86%; height: 86%; }
+.party-slots .game-slot-level { right: 1px; top: -1px; font-size: 9px; }
+.party-slots .game-slot-pips { display: none; }
+
+/* Move anything: aspecto del reloj y de las métricas (de fábrica, sin fondo ni borde) */
+.game-timer, .game-fps { padding: var(--hud-pad, 0); background: var(--hud-bg, transparent); border: var(--hud-border, 0); border-radius: var(--hud-radius, 0); }
+/* Move anything: la parte elegida y su panel de aspecto */
+.hud-editor-box.picked { border-style: solid; background: rgba(232, 199, 106, 0.2); }
+.hud-look { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; cursor: default; }
+.hud-look strong { font-size: 14px; letter-spacing: 0.08em; }
+.hud-look-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 18px; width: 100%; }
+.hud-look-field { display: grid; grid-template-columns: 80px 1fr auto; align-items: center; gap: 8px; text-align: left; }
+.hud-look-field > span { color: var(--muted); font-size: 14px; }
+.hud-look-field > b { min-width: 44px; text-align: right; font: 600 13px var(--serif); color: #f1e3c4; font-variant-numeric: tabular-nums; }
+.hud-look-field input[type='color'] { width: 44px; height: 24px; padding: 0; border: 1px solid #6b5536; background: none; cursor: pointer; }
+.hud-look-field input[type='range'] { width: 100%; accent-color: #e8c76a; }
+.hud-look-choice { display: flex; gap: 6px; grid-column: span 2; }
+.hud-look-choice .btn { padding: 3px 10px; font-size: 13px; }
+.hud-look-choice .btn.on { border-color: #e8c76a; color: #ffe7a8; }

@@ -53,13 +53,25 @@ function Row({ label, kind, total, items }: { label: string; kind: 'weapon' | 'p
   )
 }
 
+/**
+ * Las dos filas (armas y pasivas). `compact`: solo los casilleros ocupados (en el marco de cada jugador del grupo); `cd`:
+ * muestra el reloj de espera de las armas lentas (solo las del propio jugador).
+ */
+export function SlotRows({ weapons, passives, compact = false, cd = true }: Slots & { compact?: boolean; cd?: boolean }) {
+  return (
+    <>
+      <Row label="Armas" kind="weapon" total={compact ? 0 : MAX_WEAPONS} items={weapons.map((w) => ({ ...WEAPONS[w.id as WeaponId], level: w.level, cd: cd && (w.id === 'pentagrama' || w.id === 'luna'), evolved: !!EVOLUTIONS[w.id as WeaponId] }))} />
+      <Row label="Pasivas" kind="passive" total={compact ? 0 : MAX_PASSIVES} items={passives.map((x) => ({ ...PASSIVES[x.id as PassiveId], level: x.level }))} />
+    </>
+  )
+}
+
 /** Casilleros del HUD como en Vampire Survivors: una fila para las armas y otra para las pasivas, con su icono y su nivel.
  * Un arma encontrada en el suelo puede pasar de los 8 casilleros: la de más va en una fila nueva. */
-export default function GameSlots({ weapons, passives, style }: Slots & { style?: React.CSSProperties }) {
+export default function GameSlots({ weapons, passives, style, columns = false }: Slots & { style?: React.CSSProperties; columns?: boolean }) {
   return (
-    <div className="game-slots" data-hud="armas" style={style}>
-      <Row label="Armas" kind="weapon" total={MAX_WEAPONS} items={weapons.map((w) => ({ ...WEAPONS[w.id as WeaponId], level: w.level, cd: w.id === 'pentagrama' || w.id === 'luna', evolved: !!EVOLUTIONS[w.id as WeaponId] }))} />
-      <Row label="Pasivas" kind="passive" total={MAX_PASSIVES} items={passives.map((x) => ({ ...PASSIVES[x.id as PassiveId], level: x.level }))} />
+    <div className={`game-slots${columns ? ' columns' : ''}`} data-hud="armas" style={style}>
+      <SlotRows weapons={weapons} passives={passives} />
     </div>
   )
 }

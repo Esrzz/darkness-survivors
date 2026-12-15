@@ -42,6 +42,8 @@ export interface Settings {
   audio: { music: number; effects: number }
   /** Dónde está y qué tamaño tiene cada parte del HUD (Move anything); lo que no figura queda en su lugar de fábrica */
   hud: HudLayout
+  /** Aspecto de cada parte del HUD (Move anything): colores, borde, redondeo, relleno, apilado y forma */
+  hudLook: HudLooks
   /** Marcos del grupo en red: la foto de Discord de cada uno (de fábrica) o el retrato de su personaje */
   other: { partyCharacters: boolean }
 }
@@ -63,6 +65,25 @@ export interface HudSpot {
   scale: number
 }
 export type HudLayout = Partial<Record<HudPart, HudSpot>>
+/**
+ * Aspecto de una parte del HUD; lo que no figura queda de fábrica. Colores en `#rrggbb`; `stack` solo en Armas y pasivas
+ * (las dos filas una arriba de la otra o en columnas, una al lado de la otra) y `shape` solo en el minimapa.
+ */
+export interface HudLook {
+  bg?: string
+  /** Opacidad del fondo, 0 a 1 */
+  bgAlpha?: number
+  border?: string
+  borderWidth?: number
+  radius?: number
+  pad?: number
+  stack?: 'filas' | 'columnas'
+  shape?: 'redondo' | 'cuadrado'
+}
+export type HudLooks = Partial<Record<HudPart, HudLook>>
+export const HUD_BORDER_MAX = 6
+export const HUD_RADIUS_MAX = 24
+export const HUD_PAD_MAX = 24
 export const HUD_SCALE_MIN = 0.5
 export const HUD_SCALE_MAX = 2
 
@@ -73,10 +94,11 @@ export const DEFAULT_SETTINGS: Settings = {
   video: { fpsCap: 0, showFps: false },
   audio: { music: 60, effects: 80 },
   hud: {},
+  hudLook: {},
   other: { partyCharacters: false },
 }
 
-export const cloneSettings = (s: Settings): Settings => ({ keys: { ...s.keys }, video: { ...s.video }, audio: { ...s.audio }, hud: cloneHud(s.hud), other: { ...s.other } })
+export const cloneSettings = (s: Settings): Settings => ({ keys: { ...s.keys }, video: { ...s.video }, audio: { ...s.audio }, hud: cloneHud(s.hud), hudLook: cloneHud(s.hudLook as HudLayout) as HudLooks, other: { ...s.other } })
 
 const cloneHud = (hud: HudLayout): HudLayout =>
   Object.fromEntries(Object.entries(hud).map(([k, v]) => [k, { ...v }])) as HudLayout
@@ -111,6 +133,27 @@ export function sanitizeSettings(data: unknown): Settings {
     const y = Number(v?.y)
     const scale = Number(v?.scale)
     if ([x, y, scale].every(Number.isFinite) && x >= 0 && x <= 1 && y >= 0 && y <= 1 && scale >= HUD_SCALE_MIN && scale <= HUD_SCALE_MAX) s.hud[id] = { x, y, scale }
+  }
+  const color = (v: unknown) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : undefined)
+  const num = (v: unknown, max: number) => {
+    const n = Number(v)
+    return v !== undefined && Number.isFinite(n) && n >= 0 && n <= max ? Math.round(n * 100) / 100 : undefined
+  }
+  for (const { id } of HUD_PARTS) {
+    const v = (d.hudLook as Record<string, Record<string, unknown>> | undefined)?.[id]
+    if (!v || typeof v !== 'object') continue
+    const look: HudLook = {
+      bg: color(v.bg),
+      bgAlpha: num(v.bgAlpha, 1),
+      border: color(v.border),
+      borderWidth: num(v.borderWidth, HUD_BORDER_MAX),
+      radius: num(v.radius, HUD_RADIUS_MAX),
+      pad: num(v.pad, HUD_PAD_MAX),
+      stack: v.stack === 'filas' || v.stack === 'columnas' ? v.stack : undefined,
+      shape: v.shape === 'redondo' || v.shape === 'cuadrado' ? v.shape : undefined,
+    }
+    const kept = Object.fromEntries(Object.entries(look).filter(([, x]) => x !== undefined)) as HudLook
+    if (Object.keys(kept).length) s.hudLook[id] = kept
   }
   return s
 }
