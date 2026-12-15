@@ -2,7 +2,7 @@
 // que necesita para dibujar (los jugadores completos y, de enemigos y gemas, solo lo que está cerca de él). El invitado
 // la vuelca en su propia copia de `Game` y la dibuja igual que si la corriera él.
 import type { SoundId } from '../lib/audio'
-import { ENEMY_CONTACT, enemySpeed, followCamera, ravenExtraSpeed, type EnemyKind, type Game, type Player } from './engine'
+import { ENEMY_CONTACT, enemySpeed, followCamera, ravenExtraSpeed, type DevAction, type EnemyKind, type Game, type Player } from './engine'
 import { passiveBonus, withShop } from './upgrades'
 import type { Echo, Kunai } from './weapons'
 import { deflateSync, inflateSync } from 'fflate'
@@ -50,6 +50,8 @@ export interface Snapshot {
   /** Quiénes tienen la pausa compartida puesta (nombres) */
   pausedBy: string[]
   over: boolean
+  /** Partida de prueba (menú de desarrollo): no cuenta para nadie */
+  dev?: boolean
   seen: EnemyKind[]
   players: PlayerSnap[]
   /** De a 8: id, tipo, x, y, vida, vida máxima, fase, último golpe */
@@ -149,6 +151,7 @@ export function makeSnapshot(game: Game, to: Player, n: number, sounds: SoundId[
     paused,
     pausedBy,
     over: game.over,
+    ...(game.dev ? { dev: true } : {}),
     seen: [...game.seen],
     players: game.players.map((p) => snapPlayer(p, near)),
     enemies,
@@ -174,6 +177,7 @@ export function applySnapshot(game: Game, snap: Snapshot, myId: string): { x: nu
   game.worldWidth = snap.worldWidth
   game.worldHeight = snap.worldHeight
   game.over = snap.over
+  if (snap.dev) game.dev = true
   for (const kind of snap.seen) game.seen.add(kind)
   game.players = snap.players.map((s) => {
     const p: Player = {
@@ -430,6 +434,8 @@ export type GuestMessage =
   | { t: 'pick'; i: number }
   /** Gastó un reroll: vuelve a sortear sus mejoras */
   | { t: 'reroll' }
+  /** Menú de desarrollo: el anfitrión aplica el cambio a quien lo pidió */
+  | { t: 'dev'; a: DevAction }
   /** Las pasivas que compró en la tienda (las manda al empezar) */
   | { t: 'shop'; passives: { id: string; level: number }[] }
   /** Abrió o cerró un menú (cuenta para la pausa compartida) */

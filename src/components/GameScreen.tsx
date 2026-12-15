@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { choosing, createGame, eraserWait, GEM_PICKUP, devAdvance, devLevelUp, removePlayer, resizeGame, step, walk, xpForNext, type Game, type PlayerSeed } from '../game/engine'
+import { choosing, createGame, eraserWait, GEM_PICKUP, devAdvance, devApply, type DevAction, removePlayer, resizeGame, step, walk, xpForNext, type Game, type PlayerSeed } from '../game/engine'
 import type { ActionId, KeyBinds } from '../lib/settings'
 import { getSettings, updateSettings, useSettings } from '../lib/settingsStore'
 import type { HudLayout, HudPart } from '../lib/settings'
@@ -13,6 +13,7 @@ import { applyChoice, evolvesWith, PASSIVES, relatedTo, rerollChoices, type Choi
 import { applySnapshot, decodeSnapshot, encodeSnapshot, makeSnapshot, Smoother, type GuestMessage, type HostMessage, type Snapshot } from '../game/netsync'
 import type { NetSession } from './RoomModal'
 import GameSlots, { slotsOf, type Slots } from './GameSlots'
+import DevMenu from './DevMenu'
 import { playerStats } from '../game/stats'
 import PartyFrames, { partyKey, partyOf, type PartyMember } from './PartyFrames'
 import GameOver, { type PlayerSummary, type RecordInfo } from './GameOver'
@@ -184,6 +185,12 @@ export default function GameScreen({ accountId, character, color, name, net, sol
   const [rankingOpen, setRankingOpen] = useState(false)
   // Se usaron las teclas de desarrollo: se avisa que la partida no cuenta
   const [devMode, setDevMode] = useState(false)
+  /** Menú de desarrollo (tecla 0): ponerse armas y pasivas, cambiar el nivel y el minuto */
+  const [devOpen, setDevOpen] = useState(false)
+  const devOpenRef = useRef(false)
+  devOpenRef.current = devOpen
+  /** Aplica un cambio del menú de desarrollo (solo o anfitrión, acá; el invitado se lo pide al anfitrión) */
+  const devRef = useRef<(action: DevAction) => void>(() => undefined)
   const mapId: MapId = isMapId(net?.map) ? net.map : soloMap
   const mode: RankingMode = net ? 'grupo' : 'solo'
   const [choices, setChoices] = useState<Choice[] | null>(null)
@@ -432,6 +439,8 @@ export default function GameScreen({ accountId, character, color, name, net, sol
             applyChoice(game, p, msg.i)
           } else if (msg.t === 'reroll') {
             rerollChoices(game, p)
+          } else if (msg.t === 'dev') {
+            devApply(game, p, msg.a)
           } else if (msg.t === 'shop') {
             if (game.clock > 10 || !Array.isArray(msg.passives)) return
             p.shop = msg.passives
@@ -528,12 +537,18 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         if (!event.repeat) setBoard(true)
         return
       }
-      // Teclas de desarrollo (solo jugando solo): 0 sube un nivel; 9 adelanta la partida 1 minuto (más dificultad)
-      if (!net && (event.key === '0' || event.key === '9')) {
+      // Desarrollo: 0 abre o cierra el menú de desarrollo (también en red); 9, jugando solo, adelanta la partida 1 minuto
+      if (event.key === '0' && !event.repeat) {
         event.preventDefault()
-        if (pausedRef.current || game.over) return
-        if (event.key === '0') devLevelUp(game)
-        else devAdvance(game, 60)
+        if (pausedRef.current || game.over || menuRef.current) return
+        keys.clear()
+        setDevOpen((open) => !open)
+        return
+      }
+      if (!net && event.key === '9') {
+        event.preventDefault()
+        if (pausedRef.current || game.over || devOpenRef.current) return
+        devAdvance(game, 60)
         dirty = true
       }
     }
@@ -572,6 +587,12 @@ export default function GameScreen({ accountId, character, color, name, net, sol
 
     /** Reroll: gasta uno de la cuenta y vuelve a sortear (el invitado se lo pide al anfitrión) */
     let rerolledKey: string | null = null
+    devRef.current = (action) => {
+      if (game.over) return
+      if (isGuest) net!.mesh.broadcast({ t: 'dev', a: action } satisfies GuestMessage)
+      else devApply(game, game.player, action)
+      dirty = true
+    }
     rerollRef.current = () => {
       const key = choiceKey(game.player)
       if (!shownChoices || !key || key === rerolledKey || !spendReroll(accountId)) return
@@ -625,7 +646,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
 
       const me = game.player
       // Lo que pide este jugador: teclado (si no hay un menú encima) o el último clic
-      const blocked = menuRef.current || pausedRef.current
+      const blocked = menuRef.current || pausedRef.current || devOpenRef.current
       const move = moveKeys(getSettings().keys)
       const held = (a: ActionId) => (blocked ? 0 : Number(move[a].some((code) => keys.has(code))))
       me.input.dx = held('right') - held('left')
@@ -633,7 +654,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
       if (blocked) me.target = null
 
       // Quién frena la partida: solo, cualquier menú; en red, con pausa compartida, el de cualquiera
-      const localMenu = menuRef.current || pausedRef.current
+      const localMenu = menuRef.current || pausedRef.current || devOpenRef.current
       let pausedBy: string[] = []
       if (isHost) {
         if (localMenu && net) menus.add(accountId)
@@ -922,6 +943,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
       saveCoins()
       shopTimers.forEach((t) => window.clearTimeout(t))
       rerollRef.current = () => undefined
+      devRef.current = () => undefined
       cancelAnimationFrame(frame)
       ticker?.terminate()
       observer.disconnect()
@@ -938,8 +960,8 @@ export default function GameScreen({ accountId, character, color, name, net, sol
   // Al abrir un menú se cierra el tablero; en red, el invitado avisa (cuenta para la pausa compartida)
   useEffect(() => {
     if (menuOpen) setBoard(false)
-    sendMenuRef.current(menuOpen || paused)
-  }, [menuOpen, paused])
+    sendMenuRef.current(menuOpen || paused || devOpen)
+  }, [menuOpen, paused, devOpen])
 
   // El aviso de color nuevo (o de alguien que se fue) se va solo
   useEffect(() => {
@@ -1043,6 +1065,9 @@ export default function GameScreen({ accountId, character, color, name, net, sol
       </div>
       {notice && <div className="game-notice" role="status">{notice}</div>}
       {devMode && <div className="game-dev" role="status">Modo de prueba: esta partida no cuenta para el récord</div>}
+      {devOpen && gameRef.current && !over && (
+        <DevMenu game={gameRef.current} onAction={(action) => devRef.current(action)} onClose={() => setDevOpen(false)} />
+      )}
       {netNote && <div className="game-net-note" role="status">{netNote}</div>}
       <GameSlots weapons={slots.weapons} passives={slots.passives} style={spot('armas')} />
       {net && party.length > 0 && <PartyFrames party={party} meId={accountId} style={spot('grupo')} />}

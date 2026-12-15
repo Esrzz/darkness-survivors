@@ -1,6 +1,6 @@
 // Simulación del juego: sin React ni DOM, solo datos y reglas. El tiempo del juego (`clock`) solo avanza dentro de
 // `step`, así que pausar (no llamar a `step`) congela también los cooldowns.
-import { evolvedAway, LUCKY_CHEST, luckyExtras, offerChoices, passiveBonus, withShop, WEAPONS, type Choice, type Passive, type PassiveBonus } from './upgrades'
+import { evolvedAway, LUCKY_CHEST, luckyExtras, MAX_PASSIVES, MAX_WEAPONS, offerChoices, PASSIVES, passiveBonus, withShop, WEAPONS, type Choice, type Passive, type PassiveBonus, type PassiveId } from './upgrades'
 import { growthAt, statsOf } from './characters'
 import { MAP_RULES, type MapId } from './maps'
 import type { SoundId } from '../lib/audio'
@@ -1593,19 +1593,84 @@ export function eraserWait(p: Player, weapon: Weapon, clock: number): { left: nu
   return { left: Math.max(0, weapon.firedAt + total - clock), total }
 }
 
-/** Herramienta de desarrollo: sube un nivel al instante (y ofrece la mejora). */
-export function devLevelUp(game: Game): void {
-  if (game.over || choosing(game)) return
-  game.dev = true
-  gainXp(game, xpForNext(game.player.level) - game.player.xp)
-  for (const p of game.players) offerChoices(game, p)
-}
 
 /** Herramienta de desarrollo: adelanta el reloj de la partida (y con él la dificultad). */
 export function devAdvance(game: Game, seconds: number): void {
   if (game.over) return
   game.dev = true
   game.clock += seconds
+}
+
+/**
+ * Menú de desarrollo: lo que se puede cambiar. `slot` es el casillero (0 a 7); `id` null lo vacía. El nivel del jugador
+ * es de todos (la experiencia es compartida) y el minuto, de la partida.
+ */
+export type DevAction =
+  | { k: 'weapon'; slot: number; id: WeaponId | null; level: number }
+  | { k: 'passive'; slot: number; id: PassiveId | null; level: number }
+  | { k: 'level'; level: number }
+  | { k: 'clock'; seconds: number }
+
+/** Aplica un cambio del menú de desarrollo al jugador `p`: la partida queda de prueba (no cuenta para nada). */
+export function devApply(game: Game, p: Player, action: DevAction): void {
+  if (game.over || !action || typeof action !== 'object') return
+  const clampLevel = (level: number, max: number) => Math.max(1, Math.min(max, Math.floor(Number(level) || 1)))
+  if (action.k === 'weapon' || action.k === 'passive') {
+    const slot = Math.floor(Number(action.slot))
+    if (!(slot >= 0 && slot < (action.k === 'weapon' ? MAX_WEAPONS : MAX_PASSIVES))) return
+    if (action.k === 'weapon') {
+      const list = p.weapons
+      if (action.id === null) {
+        if (slot < list.length) list.splice(slot, 1)
+      } else {
+        if (!(action.id in WEAPONS)) return
+        const level = clampLevel(action.level, WEAPONS[action.id].maxLevel)
+        const other = list.findIndex((w, i) => w.id === action.id && i !== slot)
+        if (other >= 0) return
+        if (slot < list.length && list[slot].id === action.id) list[slot].level = level
+        else if (slot < list.length) list[slot] = { ...createWeapon(action.id), level }
+        else list.push({ ...createWeapon(action.id), level })
+      }
+    } else {
+      const list = p.passives
+      if (action.id === null) {
+        if (slot < list.length) list.splice(slot, 1)
+      } else {
+        if (!(action.id in PASSIVES)) return
+        const level = clampLevel(action.level, PASSIVES[action.id].maxLevel)
+        const other = list.findIndex((x, i) => x.id === action.id && i !== slot)
+        if (other >= 0) return
+        if (slot < list.length) list[slot] = { id: action.id, level }
+        else list.push({ id: action.id, level })
+      }
+      p.health = Math.min(p.health, maxHealth(p))
+    }
+  } else if (action.k === 'level') {
+    const level = clampLevel(action.level, 999)
+    for (const q of game.players) {
+      q.level = level
+      q.xp = 0
+      q.pendingLevels = 0
+      q.choices = null
+      q.health = Math.min(q.health, maxHealth(q))
+    }
+  } else if (action.k === 'clock') {
+    const seconds = Math.max(0, Math.min(180 * 60, Math.floor(Number(action.seconds) || 0)))
+    game.clock = seconds
+    game.nextWave = (Math.floor(seconds / WAVE_INTERVAL) + 1) * WAVE_INTERVAL
+    // Lo que estaba en curso se midió con el reloj anterior: se descarta y las armas quedan listas
+    game.dying = []
+    for (const q of game.players) {
+      for (const w of q.weapons) Object.assign(w, { cooldown: 0, firedAt: -Infinity, swings: [], queue: [], sigil: null, erased: true, orbit: null })
+      q.strikes = []
+      q.torches = []
+      q.fires = []
+      q.flashes = []
+      q.hurtAt = -Infinity
+      q.shieldUntil = 0
+    }
+  } else return
+  game.dev = true
 }
 
 /** ¿Alguien está eligiendo mejora? Mientras tanto la partida queda quieta para todos. */
