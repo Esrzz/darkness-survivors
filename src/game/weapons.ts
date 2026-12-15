@@ -29,14 +29,14 @@ export interface Weapon {
  * La Luna gira más cerca y el Sol más lejos (sin pisarse); el Eclipse, más lejos que los dos.
  */
 export const ORBITALS = {
-  sol: { damage: 2, orbit: 190, size: 27, speed: 2.1, duration: 3.5, rest: 3.5, spin: 0.7 },
+  sol: { damage: 2, orbit: 80, size: 27, speed: 2.1, duration: 3.5, rest: 3.5, spin: 0.7 },
   /** La mitad de tamaño que el Sol, más cerca y girando al revés */
-  lunar: { damage: 2, orbit: 118, size: 13.5, speed: -2.9, duration: 3.5, rest: 3.5, spin: 0 },
+  lunar: { damage: 2, orbit: 60, size: 13.5, speed: -2.9, duration: 3.5, rest: 3.5, spin: 0 },
   /**
    * Evolución: más grande y más lejos, gira siempre (no descansa); empuja, quema y junta experiencia y objetos. `duration`
    * es cada cuánto se actualiza la vuelta con las pasivas del momento, sin cortarla.
    */
-  eclipse: { damage: 45, orbit: 250, size: 38, speed: 1.7, duration: 1, rest: 0, spin: -0.5 },
+  eclipse: { damage: 45, orbit: 90, size: 38, speed: 1.7, duration: 1, rest: 0, spin: -0.5 },
 }
 export type OrbitalId = keyof typeof ORBITALS
 export const isOrbital = (id: WeaponId): id is OrbitalId => id === 'sol' || id === 'lunar' || id === 'eclipse'

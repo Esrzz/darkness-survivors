@@ -843,12 +843,15 @@ const orbitHitAt = new WeakMap<Weapon, WeakMap<Enemy, number>>()
 /** Sol, Luna o Eclipse: sale una vuelta con lo que dan ahora las pasivas (el Lente suma uno por nivel, la Pluma acelera, la Biblia agranda y aleja). */
 /** Cuánto del ancho del orbe (en veces su tamaño de golpe) se ve por fuera de su centro, para el tope de la órbita */
 const ORB_EDGE = 1.3
+/** Cuánto agranda la órbita el tamaño de área, en proporción a lo que agranda el orbe */
+const ORBIT_GROWTH = 0.2
 /** El Eclipse no se apaga: su vuelta "dura" esto (un número, para que viaje bien en las fotos de la partida en red) */
 const ECLIPSE_FOREVER = 1e7
 
 /**
- * Lanza los orbes. El tamaño de área agranda la órbita, pero como mucho hasta que el orbe toca el borde más cercano de la
- * pantalla del jugador; la Luna frena antes, en la misma proporción que tiene con el Sol, para no pisarse.
+ * Lanza los orbes. El tamaño de área (Biblia) agranda los orbes y apenas la órbita (`ORBIT_GROWTH` de lo que crece el
+ * orbe), así siguen pasando por donde se juntan los enemigos; como mucho hasta que el orbe toca el borde más cercano de la
+ * pantalla del jugador. La Luna frena antes, en la misma proporción que tiene con el Sol, para no pisarse.
  */
 function launchOrbit(game: Game, p: Player, weapon: Weapon, id: OrbitalId, bonus: Bonus): boolean {
   const base = ORBITALS[id]
@@ -861,7 +864,7 @@ function launchOrbit(game: Game, p: Player, weapon: Weapon, id: OrbitalId, bonus
   if (!keep) weapon.firedAt = game.clock
   weapon.orbit = {
     count: stats.count + bonus.extra,
-    radius: Math.max(base.orbit, Math.min(base.orbit * bonus.size, edge * share)),
+    radius: Math.max(base.orbit, Math.min(base.orbit * (1 + (bonus.size - 1) * ORBIT_GROWTH), edge * share)),
     size,
     speed: base.speed * bonus.shot,
     duration: id === 'eclipse' ? ECLIPSE_FOREVER : stats.duration,
