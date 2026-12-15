@@ -204,21 +204,21 @@ const INTRO: Record<WeaponId | PassiveId, string> = {
   arco: 'Dispara una flecha que apunta sola al enemigo más cercano y atraviesa enemigos hasta gastar todo su daño.',
   rayo: 'Un rayo cae del cielo sobre enemigos al azar de la pantalla y daña a todo lo que hay alrededor.',
   kunai: 'Lanza un kunai al enemigo más cercano que se ve: a la ida atraviesa todo, da la vuelta y, al volver, atraviesa enemigos hasta gastar su daño.',
-  sigilo: 'Santifica el suelo debajo tuyo.',
+  sigilo: 'Santifica el suelo a tu alrededor durante unos segundos y daña a los enemigos que lo pisan.',
   antorcha: 'Arroja una antorcha al enemigo más cercano que, al caer, estalla y prende fuego el suelo.',
   alabarda: 'Barre hacia donde mirás y suelta un eco que sigue de largo y atraviesa enemigos hasta gastar su daño.',
-  pentagrama: 'Cada tanto borra a todos los enemigos de la pantalla, y quizás también las gemas y los signos de pregunta.',
+  pentagrama: 'Cada cierto tiempo borra a todos los enemigos de la pantalla; a veces también se lleva las gemas y los signos de pregunta.',
   luna: 'Evolución del Pentagrama: mata a todos los enemigos de la pantalla y atrae toda la experiencia del mapa.',
   sol: 'Un sol sale a girar a tu alrededor y quema a los enemigos que toca.',
-  lunar: 'Una luna sale a girar cerca tuyo y golpea a los enemigos que toca.',
-  eclipse: 'Evolución del Sol y la Luna: un eclipse gira lejos a tu alrededor, empuja y quema a los enemigos, y te trae la experiencia y los objetos que toca.',
-  compuesto: 'Evolución del Arco de novato: sus flechas pegan el triple, siempre son crítico y el crítico pega más.',
+  lunar: 'Una luna gira a tu alrededor, más cerca que el Sol, y golpea a los enemigos que toca.',
+  eclipse: 'Evolución del Sol y la Luna: tres eclipses giran sin pausa a tu alrededor, empujan y queman a los enemigos, y te acercan la experiencia y los objetos que tocan.',
+  compuesto: 'Evolución del Arco de novato: sus flechas pegan el triple, sus críticos pegan más y la Punta de obsidiana le rinde el cuádruple.',
   gemelos: 'Evolución del Kunai: pegan el doble, salen más y, al volver, cada uno se parte en dos que buscan enemigos nuevos.',
-  vampirica: 'Evolución de la Espada de combate: deja un halo de sangre, te cura el doble con el Colmillo y hace sangrar a los que corta.',
+  vampirica: 'Evolución de la Espada de combate: su tajo da una vuelta entera a tu alrededor, hace sangrar a los que corta, deja un halo de sangre y duplica la curación del Colmillo.',
   tormenta: 'Evolución del Rayo: cada rayo atrae hacia el centro a los enemigos de donde cae y, un segundo después, vuelve a caer en el mismo lugar. El Imán aumenta la fuerza con que los atrae.',
   hacha: 'Arroja un hacha hacia arriba que cae girando y pega fuerte a cada enemigo que cruza.',
   verdugo: 'Evolución del Hacha: arroja hachas en todas las direcciones que giran en espiral, atraviesan a todos y pegan el doble.',
-  rey: 'Evolución de la Alabarda: barre media vuelta, pega mucho más fuerte y empuja mucho. Sus ecos atraviesan a todos y rebotan contra el borde de la pantalla.',
+  rey: 'Evolución de la Alabarda: barre media vuelta, pega mucho más fuerte y empuja más lejos. Sus ondas atraviesan a todos los enemigos y rebotan en los bordes de la pantalla.',
   espinas: `Cuando un enemigo te golpea, recibe ${ESPINAS.damage} de daño y sale despedido.`,
   sabiduria: `Ganás un ${XP_PERCENT} % más de experiencia.`,
   armadura: `Recibís un ${pc(ARMOR_PER_LEVEL)} % menos de daño.`,
@@ -230,14 +230,14 @@ const INTRO: Record<WeaponId | PassiveId, string> = {
   ejecutor: `Un ${pc(EXECUTE_PER_LEVEL)} % más de daño a enemigos con la mitad de vida o menos.`,
   mancuernas: `Tus armas empujan un ${pc(KNOCK_PER_LEVEL)} % más.`,
   tumba: 'Si caés, te levantás una vez con la mitad de la vida.',
-  obsidiana: 'Tus flechas, kunais y ecos atraviesan 1 enemigo más antes de empezar a gastar su daño.',
-  biblia: 'Aumenta el tamaño de tus hechizos.',
+  obsidiana: 'Tus flechas, kunais y ecos atraviesan 1 enemigo más antes de empezar a gastar su daño (4 con el Arco compuesto).',
+  biblia: 'Agranda tus hechizos y los orbes que giran a tu alrededor.',
   reloj: `Tus armas atacan un ${COOLDOWN_PERCENT} % más seguido.`,
-  guantelete: 'Aumenta el daño de tus armas y hechizos.',
+  guantelete: 'Tus armas y hechizos pegan más fuerte.',
   botas: `Tu velocidad de movimiento sube un ${SPEED_PERCENT} %.`,
   iman: `Atrae las gemas desde un ${MAGNET_PERCENT} % más lejos.`,
-  pluma: 'Más velocidad en tus proyectiles.',
-  lente: 'Más proyectiles en tus armas.',
+  pluma: 'Tus proyectiles vuelan más rápido y tus orbes giran más rápido.',
+  lente: 'Tus armas lanzan un proyectil más.',
   corazon: `Suma ${HEALTH_PER_LEVEL} puntos de vida máxima y te cura esa cantidad.`,
 }
 
@@ -350,8 +350,8 @@ function upgradeText(id: WeaponId | PassiveId, level: number): string {
   if (id === 'tumba') return `Una resurrección más (en total, ${level}).`
   if (id === 'sabiduria') return `Un ${XP_PERCENT} % más de experiencia (en total, ${XP_PERCENT * level} %).`
   if (id === 'reloj') return `Un ${COOLDOWN_PERCENT} % menos de espera entre ataques (en total, ${COOLDOWN_PERCENT * level} %).`
-  if (id === 'guantelete') return 'Aumenta el daño de tus armas y hechizos.'
-  if (id === 'biblia') return 'Aumenta el tamaño de tus hechizos.'
+  if (id === 'guantelete') return 'Tus armas y hechizos pegan más fuerte.'
+  if (id === 'biblia') return 'Tus hechizos y orbes se agrandan un poco más.'
   if (id === 'sigilo') {
     const before = sigiloStats(level - 1)
     const after = sigiloStats(level)
@@ -364,8 +364,8 @@ function upgradeText(id: WeaponId | PassiveId, level: number): string {
   }
   if (id === 'botas') return `Un ${SPEED_PERCENT} % más de velocidad (en total, ${SPEED_PERCENT * level} %).`
   if (id === 'iman') return `Un ${MAGNET_PERCENT} % más de alcance para atraer gemas (en total, ${MAGNET_PERCENT * level} %).`
-  if (id === 'pluma') return 'Más velocidad en tus proyectiles.'
-  if (id === 'lente') return 'Más proyectiles en tus armas.'
+  if (id === 'pluma') return 'Tus proyectiles vuelan más rápido y tus orbes giran más rápido.'
+  if (id === 'lente') return 'Tus armas lanzan un proyectil más.'
   const regen = level % 2 === 0 ? ` Regenera ${REGEN_PER_STEP} puntos de vida por segundo más (en total, ${REGEN_PER_STEP * (level / 2)}).` : ''
   return `Otros ${HEALTH_PER_LEVEL} puntos de vida máxima, y te cura esa cantidad (en total, ${HEALTH_PER_LEVEL * level}).${regen}`
 }

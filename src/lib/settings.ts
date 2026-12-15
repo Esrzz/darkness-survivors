@@ -20,8 +20,8 @@ export const ACTIONS: ActionInfo[] = [
   { id: 'down', label: 'Moverse hacia abajo', group: 'Movimiento' },
   { id: 'right', label: 'Moverse a la derecha', group: 'Movimiento' },
   { id: 'board', label: 'Mapa y estadísticas', group: 'Partida' },
-  { id: 'players', label: 'Jugadores (mientras se mantiene)', group: 'Partida' },
-  { id: 'pick', label: 'Elegir la mejora marcada', group: 'Partida' },
+  { id: 'players', label: 'Ver jugadores (mantener)', group: 'Partida' },
+  { id: 'pick', label: 'Elegir la mejora seleccionada', group: 'Partida' },
   { id: 'mark', label: 'Marcar en el mapa (multijugador)', group: 'Partida' },
 ]
 
