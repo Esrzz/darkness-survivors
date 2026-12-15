@@ -5,8 +5,7 @@ juego en red (ver `wrangler.toml` y `worker/index.ts`). Login con Gaming Zone (v
 
 ## Reglas
 - Preguntar antes de decidir estilo o funcionalidad; lo técnico interno se decide y se avisa.
-- Hay 3 agentes trabajando en este repo. Para no pisarse: `git pull --rebase` **antes de empezar a trabajar** y otra
-  vez antes de subir.
+- Para no pisarse: -git pull antes de empezar y push al final
 - Commits directo a `main`, sin ramas. Autor `Misundev <misundev@users.noreply.github.com>`.
 - Firma: antes del primer push de cada conversación, preguntar al usuario cómo firmar. El mensaje del commit termina con
   esa firma, y nada después; se usa la misma el resto de la conversación.
