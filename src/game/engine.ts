@@ -5,7 +5,7 @@ import { growthAt, statsOf } from './characters'
 import { MAP_RULES, type MapId } from './maps'
 import type { SoundId } from '../lib/audio'
 import { sound } from './sound'
-import { ANTORCHA, antorchaStats, espinasStats, fireHits, type Fire, type Torch, createWeapon, KNOCKBACK, ARCO, arcoStats, KUNAI, kunaiStats, LEVEL_FLASH_TIME, RAYO_DELAY, RAYO_TIME, rayoStats, sigilHits, SIGILO, sigiloStats, SLASH, slashStats, swingHits, ALABARDA, alabardaStats, HACHA, hachaStats, VERDUGO, verdugoStats, REY, reyStats, REY_ECHO, reyEchoPoints, type Axe, echoHits, type Echo, eraseDelay, ERASER_RELOJ_PER_LEVEL, LUNA, pentagramaStats, SWING_DELAY, ECLIPSE_BURN, isOrbital, COMPUESTO, compuestoStats, gemelosStats, VAMPIRICA, TORMENTA, STORM_FIRST, STORM_SECOND, STORM_TIME, ORBIT_HIT_EVERY, ORBIT_OFFSET_Y, ENEMY_HEAD, ORBITALS, orbHits, orbitalStats, orbPosition, orbScale, type OrbitalId, type Kunai, type LevelFlash, type Sigil, type Strike, type Weapon, type WeaponId } from './weapons'
+import { ANTORCHA, antorchaStats, espinasStats, fireHits, type Fire, type Torch, createWeapon, KNOCKBACK, ARCO, arcoStats, KUNAI, kunaiStats, LEVEL_FLASH_TIME, RAYO_DELAY, RAYO_TIME, rayoStats, sigilHits, SIGILO, sigiloStats, SLASH, slashStats, swingHits, ALABARDA, alabardaStats, HACHA, hachaStats, VERDUGO, verdugoStats, REY, reyStats, REY_ECHO, MAX_ECHOES, reyEchoPoints, type Axe, echoHits, type Echo, eraseDelay, ERASER_RELOJ_PER_LEVEL, LUNA, pentagramaStats, SWING_DELAY, ECLIPSE_BURN, isOrbital, COMPUESTO, compuestoStats, gemelosStats, VAMPIRICA, TORMENTA, STORM_FIRST, STORM_SECOND, STORM_TIME, ORBIT_HIT_EVERY, ORBIT_OFFSET_Y, ENEMY_HEAD, ORBITALS, orbHits, orbitalStats, orbPosition, orbScale, type OrbitalId, type Kunai, type LevelFlash, type Sigil, type Strike, type Weapon, type WeaponId } from './weapons'
 
 /** Velocidad base del jugador (la pasiva Botas la multiplica) */
 export const PLAYER_SPEED = 230
@@ -779,7 +779,7 @@ function fire(game: Game, p: Player, weapon: Weapon, bonus: Bonus): boolean {
   // La Espada vampírica da vueltas enteras (las de más, girando para el otro lado)
   const full = weapon.id === 'vampirica'
   for (let i = 0; i <= bonus.extra; i++) {
-    weapon.swings.push({ at: game.clock + i * SWING_DELAY, facing: i % 2 === 0 ? p.facing : (-p.facing as 1 | -1), damage: stats.damage * bonus.damage, size: bonus.size * (full ? VAMPIRICA.size : 1), done: false, full: full || undefined })
+    weapon.swings.push({ at: game.clock + i * SWING_DELAY, facing: i % 2 === 0 ? p.facing : (-p.facing as 1 | -1), damage: stats.damage * bonus.damage * (full ? VAMPIRICA.damage : 1), size: bonus.size * (full ? VAMPIRICA.size : 1), done: false, full: full || undefined })
   }
   return true
 }
@@ -1017,6 +1017,7 @@ function updateSwings(game: Game, p: Player): void {
           const rey = swing.echo.bounce ? { sx, sy, bx: p.view.x, by: p.view.y, bw: p.view.width, bh: p.view.height } : undefined
           p.echoes.push({ rey, x: sx, y: sy, angle, speed, damage: swing.damage, size: swing.size, left: range, range, hit: [], pierce: p.mods.pierce })
         }
+        if (p.echoes.length > MAX_ECHOES) p.echoes.splice(0, p.echoes.length - MAX_ECHOES)
       }
     }
     const time = id === 'alabarda' || id === 'rey' ? ALABARDA.time : SLASH.time

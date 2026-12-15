@@ -520,8 +520,8 @@ function drawHalberdWindup(ctx: CanvasRenderingContext2D, x: number, y: number, 
 }
 
 /** Colores del eco (ancho, color y opacidad de cada trazo): ámbar el de la Alabarda, dorado y más intenso el del rey */
-const ECHO_COLORS = [[16, '255, 140, 50', 0.22], [7, '255, 200, 110', 0.7], [2.5, '255, 250, 225', 0.9]] as const
-const REY_ECHO_COLORS = [[20, '255, 190, 60', 0.3], [9, '255, 225, 120', 0.8], [3, '255, 255, 235', 1]] as const
+const ECHO_COLORS = [[16, '255, 140, 50', 0.12], [7, '255, 200, 110', 0.4], [2.5, '255, 250, 225', 0.55]] as const
+const REY_ECHO_COLORS = [[20, '255, 190, 60', 0.16], [9, '255, 225, 120', 0.45], [3, '255, 255, 235', 0.6]] as const
 
 /** Lado del hacha en pantalla (la del verdugo es más grande); el área la agranda */
 const AXE_SIZE = { hacha: 66, verdugo: 78 }

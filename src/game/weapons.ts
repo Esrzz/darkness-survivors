@@ -29,14 +29,14 @@ export interface Weapon {
  * La Luna gira más cerca y el Sol más lejos (sin pisarse); el Eclipse, más lejos que los dos.
  */
 export const ORBITALS = {
-  sol: { damage: 2, orbit: 80, size: 27, speed: 2.1, duration: 3.5, rest: 3.5, spin: 0.7 },
+  sol: { damage: 2, orbit: 160, size: 27, speed: 2.1, duration: 3.5, rest: 3.5, spin: 0.7 },
   /** La mitad de tamaño que el Sol, más cerca y girando al revés */
-  lunar: { damage: 2, orbit: 60, size: 13.5, speed: -2.9, duration: 3.5, rest: 3.5, spin: 0 },
+  lunar: { damage: 2, orbit: 120, size: 13.5, speed: -2.9, duration: 3.5, rest: 3.5, spin: 0 },
   /**
    * Evolución: más grande y más lejos, gira siempre (no descansa); empuja, quema y junta experiencia y objetos. `duration`
    * es cada cuánto se actualiza la vuelta con las pasivas del momento, sin cortarla.
    */
-  eclipse: { damage: 45, orbit: 90, size: 38, speed: 1.7, duration: 1, rest: 0, spin: -0.5 },
+  eclipse: { damage: 45, orbit: 180, size: 38, speed: 1.7, duration: 1, rest: 0, spin: -0.5 },
 }
 export type OrbitalId = keyof typeof ORBITALS
 export const isOrbital = (id: WeaponId): id is OrbitalId => id === 'sol' || id === 'lunar' || id === 'eclipse'
@@ -266,11 +266,11 @@ export function slashStats(level: number): { interval: number; damage: number } 
 }
 
 /**
- * Espada vampírica (evolución de la Espada de combate, con el Colmillo de vampiro): pega como la espada al máximo pero en
+ * Espada vampírica (evolución de la Espada de combate, con el Colmillo de vampiro): pega el triple que la espada al máximo, en
  * una vuelta entera a tu alrededor, `size` veces más grande; deja un halo rojo, te cura el doble de lo que da el Colmillo y
  * cada golpe hace sangrar: un tercio del daño, al segundo. Con el Lente partido, vueltas de más en cadena.
  */
-export const VAMPIRICA = { steal: 2, bleed: { part: 1 / 3, time: 1 }, size: 1.4 }
+export const VAMPIRICA = { damage: 3, steal: 2, bleed: { part: 1 / 3, time: 1 }, size: 1.4 }
 
 /** Arco: apunta sola al enemigo más cercano de los que se ven en pantalla y atraviesa enemigos hasta gastar todo su daño. */
 export const ARCO = {
@@ -607,7 +607,9 @@ export interface Axe {
  * después de rebotar, esa parte tiembla `shake` segundos.
  */
 // Del tamaño justo para que, rebotando, cada eco pase por la mitad de la pantalla (medido: 50 %)
-export const REY_ECHO = { radius: 320, points: 33, shake: 0.3, shakeSize: 9 }
+export const REY_ECHO = { radius: 320, points: 33, shake: 0.3, shakeSize: 9, start: 0.15 }
+/** Ondas (ecos de la Alabarda o de la Alabarda del rey) que puede haber a la vez por jugador: al salir otra, se va la más vieja */
+export const MAX_ECHOES = 3
 
 /** Dobla una coordenada que sigue derecho como si rebotara entre `lo` y `hi`; `side` es 1 o -1 según hacia dónde quedó yendo */
 function fold(u: number, lo: number, hi: number): { at: number; side: number; k: number } {
@@ -627,9 +629,13 @@ export function reyEchoPoints(echo: Echo, back = 0): { x: number; y: number; sha
   const dx = Math.cos(echo.angle)
   const dy = Math.sin(echo.angle)
   const travelled = Math.max(0, echo.range - echo.left - back)
-  const cx = r.sx + dx * travelled
-  const cy = r.sy + dy * travelled
-  const radius = REY_ECHO.radius * echo.size
+  // La onda nace chica en la punta del barrido y se abre mientras avanza (así sale del arma y no de los bordes): su frente
+  // sale de donde golpeó la alabarda y llega a todo su tamaño tras recorrer su radio
+  const full = REY_ECHO.radius * echo.size
+  const start = full * REY_ECHO.start
+  const radius = start + (full - start) * Math.min(1, travelled / full)
+  const cx = r.sx + dx * (travelled - radius)
+  const cy = r.sy + dy * (travelled - radius)
   const out: { x: number; y: number; shake: number }[] = []
   const since = (u: number, u0: number, lo: number, hi: number, v: number) => {
     const span = Math.max(1, hi - lo)
@@ -647,7 +653,8 @@ export function reyEchoPoints(echo: Echo, back = 0): { x: number; y: number; sha
     const fx = fold(ux, r.bx, r.bx + r.bw)
     const fy = fold(uy, r.by, r.by + r.bh)
     // Temblor: fuerte al rebotar y se apaga; de lado a lado de la onda
-    const t = Math.min(since(ux, r.sx + ox, r.bx, r.bx + r.bw, dx), since(uy, r.sy + oy, r.by, r.by + r.bh, dy))
+    const k = start / radius
+    const t = Math.min(since(ux, r.sx + (ox - radius * dx) * k, r.bx, r.bx + r.bw, dx), since(uy, r.sy + (oy - radius * dy) * k, r.by, r.by + r.bh, dy))
     const shake = t < REY_ECHO.shake ? 1 - t / REY_ECHO.shake : 0
     const wobble = shake * REY_ECHO.shakeSize * echo.size * Math.sin(t * 70 + i * 1.7)
     out.push({ x: fx.at - dy * fx.side * wobble, y: fy.at + dx * fy.side * wobble, shake })

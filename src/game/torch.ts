@@ -20,7 +20,7 @@ const LOOP_FPS = 10
 const FADE_TIME = 0.3
 const GUTTER = 2
 /** El fuego del suelo se dibuja algo transparente, para que se vea el mapa y los enemigos a través (la antorcha clavándose, entera) */
-const FIRE_ALPHA = 0.55
+const FIRE_ALPHA = 0.4
 
 /** Alto con que se dibuja la antorcha en vuelo */
 const TORCH_HEIGHT = 46
