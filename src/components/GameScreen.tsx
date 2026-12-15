@@ -20,7 +20,7 @@ import GameOver, { type PlayerSummary, type RecordInfo } from './GameOver'
 import { checkAchievements, runOf, type Achievement } from '../lib/achievements'
 import RankingModal from './RankingModal'
 import { fetchRanking, readBest, storeBest, submitRun } from '../lib/ranking'
-import { ROOM_MAPS } from '../../shared/room'
+import { ROOM_MAPS, startProblem, type RoomState } from '../../shared/room'
 import { MAPS, type MapId } from '../game/maps'
 
 const isMapId = (id: string | undefined): id is MapId => !!id && id in MAPS
@@ -43,6 +43,9 @@ interface Props {
   /** Esc: abre Configuración (Esc otra vez la cierra, desde la ventana) */
   onSettings: () => void
   onExit: () => void
+  /** En red: la sala mandó otra partida (mismo mapa y personajes) o volver a la sala */
+  onNetStart?: (map: string, state: RoomState) => void
+  onNetLobby?: (state: RoomState) => void
   /** Move anything abierto: el HUD se puede mover y agrandar (la partida espera, `menuOpen` también es true) */
   editingHud: boolean
   onEditHudDone: () => void
@@ -155,7 +158,7 @@ interface BoardRow {
   down: boolean
 }
 
-export default function GameScreen({ accountId, character, color, name, net, soloMap, menuOpen, onSettings, onExit, editingHud, onEditHudDone }: Props) {
+export default function GameScreen({ accountId, character, color, name, net, soloMap, menuOpen, onSettings, onExit, onNetStart, onNetLobby, editingHud, onEditHudDone }: Props) {
   const fieldRef = useRef<HTMLElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const xpRef = useRef<HTMLDivElement>(null)
@@ -179,6 +182,13 @@ export default function GameScreen({ accountId, character, color, name, net, sol
   const pausedRef = useRef(false)
   const [paused, setPaused] = useState(false)
   const [over, setOver] = useState<string | false>(false)
+  // En red, al terminar: si se puede jugar otra (siguen al menos dos) y si la sala se cerró
+  const [againProblem, setAgainProblem] = useState<string | null>(null)
+  const [roomClosed, setRoomClosed] = useState<string | null>(null)
+  const netStartRef = useRef(onNetStart)
+  netStartRef.current = onNetStart
+  const netLobbyRef = useRef(onNetLobby)
+  netLobbyRef.current = onNetLobby
   // Final de partida: estadísticas, récord y ranking
   const [finish, setFinish] = useState<Finish | null>(null)
   const [record, setRecord] = useState<RecordInfo>({ status: 'none', previousBest: null, newBest: false, mapBest: null, position: null, loading: false })
@@ -473,7 +483,16 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         },
       }
       // Si la sala se cierra (se fue el anfitrión), también se termina
-      net.link.handlers = { ...net.link.handlers, onClosed: () => isGuest && hostLeft(), onState: () => undefined }
+      net.link.handlers = {
+        ...net.link.handlers,
+        onClosed: (reason) => {
+          setRoomClosed(reason)
+          if (isGuest) hostLeft()
+        },
+        onState: (state) => setAgainProblem(startProblem(state)),
+        onStart: (map, state) => !disposed && netStartRef.current?.(map, state),
+        onLobby: (state) => !disposed && netLobbyRef.current?.(state),
+      }
       sendMenuRef.current = (open) => net.mesh.broadcast({ t: 'menu', open } satisfies GuestMessage)
     }
 
@@ -1246,6 +1265,16 @@ export default function GameScreen({ accountId, character, color, name, net, sol
           record={record}
           onRanking={() => setRankingOpen(true)}
           onExit={onExit}
+          net={
+            net
+              ? {
+                  onAgain: () => net.link.send({ t: 'again' }),
+                  onLobby: () => net.link.send({ t: 'lobby' }),
+                  againProblem,
+                  closed: roomClosed,
+                }
+              : undefined
+          }
         />
       )}
       {over !== false && !finish && (

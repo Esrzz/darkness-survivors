@@ -62,6 +62,9 @@ export type ClientMessage =
   | { t: 'vote'; map: RoomMapId }
   | { t: 'sharedPause'; on: boolean }
   | { t: 'start' }
+  /** Terminada la partida, cualquiera: otra con los mismos personajes y mapa (`again`) o volver a la sala (`lobby`) */
+  | { t: 'again' }
+  | { t: 'lobby' }
   /** Para armar la conexión directa (WebRTC): se le pasa tal cual al jugador `to` */
   | { t: 'signal'; to: string; data: unknown }
 
@@ -70,5 +73,7 @@ export type ServerMessage =
   | { t: 'state'; state: RoomState }
   | { t: 'signal'; from: string; data: unknown }
   | { t: 'start'; map: RoomMapId; state: RoomState }
+  /** Todos vuelven a la sala (terminó la partida) */
+  | { t: 'lobby'; state: RoomState }
   /** La sala se cerró (se fue el anfitrión) o no se pudo entrar */
   | { t: 'closed'; reason: string }

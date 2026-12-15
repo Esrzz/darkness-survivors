@@ -48,6 +48,8 @@ interface Props {
   coins: number
   onRanking: () => void
   onExit: () => void
+  /** En red: otra partida con los mismos personajes y mapa, y volver a la sala (sin volver a poner el código) */
+  net?: { onAgain: () => void; onLobby: () => void; againProblem: string | null; closed: string | null }
 }
 
 const KINDS: EnemyKind[] = ['cuervo', 'zombie', 'ghost']
@@ -87,7 +89,7 @@ function DamageChart({ players, history }: { players: PlayerSummary[]; history: 
 }
 
 /** Final de partida: tiempo, récord, nivel, enemigos, armas y (en red) cómo le fue a cada uno. */
-export default function GameOver({ note, time, mapName, me, players, history, record, achievements, coins, onRanking, onExit }: Props) {
+export default function GameOver({ note, time, mapName, me, players, history, record, achievements, coins, onRanking, onExit, net }: Props) {
   const killsTotal = players.reduce((sum, p) => sum + p.kills, 0)
   const byKind = (kind: EnemyKind) => players.reduce((sum, p) => sum + (p.killsByKind[kind] ?? 0), 0)
   const group = players.length > 1
@@ -185,9 +187,16 @@ export default function GameOver({ note, time, mapName, me, players, history, re
           </>
         )}
 
+        {net && (net.closed ?? net.againProblem) && <p className="room-note over-net-note">{net.closed ?? net.againProblem}</p>}
         <div className="over-actions">
           <button type="button" className="btn" onClick={onRanking}>Ranking</button>
-          <button type="button" className="btn primary" autoFocus onClick={onExit}>Salir</button>
+          {net && (
+            <>
+              <button type="button" className="btn" disabled={!!net.closed} onClick={net.onLobby}>Volver a sala</button>
+              <button type="button" className="btn primary" autoFocus disabled={!!(net.closed ?? net.againProblem)} onClick={net.onAgain}>Volver a intentar</button>
+            </>
+          )}
+          <button type="button" className={`btn${net ? ' danger' : ' primary'}`} autoFocus={!net} onClick={onExit}>Salir</button>
         </div>
       </section>
     </div>

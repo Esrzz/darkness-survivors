@@ -779,8 +779,9 @@ img { -webkit-user-drag: none; }
 .over-team-portrait .character-portrait-mini { position: absolute; left: 50%; top: 0; transform: translateX(-50%); width: 38px; height: 52px; }
 .over-team-name { display: flex; align-items: center; gap: 6px; font-family: var(--serif); overflow: hidden; white-space: nowrap; }
 .over-team-name i { flex: none; width: 12px; height: 3px; }
-.over-actions { display: flex; justify-content: center; gap: 12px; padding-top: 4px; }
+.over-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; padding-top: 4px; }
 .over-actions .btn { min-width: 150px; }
+.over-net-note { text-align: center; margin: 0 0 8px; }
 @media (max-width: 600px) {
   .over-grid { grid-template-columns: 1fr; }
   .over-weapons li { grid-template-columns: 28px 1fr 60px; } .over-weapon-bar { display: none; }

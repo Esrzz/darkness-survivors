@@ -3,7 +3,7 @@ import { ROOM_CODE_LENGTH, ROOM_CODE_LETTERS, ROOM_MAPS, ROOM_MAX_PLAYERS, start
 import { CHARACTERS, defaultColorOf } from '../game/sprite'
 import { readColor } from '../lib/color'
 import { unlockedColors } from '../lib/progress'
-import { createRoom, RoomLink } from '../net/room'
+import { createRoom, RoomLink, type RoomHandlers } from '../net/room'
 import { Mesh } from '../net/peers'
 import { Portrait } from './CharacterSelectModal'
 import { MAPS } from '../game/maps'
@@ -20,6 +20,8 @@ export interface NetSession {
 interface Props {
   accountId: string
   name: string
+  /** Al volver de una partida: la misma sala, con la conexión abierta */
+  resume?: NetSession
   onClose: () => void
   onStart: (session: NetSession) => void
 }
@@ -35,16 +37,17 @@ function colorFor(accountId: string, character: string): string {
  * su código. Cada uno elige personaje y vota el mapa; el anfitrión decide la pausa compartida y comienza cuando todos
  * eligieron, el mapa no está empatado y las conexiones directas están listas.
  */
-export default function RoomModal({ accountId, name, onClose, onStart }: Props) {
-  const [state, setState] = useState<RoomState | null>(null)
+export default function RoomModal({ accountId, name, resume, onClose, onStart }: Props) {
+  const [state, setState] = useState<RoomState | null>(resume?.state ?? null)
   const [error, setError] = useState<string | null>(null)
   const [joinCode, setJoinCode] = useState('')
   const [copied, setCopied] = useState(false)
   const [, setTick] = useState(0)
-  const linkRef = useRef<RoomLink | null>(null)
-  const meshRef = useRef<Mesh | null>(null)
+  const linkRef = useRef<RoomLink | null>(resume?.link ?? null)
+  const meshRef = useRef<Mesh | null>(resume?.mesh ?? null)
   /** Al comenzar, la sala y las conexiones pasan a la partida: no se cierran al desmontar */
   const handedRef = useRef(false)
+  const mountedRef = useRef(false)
   const onStartRef = useRef(onStart)
   onStartRef.current = onStart
 
@@ -56,22 +59,12 @@ export default function RoomModal({ accountId, name, onClose, onStart }: Props) 
     setState(null)
   }
 
-  const connect = (code: string, key?: string) => {
-    leave()
-    setError(null)
-    const me = { id: accountId, name, color: readColor(accountId) ?? '' }
-    const link: RoomLink = new RoomLink(
-      code,
-      me,
-      {
+  /** Lo que hace la sala con cada mensaje del servidor (también al volver de una partida, con la misma conexión) */
+  const handlersFor = (link: RoomLink): RoomHandlers => ({
         onState: (next) => {
           if (linkRef.current !== link) return
           if (!meshRef.current) {
-            meshRef.current = new Mesh(link, accountId, next.hostId, {
-              onChange: () => setTick((t) => t + 1),
-              onMessage: () => undefined,
-              onClose: () => undefined,
-            })
+            meshRef.current = new Mesh(link, accountId, next.hostId, meshHandlers())
           }
           meshRef.current.sync(next.players.map((p) => p.id))
           setState(next)
@@ -92,14 +85,40 @@ export default function RoomModal({ accountId, name, onClose, onStart }: Props) 
           setState(null)
           setError(reason)
         },
-      },
-      key,
-    )
+  })
+
+  const meshHandlers = () => ({
+    onChange: () => setTick((t) => t + 1),
+    onMessage: () => undefined,
+    onClose: () => undefined,
+  })
+
+  const connect = (code: string, key?: string) => {
+    leave()
+    setError(null)
+    const me = { id: accountId, name, color: readColor(accountId) ?? '' }
+    const link: RoomLink = new RoomLink(code, me, { onState: () => undefined, onSignal: () => undefined, onStart: () => undefined, onClosed: () => undefined }, key)
+    link.handlers = handlersFor(link)
     linkRef.current = link
   }
 
-  // Al abrir se crea una sala nueva y se entra como anfitrión
+  // Al abrir se crea una sala nueva y se entra como anfitrión; al volver de una partida, sigue la misma sala
   useEffect(() => {
+    if (resume) {
+      linkRef.current = resume.link
+      meshRef.current = resume.mesh
+      resume.mesh.handlers = meshHandlers()
+      resume.link.handlers = handlersFor(resume.link)
+      resume.mesh.sync(resume.state.players.map((p) => p.id))
+      mountedRef.current = true
+      // Se sale de la sala al cerrar el modal, no en el desmontaje de prueba de React (en desarrollo monta dos veces)
+      return () => {
+        mountedRef.current = false
+        window.setTimeout(() => {
+          if (!mountedRef.current && !handedRef.current) leave()
+        }, 0)
+      }
+    }
     let cancelled = false
     createRoom()
       .then(({ code, key }) => {

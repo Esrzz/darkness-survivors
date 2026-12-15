@@ -59,6 +59,9 @@ export default function App() {
   const [roomOpen, setRoomOpen] = useState(false)
   const [rankingOpen, setRankingOpen] = useState(false)
   const [net, setNet] = useState<NetSession | null>(null)
+  // Cada partida en red de la misma sala es una pantalla nueva; al volver a la sala, esta sigue abierta
+  const [netRound, setNetRound] = useState(0)
+  const [lobby, setLobby] = useState<NetSession | null>(null)
   const color = !session ? null : chosen?.id === session.id ? chosen.color : readColor(session.id)
   const character = !session
     ? DEFAULT_CHARACTER
@@ -153,6 +156,7 @@ export default function App() {
             <StartScreen onPlay={() => setMapSelectOpen(true)} onCollection={setCollection} onInvite={() => setRoomOpen(true)} onRanking={() => setRankingOpen(true)} onShop={() => setShopOpen(true)} />
           ) : (
             <GameScreen
+              key={netRound}
               accountId={session.id}
               character={character}
               color={activeColor}
@@ -163,6 +167,18 @@ export default function App() {
               editingHud={hudEditing}
               onEditHudDone={() => setHudEditing(false)}
               onSettings={() => setSettingsOpen(true)}
+              onNetStart={(map, state) => {
+                if (!net) return
+                setNet({ ...net, map, state })
+                setNetRound((n) => n + 1)
+              }}
+              onNetLobby={(state) => {
+                if (!net) return
+                setLobby({ ...net, state })
+                setNet(null)
+                setPlaying(false)
+                setRoomOpen(true)
+              }}
               onExit={() => {
                 net?.mesh.close()
                 net?.link.close()
@@ -196,8 +212,14 @@ export default function App() {
             <RoomModal
               accountId={session.id}
               name={name}
-              onClose={() => setRoomOpen(false)}
+              resume={lobby ?? undefined}
+              onClose={() => {
+                setRoomOpen(false)
+                setLobby(null)
+              }}
               onStart={(started) => {
+                setLobby(null)
+                setNetRound((n) => n + 1)
                 setNet(started)
                 setRoomOpen(false)
                 setPlaying(true)

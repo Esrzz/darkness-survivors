@@ -198,6 +198,20 @@ export class Room extends DurableObject<Env> {
         this.send({ t: 'start', map, state })
         return
       }
+      case 'again': {
+        if (!meta.started) return
+        const state = await this.state()
+        const map = winningMap(state.players)
+        if (startProblem(state) || !map) return
+        this.send({ t: 'start', map, state })
+        return
+      }
+      case 'lobby':
+        if (!meta.started) return
+        meta.started = false
+        await this.ctx.storage.put('meta', meta)
+        this.send({ t: 'lobby', state: await this.state() })
+        return
       case 'signal': {
         const to = this.seats().find(({ seat: s }) => s.id === msg.to)
         to?.ws.send(JSON.stringify({ t: 'signal', from: seat.id, data: msg.data } satisfies ServerMessage))

@@ -19,6 +19,8 @@ export interface RoomHandlers {
   onState: (state: RoomState) => void
   onSignal: (from: string, data: unknown) => void
   onStart: (map: string, state: RoomState) => void
+  /** Terminada la partida, todos vuelven a la sala */
+  onLobby?: (state: RoomState) => void
   onClosed: (reason: string) => void
 }
 
@@ -47,6 +49,7 @@ export class RoomLink {
       if (msg.t === 'state') this.handlers.onState(msg.state)
       else if (msg.t === 'signal') this.handlers.onSignal(msg.from, msg.data)
       else if (msg.t === 'start') this.handlers.onStart(msg.map, msg.state)
+      else if (msg.t === 'lobby') this.handlers.onLobby?.(msg.state)
       else if (msg.t === 'closed') {
         this.gotClosed = true
         this.handlers.onClosed(msg.reason)
