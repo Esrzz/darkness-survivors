@@ -168,6 +168,16 @@ button, input { font: inherit; color: inherit; }
   background: #000a;
 }
 .modal { max-height: calc(100vh - 40px); overflow: auto; }
+/* Firefox no tiene ::-webkit-scrollbar (en Chrome estas dos propiedades agregarían flechitas a la barra) */
+@supports not selector(::-webkit-scrollbar) {
+  .modal { scrollbar-width: thin; scrollbar-color: #6b5426 transparent; }
+}
+.modal::-webkit-scrollbar-button { display: none; }
+/* Barra de desplazamiento de los modales: finita y dorada oscura, como el marco */
+.modal::-webkit-scrollbar { width: 7px; }
+.modal::-webkit-scrollbar-track { background: transparent; }
+.modal::-webkit-scrollbar-thumb { background: linear-gradient(#8a6a2a, #4a3818); border-radius: 4px; }
+.modal::-webkit-scrollbar-thumb:hover { background: #b08a3a; }
 .pw-modal .pw-body { display: flex; flex-direction: column; gap: 14px; }
 
 /* ---------- Pantalla inicial ---------- */
@@ -486,8 +496,8 @@ img { -webkit-user-drag: none; }
 .unlocked-card strong { display: block; font: 600 14px var(--serif); letter-spacing: 0.06em; }
 .unlocked-card small { display: block; margin-top: 3px; font: 13px/1.35 var(--body); color: var(--text); opacity: 0.8; }
 .unlocked-card.locked { background: #0d0a0a; }
-.unlocked-card.locked img { filter: brightness(0) invert(0.22); opacity: 0.8; }
-.unlocked-card.locked strong, .unlocked-card.locked small { color: var(--muted); }
+.unlocked-card.locked img { filter: brightness(0) invert(0.35); opacity: 0.85; }
+.unlocked-card.locked strong, .unlocked-card.locked small { color: #a89c86; }
 .unlocked-card.evolution { border-color: #8a6a2a; background: linear-gradient(90deg, #3a2a12, #1a1411 70%); }
 .unlocked-recipe { display: flex; align-items: center; gap: 4px; margin-top: 6px; }
 .unlocked-recipe img { width: 26px; height: 26px; padding: 1px; border-radius: 4px; background: #0008; border: 1px solid #a8452f; }
@@ -782,13 +792,13 @@ img { -webkit-user-drag: none; }
 .achievement-group h3 { font-size: 13px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--ember); margin-bottom: 6px; }
 .achievement-group ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .achievement { display: grid; grid-template-columns: 40px 1fr auto; align-items: center; gap: 12px; padding: 6px 10px; background: #0b090a; border: 1px solid var(--line-soft); }
-.achievement img { width: 36px; height: 36px; object-fit: contain; filter: grayscale(1) brightness(0.55); }
+.achievement img { width: 36px; height: 36px; object-fit: contain; filter: grayscale(0.85) brightness(0.8); }
 .achievement.won { background: linear-gradient(90deg, #2a1d12, #0b090a 70%); border-color: #8a6a2a; }
 .achievement.won img { filter: drop-shadow(0 0 6px #d8a94a88); }
 .achievement-body { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
-.achievement-body strong { font: 500 15px var(--serif); letter-spacing: 0.06em; color: var(--muted); }
+.achievement-body strong { font: 500 15px var(--serif); letter-spacing: 0.06em; color: #d6c9ae; }
 .achievement.won .achievement-body strong { color: #ffe39a; }
-.achievement-body small { color: var(--muted); font-size: 14px; }
+.achievement-body small { color: #b3a68e; font-size: 14px; }
 .achievement-progress { position: relative; display: block; height: 14px; margin-top: 4px; background: #1a0d0d; border: 1px solid #000; overflow: hidden; }
 .achievement-progress i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #5a1a14, #a8452f); }
 .achievement-progress em { position: relative; display: block; text-align: center; font: 600 10px/14px var(--serif); font-style: normal; color: #f6ead0; text-shadow: 0 1px 1px #000; font-variant-numeric: tabular-nums; }

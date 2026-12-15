@@ -125,7 +125,7 @@ export default function GameOver({ note, time, mapName, me, players, history, re
             <ul>
               {achievements.map((a) => (
                 <li key={a.id}>
-                  <img src={ACHIEVEMENT_GROUPS.find((g) => g.id === a.group)?.icon} alt="" draggable={false} />
+                  <img src={a.item && a.item in WEAPONS ? WEAPONS[a.item as WeaponId].icon : ACHIEVEMENT_GROUPS.find((g) => g.id === a.group)?.icon} alt="" draggable={false} />
                   <span><b>{a.name}</b> <small>{a.description}</small></span>
                 </li>
               ))}

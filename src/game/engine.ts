@@ -312,6 +312,10 @@ export interface Player {
   chests: number
   /** Monedas que juntó en esta partida */
   coins: number
+  /** Vida curada con robo de vida (Colmillo, Espada vampírica), para los logros */
+  stolen: number
+  /** Más segundos seguidos sin recibir daño (sin contar el tramo en curso: ver `calmNow`), para los logros */
+  calmBest: number
   /** Pasivas compradas en la tienda: no ocupan casillero y se suman a las de la partida (ver `withShop`) */
   shop: Passive[]
   /** Caído: sin vida, quieto y sin atacar hasta que un compañero lo reviva */
@@ -321,6 +325,9 @@ export interface Player {
   /** Sonidos de este jugador en este paso (sus armas, sus golpes, su daño): solo los escucha él */
   sounds: SoundId[]
 }
+
+/** Lo más que estuvo sin recibir daño hasta ahora, contando el tramo en curso */
+export const calmNow = (p: Player, clock: number): number => Math.max(p.calmBest ?? 0, clock - Math.max(0, p.hurtAt))
 
 /** Cura al jugador hasta su vida máxima y anota lo que de verdad curó */
 export function heal(p: Player, amount: number): void {
@@ -395,6 +402,8 @@ function createPlayer(seed: PlayerSeed, x: number, y: number, width: number, hei
     passives: [],
     shop: seed.shop ?? [],
     coins: 0,
+    stolen: 0,
+    calmBest: 0,
     character: seed.character,
     hurtAt: -Infinity,
     view: { x: 0, y: 0, width, height },
@@ -542,7 +551,11 @@ function hurt(game: Game, p: Player, enemy: Enemy, damage: number, dirX: number,
     p.weaponDamage[weapon] = (p.weaponDamage[weapon] ?? 0) + done
     // Colmillo de vampiro: cura parte del daño, sin tope
     // (la Espada vampírica cura el doble)
-    if (m.steal > 0 && !p.down) heal(p, done * m.steal * (weapon === 'vampirica' ? VAMPIRICA.steal : 1))
+    if (m.steal > 0 && !p.down) {
+      const before = p.health
+      heal(p, done * m.steal * (weapon === 'vampirica' ? VAMPIRICA.steal : 1))
+      p.stolen += p.health - before
+    }
     if (crit) p.critDamage += done
   }
   enemy.hp -= dealt
@@ -1640,6 +1653,7 @@ export function step(game: Game, dt: number): void {
     } else if (e.hitCooldown <= 0 && game.clock >= p.shieldUntil) {
       // Armadura: resta parte del daño
       p.health = Math.max(0, p.health - ENEMY_DAMAGE * p.mods.armor)
+      p.calmBest = calmNow(p, game.clock)
       p.hurtAt = game.clock
       sound(p, statsOf(p.character).voice === 'mujer' ? 'jugadora-herida' : 'jugador-herido')
       e.hitCooldown = ENEMY_HIT_INTERVAL

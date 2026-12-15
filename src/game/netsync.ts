@@ -102,6 +102,8 @@ function snapPlayer(p: Player, near: (x: number, y: number) => boolean): PlayerS
     chests: p.chests,
     coins: p.coins,
     shop: p.shop,
+    stolen: Math.round(p.stolen),
+    calmBest: r1(p.calmBest),
     gravesUsed: p.gravesUsed,
     shieldUntil: r2(p.shieldUntil),
     down: p.down,

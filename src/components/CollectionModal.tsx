@@ -95,12 +95,12 @@ function Achievements({ progress }: { progress: Progress }) {
           <ul>
             {ACHIEVEMENTS.filter((a) => a.group === group.id).map((a) => {
               const at = progress.achievements[a.id]
-              const value = Math.min(a.goal, metricValue(progress.stats, a.metric))
-              const isTime = a.metric === 'bestTime' || a.metric === 'bestGroupTime'
+              const value = Math.floor(Math.min(a.goal, metricValue(progress.stats, a)))
+              const isTime = a.metric === 'bestTime' || a.metric === 'bestGroupTime' || a.metric === 'bestCalm'
               const show = (v: number) => (isTime ? formatTime(v) : number(v))
               return (
                 <li key={a.id} className={`achievement${at ? ' won' : ''}`}>
-                  <img src={group.icon} alt="" draggable={false} />
+                  <img src={a.item && a.item in WEAPONS ? WEAPONS[a.item as WeaponId].icon : group.icon} alt="" draggable={false} />
                   <div className="achievement-body">
                     <strong>{a.name}</strong>
                     <small>{a.description}</small>

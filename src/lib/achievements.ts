@@ -4,14 +4,14 @@
  * o si algo pasó alguna vez. Por ahora no dan premio.
  */
 import { CHARACTERS } from '../game/sprite'
-import { MAX_WEAPONS, WEAPONS } from '../game/upgrades'
-import type { Player } from '../game/engine'
+import { EVOLUTIONS, MAX_WEAPONS, WEAPONS } from '../game/upgrades'
+import { calmNow, type Player } from '../game/engine'
 import type { WeaponId } from '../game/weapons'
 import { addRun, readProgress, saveProgress, unlockColors, type AchievementStats, type CharacterStats } from './progress'
 import { COLORS } from './color'
 import { defaultColorOf } from '../game/sprite'
 
-export type AchievementGroup = 'supervivencia' | 'matanza' | 'armas' | 'colores' | 'grupo'
+export type AchievementGroup = 'supervivencia' | 'matanza' | 'armas' | 'evoluciones' | 'vida' | 'monedas' | 'colores' | 'grupo'
 type Metric = keyof AchievementStats
 
 export interface Achievement {
@@ -21,12 +21,17 @@ export interface Achievement {
   description: string
   metric: Metric
   goal: number
+  /** Para las cifras que son listas: el logro pide que esté este elemento (por ejemplo, una evolución) */
+  item?: string
 }
 
 export const ACHIEVEMENT_GROUPS: { id: AchievementGroup; label: string; icon: string }[] = [
   { id: 'supervivencia', label: 'Supervivencia', icon: '/game/icons/reloj.png' },
   { id: 'matanza', label: 'Matanza', icon: '/game/icons/guantelete.png' },
   { id: 'armas', label: 'Armas y nivel', icon: '/game/icons/tajo.png' },
+  { id: 'evoluciones', label: 'Evoluciones', icon: '/game/icons/eclipse.png' },
+  { id: 'vida', label: 'Vida', icon: '/game/icons/colmillo.png' },
+  { id: 'monedas', label: 'Monedas', icon: '/game/icons/moneda.png' },
   { id: 'colores', label: 'Colores', icon: '/game/icons/trebol.png' },
   { id: 'grupo', label: 'Multijugador', icon: '/game/icons/corazon.png' },
 ]
@@ -39,15 +44,32 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'sobrevivir-10', group: 'supervivencia', name: 'Resistente', description: 'Sobreviví 10 minutos en una partida.', metric: 'bestTime', goal: 10 * 60 },
   { id: 'sobrevivir-20', group: 'supervivencia', name: 'Inquebrantable', description: 'Sobreviví 20 minutos en una partida.', metric: 'bestTime', goal: 20 * 60 },
   { id: 'sobrevivir-30', group: 'supervivencia', name: 'Señor de la oscuridad', description: 'Sobreviví 30 minutos en una partida.', metric: 'bestTime', goal: 30 * 60 },
+  { id: 'sobrevivir-45', group: 'supervivencia', name: 'Inmortal', description: 'Sobreviví 45 minutos en una partida.', metric: 'bestTime', goal: 45 * 60 },
+  { id: 'sobrevivir-60', group: 'supervivencia', name: 'Más allá del alba', description: 'Sobreviví 60 minutos en una partida.', metric: 'bestTime', goal: 60 * 60 },
   { id: 'matar-1000', group: 'matanza', name: 'Cazador', description: 'Eliminá 1.000 enemigos en total.', metric: 'killsTotal', goal: 1000 },
   { id: 'matar-10000', group: 'matanza', name: 'Verdugo', description: 'Eliminá 10.000 enemigos en total.', metric: 'killsTotal', goal: 10000 },
   { id: 'matar-100000', group: 'matanza', name: 'Azote de la noche', description: 'Eliminá 100.000 enemigos en total.', metric: 'killsTotal', goal: 100000 },
   { id: 'masacre', group: 'matanza', name: 'Masacre', description: 'Eliminá 1.000 enemigos en una sola partida.', metric: 'bestKills', goal: 1000 },
+  { id: 'danio-millon', group: 'matanza', name: 'Devastador', description: 'Hacé 1.000.000 de daño en una partida.', metric: 'bestDamage', goal: 1000000 },
   { id: 'nivel-25', group: 'armas', name: 'Veterano', description: 'Llegá a nivel 25 en una partida.', metric: 'bestLevel', goal: 25 },
   { id: 'nivel-50', group: 'armas', name: 'Leyenda', description: 'Llegá a nivel 50 en una partida.', metric: 'bestLevel', goal: 50 },
   { id: 'arma-maxima', group: 'armas', name: 'Maestro de armas', description: 'Llevá un arma a su nivel máximo.', metric: 'weaponMax', goal: 1 },
   { id: 'arsenal', group: 'armas', name: 'Arsenal completo', description: `Tené ${WEAPON_COUNT} armas a la vez.`, metric: 'bestWeapons', goal: WEAPON_COUNT },
   { id: 'personajes', group: 'armas', name: 'Polifacético', description: 'Jugá una partida con cada personaje.', metric: 'characters', goal: CHARACTERS.length },
+  { id: 'evo-luna', group: 'evoluciones', name: 'Luna llena', description: 'Conseguí la Luna.', metric: 'evolutions', goal: 1, item: 'luna' },
+  { id: 'evo-eclipse', group: 'evoluciones', name: 'Eclipse total', description: 'Conseguí el Eclipse.', metric: 'evolutions', goal: 1, item: 'eclipse' },
+  { id: 'evo-compuesto', group: 'evoluciones', name: 'Ojo certero', description: 'Conseguí el Arco compuesto.', metric: 'evolutions', goal: 1, item: 'compuesto' },
+  { id: 'evo-gemelos', group: 'evoluciones', name: 'Sombras gemelas', description: 'Conseguí los Kunais gemelos.', metric: 'evolutions', goal: 1, item: 'gemelos' },
+  { id: 'evo-vampirica', group: 'evoluciones', name: 'Sed de sangre', description: 'Conseguí la Espada vampírica.', metric: 'evolutions', goal: 1, item: 'vampirica' },
+  { id: 'evo-tormenta', group: 'evoluciones', name: 'Ojo de la tormenta', description: 'Conseguí la Tormenta magnética.', metric: 'evolutions', goal: 1, item: 'tormenta' },
+  { id: 'evo-todas', group: 'evoluciones', name: 'Alquimista', description: 'Conseguí todas las evoluciones.', metric: 'evolutions', goal: Object.keys(EVOLUTIONS).length },
+  { id: 'evo-dos', group: 'evoluciones', name: 'Doble evolución', description: 'Tené 2 evoluciones a la vez.', metric: 'bestEvolutions', goal: 2 },
+  { id: 'robo-partida', group: 'vida', name: 'Sanguijuela', description: 'Robá 1.000 de vida en una partida.', metric: 'bestStolen', goal: 1000 },
+  { id: 'robo-total', group: 'vida', name: 'Vampiro', description: 'Robá 25.000 de vida en total.', metric: 'stolenTotal', goal: 25000 },
+  { id: 'curar-partida', group: 'vida', name: 'Incansable', description: 'Curate 2.000 de vida en una partida.', metric: 'bestHealed', goal: 2000 },
+  { id: 'intocable', group: 'vida', name: 'Intocable', description: 'Sobreviví 10 minutos sin recibir daño.', metric: 'bestCalm', goal: 10 * 60 },
+  { id: 'monedas-partida', group: 'monedas', name: 'Bolsillos llenos', description: 'Juntá 300 monedas en una partida.', metric: 'bestCoins', goal: 300 },
+  { id: 'monedas-total', group: 'monedas', name: 'Tesorero', description: 'Juntá 5.000 monedas en total.', metric: 'coinsTotal', goal: 5000 },
   { id: 'color-1', group: 'colores', name: 'Un toque de color', description: 'Desbloqueá un color cumpliendo su tarea.', metric: 'colorsUnlocked', goal: 1 },
   { id: 'color-10', group: 'colores', name: 'Paleta', description: 'Desbloqueá 10 colores.', metric: 'colorsUnlocked', goal: 10 },
   { id: 'color-personaje', group: 'colores', name: 'Vestuario completo', description: 'Desbloqueá todos los colores de un personaje.', metric: 'bestCharacterColors', goal: COLORS.length - 1 },
@@ -66,6 +88,12 @@ export interface RunStats {
   character: string
   group: boolean
   revives: number
+  evolutions: string[]
+  stolen: number
+  healed: number
+  calm: number
+  coins: number
+  damage: number
   /** Lo que la partida suma a las tareas de los colores del personaje */
   characterRun: CharacterStats
 }
@@ -78,6 +106,12 @@ export const runOf = (me: Player, time: number, group: boolean): RunStats => ({
   character: me.character,
   group,
   revives: me.revives,
+  evolutions: me.weapons.filter((w) => EVOLUTIONS[w.id]).map((w) => w.id),
+  stolen: me.stolen ?? 0,
+  healed: me.healed,
+  calm: calmNow(me, time),
+  coins: me.coins ?? 0,
+  damage: me.damageDone,
   characterRun: {
     kills: me.kills,
     levels: me.level - 1,
@@ -106,13 +140,23 @@ function merge(stats: AchievementStats, run: RunStats | null): AchievementStats 
     bestGroupTime: run.group ? Math.max(stats.bestGroupTime, run.time) : stats.bestGroupTime,
     colorsUnlocked: stats.colorsUnlocked,
     bestCharacterColors: stats.bestCharacterColors,
+    evolutions: [...new Set([...stats.evolutions, ...run.evolutions])],
+    bestEvolutions: Math.max(stats.bestEvolutions, run.evolutions.length),
+    bestStolen: Math.max(stats.bestStolen, run.stolen),
+    stolenTotal: stats.stolenTotal + run.stolen,
+    bestHealed: Math.max(stats.bestHealed, run.healed),
+    bestCalm: Math.max(stats.bestCalm, run.calm),
+    bestCoins: Math.max(stats.bestCoins, run.coins),
+    coinsTotal: stats.coinsTotal + run.coins,
+    bestDamage: Math.max(stats.bestDamage, run.damage),
   }
 }
 
 /** Cifra que mira un logro (para la barra de progreso) */
-export const metricValue = (stats: AchievementStats, metric: Metric): number => {
-  const v = stats[metric]
-  return Array.isArray(v) ? v.length : v
+export const metricValue = (stats: AchievementStats, achievement: Pick<Achievement, 'metric' | 'item'>): number => {
+  const v = stats[achievement.metric]
+  if (Array.isArray(v)) return achievement.item ? (v.includes(achievement.item) ? 1 : 0) : v.length
+  return v
 }
 
 /**
@@ -133,7 +177,7 @@ export function checkAchievements(accountId: string, run: RunStats | null, commi
   const extra = CHARACTERS.map((c) => (progress.colors[c.id] ?? []).filter((id) => id !== defaultColorOf(c.id)).length)
   stats.colorsUnlocked = extra.reduce((a, b) => a + b, 0)
   stats.bestCharacterColors = Math.max(0, ...extra)
-  const gained = ACHIEVEMENTS.filter((a) => !progress.achievements[a.id] && metricValue(stats, a.metric) >= a.goal)
+  const gained = ACHIEVEMENTS.filter((a) => !progress.achievements[a.id] && metricValue(stats, a) >= a.goal)
   if (!gained.length && !colors.length && !commit) return { achievements: [], colors }
   const now = Date.now()
   for (const a of gained) progress.achievements[a.id] = now

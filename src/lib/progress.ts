@@ -82,9 +82,24 @@ export interface AchievementStats {
   /** Colores desbloqueados con tareas, en total y del personaje que más tiene (sin contar los de entrada) */
   colorsUnlocked: number
   bestCharacterColors: number
+  /** Evoluciones conseguidas alguna vez y más evoluciones a la vez en una partida */
+  evolutions: string[]
+  bestEvolutions: number
+  /** Vida robada (Colmillo, Espada vampírica): la mejor partida y en total */
+  bestStolen: number
+  stolenTotal: number
+  /** Vida curada en la mejor partida (de cualquier forma) */
+  bestHealed: number
+  /** Más segundos seguidos sin recibir daño */
+  bestCalm: number
+  /** Monedas juntadas: la mejor partida y en total */
+  bestCoins: number
+  coinsTotal: number
+  /** Daño hecho en la mejor partida */
+  bestDamage: number
 }
 
-const emptyStats = (): AchievementStats => ({ bestTime: 0, killsTotal: 0, bestKills: 0, bestLevel: 0, weaponMax: 0, bestWeapons: 0, characters: [], groupGames: 0, revives: 0, bestGroupTime: 0, colorsUnlocked: 0, bestCharacterColors: 0 })
+const emptyStats = (): AchievementStats => ({ bestTime: 0, killsTotal: 0, bestKills: 0, bestLevel: 0, weaponMax: 0, bestWeapons: 0, characters: [], groupGames: 0, revives: 0, bestGroupTime: 0, colorsUnlocked: 0, bestCharacterColors: 0, evolutions: [], bestEvolutions: 0, bestStolen: 0, stolenTotal: 0, bestHealed: 0, bestCalm: 0, bestCoins: 0, coinsTotal: 0, bestDamage: 0 })
 
 const KINDS: EnemyKind[] = ['cuervo', 'zombie', 'ghost']
 const key = (accountId: string) => `ds-progress:${accountId}`
@@ -123,6 +138,7 @@ export function readProgress(accountId: string): Progress {
       const st = data.stats as Partial<AchievementStats>
       for (const k of Object.keys(progress.stats) as (keyof AchievementStats)[]) {
         if (k === 'characters') progress.stats.characters = Array.isArray(st.characters) ? st.characters.filter((c) => CHARACTERS.some((x) => x.id === c)) : []
+        else if (k === 'evolutions') progress.stats.evolutions = Array.isArray(st.evolutions) ? st.evolutions.filter((id) => id in WEAPONS) : []
         else if (Number.isFinite(st[k])) progress.stats[k] = Math.max(0, Number(st[k]))
       }
     }
