@@ -81,7 +81,7 @@ function fireFrame(age: number, duration: number): [number, number, number] {
 }
 
 /** Fuegos en el suelo (van debajo de los enemigos). */
-export function drawFires(ctx: CanvasRenderingContext2D, sheet: HTMLImageElement, fires: Fire[], clock: number, dpr: number): void {
+export function drawFires(ctx: CanvasRenderingContext2D, sheet: HTMLImageElement, fires: Fire[], clock: number, dpr: number, low = false): void {
   if (!fires.length || !sheet.complete || !sheet.naturalWidth) return
   for (const f of fires) {
     const age = clock - f.at
@@ -99,9 +99,10 @@ export function drawFires(ctx: CanvasRenderingContext2D, sheet: HTMLImageElement
     }
     // Fundido entre cuadros: el siguiente aparece en la primera mitad y el actual se va en la segunda (sin bajón de brillo)
     const alphaOf = (index: number) => (index < STUCK_FRAMES ? 1 : FIRE_ALPHA)
-    ctx.globalAlpha = (t < 0.5 ? 1 : 2 * (1 - t)) * alphaOf(frame)
+    // Calidad baja: sin fundido, un solo cuadro
+    ctx.globalAlpha = (low ? 1 : t < 0.5 ? 1 : 2 * (1 - t)) * alphaOf(frame)
     paint(frame)
-    if (next !== frame) {
+    if (next !== frame && !low) {
       ctx.globalAlpha = Math.min(1, t * 2) * alphaOf(next)
       paint(next)
     }

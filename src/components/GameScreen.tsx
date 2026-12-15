@@ -10,7 +10,8 @@ import { COLORS } from '../lib/color'
 import { playMusic, playSound, preloadSounds, type SoundId } from '../lib/audio'
 import { CHARACTERS, FRAME_HEIGHT, FRAME_WIDTH, loadPlayerSheet, PREVIEW_WIDTH, WALK_FRAMES } from '../game/sprite'
 import { applyChoice, evolvesWith, PASSIVES, relatedTo, rerollChoices, type Choice, type PassiveId } from '../game/upgrades'
-import { applySnapshot, decodeSnapshot, encodeSnapshot, makeSnapshot, Smoother, type GuestMessage, type HostMessage, type Snapshot } from '../game/netsync'
+import type { SnapshotDone, SnapshotJob } from '../game/snapshotWorker'
+import { applySnapshot, decodeSnapshot, encodeRaw, encodeSnapshot, makeSnapshot, Smoother, type GuestMessage, type HostMessage, type Snapshot } from '../game/netsync'
 import type { NetSession } from './RoomModal'
 import GameSlots, { slotsOf, type Slots } from './GameSlots'
 import DevMenu from './DevMenu'
@@ -305,7 +306,9 @@ export default function GameScreen({ accountId, character, color, name, net, sol
     const isGuest = !isHost
     const sharedPause = net?.state.sharedPause ?? false
     const keys = new Set<string>()
-    let dpr = window.devicePixelRatio || 1
+    // Calidad baja: se dibuja a un píxel de pantalla por píxel CSS, aunque la pantalla sea de alta densidad
+    const screenDpr = () => (getSettings().video.lowQuality ? 1 : window.devicePixelRatio || 1)
+    let dpr = screenDpr()
     let dirty = true
     /** Escala de la pantalla al mundo (ver `zoomFor`) */
     let zoom = 1
@@ -373,7 +376,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
 
     const fit = () => {
       const r = field.getBoundingClientRect()
-      dpr = window.devicePixelRatio || 1
+      dpr = screenDpr()
       zoom = zoomFor(r.width, r.height)
       zoomRef.current = zoom
       // El nombre sigue a la cabeza del personaje, que se agranda con la pantalla
@@ -805,6 +808,26 @@ export default function GameScreen({ accountId, character, color, name, net, sol
     // Con límite de cuadros: cuándo toca el próximo
     let due = last
     let lastSnapshot = 0
+    // Las fotos para los invitados se comprimen en un hilo aparte (si el navegador no lo deja, acá mismo)
+    const packing = new Set<string>()
+    let packer: Worker | null = null
+    if (isHost && net) {
+      try {
+        packer = new Worker(new URL('../game/snapshotWorker.ts', import.meta.url), { type: 'module' })
+        packer.onmessage = (event: MessageEvent<SnapshotDone>) => {
+          const { to, packed } = event.data
+          packing.delete(to)
+          if (!disposed && game.players.some((q) => q.id === to)) net.mesh.send(to, packed, true)
+        }
+        packer.onerror = () => {
+          packer?.terminate()
+          packer = null
+          packing.clear()
+        }
+      } catch {
+        packer = null
+      }
+    }
     let dpsSecond = -1
     /** Daño hecho por cada jugador al empezar cada uno de los últimos segundos (para el DPS) */
     const dpsSamples = new Map<string, number[]>()
@@ -831,7 +854,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
       }
       const dt = Math.min((now - last) / 1000, MAX_DT)
       last = now
-      if (window.devicePixelRatio !== dpr) fit()
+      if (screenDpr() !== dpr) fit()
 
       const me = game.player
       // Lo que pide este jugador: teclado (si no hay un menú encima) o el último clic
@@ -920,10 +943,15 @@ export default function GameScreen({ accountId, character, color, name, net, sol
           const waiting = [...waitingFor.values()]
           for (const p of game.players) {
             // Si su conexión está atascada, esta foto se saltea (los sonidos esperan a la próxima)
-            if (p === me || net.mesh.busy(p.id)) continue
+            // (y también si la anterior todavía se está comprimiendo)
+            if (p === me || net.mesh.busy(p.id) || packing.has(p.id)) continue
             const snap = makeSnapshot(game, p, ++snapshotNumber, guestSounds.get(p.id) ?? [], stopped, pausedBy, waiting)
             if (guestRtt.size) snap.lag = Object.fromEntries([...guestRtt].map(([id, s]) => [id, Math.round(s * 1000)]))
-            net.mesh.send(p.id, encodeSnapshot(snap), true)
+            if (packer) {
+              const raw = encodeRaw(snap)
+              packing.add(p.id)
+              packer.postMessage({ to: p.id, raw } satisfies SnapshotJob, [raw])
+            } else net.mesh.send(p.id, encodeSnapshot(snap), true)
             guestSounds.set(p.id, [])
           }
         }
@@ -1051,7 +1079,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
       }
       if (dirty) {
         dirty = false
-        draw(ctx, game, sprites, otherRef.current.damageNumbers)
+        draw(ctx, game, sprites, otherRef.current.damageNumbers, getSettings().video.lowQuality)
         const p = game.player
         // Aviso de poca vida: borde rojo que late con menos del 30 %
         const low = otherRef.current.lowHealth && !p.down && !game.over && p.health / maxHealth(p) <= LOW_HEALTH
@@ -1148,6 +1176,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
       devRef.current = () => undefined
       cancelAnimationFrame(frame)
       ticker?.terminate()
+      packer?.terminate()
       observer.disconnect()
       window.removeEventListener('keydown', onKeyDown)
       window.removeEventListener('keyup', onKeyUp)

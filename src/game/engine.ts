@@ -5,6 +5,7 @@ import { growthAt, statsOf } from './characters'
 import { MAP_RULES, type MapId } from './maps'
 import type { SoundId } from '../lib/audio'
 import { sound } from './sound'
+import { Grid } from './grid'
 import { ANTORCHA, antorchaStats, espinasStats, fireHits, type Fire, type Torch, createWeapon, KNOCKBACK, ARCO, arcoStats, KUNAI, kunaiStats, LEVEL_FLASH_TIME, RAYO_DELAY, RAYO_TIME, rayoStats, sigilHits, SIGILO, sigiloStats, SLASH, slashStats, swingHits, ALABARDA, alabardaStats, HACHA, hachaStats, VERDUGO, verdugoStats, REY, reyStats, REY_ECHO, MAX_ECHOES, reyEchoPoints, type Axe, echoHits, type Echo, eraseDelay, ERASER_RELOJ_PER_LEVEL, LUNA, pentagramaStats, SWING_DELAY, ECLIPSE_BURN, isOrbital, COMPUESTO, compuestoStats, gemelosStats, VAMPIRICA, TORMENTA, STORM_FIRST, STORM_SECOND, STORM_TIME, ORBIT_HIT_EVERY, ORBIT_OFFSET_Y, ENEMY_HEAD, ORBITALS, orbHits, orbitalStats, orbPosition, orbScale, type OrbitalId, type Kunai, type LevelFlash, type Sigil, type Strike, type Weapon, type WeaponId } from './weapons'
 
 /** Velocidad base del jugador (la pasiva Botas la multiplica) */
@@ -714,6 +715,21 @@ function pickUp(game: Game, list: Apple[], dt: number, take: (p: Player) => void
   }
 }
 
+/** Grilla de enemigos de cada partida: se arma una vez por paso, después de que se mueven (ver `step`) */
+const enemyGrids = new WeakMap<Game, Grid<Enemy>>()
+
+/** Los enemigos que pueden estar a `r` de un punto (algunos más; cada arma mide si golpea). Fuera del paso, todos. */
+function enemiesNear(game: Game, x: number, y: number, r: number): Enemy[] {
+  const grid = enemyGrids.get(game)
+  return grid && grid.builtAt === game.clock ? grid.near(x, y, r) : game.enemies
+}
+
+/** Igual que `enemiesNear`, para un rectángulo */
+function enemiesInRect(game: Game, x0: number, y0: number, x1: number, y1: number): Enemy[] {
+  const grid = enemyGrids.get(game)
+  return grid && grid.builtAt === game.clock ? grid.inRect(x0, y0, x1, y1) : game.enemies
+}
+
 /** Saca de la partida a los enemigos sin vida y suelta sus gemas. */
 function reap(game: Game, p: Player): void {
   const enemies = game.enemies
@@ -860,7 +876,7 @@ function updateAxes(game: Game, p: Player, dt: number): void {
     axe.x += axe.vx * dt
     axe.y += axe.vy * dt
     axe.angle += axe.spin * dt
-    for (const enemy of game.enemies) {
+    for (const enemy of enemiesNear(game, axe.x, axe.y, axe.radius + ENEMY_RADIUS)) {
       if (axe.left === 0) break
       if (enemy.hp <= 0 || axe.hit.includes(enemy) || !orbHits(axe.x, axe.y, axe.radius, enemy.x, enemy.y, ENEMY_RADIUS)) continue
       axe.hit.push(enemy)
@@ -936,7 +952,7 @@ function updateOrbits(game: Game, p: Player): void {
       const at = orbPosition(orbit, i, age)
       const ox = p.x + at.x
       const oy = cy + at.y
-      for (const enemy of game.enemies) {
+      for (const enemy of enemiesNear(game, ox, oy, orbit.size + ENEMY_RADIUS)) {
         if (enemy.hp <= 0 || !orbHits(ox, oy, orbit.size, enemy.x, enemy.y, ENEMY_RADIUS)) continue
         const last = hits.get(enemy)
         if (last !== undefined && game.clock - last < ORBIT_HIT_EVERY) continue
@@ -993,7 +1009,8 @@ function updateSwings(game: Game, p: Player): void {
       if (!swing.done) {
         swing.done = true
         sound(p, 'espada')
-        for (const enemy of game.enemies) {
+        const swingReach = (swing.angle === undefined ? SLASH.radius + Math.abs(SLASH.originX) : ALABARDA.radius) * swing.size + ENEMY_RADIUS
+        for (const enemy of enemiesNear(game, p.x, p.y, swingReach)) {
           if (!swingHits(swing, p.x, p.y, enemy.x, enemy.y, ENEMY_RADIUS)) continue
           const dealt = hurt(game, p, enemy, swing.damage, enemy.x - p.x, enemy.y - p.y, KNOCKBACK[id], id)
           // Espada vampírica: el corte sangra un tercio de lo que pegó, al segundo
@@ -1084,7 +1101,17 @@ function updateEchoes(game: Game, p: Player, dt: number): void {
       let hits = reyHitAt.get(echo)
       if (!hits) reyHitAt.set(echo, (hits = new WeakMap()))
       const reach = ALABARDA.echoDepth * echo.size + ENEMY_RADIUS + (Math.PI * REY_ECHO.radius * echo.size) / (REY_ECHO.points - 1) / 2
-      for (const enemy of game.enemies) {
+      let x0 = Infinity
+      let y0 = Infinity
+      let x1 = -Infinity
+      let y1 = -Infinity
+      for (const q of points) {
+        x0 = Math.min(x0, q.x)
+        y0 = Math.min(y0, q.y)
+        x1 = Math.max(x1, q.x)
+        y1 = Math.max(y1, q.y)
+      }
+      for (const enemy of enemiesInRect(game, x0 - reach, y0 - reach, x1 + reach, y1 + reach)) {
         if (enemy.hp <= 0) continue
         const last = hits.get(enemy)
         if (last !== undefined && game.clock - last < REY_HIT_EVERY) continue
@@ -1096,7 +1123,7 @@ function updateEchoes(game: Game, p: Player, dt: number): void {
       if (echo.left > 0) p.echoes[kept++] = echo
       continue
     }
-    for (const enemy of game.enemies) {
+    for (const enemy of enemiesNear(game, echo.x, echo.y, ALABARDA.echoWidth * echo.size + ALABARDA.echoDepth + ENEMY_RADIUS)) {
       if (echo.damage <= 1e-9) break
       if (enemy.hp <= 0 || echo.hit.includes(enemy) || !echoHits(echo, enemy.x - echo.x, enemy.y - echo.y, ENEMY_RADIUS)) continue
       echo.hit.push(enemy)
@@ -1138,7 +1165,7 @@ function updateSigils(game: Game, p: Player): void {
     if (!hits) sigilHitAt.set(sigil, (hits = new WeakMap()))
     const repel = SIGIL_REPEL * p.mods.knock
     let killed = false
-    for (const enemy of game.enemies) {
+    for (const enemy of enemiesNear(game, p.x, p.y + SIGILO.offsetY, sigil.radius + ENEMY_RADIUS)) {
       if (enemy.hp <= 0) continue
       const dx = enemy.x - p.x
       const dy = enemy.y - p.y - SIGILO.offsetY
@@ -1356,7 +1383,7 @@ function updateKunais(game: Game, p: Player, dt: number): void {
     k.y += Math.sin(k.angle) * move
     k.left -= move
     const firstHit = k.phase === 'out' && !k.hit.length
-    for (const enemy of game.enemies) {
+    for (const enemy of enemiesNear(game, k.x, k.y, ENEMY_RADIUS + KUNAI.radius)) {
       if (k.damage <= 1e-9) break
       if (enemy.hp <= 0 || k.hit.includes(enemy)) continue
       if (Math.hypot(enemy.x - k.x, enemy.y - k.y) <= ENEMY_RADIUS + KUNAI.radius) {
@@ -1499,7 +1526,7 @@ function updateTorches(game: Game, p: Player): void {
       p.torches[kept++] = t
       continue
     }
-    for (const enemy of game.enemies) {
+    for (const enemy of enemiesNear(game, t.toX, t.toY, t.radius + ENEMY_RADIUS)) {
       if (enemy.hp > 0 && fireHits(enemy.x - t.toX, enemy.y - t.toY, t.radius, ENEMY_RADIUS)) hurt(game, p, enemy, t.damage, enemy.x - t.toX, enemy.y - t.toY, KNOCKBACK.antorcha, 'antorcha')
     }
     p.fires.push({ x: t.toX, y: t.toY, at: game.clock, burn: t.burn, duration: t.duration, radius: t.radius, ticks: 0 })
@@ -1513,7 +1540,7 @@ function updateTorches(game: Game, p: Player): void {
     const nextTick = ANTORCHA.impactTime + f.ticks * ANTORCHA.tick
     if (age >= nextTick && nextTick < f.duration) {
       f.ticks++
-      for (const enemy of game.enemies) {
+      for (const enemy of enemiesNear(game, f.x, f.y, f.radius + ENEMY_RADIUS)) {
         if (enemy.hp > 0 && fireHits(enemy.x - f.x, enemy.y - f.y, f.radius, ENEMY_RADIUS)) hurt(game, p, enemy, f.burn, 0, 0, 0, 'antorcha')
       }
     }
@@ -1533,7 +1560,7 @@ function updateStrikes(game: Game, p: Player, dt: number): void {
     const id: WeaponId = storm ? 'tormenta' : 'rayo'
     const blast = () => {
       sound(p, 'rayo')
-      for (const enemy of game.enemies) {
+      for (const enemy of enemiesNear(game, s.x, s.y, s.radius + ENEMY_RADIUS)) {
         if (Math.hypot(enemy.x - s.x, enemy.y - s.y) <= s.radius + ENEMY_RADIUS) hurt(game, p, enemy, s.damage, enemy.x - s.x, enemy.y - s.y, KNOCKBACK[id], id)
       }
       reap(game, p)
@@ -1545,7 +1572,7 @@ function updateStrikes(game: Game, p: Player, dt: number): void {
     if (storm && s.hit && !storm.second) {
       // Entre los dos golpes, atrae hacia el centro a los que están al alcance (sin pasarse del medio); el Imán da la fuerza
       const pull = storm.force * dt
-      for (const enemy of game.enemies) {
+      for (const enemy of enemiesNear(game, s.x, s.y, storm.pull + ENEMY_RADIUS)) {
         if (enemy.hp <= 0) continue
         const dx = s.x - enemy.x
         const dy = s.y - enemy.y
@@ -1579,7 +1606,7 @@ function moveProjectiles(game: Game, p: Player, dt: number): void {
     const sy = d.vy * dt
     const length = Math.hypot(sx, sy)
     const crossed: { enemy: Enemy; along: number }[] = []
-    for (const enemy of game.enemies) {
+    for (const enemy of enemiesInRect(game, Math.min(d.x, d.x + sx) - reach, Math.min(d.y, d.y + sy) - reach, Math.max(d.x, d.x + sx) + reach, Math.max(d.y, d.y + sy) + reach)) {
       if (enemy.hp <= 0 || d.hit.includes(enemy)) continue
       const ex = enemy.x - d.x
       const ey = enemy.y - d.y
@@ -1903,6 +1930,9 @@ export function step(game: Game, dt: number): void {
   enemies.length = kept
   // Los que mataron las espinas (no se sacan en medio del recorrido de arriba)
   for (const p of thornKills) reap(game, p)
+  let grid = enemyGrids.get(game)
+  if (!grid) enemyGrids.set(game, (grid = new Grid<Enemy>()))
+  grid.build(game.enemies, game.clock)
 
   // Armas: atacan solas, haya o no enemigos a tiro (las de un caído se quedan quietas; lo que ya lanzó termina)
   for (const p of game.players) {

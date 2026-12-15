@@ -155,6 +155,28 @@ export default function SettingsModal({ onClose, onPassword, onMoveAnything }: P
 
               <div className="st-row">
                 <div className="st-label">
+                  <span>Calidad visual</span>
+                  <span className="st-value">{settings.video.lowQuality ? 'Baja' : 'Alta'}</span>
+                </div>
+                <div className="st-choices" role="radiogroup" aria-label="Calidad visual">
+                  {[false, true].map((lowQuality) => (
+                    <button
+                      key={String(lowQuality)}
+                      type="button"
+                      role="radio"
+                      aria-checked={settings.video.lowQuality === lowQuality}
+                      className={`st-choice${settings.video.lowQuality === lowQuality ? ' on' : ''}`}
+                      onClick={() => updateSettings((s) => void (s.video.lowQuality = lowQuality))}
+                    >
+                      {lowQuality ? 'Baja' : 'Alta'}
+                    </button>
+                  ))}
+                </div>
+                <p className="st-hint">En Baja, el juego se dibuja a resolución normal aunque tu pantalla sea de alta densidad, sin brillos ni desenfoques, con menos partículas y menos números de daño. Usala si el juego va lento.</p>
+              </div>
+
+              <div className="st-row">
+                <div className="st-label">
                   <span>Métricas en partida</span>
                   <Toggle on={settings.video.showFps} label="Métricas en partida" onChange={() => updateSettings((s) => void (s.video.showFps = !s.video.showFps))} />
                 </div>

@@ -536,7 +536,7 @@ function drawAxes(ctx: CanvasRenderingContext2D, axes: Axe[], sprites: Sprites) 
     ctx.save()
     ctx.translate(axe.x, axe.y)
     ctx.rotate(axe.angle)
-    if (axe.weapon === 'verdugo') {
+    if (axe.weapon === 'verdugo' && !low) {
       ctx.shadowColor = 'rgba(255, 90, 40, 0.9)'
       ctx.shadowBlur = 14
     }
@@ -556,10 +556,10 @@ function drawAxes(ctx: CanvasRenderingContext2D, axes: Axe[], sprites: Sprites) 
  */
 function drawReyEcho(ctx: CanvasRenderingContext2D, echo: Echo, alpha: number) {
   ctx.save()
-  ctx.globalCompositeOperation = 'lighter'
+  if (!low) ctx.globalCompositeOperation = 'lighter'
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
-  for (const [back, strength] of [[18 * echo.size, 0.4], [0, 1]]) {
+  for (const [back, strength] of low ? [[0, 1]] : [[18 * echo.size, 0.4], [0, 1]]) {
     const points = reyEchoPoints(echo, back)
     if (points.length < 2) continue
     for (const [width, color, a] of REY_ECHO_COLORS) {
@@ -606,9 +606,11 @@ function drawEcho(ctx: CanvasRenderingContext2D, echo: Echo) {
   ctx.save()
   ctx.translate(echo.x, echo.y)
   ctx.rotate(echo.angle)
-  ctx.globalCompositeOperation = 'lighter'
   ctx.lineCap = 'round'
-  ring(16 * echo.size, 0.4)
+  if (!low) {
+    ctx.globalCompositeOperation = 'lighter'
+    ring(16 * echo.size, 0.4)
+  }
   ring(0, 1)
   ctx.restore()
 }
@@ -724,13 +726,15 @@ function drawLevelFlash(ctx: CanvasRenderingContext2D, x: number, y: number, wea
     if (!icon) ctx.rotate(-Math.PI / 2)
     ctx.imageSmoothingQuality = 'high'
     ctx.globalAlpha = alpha
-    ctx.shadowColor = 'rgba(255, 226, 150, 1)'
-    ctx.shadowBlur = 18
+    if (!low) {
+      ctx.shadowColor = 'rgba(255, 226, 150, 1)'
+      ctx.shadowBlur = 18
+    }
     ctx.drawImage(image, -length / 2, -height / 2, length, height)
     // Segunda pasada que suma luz sobre el dibujo: es lo que lo hace "brillar"
     ctx.shadowBlur = 0
     ctx.globalAlpha = alpha * 0.55
-    ctx.globalCompositeOperation = 'lighter'
+    if (!low) ctx.globalCompositeOperation = 'lighter'
     ctx.drawImage(image, -length / 2, -height / 2, length, height)
   }
   ctx.restore()
@@ -762,7 +766,11 @@ function enemySheet(sprites: Sprites, kind: EnemyKind): EnemySheet | null {
 }
 
 /** `numbers`: los números de daño (se apagan en Configuración → Otros); el destello de los críticos se ve siempre */
-export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites, numbers = true): void {
+/** Calidad visual baja: sin brillos sumados ni desenfoques, menos partículas, números y estela (ver `draw`) */
+let low = false
+
+export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites, numbers = true, lowQuality = false): void {
+  low = lowQuality
   const { dpr } = sprites
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
   // Todo lo que sigue se dibuja en coordenadas del mapa; la cámara se redondea a píxeles de pantalla para que no tiemble
@@ -774,7 +782,7 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   const players = game.players
 
   // Fuego de las antorchas, en el suelo
-  for (const q of players) drawFires(ctx, sprites.fire, q.fires, game.clock, dpr)
+  for (const q of players) drawFires(ctx, sprites.fire, q.fires, game.clock, dpr, low)
 
   // Suelo santificado, debajo de todo lo que camina
   for (const q of players) {
@@ -958,13 +966,14 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
     drawTorches(ctx, sprites.torch, q.torches, game.clock)
     for (const flash of q.flashes) drawLevelFlash(ctx, q.x, q.y, flash.weapon, game.clock - flash.at, sprites)
   }
-  drawHits(ctx, game, camX, camY, view.width, view.height, numbers)
+  drawHits(ctx, game, camX, camY, view.width, view.height, numbers, dpr)
   // Marcas de los jugadores en el campo, un poco más arriba del lugar marcado
   for (const m of game.marks) drawMarkSign(ctx, m.x, m.y - 14, game.clock - m.at, 1.3)
 }
 
 /** Partículas de cada muerte: cuántas, y su color según el enemigo (sangre, ectoplasma, plumas) */
 const BURST_COUNT = 10
+const BURST_COUNT_LOW = 4
 const BURST_COLORS: Record<EnemyKind, string[]> = {
   zombie: ['150, 24, 24', '96, 14, 14', '120, 140, 70'],
   ghost: ['190, 215, 255', '140, 170, 240', '235, 245, 255'],
@@ -985,10 +994,11 @@ function drawBursts(ctx: CanvasRenderingContext2D, game: Game, left: number, rig
     const colors = BURST_COLORS[d.kind]
     const seed = d.phase * 977 + d.x * 0.13 + d.y * 0.29
     const cy = d.y - ENEMY_HEAD * 0.5
-    for (let i = 0; i < BURST_COUNT; i++) {
+    const count = low ? BURST_COUNT_LOW : BURST_COUNT
+    for (let i = 0; i < count; i++) {
       const r1 = fract(Math.sin(seed + i * 12.9898) * 43758.5453)
       const r2 = fract(Math.sin(seed + i * 78.233) * 24634.6345)
-      const angle = (i / BURST_COUNT) * Math.PI * 2 + r1 * 0.9
+      const angle = (i / count) * Math.PI * 2 + r1 * 0.9
       const speed = 70 + r2 * 110
       const out = speed * age * (1 - k * 0.45)
       const x = d.x + Math.cos(angle) * out
@@ -1003,7 +1013,44 @@ function drawBursts(ctx: CanvasRenderingContext2D, game: Game, left: number, rig
 
 const fract = (v: number) => v - Math.floor(v)
 /** Cuántos números de daño se dibujan como mucho (los más nuevos) */
-const MAX_NUMBERS = 150
+const MAX_NUMBERS = 100
+const MAX_NUMBERS_LOW = 40
+/** Cada número ya dibujado (con su borde), para no volver a armar el texto en cada cuadro */
+const numberSprites = new Map<string, { canvas: HTMLCanvasElement; width: number; height: number }>()
+const NUMBER_SPRITES_MAX = 1000
+
+function numberSprite(amount: number, crit: boolean, dpr: number) {
+  // Lo que se ve: con un decimal por debajo de 10, entero desde ahí (ver `formatHit`)
+  const shown = amount < 10 ? Math.round(amount * 10) / 10 : Math.round(amount)
+  const key = `${crit ? 'c' : 'n'}${dpr}|${shown}`
+  const cached = numberSprites.get(key)
+  if (cached) return cached
+  const text = formatHit(amount)
+  if (numberSprites.size >= NUMBER_SPRITES_MAX) numberSprites.clear()
+  const font = `700 ${crit ? 19 : 14}px Georgia, serif`
+  const canvas = document.createElement('canvas')
+  let c = canvas.getContext('2d')!
+  c.font = font
+  // Ancho del texto más el borde (3 px) y un poco de aire
+  const width = Math.ceil(c.measureText(text).width) + 6
+  const height = Math.ceil((crit ? 19 : 14) * 1.5)
+  canvas.width = Math.ceil(width * dpr)
+  canvas.height = Math.ceil(height * dpr)
+  c = canvas.getContext('2d')!
+  c.scale(dpr, dpr)
+  c.font = font
+  c.textAlign = 'center'
+  c.textBaseline = 'middle'
+  c.lineJoin = 'round'
+  c.lineWidth = 3
+  c.strokeStyle = 'rgba(0, 0, 0, 0.85)'
+  c.strokeText(text, width / 2, height / 2)
+  c.fillStyle = crit ? '#ffcf4a' : '#f6ead0'
+  c.fillText(text, width / 2, height / 2)
+  const sprite = { canvas, width, height }
+  numberSprites.set(key, sprite)
+  return sprite
+}
 const CRIT_FLASH_TIME = 0.18
 const formatHit = (n: number) => (n < 10 ? n.toLocaleString('es-AR', { maximumFractionDigits: 1 }) : Math.round(n).toLocaleString('es-AR'))
 
@@ -1011,12 +1058,12 @@ const formatHit = (n: number) => (n < 10 ? n.toLocaleString('es-AR', { maximumFr
  * Golpes recientes: el destello de cada crítico (una estrella dorada que se abre y se apaga) y, si están prendidos, los
  * números de daño, que suben y se apagan; los críticos, más grandes y dorados.
  */
-function drawHits(ctx: CanvasRenderingContext2D, game: Game, camX: number, camY: number, width: number, height: number, numbers: boolean) {
+function drawHits(ctx: CanvasRenderingContext2D, game: Game, camX: number, camY: number, width: number, height: number, numbers: boolean, dpr: number) {
   const hits = game.hits
   if (!hits.length) return
   ctx.save()
   // Destellos de crítico
-  ctx.globalCompositeOperation = 'lighter'
+  if (!low) ctx.globalCompositeOperation = 'lighter'
   for (let i = hits.length - 1; i >= 0; i--) {
     const h = hits[i]
     const age = game.clock - h.at
@@ -1041,11 +1088,9 @@ function drawHits(ctx: CanvasRenderingContext2D, game: Game, camX: number, camY:
   }
   ctx.globalCompositeOperation = 'source-over'
   if (numbers) {
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.lineJoin = 'round'
     let drawn = 0
-    for (let i = hits.length - 1; i >= 0 && drawn < MAX_NUMBERS; i--) {
+    const most = low ? MAX_NUMBERS_LOW : MAX_NUMBERS
+    for (let i = hits.length - 1; i >= 0 && drawn < most; i--) {
       const h = hits[i]
       const age = game.clock - h.at
       if (age >= HIT_TIME) break
@@ -1056,13 +1101,10 @@ function drawHits(ctx: CanvasRenderingContext2D, game: Game, camX: number, camY:
       const jitter = ((h.at * 1000 + h.amount) % 17) - 8
       const pop = h.crit ? 1 + 0.35 * Math.max(0, 1 - age / 0.12) : 1
       ctx.globalAlpha = k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4
-      ctx.font = `700 ${Math.round((h.crit ? 19 : 14) * pop)}px Georgia, serif`
-      ctx.lineWidth = 3
-      ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)'
-      const text = formatHit(h.amount)
-      ctx.strokeText(text, h.x + jitter, h.y - rise)
-      ctx.fillStyle = h.crit ? '#ffcf4a' : '#f6ead0'
-      ctx.fillText(text, h.x + jitter, h.y - rise)
+      const sprite = numberSprite(h.amount, h.crit, dpr)
+      const w = sprite.width * pop
+      const ht = sprite.height * pop
+      ctx.drawImage(sprite.canvas, h.x + jitter - w / 2, h.y - rise - ht / 2, w, ht)
     }
   }
   ctx.restore()
@@ -1084,6 +1126,7 @@ const ORB_TRAIL: Record<OrbitalId, { color: string; length: number }> = {
   eclipse: { color: '255, 120, 40', length: 1 },
 }
 const TRAIL_STEPS = 14
+const TRAIL_STEPS_LOW = 5
 
 /**
  * Sol, Luna y Eclipse girando alrededor del jugador: crecen al salir y se achican al terminar la vuelta. Cada uno deja
@@ -1104,17 +1147,18 @@ function drawOrbits(ctx: CanvasRenderingContext2D, game: Game, p: Player, sprite
     const cy = p.y + ORBIT_OFFSET_Y
     const trail = ORB_TRAIL[id]
     // La estela va hacia atrás del sentido de giro
-    const back = -Math.sign(orbit.speed) * trail.length
+    const back = -Math.sign(orbit.speed) * trail.length * (low ? 0.5 : 1)
+    const steps = low ? TRAIL_STEPS_LOW : TRAIL_STEPS
     const turn = id === 'lunar' ? Math.sin(age * 2.2) * 0.25 : age * ORBITALS[id].spin
     for (let i = 0; i < orbit.count; i++) {
       const head = age * orbit.speed + (i * Math.PI * 2) / orbit.count
       // Haz: tramos de arco cada vez más finos y apagados
       ctx.save()
-      ctx.globalCompositeOperation = 'lighter'
+      if (!low) ctx.globalCompositeOperation = 'lighter'
       ctx.lineCap = 'round'
-      for (let k = 0; k < TRAIL_STEPS; k++) {
-        const t0 = k / TRAIL_STEPS
-        const t1 = (k + 1) / TRAIL_STEPS
+      for (let k = 0; k < steps; k++) {
+        const t0 = k / steps
+        const t1 = (k + 1) / steps
         const fade = 1 - t0
         ctx.strokeStyle = `rgba(${trail.color}, ${0.55 * fade * fade * scale})`
         ctx.lineWidth = (2.2 * fade + 0.4) * scale
@@ -1183,12 +1227,21 @@ function drawPlayer(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites,
     ctx.font = `13px Cinzel, 'Times New Roman', serif`
     ctx.textAlign = 'center'
     ctx.fillStyle = '#241c18'
-    ctx.shadowColor = '#fff'
-    ctx.shadowBlur = 5
-    ctx.fillText(p.name, px, py - 58)
-    ctx.shadowBlur = 2
-    ctx.shadowOffsetY = 1
-    ctx.fillText(p.name, px, py - 58)
+    if (low) {
+      // Sin desenfoque: un borde blanco hace de halo
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)'
+      ctx.lineWidth = 3
+      ctx.lineJoin = 'round'
+      ctx.strokeText(p.name, px, py - 58)
+      ctx.fillText(p.name, px, py - 58)
+    } else {
+      ctx.shadowColor = '#fff'
+      ctx.shadowBlur = 5
+      ctx.fillText(p.name, px, py - 58)
+      ctx.shadowBlur = 2
+      ctx.shadowOffsetY = 1
+      ctx.fillText(p.name, px, py - 58)
+    }
     ctx.restore()
   }
 

@@ -47,7 +47,8 @@ export const FPS_CAPS = [0, 30, 60, 90, 120, 144, 165, 240] as const
 
 export interface Settings {
   keys: KeyBinds
-  video: { fpsCap: number; showFps: boolean }
+  /** `lowQuality`: calidad visual baja (resolución normal en pantallas de alta densidad, sin brillos ni desenfoques, menos partículas) */
+  video: { fpsCap: number; showFps: boolean; lowQuality: boolean }
   /** Volumen de la música y de los efectos, en % (de a VOLUME_STEP) */
   audio: { music: number; effects: number }
   /** Dónde está y qué tamaño tiene cada parte del HUD (Move anything); lo que no figura queda en su lugar de fábrica */
@@ -102,7 +103,7 @@ export const VOLUME_STEP = 5
 
 export const DEFAULT_SETTINGS: Settings = {
   keys: { ...DEFAULT_KEYS },
-  video: { fpsCap: 0, showFps: false },
+  video: { fpsCap: 0, showFps: false, lowQuality: false },
   audio: { music: 60, effects: 80 },
   hud: {},
   hudLook: {},
@@ -133,6 +134,7 @@ export function sanitizeSettings(data: unknown): Settings {
   const fps = Number(d.video?.fpsCap)
   if ((FPS_CAPS as readonly number[]).includes(fps)) s.video.fpsCap = fps
   if (typeof d.video?.showFps === 'boolean') s.video.showFps = d.video.showFps
+  if (typeof d.video?.lowQuality === 'boolean') s.video.lowQuality = d.video.lowQuality
   for (const k of ['music', 'effects'] as const) {
     const v = Number(d.audio?.[k])
     if (Number.isInteger(v) && v >= 0 && v <= 100 && v % VOLUME_STEP === 0) s.audio[k] = v

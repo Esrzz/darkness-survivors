@@ -656,7 +656,8 @@ export function reyEchoPoints(echo: Echo, back = 0): { x: number; y: number; sha
     const k = start / radius
     const t = Math.min(since(ux, r.sx + (ox - radius * dx) * k, r.bx, r.bx + r.bw, dx), since(uy, r.sy + (oy - radius * dy) * k, r.by, r.by + r.bh, dy))
     const shake = t < REY_ECHO.shake ? 1 - t / REY_ECHO.shake : 0
-    const wobble = shake * REY_ECHO.shakeSize * echo.size * Math.sin(t * 70 + i * 1.7)
+    // Sin rebotar (`t` infinito) no tiembla: sin este cuidado, 0 × sen(∞) da NaN y esa parte de la onda desaparecía
+    const wobble = shake > 0 ? shake * REY_ECHO.shakeSize * echo.size * Math.sin(t * 70 + i * 1.7) : 0
     out.push({ x: fx.at - dy * fx.side * wobble, y: fy.at + dx * fy.side * wobble, shake })
   }
   return out

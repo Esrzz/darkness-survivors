@@ -497,7 +497,7 @@ const age = (clock: number, at: number, unit = 1) => {
   return ms >= 0 && ms < NO_TIME ? ms : NO_TIME
 }
 
-function encodeRaw(snap: Snapshot): ArrayBuffer {
+export function encodeRaw(snap: Snapshot): ArrayBuffer {
   const { enemies, gems, dying, hits, ...rest } = snap
   const json = new TextEncoder().encode(JSON.stringify(rest))
   const ne = enemies.length / 8
