@@ -534,12 +534,12 @@ function openChestOnce(game: Game, p: Player): void {
  * Daña a un enemigo: tira el crítico, marca el destello rojo y lo empuja `knock` píxeles en la dirección (`dirX`, `dirY`)
  * (no hace falta que venga normalizada). Devuelve el daño hecho.
  */
-/** `sureCrit`: el golpe es crítico seguro y pega ese tanto más (Arco compuesto) */
-function hurt(game: Game, p: Player, enemy: Enemy, damage: number, dirX: number, dirY: number, knock: number, weapon: WeaponId, sureCrit?: number): number {
+/** `rolled`: el crítico ya se tiró afuera (Arco compuesto, que necesita saberlo antes) y, si sale, pega `bonus` más */
+function hurt(game: Game, p: Player, enemy: Enemy, damage: number, dirX: number, dirY: number, knock: number, weapon: WeaponId, rolled?: { crit: boolean; bonus: number }): number {
   const m = p.mods
-  const crit = sureCrit !== undefined || (p.crit > 0 && game.rng() < p.crit)
+  const crit = rolled ? rolled.crit : p.crit > 0 && game.rng() < p.crit
   // Garra de cuervo: los críticos pegan más
-  let dealt = crit ? damage * (CRIT_MULTIPLIER + m.critDamage + (sureCrit ?? 0)) : damage
+  let dealt = crit ? damage * (CRIT_MULTIPLIER + m.critDamage + (rolled?.bonus ?? 0)) : damage
   // Ejecutor: más daño a los que tienen la mitad de vida o menos
   if (m.execute > 0 && enemy.hp > 0 && enemy.hp <= enemy.maxHp * EXECUTE_BELOW) dealt *= 1 + m.execute
   // Rabia: más daño cuanta menos vida queda, desde la mitad (todo el extra con la vida en cero)
@@ -1549,13 +1549,14 @@ function moveProjectiles(game: Game, p: Player, dt: number): void {
     for (const { enemy } of crossed) {
       if (d.damage <= 1e-9) break
       // Con la Punta de obsidiana atraviesa los primeros sin gastar nada. Después atraviesa mientras le quede daño: a cada
-      // enemigo le saca como mucho lo que le queda de vida (la del Arco compuesto, que siempre es crítico, gasta solo lo que
-      // hace falta antes de multiplicarse)
-      const times = d.compuesto ? CRIT_MULTIPLIER + p.mods.critDamage + COMPUESTO.critBonus : 1
+      // enemigo le saca como mucho lo que le queda de vida (la del Arco compuesto tira el crítico antes, así si sale gasta solo
+      // lo que hace falta antes de multiplicarse)
+      const crit = !!d.compuesto && p.crit > 0 && game.rng() < p.crit
+      const times = crit ? CRIT_MULTIPLIER + p.mods.critDamage + COMPUESTO.critBonus : 1
       const free = d.pierce > 0
       if (free) d.pierce--
       const dealt = free ? d.damage : Math.min(d.damage, enemy.hp / times)
-      if (d.compuesto) hurt(game, p, enemy, dealt, d.vx, d.vy, KNOCKBACK.compuesto, 'compuesto', COMPUESTO.critBonus)
+      if (d.compuesto) hurt(game, p, enemy, dealt, d.vx, d.vy, KNOCKBACK.compuesto, 'compuesto', { crit, bonus: COMPUESTO.critBonus })
       else hurt(game, p, enemy, dealt, d.vx, d.vy, KNOCKBACK.arco, 'arco')
       if (!free) d.damage -= dealt
       d.hit.push(enemy)

@@ -297,7 +297,8 @@ export function arcoStats(level: number): { interval: number; damage: number; co
 
 /**
  * Arco compuesto (evolución del Arco de novato, con el Ojo de águila): dispara como el arco al máximo pero cada flecha pega
- * el triple, siempre es crítico y el crítico pega ×1 más (×3 en vez de ×2, más la Garra de cuervo). La Punta de obsidiana
+ * el triple y su crítico (con la probabilidad de siempre, la del Ojo de águila) pega ×1 más (×3 en vez de ×2, más la Garra de
+ * cuervo). La Punta de obsidiana
  * le rinde el cuádruple (`pierce`): atraviesa 4 enemigos gratis por nivel.
  */
 export const COMPUESTO = { damage: 3, critBonus: 1, pierce: 4 }
