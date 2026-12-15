@@ -366,10 +366,21 @@ export const calmNow = (p: Player, clock: number): number => Math.max(p.calmBest
 
 /** Cura al jugador hasta su vida máxima y anota lo que de verdad curó */
 export function heal(p: Player, amount: number): void {
+  // Un golpe que deja la vida en cero mata: nada de lo que cure en ese mismo paso lo salva (solo la Tumba bendita)
+  if (p.health <= 0) return
   const before = p.health
   p.health = Math.min(maxHealth(p), p.health + amount)
   if (p.health > before) p.healed += p.health - before
 }
+
+/**
+ * Colmillo de vampiro: como mucho roba por segundo esta parte de la vida máxima por cada 1 % de robo (al nivel 5, un 10 %);
+ * con la Espada vampírica, el doble. Sin tope, con las evoluciones se curaban cientos de puntos por segundo y no se podía morir.
+ */
+const STEAL_CAP = 2
+/** Lo que cada jugador todavía puede robar (se recarga con el tiempo, hasta lo de un segundo; no viaja en red) */
+const stealLeft = new WeakMap<Player, number>()
+const stealCap = (p: Player): number => maxHealth(p) * p.mods.steal * STEAL_CAP * (p.weapons.some((w) => w.id === 'vampirica') ? VAMPIRICA.steal : 1)
 
 /** Vida máxima del jugador: la base, lo que suma su personaje y lo que suma el Amuleto del enamorado. */
 export const maxHealth = (player: Player): number =>
@@ -614,12 +625,14 @@ function hurt(game: Game, p: Player, enemy: Enemy, damage: number, dirX: number,
     const done = Math.min(dealt, enemy.hp)
     p.damageDone += done
     p.weaponDamage[weapon] = (p.weaponDamage[weapon] ?? 0) + done
-    // Colmillo de vampiro: cura parte del daño, sin tope
+    // Colmillo de vampiro: cura parte del daño, con un tope por segundo (ver `STEAL_CAP`)
     // (la Espada vampírica cura el doble)
     if (m.steal > 0 && !p.down) {
       const before = p.health
-      heal(p, done * m.steal * (weapon === 'vampirica' ? VAMPIRICA.steal : 1))
+      const left = stealLeft.get(p) ?? 0
+      heal(p, Math.min(left, done * m.steal * (weapon === 'vampirica' ? VAMPIRICA.steal : 1)))
       p.stolen += p.health - before
+      stealLeft.set(p, left - (p.health - before))
     }
     if (crit) p.critDamage += done
     game.hits.push({ x: enemy.x, y: enemy.y - ENEMY_HEAD * 0.7, amount: done, crit, at: game.clock })
@@ -1976,6 +1989,10 @@ export function step(game: Game, dt: number): void {
     bonus.knock *= 1 + growth.knock
     p.crit = growth.crit + bonus.crit
     p.mods = bonus
+    if (bonus.steal > 0) {
+      const cap = stealCap(p)
+      stealLeft.set(p, Math.min(cap, (stealLeft.get(p) ?? cap) + cap * dt))
+    }
     bonuses.set(p, bonus)
     // Los destellos ya terminados se descartan (están ordenados, así que alcanza con mirar el primero)
     while (p.flashes.length && game.clock - p.flashes[0].at >= LEVEL_FLASH_TIME) p.flashes.shift()
