@@ -735,9 +735,11 @@ function fire(game: Game, p: Player, weapon: Weapon, bonus: Bonus): boolean {
   const stats = slashStats(weapon.id === 'vampirica' ? 8 : weapon.level)
   weapon.cooldown += stats.interval * bonus.cooldown
   weapon.firedAt = game.clock
-  // Un golpe al frente; con el Lente partido, un golpe más por nivel en cadena rápida, alternando atrás y adelante
+  // Un golpe al frente; con el Lente partido, un golpe más por nivel en cadena rápida, alternando atrás y adelante.
+  // La Espada vampírica da vueltas enteras (las de más, girando para el otro lado)
+  const full = weapon.id === 'vampirica'
   for (let i = 0; i <= bonus.extra; i++) {
-    weapon.swings.push({ at: game.clock + i * SWING_DELAY, facing: i % 2 === 0 ? p.facing : (-p.facing as 1 | -1), damage: stats.damage * bonus.damage, size: bonus.size, done: false })
+    weapon.swings.push({ at: game.clock + i * SWING_DELAY, facing: i % 2 === 0 ? p.facing : (-p.facing as 1 | -1), damage: stats.damage * bonus.damage, size: bonus.size * (full ? VAMPIRICA.size : 1), done: false, full: full || undefined })
   }
   return true
 }

@@ -395,14 +395,16 @@ function drawTrail(ctx: CanvasRenderingContext2D, head: number, t: number, fade:
 }
 
 /** La espada barre el abanico dejando un halo de luz; la espada se va con el barrido y el halo se apaga un poco después. */
-function drawSlash(ctx: CanvasRenderingContext2D, x: number, y: number, facing: 1 | -1, since: number, sword: HTMLImageElement, size = 1, blood = false) {
+function drawSlash(ctx: CanvasRenderingContext2D, x: number, y: number, facing: 1 | -1, since: number, sword: HTMLImageElement, size = 1, blood = false, full = false) {
   // Un golpe de la cadena que todavía no se dio (o, en red, que se dibuja un instante antes) no se ve
   if (since < 0 || since >= SLASH.time) return
   const t = since / SWING_TIME // 0..1 mientras barre; más de 1 cuando ya terminó
-  const angle = toRadians(SLASH.from + (SLASH.to - SLASH.from) * ease(Math.min(1, t)))
+  // La vuelta entera (Espada vampírica) gira alrededor del jugador
+  const turn = full ? 360 : SLASH.to - SLASH.from
+  const angle = toRadians(SLASH.from + turn * ease(Math.min(1, t)))
   const linger = Math.max(0, (since - SWING_TIME) / (SLASH.time - SWING_TIME))
   ctx.save()
-  ctx.translate(x + SLASH.originX * facing, y + SLASH.originY)
+  ctx.translate(x + (full ? 0 : SLASH.originX * facing), y + SLASH.originY)
   ctx.scale(facing * size, size)
   drawTrail(ctx, angle, t, 1 - linger, SLASH.radius, SLASH.from, blood ? TRAIL_BLOOD : TRAIL_STEEL)
   if (sword.complete && sword.naturalWidth && t < 1.35) {
@@ -934,7 +936,7 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   for (const q of players) {
     for (const weapon of q.weapons) {
       if (weapon.id === 'tajo') for (const swing of weapon.swings) drawSlash(ctx, q.x, q.y, swing.facing, game.clock - swing.at, sprites.sword, swing.size ?? 1)
-      if (weapon.id === 'vampirica') for (const swing of weapon.swings) drawSlash(ctx, q.x, q.y, swing.facing, game.clock - swing.at, sprites.swordVampirica, swing.size ?? 1, true)
+      if (weapon.id === 'vampirica') for (const swing of weapon.swings) drawSlash(ctx, q.x, q.y, swing.facing, game.clock - swing.at, sprites.swordVampirica, swing.size ?? 1, true, !!swing.full)
       if (weapon.id === 'alabarda') for (const swing of weapon.swings) drawHalberd(ctx, q.x, q.y, swing, game.clock - swing.at, sprites.halberd)
       if (weapon.id === 'rey') for (const swing of weapon.swings) drawHalberd(ctx, q.x, q.y, swing, game.clock - swing.at, sprites.halberdRey)
     }

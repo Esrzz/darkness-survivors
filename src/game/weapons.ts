@@ -105,6 +105,8 @@ export interface Swing {
   echoed?: boolean
   /** Ya dañó a los enemigos (sigue dibujándose hasta terminar el barrido) */
   done: boolean
+  /** Espada vampírica: vuelta entera alrededor del jugador (`facing` es el sentido del giro) */
+  full?: boolean
 }
 
 /**
@@ -264,10 +266,11 @@ export function slashStats(level: number): { interval: number; damage: number } 
 }
 
 /**
- * Espada vampírica (evolución de la Espada de combate, con el Colmillo de vampiro): golpea como la espada al máximo, deja
- * un halo rojo, te cura el doble de lo que da el Colmillo y cada golpe hace sangrar: un tercio del daño, al segundo.
+ * Espada vampírica (evolución de la Espada de combate, con el Colmillo de vampiro): pega como la espada al máximo pero en
+ * una vuelta entera a tu alrededor, `size` veces más grande; deja un halo rojo, te cura el doble de lo que da el Colmillo y
+ * cada golpe hace sangrar: un tercio del daño, al segundo. Con el Lente partido, vueltas de más en cadena.
  */
-export const VAMPIRICA = { steal: 2, bleed: { part: 1 / 3, time: 1 } }
+export const VAMPIRICA = { steal: 2, bleed: { part: 1 / 3, time: 1 }, size: 1.4 }
 
 /** Arco: apunta sola al enemigo más cercano de los que se ven en pantalla y atraviesa enemigos hasta gastar todo su daño. */
 export const ARCO = {
@@ -503,7 +506,7 @@ export function alabardaStats(level: number): { interval: number; damage: number
  * que la Alabarda al máximo y empuja mucho. Sus ecos atraviesan a todos sin gastar su daño y rebotan contra el borde de la
  * pantalla hasta terminar su recorrido (después de cada rebote pueden volver a pegarle al mismo enemigo).
  */
-export const REY = { damage: 4, spread: 90, range: 1100 }
+export const REY = { damage: 4, spread: 90, range: 2400 }
 
 export function reyStats(): { interval: number; damage: number; range: number } {
   const base = alabardaStats(8)
@@ -601,7 +604,8 @@ export interface Axe {
  * avanza derecho y rebota sola al llegar al borde, así la onda se dobla contra la pared en vez de rebotar entera; justo
  * después de rebotar, esa parte tiembla `shake` segundos.
  */
-export const REY_ECHO = { radius: 80, points: 17, shake: 0.3, shakeSize: 9 }
+// Del tamaño justo para que, rebotando, cada eco pase por la mitad de la pantalla (medido: 50 %)
+export const REY_ECHO = { radius: 320, points: 33, shake: 0.3, shakeSize: 9 }
 
 /** Dobla una coordenada que sigue derecho como si rebotara entre `lo` y `hi`; `side` es 1 o -1 según hacia dónde quedó yendo */
 function fold(u: number, lo: number, hi: number): { at: number; side: number; k: number } {
@@ -754,6 +758,7 @@ export function slashHits(forward: number, down: number, r: number, size = 1): b
 
 /** ¿El golpe (tajo o alabarda) de un jugador en (`px`, `py`) alcanza un círculo de radio `r` en (`x`, `y`)? */
 export function swingHits(swing: Swing, px: number, py: number, x: number, y: number, r: number): boolean {
+  if (swing.full) return Math.hypot(x - px, y - (py + SLASH.originY)) <= SLASH.radius * swing.size + r
   if (swing.angle === undefined) {
     return slashHits((x - (px + SLASH.originX * swing.facing)) * swing.facing, y - (py + SLASH.originY), r, swing.size)
   }
