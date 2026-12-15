@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { ENEMY_INFO, type EnemyKind } from '../game/engine'
+import { ENEMY_INFO, enemyDamage, type EnemyKind } from '../game/engine'
 import { CHARACTERS, defaultColorOf } from '../game/sprite'
 import { COLORS } from '../lib/color'
 import { COLOR_TASKS, emptyCharacterStats, onProgress, readProgress, unlockedColors } from '../lib/progress'
@@ -67,7 +67,7 @@ function Bestiary({ known }: { known: EnemyKind[] }) {
                 <>
                   <dl>
                     <div><dt>Vida</dt><dd>{info.hp} <small>+{number(info.hpPerMinute)} por minuto</small></dd></div>
-                    <div><dt>Daño</dt><dd>{info.damage}</dd></div>
+                    <div><dt>Daño</dt><dd>{info.damage} <small>{number(enemyDamage(30 * 60))} al minuto 30</small></dd></div>
                     <div><dt>Velocidad</dt><dd>{info.speed} <small>+{number(info.speedPerMinute)} por minuto</small></dd></div>
                   </dl>
                   {info.note && <p className="bestiary-note">{info.note}</p>}
