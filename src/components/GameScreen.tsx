@@ -184,6 +184,10 @@ export default function GameScreen({ accountId, character, color, name, net, sol
   const [over, setOver] = useState<string | false>(false)
   // En red, al terminar: si se puede jugar otra (siguen al menos dos) y si la sala se cerró
   const [againProblem, setAgainProblem] = useState<string | null>(null)
+  // En red, cortes: el anfitrión ve a quiénes espera (con el código para que vuelvan); el invitado, si perdió al anfitrión
+  const [away, setAway] = useState<{ id: string; name: string }[]>([])
+  const [lostHost, setLostHost] = useState(false)
+  const kickRef = useRef<() => void>(() => undefined)
   const [roomClosed, setRoomClosed] = useState<string | null>(null)
   const netStartRef = useRef(onNetStart)
   netStartRef.current = onNetStart
@@ -366,6 +370,12 @@ export default function GameScreen({ accountId, character, color, name, net, sol
     let lastSnap = -1
     let netPaused = false
     let netPausedBy: string[] = []
+    /** Anfitrión: a quiénes se les cortó la conexión (la partida los espera), id → nombre */
+    const waitingFor = new Map<string, string>()
+    const showAway = () => setAway([...waitingFor].map(([id, name]) => ({ id, name })))
+    /** Invitado: a quiénes espera la partida (de la foto) y si se cortó la conexión con el anfitrión */
+    let netWaiting: string[] = []
+    let hostLost = false
     let inputNumber = 0
     let lastInputAt = 0
     /** Invitado: demora de ida y vuelta con el anfitrión (segundos), cuándo se midió por última vez y gemas recién juntadas */
@@ -392,14 +402,40 @@ export default function GameScreen({ accountId, character, color, name, net, sol
     const smoother = new Smoother()
     if (net) {
       const hostName = net.state.players.find((p) => p.id === net.state.hostId)?.name ?? 'El anfitrión'
-      const hostLeft = () => {
+      const hostLeft = (reason?: string) => {
         if (disposed || game.over) return
         interrupted = true
         game.over = true
-        setOver(`${hostName} salió de la partida.`)
+        hostLost = false
+        setLostHost(false)
+        setOver(!reason || reason === 'El anfitrión cerró la sala.' ? `${hostName} salió de la partida.` : reason)
       }
+      // En plena partida, si se corta la conexión con la sala, se reintenta sola
+      net.link.keepAlive = true
       net.mesh.handlers = {
-        onChange: () => undefined,
+        onChange: () => {
+          if (disposed) return
+          // Volvió la conexión directa: el invitado sigue; el anfitrión deja de esperar a quien volvió
+          if (isGuest) {
+            if (hostLost && net.mesh.isOpen(net.mesh.hostId)) {
+              hostLost = false
+              setLostHost(false)
+            }
+            return
+          }
+          let back: string | null = null
+          for (const [id, name] of waitingFor) {
+            if (!net.mesh.isOpen(id)) continue
+            waitingFor.delete(id)
+            lastIn.delete(id)
+            menus.delete(id)
+            back = name
+          }
+          if (back) {
+            showAway()
+            setNotice(`${back} volvió a la partida.`)
+          }
+        },
         onMessage: (from, data) => {
           if (isGuest) {
             if (!(data instanceof ArrayBuffer) && (data as HostMessage)?.t === 'ping') {
@@ -424,6 +460,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
             smoother.onSnapshot(game, t, hostMe)
             netPaused = snap.paused
             netPausedBy = snap.pausedBy
+            netWaiting = snap.waiting ?? []
             // El sonido de la gema ya sonó al juntarla en esta pantalla
             for (const id of snap.sounds) if (id !== 'gema') playSound(id)
             dirty = true
@@ -469,27 +506,63 @@ export default function GameScreen({ accountId, character, color, name, net, sol
           }
         },
         onClose: (id) => {
+          if (disposed) return
+          // Se cortó: se espera a que vuelva (el anfitrión vuelve a llamar; si salió a propósito, avisa la sala)
           if (isGuest) {
-            if (id === net.mesh.hostId) hostLeft()
+            if (id === net.mesh.hostId && !game.over) {
+              hostLost = true
+              setLostHost(true)
+            }
             return
           }
           const gone = game.players.find((p) => p.id === id)
           if (!gone) return
-          removePlayer(game, id)
           menus.delete(id)
-          guestSounds.delete(id)
-          setNotice(`${gone.name} salió de la partida.`)
+          if (game.over) {
+            removePlayer(game, id)
+            return
+          }
+          waitingFor.set(id, gone.name)
+          showAway()
           dirty = true
         },
+      }
+      /** Anfitrión: sacar de la partida a uno que se fue (o al que no se espera más) */
+      const dropPlayer = (id: string) => {
+        const gone = game.players.find((p) => p.id === id)
+        if (!gone || gone === game.player) return
+        removePlayer(game, id)
+        waitingFor.delete(id)
+        menus.delete(id)
+        guestSounds.delete(id)
+        lastIn.delete(id)
+        showAway()
+        dirty = true
+        return gone
+      }
+      kickRef.current = () => {
+        for (const id of [...waitingFor.keys()]) {
+          dropPlayer(id)
+          net.link.send({ t: 'kick', id })
+        }
       }
       // Si la sala se cierra (se fue el anfitrión), también se termina
       net.link.handlers = {
         ...net.link.handlers,
         onClosed: (reason) => {
           setRoomClosed(reason)
-          if (isGuest) hostLeft()
+          if (isGuest) hostLeft(reason)
         },
-        onState: (state) => setAgainProblem(startProblem(state)),
+        onState: (state) => {
+          setAgainProblem(startProblem(state))
+          // Los de la partida que volvieron a la sala (se les cortó): el anfitrión los llama de nuevo
+          if (isHost && !game.over) net.mesh.reconnect(state.players.map((p) => p.id).filter((id) => game.players.some((q) => q.id === id)))
+        },
+        onLeft: (id) => {
+          if (isGuest || disposed) return
+          const gone = dropPlayer(id)
+          if (gone) setNotice(`${gone.name} salió de la partida.`)
+        },
         onStart: (map, state) => !disposed && netStartRef.current?.(map, state),
         onLobby: (state) => !disposed && netLobbyRef.current?.(state),
       }
@@ -679,7 +752,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         if (localMenu && net) menus.add(accountId)
         else menus.delete(accountId)
         if (sharedPause) pausedBy = game.players.filter((p) => menus.has(p.id)).map((p) => p.name)
-        const stopped = net ? pausedBy.length > 0 : localMenu
+        const stopped = net ? pausedBy.length > 0 || waitingFor.size > 0 : localMenu
         if (!stopped && !game.over) {
           step(game, dt)
           dirty = true
@@ -688,7 +761,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
       } else {
         // Invitado: se mueve acá mismo (sin esperar al anfitrión) y le avisa dónde está en cada cuadro; lo demás se
         // suaviza entre las fotos que llegan
-        const running = !netPaused && !game.over
+        const running = !netPaused && !game.over && !hostLost
         if (running && !me.down && !me.choices && lastSnap >= 0) walk(game, me, dt)
         else me.moving = false
         // Gemas: se juntan en el acto en esta pantalla (la experiencia la suma el anfitrión al enterarse)
@@ -715,7 +788,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
           net!.mesh.broadcast({ t: 'in', n: ++inputNumber, x: me.x, y: me.y, moving: me.moving, facing: me.facing, dirX: me.dirX, dirY: me.dirY, w: me.view.width, h: me.view.height } satisfies GuestMessage, true)
         }
         pausedBy = netPausedBy
-        smoother.apply(game, now, netPaused || game.over)
+        smoother.apply(game, now, netPaused || game.over || hostLost)
         dirty = true
       }
 
@@ -746,11 +819,12 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         // Fotos para los invitados: al ritmo pedido aunque los cuadros no caigan justo (se recupera el atraso, sin acumularlo)
         if (net && now - lastSnapshot >= SNAPSHOT_EVERY - 1) {
           lastSnapshot = Math.max(lastSnapshot + SNAPSHOT_EVERY, now - SNAPSHOT_EVERY)
-          const stopped = pausedBy.length > 0 || choosing(game)
+          const stopped = pausedBy.length > 0 || waitingFor.size > 0 || choosing(game)
+          const waiting = [...waitingFor.values()]
           for (const p of game.players) {
             // Si su conexión está atascada, esta foto se saltea (los sonidos esperan a la próxima)
             if (p === me || net.mesh.busy(p.id)) continue
-            net.mesh.send(p.id, encodeSnapshot(makeSnapshot(game, p, ++snapshotNumber, guestSounds.get(p.id) ?? [], stopped, pausedBy)), true)
+            net.mesh.send(p.id, encodeSnapshot(makeSnapshot(game, p, ++snapshotNumber, guestSounds.get(p.id) ?? [], stopped, pausedBy, waiting)), true)
             guestSounds.set(p.id, [])
           }
         }
@@ -801,7 +875,12 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         setSelected(0)
       } else if (shownChoices !== me.choices) shownChoices = me.choices
       const choosingNames = game.players.filter((p) => p.choices && p !== me).map((p) => p.name)
-      const note = pausedBy.length ? `Pausa: ${pausedBy.join(', ')}` : !me.choices && choosingNames.length ? `Eligiendo mejora: ${choosingNames.join(', ')}` : null
+      const waitingNames = isHost ? [...waitingFor.values()] : netWaiting
+      const note = waitingNames.length
+        ? `Esperando a ${waitingNames.join(', ')}, que se ${waitingNames.length > 1 ? 'desconectaron' : 'desconectó'}…`
+        : pausedBy.length
+          ? `Pausa: ${pausedBy.join(', ')}`
+          : !me.choices && choosingNames.length ? `Eligiendo mejora: ${choosingNames.join(', ')}` : null
       if (note !== shownNote) {
         shownNote = note
         setNetNote(note)
@@ -1088,6 +1167,26 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         <DevMenu game={gameRef.current} onAction={(action) => devRef.current(action)} onClose={() => setDevOpen(false)} />
       )}
       {netNote && <div className="game-net-note" role="status">{netNote}</div>}
+      {net && away.length > 0 && !over && (
+        <div className="game-net-away" role="alert">
+          <p>
+            Se {away.length > 1 ? 'desconectaron' : 'desconectó'} <strong>{away.map((a) => a.name).join(', ')}</strong>. La partida espera.
+          </p>
+          <p className="game-net-away-how">Para volver: Multijugador y el código</p>
+          <span className="game-net-away-code">{net.link.code}</span>
+          <button type="button" className="btn small" onClick={() => kickRef.current()}>
+            Seguir sin {away.length > 1 ? 'ellos' : away[0].name}
+          </button>
+        </div>
+      )}
+      {net && lostHost && !over && (
+        <div className="game-net-away" role="alert">
+          <p>Se perdió la conexión con la partida. Reconectando…</p>
+          <p className="game-net-away-how">Si no vuelve, recargá la página y entrá a Multijugador con el código</p>
+          <span className="game-net-away-code">{net.link.code}</span>
+          <button type="button" className="btn small danger" onClick={onExit}>Salir</button>
+        </div>
+      )}
       <GameSlots weapons={slots.weapons} passives={slots.passives} style={spot('armas')} />
       {net && party.length > 0 && <PartyFrames party={party} meId={accountId} style={spot('grupo')} />}
       {editingHud && (

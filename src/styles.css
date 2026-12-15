@@ -875,3 +875,9 @@ img { -webkit-user-drag: none; }
 .dev-slot select { min-width: 0; padding: 4px 6px; background: #151112; color: inherit; border: 1px solid var(--line-soft); font: inherit; }
 .dev-remove { width: 28px; padding: 0; }
 @media (max-width: 700px) { .dev-slots { grid-template-columns: 1fr; } }
+
+/* En red: a quién espera la partida (con el código de la sala para volver) */
+.game-net-away { position: absolute; z-index: 30; top: 50%; left: 50%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: min(440px, 90%); padding: 18px 22px; text-align: center; color: #f6ead0; background: rgba(14, 11, 10, 0.94); border: 1px solid #6b5426; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.6); }
+.game-net-away p { margin: 0; }
+.game-net-away-how { font-size: 13px; color: var(--muted); }
+.game-net-away-code { font: 700 32px var(--serif); letter-spacing: 0.2em; color: #f3d98a; user-select: all; }

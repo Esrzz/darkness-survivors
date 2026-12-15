@@ -83,6 +83,20 @@ export class Mesh {
     for (const id of [...this.peers.keys()]) if (!ids.includes(id)) this.drop(id)
   }
 
+  /**
+   * En plena partida: el anfitrión vuelve a llamar a los jugadores de la partida que están en la sala pero sin conexión
+   * directa (se les cortó y volvieron). No corta a nadie.
+   */
+  reconnect(ids: string[]): void {
+    if (!this.isHost) return
+    for (const id of ids) {
+      if (id === this.myId || this.peers.has(id)) continue
+      if (!this.roster.includes(id)) this.roster = [...this.roster, id]
+      this.retries.delete(id)
+      void this.call(id)
+    }
+  }
+
   /** Mensaje de la sala con datos para armar la conexión */
   async signal(from: string, data: unknown): Promise<void> {
     const signal = data as Signal

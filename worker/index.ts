@@ -11,6 +11,7 @@ import {
   startProblem,
   winningMap,
   type ClientMessage,
+  type RoomMapId,
   type RoomPlayer,
   type RoomState,
   type ServerMessage,
@@ -64,6 +65,14 @@ interface Meta {
   hostKey: string
   sharedPause: boolean
   started: boolean
+  /** Id del anfitrión (para dar la sala aunque esté reconectándose) */
+  hostId?: string
+  /** Partida en curso: quiénes la empezaron (pueden volver a entrar si se les corta), el mapa y la sala al empezar */
+  roster?: string[]
+  map?: string
+  startState?: RoomState
+  /** Cuándo se le cortó la conexión al anfitrión en plena partida (se lo espera un rato antes de cerrar) */
+  hostGoneAt?: number
 }
 
 /** Lo que cada conexión lleva pegado: el jugador */
@@ -74,6 +83,8 @@ interface Seat extends RoomPlayer {
 
 /** Una sala vacía o abandonada se borra pasado este tiempo */
 const ROOM_IDLE_MS = 10 * 60 * 1000
+/** Lo que se espera al anfitrión si se le corta la conexión en plena partida, antes de cerrar la sala */
+const HOST_GRACE_MS = 60 * 1000
 
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } })
 
@@ -144,16 +155,37 @@ export class Room extends DurableObject<Env> {
       return new Response(null, { status: 101, webSocket: client })
     }
     if (!meta || !id || !name) return refuse('La sala no existe.')
-    if (!host && !others.some(({ seat }) => seat.host)) return refuse('La sala no existe.')
-    if (meta.started) return refuse('La partida ya empezó.')
+    // En plena partida solo vuelven a entrar los que la empezaron (se les cortó o recargaron la página)
+    const rejoin = meta.started && !!meta.roster?.includes(id)
+    if (!host && !rejoin && !others.some(({ seat }) => seat.host)) return refuse('La sala no existe.')
+    if (meta.started && !rejoin) return refuse('La partida ya empezó.')
     if (others.length >= ROOM_MAX_PLAYERS) return refuse('La sala está llena.')
 
-    // El mismo jugador desde otra pestaña: se queda la conexión nueva
+    // Vuelve: se lleva lo que tenía (personaje y voto), así la sala lo sigue mostrando igual
+    const before = this.seats().find(({ seat }) => seat.id === id)?.seat ?? meta.startState?.players.find((p) => p.id === id)
+    // El mismo jugador desde otra pestaña (o una conexión vieja): se queda la conexión nueva
     for (const { ws, seat } of this.seats()) if (seat.id === id) ws.close(4000, 'reemplazada')
     this.ctx.acceptWebSocket(server)
-    const seat: Seat = { id, name, color: clean(url.searchParams.get('color'), 24) || 'rojo', character: null, vote: null, host, joined: Date.now() }
+    const seat: Seat = {
+      id,
+      name,
+      color: clean(url.searchParams.get('color'), 24) || before?.color || 'rojo',
+      character: rejoin ? (before?.character ?? null) : null,
+      vote: rejoin ? (before?.vote ?? null) : null,
+      host,
+      joined: Date.now(),
+    }
     server.serializeAttachment(seat)
-    this.broadcast()
+    if (host && (meta.hostId !== id || meta.hostGoneAt)) {
+      meta.hostId = id
+      delete meta.hostGoneAt
+      await this.ctx.storage.put('meta', meta)
+    }
+    await this.broadcast()
+    // Entró de nuevo desde Multijugador (no es la reconexión automática de una partida abierta): se le da la partida
+    if (rejoin && url.searchParams.get('back') !== '1' && meta.startState && meta.map) {
+      server.send(JSON.stringify({ t: 'start', map: meta.map as RoomMapId, state: meta.startState } satisfies ServerMessage))
+    }
     return new Response(null, { status: 101, webSocket: client })
   }
 
@@ -194,6 +226,7 @@ export class Room extends DurableObject<Env> {
         const map = winningMap(state.players)
         if (startProblem(state) || !map) return
         meta.started = true
+        Object.assign(meta, { roster: state.players.map((p) => p.id), map, startState: state })
         await this.ctx.storage.put('meta', meta)
         this.send({ t: 'start', map, state })
         return
@@ -203,15 +236,43 @@ export class Room extends DurableObject<Env> {
         const state = await this.state()
         const map = winningMap(state.players)
         if (startProblem(state) || !map) return
+        Object.assign(meta, { roster: state.players.map((p) => p.id), map, startState: state })
+        await this.ctx.storage.put('meta', meta)
         this.send({ t: 'start', map, state })
         return
       }
       case 'lobby':
         if (!meta.started) return
         meta.started = false
+        delete meta.roster
+        delete meta.startState
         await this.ctx.storage.put('meta', meta)
         this.send({ t: 'lobby', state: await this.state() })
         return
+      case 'leave':
+        if (seat.host) {
+          await this.closeRoom('El anfitrión cerró la sala.', ws)
+          return
+        }
+        if (meta.roster?.includes(seat.id)) {
+          meta.roster = meta.roster.filter((x) => x !== seat.id)
+          await this.ctx.storage.put('meta', meta)
+        }
+        this.send({ t: 'left', id: seat.id }, ws)
+        return
+      case 'kick': {
+        if (!seat.host || typeof msg.id !== 'string') return
+        if (meta.roster?.includes(msg.id)) {
+          meta.roster = meta.roster.filter((x) => x !== msg.id)
+          await this.ctx.storage.put('meta', meta)
+        }
+        for (const { ws: other, seat: s } of this.seats()) {
+          if (s.id !== msg.id) continue
+          other.send(JSON.stringify({ t: 'closed', reason: 'La partida siguió sin vos.' } satisfies ServerMessage))
+          other.close(1000, 'afuera')
+        }
+        return
+      }
       case 'signal': {
         const to = this.seats().find(({ seat: s }) => s.id === msg.to)
         to?.ws.send(JSON.stringify({ t: 'signal', from: seat.id, data: msg.data } satisfies ServerMessage))
@@ -229,27 +290,50 @@ export class Room extends DurableObject<Env> {
   }
 
   async alarm(): Promise<void> {
-    if (this.seats().length) await this.ctx.storage.setAlarm(Date.now() + ROOM_IDLE_MS)
+    const meta = await this.ctx.storage.get<Meta>('meta')
+    const seats = this.seats()
+    if (meta?.hostGoneAt && !seats.some(({ seat }) => seat.host)) {
+      const left = meta.hostGoneAt + HOST_GRACE_MS - Date.now()
+      if (left <= 1000) await this.closeRoom('Se perdió la conexión con el anfitrión.')
+      else await this.ctx.storage.setAlarm(Date.now() + left)
+      return
+    }
+    if (seats.length) await this.ctx.storage.setAlarm(Date.now() + ROOM_IDLE_MS)
     else await this.ctx.storage.deleteAll()
   }
 
-  /** Si se va el anfitrión, la sala se cierra para todos; si no, los demás ven que se fue. */
+  /** Avisa a todos (menos a `except`) que la sala se cerró y la borra */
+  private async closeRoom(reason: string, except?: WebSocket): Promise<void> {
+    for (const { ws } of this.seats()) {
+      if (ws === except) continue
+      ws.send(JSON.stringify({ t: 'closed', reason } satisfies ServerMessage))
+      ws.close(1000, 'cerrada')
+    }
+    await this.ctx.storage.deleteAll()
+  }
+
+  /**
+   * Si se va el anfitrión, la sala se cierra para todos; si no, los demás ven que se fue. En plena partida, si se le cortó
+   * (no salió con Salir), se lo espera un rato: puede reconectarse.
+   */
   private async leave(ws: WebSocket): Promise<void> {
     const seat = ws.deserializeAttachment() as Seat | null
     const rest = this.seats().filter((s) => s.ws !== ws)
+    const meta = await this.ctx.storage.get<Meta>('meta')
+    if (!meta) return
     if (seat?.host && !rest.some(({ seat: s }) => s.host)) {
-      for (const { ws: other } of rest) {
-        other.send(JSON.stringify({ t: 'closed', reason: 'El anfitrión cerró la sala.' } satisfies ServerMessage))
-        other.close(1000, 'cerrada')
+      if (!meta.started) {
+        await this.closeRoom('El anfitrión cerró la sala.', ws)
+        return
       }
+      meta.hostGoneAt = Date.now()
+      await this.ctx.storage.put('meta', meta)
+      await this.ctx.storage.setAlarm(Date.now() + HOST_GRACE_MS)
+    } else if (!rest.length && !meta.started) {
       await this.ctx.storage.deleteAll()
       return
     }
-    if (!rest.length) {
-      await this.ctx.storage.deleteAll()
-      return
-    }
-    this.broadcast(ws)
+    if (rest.length) this.broadcast(ws)
   }
 
   /** Conexiones abiertas con su jugador, en el orden en que entraron */
@@ -267,7 +351,7 @@ export class Room extends DurableObject<Env> {
     const seats = this.seats().filter((s) => s.ws !== except)
     return {
       code: meta?.code ?? '',
-      hostId: seats.find((s) => s.seat.host)?.seat.id ?? '',
+      hostId: seats.find((s) => s.seat.host)?.seat.id ?? meta?.hostId ?? '',
       sharedPause: meta?.sharedPause ?? false,
       players: seats.map(({ seat }) => ({ id: seat.id, name: seat.name, character: seat.character, color: seat.color, vote: seat.vote })),
     }
@@ -278,8 +362,9 @@ export class Room extends DurableObject<Env> {
     for (const { ws } of this.seats()) if (ws !== except) ws.send(text)
   }
 
-  private broadcast(except?: WebSocket): void {
-    this.state(except).then((state) => this.send({ t: 'state', state }, except))
+  private async broadcast(except?: WebSocket): Promise<void> {
+    const state = await this.state(except)
+    this.send({ t: 'state', state }, except)
   }
 }
 

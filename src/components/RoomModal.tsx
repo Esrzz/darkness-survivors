@@ -73,7 +73,9 @@ export default function RoomModal({ accountId, name, resume, onClose, onStart }:
           if (linkRef.current === link) void meshRef.current?.signal(from, data)
         },
         onStart: (map, started) => {
-          if (linkRef.current !== link || !meshRef.current) return
+          if (linkRef.current !== link) return
+          // Volvió a una partida en curso: puede llegar antes que el estado de la sala
+          meshRef.current ??= new Mesh(link, accountId, started.hostId, meshHandlers())
           handedRef.current = true
           onStartRef.current({ link, mesh: meshRef.current, state: started, map, myId: accountId })
         },
@@ -107,6 +109,7 @@ export default function RoomModal({ accountId, name, resume, onClose, onStart }:
     if (resume) {
       linkRef.current = resume.link
       meshRef.current = resume.mesh
+      resume.link.keepAlive = false
       resume.mesh.handlers = meshHandlers()
       resume.link.handlers = handlersFor(resume.link)
       resume.mesh.sync(resume.state.players.map((p) => p.id))

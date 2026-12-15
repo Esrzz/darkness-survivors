@@ -65,6 +65,10 @@ export type ClientMessage =
   /** Terminada la partida, cualquiera: otra con los mismos personajes y mapa (`again`) o volver a la sala (`lobby`) */
   | { t: 'again' }
   | { t: 'lobby' }
+  /** Se va a propósito (Salir): si es el anfitrión, la sala se cierra en el acto; si no, ya no puede volver a la partida */
+  | { t: 'leave' }
+  /** El anfitrión sigue sin un jugador que se desconectó: ya no puede volver a esta partida */
+  | { t: 'kick'; id: string }
   /** Para armar la conexión directa (WebRTC): se le pasa tal cual al jugador `to` */
   | { t: 'signal'; to: string; data: unknown }
 
@@ -75,5 +79,7 @@ export type ServerMessage =
   | { t: 'start'; map: RoomMapId; state: RoomState }
   /** Todos vuelven a la sala (terminó la partida) */
   | { t: 'lobby'; state: RoomState }
+  /** Un jugador salió de la partida a propósito (no vuelve) */
+  | { t: 'left'; id: string }
   /** La sala se cerró (se fue el anfitrión) o no se pudo entrar */
   | { t: 'closed'; reason: string }

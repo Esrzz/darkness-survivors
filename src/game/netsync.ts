@@ -49,6 +49,8 @@ export interface Snapshot {
   paused: boolean
   /** Quiénes tienen la pausa compartida puesta (nombres) */
   pausedBy: string[]
+  /** A quiénes se les cortó la conexión: la partida los espera (nombres) */
+  waiting?: string[]
   over: boolean
   /** Partida de prueba (menú de desarrollo): no cuenta para nadie */
   dev?: boolean
@@ -125,7 +127,7 @@ function snapPlayer(p: Player, near: (x: number, y: number) => boolean): PlayerS
 }
 
 /** La foto de la partida para el jugador `to` */
-export function makeSnapshot(game: Game, to: Player, n: number, sounds: SoundId[], paused: boolean, pausedBy: string[]): Snapshot {
+export function makeSnapshot(game: Game, to: Player, n: number, sounds: SoundId[], paused: boolean, pausedBy: string[], waiting: string[] = []): Snapshot {
   const v = to.view
   const reachX = v.width * ENEMY_REACH
   const reachY = v.height * ENEMY_REACH
@@ -150,6 +152,7 @@ export function makeSnapshot(game: Game, to: Player, n: number, sounds: SoundId[
     worldHeight: game.worldHeight,
     paused,
     pausedBy,
+    ...(waiting.length ? { waiting } : {}),
     over: game.over,
     ...(game.dev ? { dev: true } : {}),
     seen: [...game.seen],
