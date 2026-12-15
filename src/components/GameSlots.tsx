@@ -1,5 +1,5 @@
 import type { Player } from '../game/engine'
-import { EVOLUTIONS, MAX_PASSIVES, MAX_WEAPONS, PASSIVES, WEAPONS } from '../game/upgrades'
+import { describeUpgrade, EVOLUTIONS, MAX_PASSIVES, MAX_WEAPONS, PASSIVES, WEAPONS } from '../game/upgrades'
 import type { WeaponId } from '../game/weapons'
 import type { PassiveId } from '../game/upgrades'
 
@@ -20,6 +20,7 @@ export const slotsOf = (player: Player): Slots => ({
 })
 
 interface RowItem {
+  id: string
   name: string
   icon: string
   level: number
@@ -46,6 +47,12 @@ function Row({ label, kind, total, items }: { label: string; kind: 'weapon' | 'p
                 <i key={pip} className={pip < item.level ? 'on' : undefined} />
               ))}
             </span>
+            {/* Info al pasar el mouse (solo con la partida en pausa, ver `.inspect` en styles.css) */}
+            <span className="game-slot-tip" role="tooltip">
+              <b>{item.name}</b>
+              <small>{item.level >= item.maxLevel ? 'Nivel máximo' : `Nivel ${item.level} de ${item.maxLevel}`}</small>
+              <span>{describeUpgrade(item.id)}</span>
+            </span>
           </div>
         )
       })}
@@ -60,17 +67,17 @@ function Row({ label, kind, total, items }: { label: string; kind: 'weapon' | 'p
 export function SlotRows({ weapons, passives, compact = false, cd = true }: Slots & { compact?: boolean; cd?: boolean }) {
   return (
     <>
-      <Row label="Armas" kind="weapon" total={compact ? 0 : MAX_WEAPONS} items={weapons.map((w) => ({ ...WEAPONS[w.id as WeaponId], level: w.level, cd: cd && (w.id === 'pentagrama' || w.id === 'luna'), evolved: !!EVOLUTIONS[w.id as WeaponId] }))} />
-      <Row label="Pasivas" kind="passive" total={compact ? 0 : MAX_PASSIVES} items={passives.map((x) => ({ ...PASSIVES[x.id as PassiveId], level: x.level }))} />
+      <Row label="Armas" kind="weapon" total={compact ? 0 : MAX_WEAPONS} items={weapons.map((w) => ({ ...WEAPONS[w.id as WeaponId], id: w.id, level: w.level, cd: cd && (w.id === 'pentagrama' || w.id === 'luna'), evolved: !!EVOLUTIONS[w.id as WeaponId] }))} />
+      <Row label="Pasivas" kind="passive" total={compact ? 0 : MAX_PASSIVES} items={passives.map((x) => ({ ...PASSIVES[x.id as PassiveId], id: x.id, level: x.level }))} />
     </>
   )
 }
 
 /** Casilleros del HUD como en Vampire Survivors: una fila para las armas y otra para las pasivas, con su icono y su nivel.
  * Un arma encontrada en el suelo puede pasar de los 8 casilleros: la de más va en una fila nueva. */
-export default function GameSlots({ weapons, passives, style, columns = false }: Slots & { style?: React.CSSProperties; columns?: boolean }) {
+export default function GameSlots({ weapons, passives, style, columns = false, inspect = false }: Slots & { style?: React.CSSProperties; columns?: boolean; inspect?: boolean }) {
   return (
-    <div className={`game-slots${columns ? ' columns' : ''}`} data-hud="armas" style={style}>
+    <div className={`game-slots${columns ? ' columns' : ''}${inspect ? ' inspect' : ''}`} data-hud="armas" style={style}>
       <SlotRows weapons={weapons} passives={passives} />
     </div>
   )

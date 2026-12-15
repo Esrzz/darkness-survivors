@@ -2,9 +2,9 @@ import { createGround, drawGround, type Ground } from './ground'
 import { MAPS, type MapId } from './maps'
 import { drawSigil } from './sigil'
 import { drawFires, drawTorches } from './torch'
-import { DEATH_TIME, ENEMY_HURT_TIME, maxHealth, PLAYER_HURT_TIME, type EnemyKind, type Game, type Player, ENEMY_SPEED, ENEMY_SPEED_PER_MINUTE } from './engine'
+import { BURST_TIME, DEATH_TIME, HIT_TIME, ENEMY_HURT_TIME, maxHealth, PLAYER_HURT_TIME, type EnemyKind, type Game, type Player, ENEMY_SPEED, ENEMY_SPEED_PER_MINUTE } from './engine'
 import { FRAME_HEIGHT, FRAME_WIDTH, WALK_FRAMES } from './sprite'
-import { ALABARDA, HACHA, VERDUGO, reyEchoPoints, type Axe, isOrbital, LEVEL_FLASH_TIME, LUNA, ORBIT_OFFSET_Y, ORBITALS, orbPosition, orbScale, PENTAGRAMA, RAYO, SLASH, GEMELOS, stormFrame, type Echo, type OrbitalId, type Strike, type Swing, type WeaponId } from './weapons'
+import { ENEMY_HEAD, ALABARDA, HACHA, VERDUGO, reyEchoPoints, type Axe, isOrbital, LEVEL_FLASH_TIME, LUNA, ORBIT_OFFSET_Y, ORBITALS, orbPosition, orbScale, PENTAGRAMA, RAYO, SLASH, GEMELOS, stormFrame, type Echo, type OrbitalId, type Strike, type Swing, type WeaponId } from './weapons'
 
 // Dibujo del juego en un <canvas>. Los sprites se preparan una sola vez (las gemas se pre-dibujan en un canvas
 // fuera de pantalla, los enemigos vienen de una hoja) y cada cuadro solo se copia con drawImage: es lo que permite
@@ -761,7 +761,8 @@ function enemySheet(sprites: Sprites, kind: EnemyKind): EnemySheet | null {
   return (sprites.enemySheets[kind] = buildEnemySheet(image, kind, sprites.dpr))
 }
 
-export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites): void {
+/** `numbers`: los números de daño (se apagan en Configuración → Otros); el destello de los críticos se ve siempre */
+export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites, numbers = true): void {
   const { dpr } = sprites
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
   // Todo lo que sigue se dibuja en coordenadas del mapa; la cámara se redondea a píxeles de pantalla para que no tiemble
@@ -867,6 +868,7 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   // Recién muertos: quedan un instante en rojo y se apagan
   for (const d of game.dying) {
     if (d.x < left || d.x > right || d.y < top || d.y > bottom) continue
+    if (game.clock - d.at >= DEATH_TIME) continue
     const sheet = enemySheet(sprites, d.kind)
     if (!sheet) continue
     const look = ENEMY_LOOKS[d.kind]
@@ -879,6 +881,7 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   }
   ctx.globalAlpha = 1
   ctx.restore()
+  drawBursts(ctx, game, left, right, top, bottom)
   // Barras de vida (los cuervos, de un solo golpe, no llevan)
   const bars: typeof enemies = []
   for (let i = 0; i < enemies.length; i++) {
@@ -955,6 +958,112 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
     drawTorches(ctx, sprites.torch, q.torches, game.clock)
     for (const flash of q.flashes) drawLevelFlash(ctx, q.x, q.y, flash.weapon, game.clock - flash.at, sprites)
   }
+  drawHits(ctx, game, camX, camY, view.width, view.height, numbers)
+}
+
+/** Partículas de cada muerte: cuántas, y su color según el enemigo (sangre, ectoplasma, plumas) */
+const BURST_COUNT = 10
+const BURST_COLORS: Record<EnemyKind, string[]> = {
+  zombie: ['150, 24, 24', '96, 14, 14', '120, 140, 70'],
+  ghost: ['190, 215, 255', '140, 170, 240', '235, 245, 255'],
+  cuervo: ['34, 28, 40', '60, 52, 70', '140, 20, 24'],
+}
+
+/**
+ * Enemigos que mueren: revientan en partículas que salen hacia afuera, caen un poco y se apagan. Salen siempre igual para
+ * el mismo muerto (se calculan de su fase y de dónde murió), así no hace falta guardarlas ni mandarlas por la red.
+ */
+function drawBursts(ctx: CanvasRenderingContext2D, game: Game, left: number, right: number, top: number, bottom: number) {
+  ctx.save()
+  for (const d of game.dying) {
+    if (d.x < left || d.x > right || d.y < top || d.y > bottom) continue
+    const age = game.clock - d.at
+    if (age < 0 || age >= BURST_TIME) continue
+    const k = age / BURST_TIME
+    const colors = BURST_COLORS[d.kind]
+    const seed = d.phase * 977 + d.x * 0.13 + d.y * 0.29
+    const cy = d.y - ENEMY_HEAD * 0.5
+    for (let i = 0; i < BURST_COUNT; i++) {
+      const r1 = fract(Math.sin(seed + i * 12.9898) * 43758.5453)
+      const r2 = fract(Math.sin(seed + i * 78.233) * 24634.6345)
+      const angle = (i / BURST_COUNT) * Math.PI * 2 + r1 * 0.9
+      const speed = 70 + r2 * 110
+      const out = speed * age * (1 - k * 0.45)
+      const x = d.x + Math.cos(angle) * out
+      const y = cy + Math.sin(angle) * out * 0.75 + 120 * age * age
+      const size = (2 + r1 * 2.5) * (1 - k * 0.6)
+      ctx.fillStyle = `rgba(${colors[i % colors.length]}, ${1 - k})`
+      ctx.fillRect(x - size / 2, y - size / 2, size, size)
+    }
+  }
+  ctx.restore()
+}
+
+const fract = (v: number) => v - Math.floor(v)
+/** Cuántos números de daño se dibujan como mucho (los más nuevos) */
+const MAX_NUMBERS = 150
+const CRIT_FLASH_TIME = 0.18
+const formatHit = (n: number) => (n < 10 ? n.toLocaleString('es-AR', { maximumFractionDigits: 1 }) : Math.round(n).toLocaleString('es-AR'))
+
+/**
+ * Golpes recientes: el destello de cada crítico (una estrella dorada que se abre y se apaga) y, si están prendidos, los
+ * números de daño, que suben y se apagan; los críticos, más grandes y dorados.
+ */
+function drawHits(ctx: CanvasRenderingContext2D, game: Game, camX: number, camY: number, width: number, height: number, numbers: boolean) {
+  const hits = game.hits
+  if (!hits.length) return
+  ctx.save()
+  // Destellos de crítico
+  ctx.globalCompositeOperation = 'lighter'
+  for (let i = hits.length - 1; i >= 0; i--) {
+    const h = hits[i]
+    const age = game.clock - h.at
+    if (age >= CRIT_FLASH_TIME) break
+    if (!h.crit || age < 0 || h.x < camX - 40 || h.x > camX + width + 40 || h.y < camY - 40 || h.y > camY + height + 40) continue
+    const k = age / CRIT_FLASH_TIME
+    const r = 10 + 22 * k
+    ctx.globalAlpha = 1 - k
+    ctx.fillStyle = 'rgba(255, 220, 120, 0.9)'
+    ctx.beginPath()
+    for (let j = 0; j < 8; j++) {
+      const a = (j * Math.PI) / 4 + h.at * 7
+      const len = j % 2 === 0 ? r : r * 0.32
+      ctx.lineTo(h.x + Math.cos(a) * len, h.y + Math.sin(a) * len)
+    }
+    ctx.closePath()
+    ctx.fill()
+    ctx.fillStyle = 'rgba(255, 255, 240, 0.9)'
+    ctx.beginPath()
+    ctx.arc(h.x, h.y, 5 * (1 - k), 0, Math.PI * 2)
+    ctx.fill()
+  }
+  ctx.globalCompositeOperation = 'source-over'
+  if (numbers) {
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.lineJoin = 'round'
+    let drawn = 0
+    for (let i = hits.length - 1; i >= 0 && drawn < MAX_NUMBERS; i--) {
+      const h = hits[i]
+      const age = game.clock - h.at
+      if (age >= HIT_TIME) break
+      if (age < 0 || h.x < camX - 40 || h.x > camX + width + 40 || h.y < camY - 40 || h.y > camY + height + 40) continue
+      drawn++
+      const k = age / HIT_TIME
+      const rise = 30 * (1 - (1 - k) ** 2)
+      const jitter = ((h.at * 1000 + h.amount) % 17) - 8
+      const pop = h.crit ? 1 + 0.35 * Math.max(0, 1 - age / 0.12) : 1
+      ctx.globalAlpha = k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4
+      ctx.font = `700 ${Math.round((h.crit ? 19 : 14) * pop)}px Georgia, serif`
+      ctx.lineWidth = 3
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)'
+      const text = formatHit(h.amount)
+      ctx.strokeText(text, h.x + jitter, h.y - rise)
+      ctx.fillStyle = h.crit ? '#ffcf4a' : '#f6ead0'
+      ctx.fillText(text, h.x + jitter, h.y - rise)
+    }
+  }
+  ctx.restore()
 }
 
 /** Lado de la manzana en pantalla */

@@ -2,7 +2,7 @@
 // que necesita para dibujar (los jugadores completos y, de enemigos y gemas, solo lo que está cerca de él). El invitado
 // la vuelca en su propia copia de `Game` y la dibuja igual que si la corriera él.
 import type { SoundId } from '../lib/audio'
-import { ENEMY_CONTACT, enemySpeed, followCamera, ravenExtraSpeed, type DevAction, type EnemyKind, type Game, type Player } from './engine'
+import { ENEMY_CONTACT, enemySpeed, followCamera, pruneHits, ravenExtraSpeed, type DevAction, type EnemyKind, type Game, type Player } from './engine'
 import { passiveBonus, withShop } from './upgrades'
 import type { Echo, Kunai } from './weapons'
 import { deflateSync, inflateSync } from 'fflate'
@@ -70,6 +70,8 @@ export interface Snapshot {
   chests: number[]
   /** De a 5: tipo, x, y, fase, cuándo murió */
   dying: number[]
+  /** Golpes recientes cerca de su pantalla, de a 5: x, y, daño, crítico (0/1), cuándo */
+  hits: number[]
   sounds: SoundId[]
 }
 
@@ -143,6 +145,13 @@ export function makeSnapshot(game: Game, to: Player, n: number, sounds: SoundId[
   for (const g of game.gems) if (near(g.x, g.y)) gems.push(r1(g.x), r1(g.y))
   const dying: number[] = []
   for (const d of game.dying) if (near(d.x, d.y)) dying.push(KINDS.indexOf(d.kind), r1(d.x), r1(d.y), r2(d.phase), r2(d.at))
+  // Golpes de los últimos instantes (el invitado los junta con los que ya tenía); los más nuevos, como mucho HITS_PER_SNAP
+  const hits: number[] = []
+  for (let i = game.hits.length - 1; i >= 0 && hits.length < HITS_PER_SNAP * 5; i--) {
+    const h = game.hits[i]
+    if (game.clock - h.at > HIT_WINDOW) break
+    if (near(h.x, h.y)) hits.push(r1(h.x), r1(h.y), Math.round(h.amount), h.crit ? 1 : 0, h.at)
+  }
   return {
     t: 's',
     n,
@@ -164,6 +173,7 @@ export function makeSnapshot(game: Game, to: Player, n: number, sounds: SoundId[
     magnets: game.magnets.filter((a) => near(a.x, a.y)).flatMap((a) => [r1(a.x), r1(a.y)]),
     coins: game.coins.filter((a) => near(a.x, a.y)).flatMap((a) => [r1(a.x), r1(a.y)]),
     dying,
+    hits,
     sounds,
   }
 }
@@ -235,6 +245,15 @@ export function applySnapshot(game: Game, snap: Snapshot, myId: string): { x: nu
     const a = snap.dying
     game.dying.push({ kind: KINDS[a[i]], x: a[i + 1], y: a[i + 2], phase: a[i + 3], at: a[i + 4] })
   }
+  // Golpes: se suman los que no se tenían (llegan en varias fotos seguidas), en orden, y se descartan los viejos
+  const fresh: Game['hits'] = []
+  for (let i = 0; i < snap.hits.length; i += 5) {
+    const a = snap.hits
+    const hit = { x: a[i], y: a[i + 1], amount: a[i + 2], crit: a[i + 3] === 1, at: a[i + 4] }
+    if (!game.hits.some((h) => h.x === hit.x && h.y === hit.y && h.amount === hit.amount && Math.abs(h.at - hit.at) < 0.003)) fresh.push(hit)
+  }
+  if (fresh.length) game.hits = [...game.hits, ...fresh.reverse()].sort((a, b) => a.at - b.at)
+  pruneHits(game)
   return hostMe
 }
 
@@ -457,22 +476,26 @@ export type HostMessage = { t: 'pong'; c: number } | { t: 'ping'; c: number }
 // falta para dibujarlo: su id (los 16 bits de abajo alcanzan para distinguir a los vivos), tipo y fase de animación en
 // un byte, la vida como fracción (para la barra) y la vida máxima (hasta 255).
 
-const VERSION = 4
+const VERSION = 5
+/** Golpes por foto como mucho, y de hace cuánto (s): con unas 45 fotos por segundo, cada golpe viaja en varias */
+const HITS_PER_SNAP = 60
+const HIT_WINDOW = 0.12
 const NO_TIME = 255
 const u16 = (n: number) => Math.max(0, Math.min(65535, Math.round(n)))
-/** Cuánto pasó desde `at` hasta `clock`, en ms (0-254); 255 si fue hace más o nunca */
-const age = (clock: number, at: number) => {
-  const ms = Math.round((clock - at) * 1000)
+/** Cuánto pasó desde `at` hasta `clock`, en ms (0-254); 255 si fue hace más o nunca. `unit`: ms por paso (los muertos, de a 2) */
+const age = (clock: number, at: number, unit = 1) => {
+  const ms = Math.round(((clock - at) * 1000) / unit)
   return ms >= 0 && ms < NO_TIME ? ms : NO_TIME
 }
 
 function encodeRaw(snap: Snapshot): ArrayBuffer {
-  const { enemies, gems, dying, ...rest } = snap
+  const { enemies, gems, dying, hits, ...rest } = snap
   const json = new TextEncoder().encode(JSON.stringify(rest))
   const ne = enemies.length / 8
   const ng = gems.length / 2
   const nd = dying.length / 5
-  const buffer = new ArrayBuffer(1 + 4 + json.length + 2 + ne * 10 + 2 + ng * 4 + 2 + nd * 7)
+  const nh = hits.length / 5
+  const buffer = new ArrayBuffer(1 + 4 + json.length + 2 + ne * 10 + 2 + ng * 4 + 2 + nd * 7 + 2 + nh * 10)
   const view = new DataView(buffer)
   let o = 0
   view.setUint8(o, VERSION)
@@ -508,8 +531,18 @@ function encodeRaw(snap: Snapshot): ArrayBuffer {
     view.setUint16(o + 1, u16(dying[i + 1]))
     view.setUint16(o + 3, u16(dying[i + 2]))
     view.setUint8(o + 5, Math.round(Math.min(1, Math.max(0, dying[i + 3])) * 255))
-    view.setUint8(o + 6, age(snap.clock, dying[i + 4]))
+    view.setUint8(o + 6, age(snap.clock, dying[i + 4], 2))
     o += 7
+  }
+  view.setUint16(o, nh)
+  o += 2
+  for (let i = 0; i < hits.length; i += 5) {
+    view.setUint16(o, u16(hits[i]))
+    view.setUint16(o + 2, u16(hits[i + 1]))
+    view.setUint32(o + 4, Math.max(0, Math.min(4294967295, hits[i + 2])))
+    view.setUint8(o + 8, hits[i + 3])
+    view.setUint8(o + 9, age(snap.clock, hits[i + 4]))
+    o += 10
   }
   return buffer
 }
@@ -521,7 +554,7 @@ function decodeRaw(buffer: ArrayBuffer): Snapshot | null {
     if (view.getUint8(0) !== VERSION) return null
     const length = view.getUint32(1)
     let o = 5
-    const rest = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, o, length))) as Omit<Snapshot, 'enemies' | 'gems' | 'dying'>
+    const rest = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, o, length))) as Omit<Snapshot, 'enemies' | 'gems' | 'dying' | 'hits'>
     o += length
     const clock = rest.clock
     const time = (ms: number) => (ms === NO_TIME ? -1e9 : clock - ms / 1000)
@@ -540,8 +573,15 @@ function decodeRaw(buffer: ArrayBuffer): Snapshot | null {
     const dying: number[] = []
     const nd = view.getUint16(o)
     o += 2
-    for (let i = 0; i < nd; i++, o += 7) dying.push(view.getUint8(o), view.getUint16(o + 1), view.getUint16(o + 3), view.getUint8(o + 5) / 255, time(view.getUint8(o + 6)))
-    return { ...rest, enemies, gems, dying }
+    for (let i = 0; i < nd; i++, o += 7) {
+      const ms = view.getUint8(o + 6)
+      dying.push(view.getUint8(o), view.getUint16(o + 1), view.getUint16(o + 3), view.getUint8(o + 5) / 255, ms === NO_TIME ? -1e9 : clock - (ms * 2) / 1000)
+    }
+    const hits: number[] = []
+    const nh = view.getUint16(o)
+    o += 2
+    for (let i = 0; i < nh; i++, o += 10) hits.push(view.getUint16(o), view.getUint16(o + 2), view.getUint32(o + 4), view.getUint8(o + 8), time(view.getUint8(o + 9)))
+    return { ...rest, enemies, gems, dying, hits }
   } catch {
     return null
   }

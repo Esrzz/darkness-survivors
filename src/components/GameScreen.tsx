@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { choosing, createGame, eraserWait, GEM_PICKUP, devAdvance, devApply, type DevAction, removePlayer, resizeGame, step, walk, xpForNext, type Game, type PlayerSeed } from '../game/engine'
+import { maxHealth, choosing, createGame, eraserWait, GEM_PICKUP, devAdvance, devApply, type DevAction, removePlayer, resizeGame, step, walk, xpForNext, type Game, type PlayerSeed } from '../game/engine'
 import type { ActionId, KeyBinds } from '../lib/settings'
 import { getSettings, updateSettings, useSettings } from '../lib/settingsStore'
 import type { HudLayout, HudLook, HudLooks, HudPart } from '../lib/settings'
@@ -158,6 +158,9 @@ interface BoardRow {
   down: boolean
 }
 
+/** Fracción de la vida desde la que se ve el aviso de poca vida */
+const LOW_HEALTH = 0.3
+
 /** Variables de CSS con el aspecto elegido en Move anything para una parte del HUD (las usa styles.css) */
 function lookVars(look: HudLook | undefined): React.CSSProperties | undefined {
   if (!look) return undefined
@@ -187,6 +190,10 @@ export default function GameScreen({ accountId, character, color, name, net, sol
   const { showFps } = settings.video
   const [minimap, setMinimap] = useState(readMinimap)
   const minimapOnRef = useRef(minimap)
+  // Números de daño y aviso de poca vida (Configuración → Otros): el bucle los lee en cada cuadro
+  const otherRef = useRef(settings.other)
+  otherRef.current = settings.other
+  const lowRef = useRef<HTMLDivElement>(null)
   const [notice, setNotice] = useState<string | null>(null)
   /** Aviso fijo arriba en red: pausa compartida, alguien eligiendo mejora */
   const [netNote, setNetNote] = useState<string | null>(null)
@@ -967,8 +974,11 @@ export default function GameScreen({ accountId, character, color, name, net, sol
       }
       if (dirty) {
         dirty = false
-        draw(ctx, game, sprites)
+        draw(ctx, game, sprites, otherRef.current.damageNumbers)
         const p = game.player
+        // Aviso de poca vida: borde rojo que late con menos del 30 %
+        const low = otherRef.current.lowHealth && !p.down && !game.over && p.health / maxHealth(p) <= LOW_HEALTH
+        if (lowRef.current && lowRef.current.classList.contains('on') !== low) lowRef.current.classList.toggle('on', low)
         const screenX = (p.x - p.view.x) * zoom
         const screenY = (p.y - p.view.y) * zoom
         if (screenX !== shownX || screenY !== shownY) {
@@ -1097,6 +1107,22 @@ export default function GameScreen({ accountId, character, color, name, net, sol
   const looks = editingHud ? draftLook : settings.hudLook
   // El minimapa se agranda con su tamaño real (no estirando el dibujo), así se ve nítido
   const minimapSize = Math.round(MINIMAP_SIZE * (hud.minimapa?.scale ?? 1))
+  // En Move anything la partida está quieta y el bucle no redibuja el minimapa: se redibuja al cambiar su forma o tamaño
+  const minimapSquare = looks.minimapa?.shape === 'cuadrado'
+  // Con la partida quieta (pausa, Configuración o eligiendo mejora) los casilleros muestran su info al pasar el mouse
+  const inspect = paused || !!choices || (menuOpen && !editingHud)
+  useEffect(() => {
+    const mini = minimapRef.current
+    const game = gameRef.current
+    if (!editingHud || !mini || !game) return
+    const mctx = mini.getContext('2d')
+    const size = mini.clientWidth
+    if (!mctx || !size) return
+    const dpr = window.devicePixelRatio || 1
+    const real = Math.round(size * dpr)
+    if (mini.width !== real) mini.width = mini.height = real
+    drawMinimap(mctx, game, size, dpr, minimapSquare)
+  }, [editingHud, minimapSquare, minimapSize])
   /** Estilo de una parte movida (su centro en fracción de la pantalla y su escala); sin mover, queda la de fábrica (CSS) */
   const spot = (part: HudPart): React.CSSProperties | undefined => {
     const s = hud[part]
@@ -1160,6 +1186,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
   return (
     <main ref={fieldRef} className="game-field" aria-label="Campo de juego" style={{ '--minimap-size': `${minimapSize}px` } as React.CSSProperties}>
       <canvas ref={canvasRef} className="game-canvas" onPointerDown={moveTo} />
+      <div ref={lowRef} className="game-low-health" aria-hidden="true" />
       <div className="game-xp" data-hud="experiencia" style={spot('experiencia')} aria-label="Experiencia del jugador">
         <div className="game-xp-track">
           <div ref={xpRef} className="game-xp-fill" style={{ width: '0%' }} />
@@ -1210,8 +1237,8 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         </div>
       )}
       {/* Jugando solo, los casilleros van en su barra; en red, dentro del marco de cada uno en el grupo */}
-      {!net && <GameSlots weapons={slots.weapons} passives={slots.passives} style={spot('armas')} columns={looks.armas?.stack === 'columnas'} />}
-      {party.length > 0 && <PartyFrames party={party} meId={accountId} style={spot('grupo')} showSlots={!!net} />}
+      {!net && <GameSlots weapons={slots.weapons} passives={slots.passives} style={spot('armas')} columns={looks.armas?.stack === 'columnas'} inspect={inspect} />}
+      {party.length > 0 && <PartyFrames party={party} meId={accountId} style={spot('grupo')} showSlots={!!net} inspect={inspect} />}
       {editingHud && (
         <HudEditor
           field={fieldRef.current}

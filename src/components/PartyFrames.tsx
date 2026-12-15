@@ -49,6 +49,8 @@ interface Props {
   style?: React.CSSProperties
   /** En red: las armas y pasivas de cada uno van en su marco (jugando solo quedan en su barra de siempre) */
   showSlots?: boolean
+  /** En pausa: los casilleros muestran su info al pasar el mouse */
+  inspect?: boolean
 }
 
 /**
@@ -56,11 +58,11 @@ interface Props {
  * borde de su color, nombre, nivel y barra de vida; caído, en gris con lo que lleva de revivir. Los invitados sin Discord
  * muestran su personaje.
  */
-export default function PartyFrames({ party, meId, style, showSlots = false }: Props) {
+export default function PartyFrames({ party, meId, style, showSlots = false, inspect = false }: Props) {
   const characters = useSettings().other.partyCharacters
   const { members } = useMembers()
   return (
-    <div className="party" data-hud="grupo" style={style} aria-label="Grupo">
+    <div className={`party${inspect ? ' inspect' : ''}`} data-hud="grupo" style={style} aria-label="Grupo">
       {party.map((m) => {
         const swatch = COLORS.find((c) => c.id === m.color)?.swatch ?? '#c9b98f'
         const ratio = m.max > 0 ? Math.min(1, m.health / m.max) : 0

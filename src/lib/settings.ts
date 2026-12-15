@@ -45,7 +45,8 @@ export interface Settings {
   /** Aspecto de cada parte del HUD (Move anything): colores, borde, redondeo, relleno, apilado y forma */
   hudLook: HudLooks
   /** Marcos del grupo en red: la foto de Discord de cada uno (de fábrica) o el retrato de su personaje */
-  other: { partyCharacters: boolean }
+  /** `damageNumbers`: números de daño sobre los enemigos; `lowHealth`: borde rojo con poca vida */
+  other: { partyCharacters: boolean; damageNumbers: boolean; lowHealth: boolean }
 }
 
 /** Partes del HUD que se pueden mover y agrandar con Move anything. */
@@ -95,7 +96,7 @@ export const DEFAULT_SETTINGS: Settings = {
   audio: { music: 60, effects: 80 },
   hud: {},
   hudLook: {},
-  other: { partyCharacters: false },
+  other: { partyCharacters: false, damageNumbers: true, lowHealth: true },
 }
 
 export const cloneSettings = (s: Settings): Settings => ({ keys: { ...s.keys }, video: { ...s.video }, audio: { ...s.audio }, hud: cloneHud(s.hud), hudLook: cloneHud(s.hudLook as HudLayout) as HudLooks, other: { ...s.other } })
@@ -126,7 +127,7 @@ export function sanitizeSettings(data: unknown): Settings {
     const v = Number(d.audio?.[k])
     if (Number.isInteger(v) && v >= 0 && v <= 100 && v % VOLUME_STEP === 0) s.audio[k] = v
   }
-  if (typeof d.other?.partyCharacters === 'boolean') s.other.partyCharacters = d.other.partyCharacters
+  for (const k of ['partyCharacters', 'damageNumbers', 'lowHealth'] as const) if (typeof d.other?.[k] === 'boolean') s.other[k] = d.other[k] as boolean
   for (const { id } of HUD_PARTS) {
     const v = (d.hud as Record<string, Partial<HudSpot>> | undefined)?.[id]
     const x = Number(v?.x)

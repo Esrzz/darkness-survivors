@@ -247,6 +247,16 @@ export default function SettingsModal({ onClose, onPassword, onMoveAnything }: P
                 <Toggle on={settings.other.partyCharacters} label="Personajes en el grupo" onChange={() => updateSettings((s) => void (s.other.partyCharacters = !s.other.partyCharacters))} />
               </div>
               <p className="st-hint">Jugando en red, los marcos del grupo muestran el retrato del personaje de cada uno en vez de su foto de Discord.</p>
+              <div className="st-label">
+                <span>Números de daño</span>
+                <Toggle on={settings.other.damageNumbers} label="Números de daño" onChange={() => updateSettings((s) => void (s.other.damageNumbers = !s.other.damageNumbers))} />
+              </div>
+              <p className="st-hint">El daño de cada golpe sobre los enemigos; los críticos, más grandes y dorados.</p>
+              <div className="st-label">
+                <span>Aviso de poca vida</span>
+                <Toggle on={settings.other.lowHealth} label="Aviso de poca vida" onChange={() => updateSettings((s) => void (s.other.lowHealth = !s.other.lowHealth))} />
+              </div>
+              <p className="st-hint">Un borde rojo en la pantalla cuando te queda menos del 30 % de la vida.</p>
             </div>
           )}
 

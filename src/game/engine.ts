@@ -5,7 +5,7 @@ import { growthAt, statsOf } from './characters'
 import { MAP_RULES, type MapId } from './maps'
 import type { SoundId } from '../lib/audio'
 import { sound } from './sound'
-import { ANTORCHA, antorchaStats, espinasStats, fireHits, type Fire, type Torch, createWeapon, KNOCKBACK, ARCO, arcoStats, KUNAI, kunaiStats, LEVEL_FLASH_TIME, RAYO_DELAY, RAYO_TIME, rayoStats, sigilHits, SIGILO, sigiloStats, SLASH, slashStats, swingHits, ALABARDA, alabardaStats, HACHA, hachaStats, VERDUGO, verdugoStats, REY, reyStats, REY_ECHO, reyEchoPoints, type Axe, echoHits, type Echo, eraseDelay, ERASER_RELOJ_PER_LEVEL, LUNA, pentagramaStats, SWING_DELAY, ECLIPSE_BURN, isOrbital, COMPUESTO, compuestoStats, gemelosStats, VAMPIRICA, TORMENTA, STORM_FIRST, STORM_SECOND, STORM_TIME, ORBIT_HIT_EVERY, ORBIT_OFFSET_Y, ORBITALS, orbHits, orbitalStats, orbPosition, orbScale, type OrbitalId, type Kunai, type LevelFlash, type Sigil, type Strike, type Weapon, type WeaponId } from './weapons'
+import { ANTORCHA, antorchaStats, espinasStats, fireHits, type Fire, type Torch, createWeapon, KNOCKBACK, ARCO, arcoStats, KUNAI, kunaiStats, LEVEL_FLASH_TIME, RAYO_DELAY, RAYO_TIME, rayoStats, sigilHits, SIGILO, sigiloStats, SLASH, slashStats, swingHits, ALABARDA, alabardaStats, HACHA, hachaStats, VERDUGO, verdugoStats, REY, reyStats, REY_ECHO, reyEchoPoints, type Axe, echoHits, type Echo, eraseDelay, ERASER_RELOJ_PER_LEVEL, LUNA, pentagramaStats, SWING_DELAY, ECLIPSE_BURN, isOrbital, COMPUESTO, compuestoStats, gemelosStats, VAMPIRICA, TORMENTA, STORM_FIRST, STORM_SECOND, STORM_TIME, ORBIT_HIT_EVERY, ORBIT_OFFSET_Y, ENEMY_HEAD, ORBITALS, orbHits, orbitalStats, orbPosition, orbScale, type OrbitalId, type Kunai, type LevelFlash, type Sigil, type Strike, type Weapon, type WeaponId } from './weapons'
 
 /** Velocidad base del jugador (la pasiva Botas la multiplica) */
 export const PLAYER_SPEED = 230
@@ -126,6 +126,19 @@ export const PLAYER_HURT_TIME = 0.28
 export const ENEMY_HURT_TIME = 0.1
 /** Lo que se sigue viendo, en rojo y apagándose, un enemigo que murió de un golpe (si no, el de un solo golpe nunca se pone rojo) */
 export const DEATH_TIME = 0.16
+/** Lo que duran las partículas que suelta un enemigo al morir (el muerto queda en la lista hasta entonces) */
+export const BURST_TIME = 0.45
+/** Lo que se ve cada golpe (número de daño y destello del crítico) y cuántos se guardan como mucho */
+export const HIT_TIME = 0.8
+const MAX_HITS = 300
+/** Un golpe a un enemigo, para dibujar su número de daño y, si fue crítico, su destello */
+export interface Hit {
+  x: number
+  y: number
+  amount: number
+  crit: boolean
+  at: number
+}
 
 /** Enemigo que acaba de morir: solo para dibujarlo un instante en rojo */
 export interface Dying {
@@ -371,6 +384,8 @@ export interface Game {
   chests: Chest[]
   /** Enemigos recién muertos, del más viejo al más nuevo (ver `DEATH_TIME`) */
   dying: Dying[]
+  /** Golpes recientes, del más viejo al más nuevo (ver `HIT_TIME`) */
+  hits: Hit[]
   /** Tipos de enemigo que ya aparecieron en esta partida (para el Bestiario) */
   seen: Set<EnemyKind>
   /** Id del próximo enemigo */
@@ -468,6 +483,7 @@ export function createGame(seeds: PlayerSeed[], width: number, height: number, r
     nextWave: WAVE_INTERVAL,
     chests: [],
     dying: [],
+    hits: [],
     seen: new Set(),
     nextEnemyId: 1,
     revision: 0,
@@ -560,6 +576,8 @@ function hurt(game: Game, p: Player, enemy: Enemy, damage: number, dirX: number,
       p.stolen += p.health - before
     }
     if (crit) p.critDamage += done
+    game.hits.push({ x: enemy.x, y: enemy.y - ENEMY_HEAD * 0.7, amount: done, crit, at: game.clock })
+    if (game.hits.length > MAX_HITS * 1.5) game.hits.splice(0, game.hits.length - MAX_HITS)
   }
   enemy.hp -= dealt
   sound(p, crit ? 'critico' : 'golpe')
@@ -1745,13 +1763,21 @@ function movePlayer(game: Game, p: Player, speed: number, dt: number, local = fa
  * más enemigos (uno por cada jugador en pie) y cada gema da menos (se reparte entre todos), así que se sube de nivel al
  * mismo ritmo que solo.
  */
+/** Descarta los golpes que ya no se ven (están ordenados) */
+export function pruneHits(game: Game): void {
+  let gone = 0
+  while (gone < game.hits.length && game.clock - game.hits[gone].at >= HIT_TIME) gone++
+  if (gone) game.hits.splice(0, gone)
+}
+
 export function step(game: Game, dt: number): void {
   if (game.over || choosing(game)) return
   game.clock += dt
   // Los muertos ya apagados se descartan (están ordenados)
   let gone = 0
-  while (gone < game.dying.length && game.clock - game.dying[gone].at >= DEATH_TIME) gone++
+  while (gone < game.dying.length && game.clock - game.dying[gone].at >= Math.max(DEATH_TIME, BURST_TIME)) gone++
   if (gone) game.dying.splice(0, gone)
+  pruneHits(game)
 
   // Pasivas y estadísticas de cada personaje: la velocidad de ataque acorta la espera entre ataques
   const bonuses = new Map<Player, Bonus & ReturnType<typeof passiveBonus>>()

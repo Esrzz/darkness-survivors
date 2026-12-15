@@ -195,6 +195,9 @@ const MAGNET_PERCENT = Math.round(MAGNET_PER_LEVEL * 100)
 const XP_PERCENT = Math.round(XP_PER_LEVEL * 100)
 const pc = (v: number) => Math.round(v * 100)
 
+/** Qué hace un arma o pasiva (el texto de cuando se elige por primera vez), para la info de los casilleros en pausa */
+export const describeUpgrade = (id: string): string => INTRO[id as WeaponId | PassiveId] ?? ''
+
 /** Texto de cada mejora al elegirla por primera vez */
 const INTRO: Record<WeaponId | PassiveId, string> = {
   tajo: 'Un tajo de espada barre el frente y golpea a todo lo que alcanza.',
