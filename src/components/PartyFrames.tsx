@@ -1,5 +1,8 @@
 import { maxHealth, type Player } from '../game/engine'
 import { COLORS } from '../lib/color'
+import { useMembers } from '../lib/members'
+import { useSettings } from '../lib/settingsStore'
+import Avatar from './Avatar'
 import { Portrait } from './CharacterSelectModal'
 
 /** Lo que muestra el marco de un jugador (se actualiza solo cuando algo de esto cambia) */
@@ -40,8 +43,14 @@ interface Props {
   style?: React.CSSProperties
 }
 
-/** Marcos del grupo, al estilo de los MMO: retrato con su color, nombre, nivel y barra de vida; caído, en gris con lo que lleva de revivir. */
+/**
+ * Marcos del grupo, al estilo de los MMO: foto de Discord (o, según Configuración → Otros, el retrato del personaje) con el
+ * borde de su color, nombre, nivel y barra de vida; caído, en gris con lo que lleva de revivir. Los invitados sin Discord
+ * muestran su personaje.
+ */
 export default function PartyFrames({ party, meId, style }: Props) {
+  const characters = useSettings().other.partyCharacters
+  const { members } = useMembers()
   return (
     <div className="party" data-hud="grupo" style={style} aria-label="Grupo">
       {party.map((m) => {
@@ -50,7 +59,10 @@ export default function PartyFrames({ party, meId, style }: Props) {
         return (
           <div key={m.id} className={`party-frame${m.down ? ' down' : ''}${m.id === meId ? ' me' : ''}${!m.down && ratio <= 0.3 ? ' low' : ''}`}>
             <div className="party-portrait" style={{ borderColor: swatch }}>
-              <Portrait character={m.character} color={m.color} size="mini" />
+              {(() => {
+                const avatar = characters ? null : members.find((x) => x.id === m.id)?.avatar
+                return avatar ? <Avatar name={m.name} src={avatar} size={36} /> : <Portrait character={m.character} color={m.color} size="mini" />
+              })()}
               <span className="party-level">{m.level}</span>
             </div>
             <div className="party-body">

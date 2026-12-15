@@ -42,6 +42,8 @@ export interface Settings {
   audio: { music: number; effects: number }
   /** Dónde está y qué tamaño tiene cada parte del HUD (Move anything); lo que no figura queda en su lugar de fábrica */
   hud: HudLayout
+  /** Marcos del grupo en red: la foto de Discord de cada uno (de fábrica) o el retrato de su personaje */
+  other: { partyCharacters: boolean }
 }
 
 /** Partes del HUD que se pueden mover y agrandar con Move anything. */
@@ -71,9 +73,10 @@ export const DEFAULT_SETTINGS: Settings = {
   video: { fpsCap: 0, showFps: false },
   audio: { music: 60, effects: 80 },
   hud: {},
+  other: { partyCharacters: false },
 }
 
-export const cloneSettings = (s: Settings): Settings => ({ keys: { ...s.keys }, video: { ...s.video }, audio: { ...s.audio }, hud: cloneHud(s.hud) })
+export const cloneSettings = (s: Settings): Settings => ({ keys: { ...s.keys }, video: { ...s.video }, audio: { ...s.audio }, hud: cloneHud(s.hud), other: { ...s.other } })
 
 const cloneHud = (hud: HudLayout): HudLayout =>
   Object.fromEntries(Object.entries(hud).map(([k, v]) => [k, { ...v }])) as HudLayout
@@ -101,6 +104,7 @@ export function sanitizeSettings(data: unknown): Settings {
     const v = Number(d.audio?.[k])
     if (Number.isInteger(v) && v >= 0 && v <= 100 && v % VOLUME_STEP === 0) s.audio[k] = v
   }
+  if (typeof d.other?.partyCharacters === 'boolean') s.other.partyCharacters = d.other.partyCharacters
   for (const { id } of HUD_PARTS) {
     const v = (d.hud as Record<string, Partial<HudSpot>> | undefined)?.[id]
     const x = Number(v?.x)

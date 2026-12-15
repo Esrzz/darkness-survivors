@@ -240,7 +240,15 @@ export default function SettingsModal({ onClose, onPassword, onMoveAnything }: P
             </>
           )}
 
-          {tab === 'otros' && <p className="st-hint">Todavía no hay más opciones.</p>}
+          {tab === 'otros' && (
+            <div className="st-row">
+              <div className="st-label">
+                <span>Personajes en el grupo</span>
+                <Toggle on={settings.other.partyCharacters} label="Personajes en el grupo" onChange={() => updateSettings((s) => void (s.other.partyCharacters = !s.other.partyCharacters))} />
+              </div>
+              <p className="st-hint">Jugando en red, los marcos del grupo muestran el retrato del personaje de cada uno en vez de su foto de Discord.</p>
+            </div>
+          )}
 
           {tab === 'cuenta' && (
             <>
