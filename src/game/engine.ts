@@ -654,7 +654,7 @@ function fire(game: Game, p: Player, weapon: Weapon, bonus: Bonus): boolean {
   if (weapon.id === 'sigilo') return castSigil(game, p, weapon, bonus)
   if (weapon.id === 'antorcha') return throwTorch(game, p, weapon, bonus)
   if (weapon.id === 'alabarda') return swingHalberd(game, p, weapon, bonus)
-  if (isOrbital(weapon.id)) return launchOrbit(game, weapon, weapon.id, bonus)
+  if (isOrbital(weapon.id)) return launchOrbit(game, p, weapon, weapon.id, bonus)
   if (weapon.id === 'pentagrama' || weapon.id === 'luna') {
     // Solo los afecta la espera entre ataques (ver `eraserWait`); el borrado se hace al llegar la animación a su cuadro más brillante
     weapon.firedAt = game.clock
@@ -704,14 +704,24 @@ const ORBIT_PICKUP = 14
 const orbitHitAt = new WeakMap<Weapon, WeakMap<Enemy, number>>()
 
 /** Sol, Luna o Eclipse: sale una vuelta con lo que dan ahora las pasivas (el Lente suma uno por nivel, la Pluma acelera, la Biblia agranda y aleja). */
-function launchOrbit(game: Game, weapon: Weapon, id: OrbitalId, bonus: Bonus): boolean {
+/** Cuánto del ancho del orbe (en veces su tamaño de golpe) se ve por fuera de su centro, para el tope de la órbita */
+const ORB_EDGE = 1.3
+
+/**
+ * Lanza los orbes. El tamaño de área agranda la órbita, pero como mucho hasta que el orbe toca el borde más cercano de la
+ * pantalla del jugador; la Luna frena antes, en la misma proporción que tiene con el Sol, para no pisarse.
+ */
+function launchOrbit(game: Game, p: Player, weapon: Weapon, id: OrbitalId, bonus: Bonus): boolean {
   const base = ORBITALS[id]
   const stats = orbitalStats(id, weapon.level)
+  const size = base.size * bonus.size
+  const edge = Math.min(p.view.width / 2, p.view.height / 2 - Math.abs(ORBIT_OFFSET_Y)) - size * ORB_EDGE
+  const share = id === 'eclipse' ? 1 : base.orbit / ORBITALS.sol.orbit
   weapon.firedAt = game.clock
   weapon.orbit = {
     count: stats.count + bonus.extra,
-    radius: base.orbit * bonus.size,
-    size: base.size * bonus.size,
+    radius: Math.max(base.orbit, Math.min(base.orbit * bonus.size, edge * share)),
+    size,
     speed: base.speed * bonus.shot,
     duration: stats.duration,
     damage: stats.damage * bonus.damage,
