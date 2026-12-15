@@ -1143,7 +1143,7 @@ function fireArco(game: Game, p: Player, weapon: Weapon, bonus: Bonus): boolean 
       angle,
       damage: stats.damage * bonus.damage,
       hit: [],
-      pierce: p.mods.pierce,
+      pierce: p.mods.pierce * (compuesto ? COMPUESTO.pierce : 1),
       ...(compuesto ? { compuesto: true } : {}),
     })
   }

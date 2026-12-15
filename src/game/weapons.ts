@@ -275,7 +275,7 @@ export const VAMPIRICA = { steal: 2, bleed: { part: 1 / 3, time: 1 }, size: 1.4 
 /** Arco: apunta sola al enemigo más cercano de los que se ven en pantalla y atraviesa enemigos hasta gastar todo su daño. */
 export const ARCO = {
   interval: 1.8,
-  damage: 3,
+  damage: 9,
   speed: 900,
   radius: 8,
   /** Separación entre flechas cuando salen varias juntas (radianes) */
@@ -297,9 +297,10 @@ export function arcoStats(level: number): { interval: number; damage: number; co
 
 /**
  * Arco compuesto (evolución del Arco de novato, con el Ojo de águila): dispara como el arco al máximo pero cada flecha pega
- * el triple, siempre es crítico y el crítico pega ×1 más (×3 en vez de ×2, más la Garra de cuervo).
+ * el triple, siempre es crítico y el crítico pega ×1 más (×3 en vez de ×2, más la Garra de cuervo). La Punta de obsidiana
+ * le rinde el cuádruple (`pierce`): atraviesa 4 enemigos gratis por nivel.
  */
-export const COMPUESTO = { damage: 3, critBonus: 1 }
+export const COMPUESTO = { damage: 3, critBonus: 1, pierce: 4 }
 
 export function compuestoStats(): { interval: number; damage: number; count: number } {
   const base = arcoStats(8)
