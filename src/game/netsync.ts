@@ -72,6 +72,10 @@ export interface Snapshot {
   dying: number[]
   /** Golpes recientes cerca de su pantalla, de a 5: x, y, daño, crítico (0/1), cuándo */
   hits: number[]
+  /** Marcas en el mapa de todos (multijugador) */
+  marks?: Game['marks']
+  /** Demora de cada invitado con el anfitrión, en ms (para la tabla de jugadores) */
+  lag?: Record<string, number>
   sounds: SoundId[]
 }
 
@@ -115,6 +119,7 @@ function snapPlayer(p: Player, near: (x: number, y: number) => boolean): PlayerS
     shieldUntil: r2(p.shieldUntil),
     down: p.down,
     revive: r2(p.revive),
+    downAt: r2(p.downAt),
     passives: p.passives,
     weapons: p.weapons.map((w) => ({ id: w.id, level: w.level, firedAt: time(w.firedAt), swings: rounded(w.swings), sigil: rounded(w.sigil), orbit: rounded(w.orbit) })),
     projectiles: p.projectiles.filter((d) => near(d.x, d.y)).map((d) => ({ x: r1(d.x), y: r1(d.y), vx: r1(d.vx), vy: r1(d.vy), angle: r2(d.angle), damage: r1(d.damage), ...(d.compuesto ? { compuesto: true } : {}) })),
@@ -174,6 +179,7 @@ export function makeSnapshot(game: Game, to: Player, n: number, sounds: SoundId[
     coins: game.coins.filter((a) => near(a.x, a.y)).flatMap((a) => [r1(a.x), r1(a.y)]),
     dying,
     hits,
+    ...(game.marks.length ? { marks: game.marks.map((m) => ({ ...m, x: r1(m.x), y: r1(m.y), at: r2(m.at) })) } : {}),
     sounds,
   }
 }
@@ -253,6 +259,7 @@ export function applySnapshot(game: Game, snap: Snapshot, myId: string): { x: nu
     if (!game.hits.some((h) => h.x === hit.x && h.y === hit.y && h.amount === hit.amount && Math.abs(h.at - hit.at) < 0.003)) fresh.push(hit)
   }
   if (fresh.length) game.hits = [...game.hits, ...fresh.reverse()].sort((a, b) => a.at - b.at)
+  game.marks = snap.marks ?? []
   pruneHits(game)
   return hostMe
 }
@@ -465,6 +472,8 @@ export type GuestMessage =
   /** Para medir la demora: quien lo recibe lo devuelve tal cual como `pong` (lo usan los dos lados) */
   | { t: 'ping'; c: number }
   | { t: 'pong'; c: number }
+  /** Marcó un lugar del mapa (rueda del mouse) */
+  | { t: 'mark'; x: number; y: number }
 
 /** Del anfitrión al invitado, aparte de las fotos */
 export type HostMessage = { t: 'pong'; c: number } | { t: 'ping'; c: number }

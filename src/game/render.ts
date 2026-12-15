@@ -2,7 +2,7 @@ import { createGround, drawGround, type Ground } from './ground'
 import { MAPS, type MapId } from './maps'
 import { drawSigil } from './sigil'
 import { drawFires, drawTorches } from './torch'
-import { BURST_TIME, DEATH_TIME, HIT_TIME, ENEMY_HURT_TIME, maxHealth, PLAYER_HURT_TIME, type EnemyKind, type Game, type Player, ENEMY_SPEED, ENEMY_SPEED_PER_MINUTE } from './engine'
+import { BURST_TIME, DEATH_TIME, HIT_TIME, MARK_TIME, ENEMY_HURT_TIME, maxHealth, PLAYER_HURT_TIME, type EnemyKind, type Game, type Player, ENEMY_SPEED, ENEMY_SPEED_PER_MINUTE } from './engine'
 import { FRAME_HEIGHT, FRAME_WIDTH, WALK_FRAMES } from './sprite'
 import { ENEMY_HEAD, ALABARDA, HACHA, VERDUGO, reyEchoPoints, type Axe, isOrbital, LEVEL_FLASH_TIME, LUNA, ORBIT_OFFSET_Y, ORBITALS, orbPosition, orbScale, PENTAGRAMA, RAYO, SLASH, GEMELOS, stormFrame, type Echo, type OrbitalId, type Strike, type Swing, type WeaponId } from './weapons'
 
@@ -959,6 +959,8 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
     for (const flash of q.flashes) drawLevelFlash(ctx, q.x, q.y, flash.weapon, game.clock - flash.at, sprites)
   }
   drawHits(ctx, game, camX, camY, view.width, view.height, numbers)
+  // Marcas de los jugadores en el campo, un poco más arriba del lugar marcado
+  for (const m of game.marks) drawMarkSign(ctx, m.x, m.y - 14, game.clock - m.at, 1.3)
 }
 
 /** Partículas de cada muerte: cuántas, y su color según el enemigo (sangre, ectoplasma, plumas) */
@@ -1295,6 +1297,20 @@ export function drawMinimap(ctx: CanvasRenderingContext2D, game: Game, size: num
   ctx.arc(r, r, 3.5, 0, Math.PI * 2)
   ctx.fill()
   ctx.stroke()
+  // Marcas de los jugadores: si quedan fuera, en el borde, apuntando hacia donde están
+  for (const m of game.marks) {
+    let mx = r + (m.x - p.x) * scale
+    let my = r + (m.y - p.y) * scale
+    const dx = mx - r
+    const dy = my - r
+    const limit = r - 9
+    const far = square ? Math.max(Math.abs(dx), Math.abs(dy)) : Math.hypot(dx, dy)
+    if (far > limit) {
+      mx = r + (dx / far) * limit
+      my = r + (dy / far) * limit
+    }
+    drawMarkSign(ctx, mx, my, game.clock - m.at, 0.75)
+  }
   // Aro (o marco, si es cuadrado)
   ctx.beginPath()
   if (square) ctx.rect(1, 1, size - 2, size - 2)
@@ -1302,6 +1318,50 @@ export function drawMinimap(ctx: CanvasRenderingContext2D, game: Game, size: num
   ctx.strokeStyle = 'rgba(200, 170, 110, 0.8)'
   ctx.lineWidth = 2
   ctx.stroke()
+}
+
+/** El lugar del mapa que se ve en el punto (`mx`, `my`) del minimapa de lado `size` */
+export function minimapToWorld(game: Game, size: number, mx: number, my: number): { x: number; y: number } {
+  const r = size / 2
+  const p = game.player
+  const scale = r / (p.view.width * MINIMAP_REACH)
+  return { x: p.x + (mx - r) / scale, y: p.y + (my - r) / scale }
+}
+
+/**
+ * Signo de exclamación dorado de una marca (como los pings del minimapa de WoW): aparece con un salto y suelta ondas que se
+ * abren; se apaga al final de `MARK_TIME`. `size`: 1 en el campo, menos en el minimapa.
+ */
+function drawMarkSign(ctx: CanvasRenderingContext2D, x: number, y: number, age: number, size: number) {
+  if (age < 0 || age >= MARK_TIME) return
+  const fade = age > MARK_TIME - 0.6 ? (MARK_TIME - age) / 0.6 : 1
+  ctx.save()
+  ctx.translate(x, y)
+  // Ondas: una cada 0,8 s, las primeras dos más fuertes
+  for (let k = 0; k < 2; k++) {
+    const t = ((age + k * 0.4) % 0.8) / 0.8
+    ctx.strokeStyle = `rgba(255, 210, 90, ${(1 - t) * 0.8 * fade})`
+    ctx.lineWidth = 2
+    ctx.beginPath()
+    ctx.arc(0, 0, (6 + 22 * t) * size, 0, Math.PI * 2)
+    ctx.stroke()
+  }
+  const pop = 1 + 0.5 * Math.max(0, 1 - age / 0.2)
+  ctx.scale(size * pop, size * pop)
+  ctx.globalAlpha = fade
+  ctx.fillStyle = '#1a1210'
+  ctx.beginPath()
+  ctx.arc(0, 0, 10, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.strokeStyle = '#ffd25a'
+  ctx.lineWidth = 2
+  ctx.stroke()
+  ctx.fillStyle = '#ffd25a'
+  ctx.fillRect(-1.8, -6.5, 3.6, 8)
+  ctx.beginPath()
+  ctx.arc(0, 5, 1.9, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.restore()
 }
 
 /**

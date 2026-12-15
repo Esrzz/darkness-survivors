@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { maxHealth, choosing, createGame, eraserWait, GEM_PICKUP, devAdvance, devApply, type DevAction, removePlayer, resizeGame, step, walk, xpForNext, type Game, type PlayerSeed } from '../game/engine'
-import type { ActionId, KeyBinds } from '../lib/settings'
+import { addMark, maxHealth, choosing, createGame, eraserWait, GEM_PICKUP, devAdvance, devApply, type DevAction, removePlayer, resizeGame, step, walk, xpForNext, type Game, type PlayerSeed } from '../game/engine'
+import { mouseCode, type KeyBinds, type MoveId } from '../lib/settings'
 import { getSettings, updateSettings, useSettings } from '../lib/settingsStore'
 import type { HudLayout, HudLook, HudLooks, HudPart } from '../lib/settings'
 import HudEditor from './HudEditor'
-import { createSprites, draw, drawBigMap, drawMinimap, WALK_FPS } from '../game/render'
+import { createSprites, draw, drawBigMap, drawMinimap, minimapToWorld, WALK_FPS } from '../game/render'
 import { addCoins, discoverEnemies, discoverWeapons, onProgress, readProgress, shopMax, shopPassives, spendReroll } from '../lib/progress'
 import { COLORS } from '../lib/color'
 import { playMusic, playSound, preloadSounds, type SoundId } from '../lib/audio'
@@ -52,13 +52,13 @@ interface Props {
 }
 
 /** Las flechas mueven siempre, además de los atajos de Configuración, salvo que una esté asignada a otra dirección. */
-const ARROWS: KeyBinds = { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' }
+const ARROWS: Record<MoveId, string> = { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' }
 
 /** Teclas que mueven hacia cada dirección con los atajos actuales. */
-function moveKeys(binds: KeyBinds): Record<ActionId, string[]> {
+function moveKeys(binds: KeyBinds): Record<MoveId, string[]> {
   const bound = new Set(Object.values(binds))
-  const out = {} as Record<ActionId, string[]>
-  for (const a of Object.keys(ARROWS) as ActionId[]) {
+  const out = {} as Record<MoveId, string[]>
+  for (const a of Object.keys(ARROWS) as MoveId[]) {
     out[a] = [binds[a]]
     if (!bound.has(ARROWS[a])) out[a].push(ARROWS[a])
   }
@@ -156,6 +156,10 @@ interface BoardRow {
   kills: number
   dps: number
   down: boolean
+  /** Demora con el anfitrión, en ms (null: el anfitrión, jugando solo o sin medir todavía) */
+  ping: number | null
+  /** Es el anfitrión (su ping no se mide: es contra él) */
+  host: boolean
 }
 
 /** Fracción de la vida desde la que se ve el aviso de poca vida */
@@ -250,6 +254,13 @@ export default function GameScreen({ accountId, character, color, name, net, sol
   const [board, setBoard] = useState(false)
   const boardRef = useRef(false)
   boardRef.current = board
+  // Jugadores (mientras se mantiene Tab): nombre, DPS actual y ping de cada uno
+  const [roster, setRoster] = useState(false)
+  const rosterRef = useRef(false)
+  rosterRef.current = roster
+  /** Marcar en el mapa donde está el puntero (lo arma el bucle, que sabe el zoom y quién manda) */
+  const markRef = useRef<(clientX: number, clientY: number) => void>(() => undefined)
+  const pointerRef = useRef<{ x: number; y: number } | null>(null)
   const [boardRows, setBoardRows] = useState<BoardRow[]>([])
   const [myStats, setMyStats] = useState<[string, string][]>([])
   /** Personaje y color propios (en red pueden no ser los del menú): para su retrato en el tablero */
@@ -404,6 +415,8 @@ export default function GameScreen({ accountId, character, color, name, net, sol
     let rtt: number | null = null
     /** Anfitrión: demora con cada invitado (segundos) */
     const guestRtt = new Map<string, number>()
+    /** Invitado: la demora de cada uno con el anfitrión (ms), como la manda el anfitrión */
+    let lag: Record<string, number> = {}
     /** Logros ganados en esta partida (se muestran al final) */
     const runAchievements: Achievement[] = []
     /** La partida terminó porque se fue el anfitrión: no cuenta para el récord */
@@ -475,6 +488,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
             lastSnap = snap.n
             const wasOver = game.over
             const hostMe = applySnapshot(game, snap, accountId)
+            if (snap.lag) lag = snap.lag
             // Las gemas que este jugador ya juntó en su pantalla no vuelven a aparecer mientras el anfitrión se entera
             const t = performance.now()
             while (taken.length && t - taken[0].at > TAKEN_MEMORY) taken.shift()
@@ -519,6 +533,8 @@ export default function GameScreen({ accountId, character, color, name, net, sol
           } else if (msg.t === 'menu') {
             if (msg.open) menus.add(from)
             else menus.delete(from)
+          } else if (msg.t === 'mark') {
+            if (Number.isFinite(msg.x) && Number.isFinite(msg.y)) addMark(game, from, msg.x, msg.y)
           } else if (msg.t === 'ping') {
             net.mesh.send(from, { t: 'pong', c: msg.c } satisfies HostMessage)
           } else if (msg.t === 'pong') {
@@ -614,15 +630,18 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         const shift = move.up.includes(event.code) ? -columns : move.down.includes(event.code) ? columns : columns > 1 && move.left.includes(event.code) ? -1 : columns > 1 && move.right.includes(event.code) ? 1 : 0
         // Sin repetición: una tecla que ya venía apretada (caminando) no hace correr la marca
         if (shift && !event.repeat) setSelected((current) => Math.min(count - 1, Math.max(0, current + shift)))
-        if ((event.code === 'Space' || event.code === 'Enter' || event.code === 'NumpadEnter') && !event.repeat) pickChoice(Math.min(selectedRef.current, count - 1))
-        if (event.code !== 'Tab') {
+        const binds = getSettings().keys
+        if ((event.code === binds.pick || event.code === 'Enter' || event.code === 'NumpadEnter') && !event.repeat) pickChoice(Math.min(selectedRef.current, count - 1))
+        if (event.code !== binds.players) {
           event.preventDefault()
           return
         }
       }
       if (event.code === 'Escape') {
         event.preventDefault()
-        openSettings()
+        // Con el mapa abierto, Esc solo lo cierra
+        if (boardRef.current) setBoard(false)
+        else openSettings()
         return
       }
       // Movimiento (atajos de Configuración); va antes que las demás teclas para que una tecla asignada no haga otra cosa
@@ -645,10 +664,9 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         }
         return
       }
-      // Tab: mientras se mantiene, se ve el tablero
-      if (event.code === 'Tab') {
+      // Partida (atajos de Configuración): mapa y estadísticas (abre y cierra), jugadores (mientras se mantiene) y marcar
+      if (gameAction(getSettings().keys, event.code, true, event.repeat)) {
         event.preventDefault()
-        if (!event.repeat) setBoard(true)
         return
       }
       // Desarrollo: 0 abre o cierra el menú de desarrollo (también en red); 9, jugando solo, adelanta la partida 1 minuto
@@ -668,13 +686,65 @@ export default function GameScreen({ accountId, character, color, name, net, sol
     }
     const onKeyUp = (event: KeyboardEvent) => {
       keys.delete(event.code)
-      if (event.code === 'Tab') setBoard(false)
-      // El espacio ya eligió al apretarse: que al soltarlo no "haga clic" en el botón que quedó con el foco
-      if (shownChoices && event.code === 'Space') event.preventDefault()
+      gameAction(getSettings().keys, event.code, false, false)
+      // La tecla de elegir ya eligió al apretarse: que al soltarla no "haga clic" en el botón que quedó con el foco
+      if (shownChoices && event.code === getSettings().keys.pick) event.preventDefault()
+    }
+    /**
+     * Acciones de partida con su tecla o botón del mouse (`code`), al apretar (`down`) o soltar. true si era una de ellas.
+     * Mapa y estadísticas abre y cierra; Jugadores se ve mientras se mantiene; Marcar pone un signo en el mapa (en red).
+     */
+    const gameAction = (binds: KeyBinds, code: string, down: boolean, repeat: boolean): boolean => {
+      if (code === binds.board) {
+        if (down && !repeat) setBoard((open) => !open)
+        return true
+      }
+      if (code === binds.players) {
+        setRoster(down)
+        return true
+      }
+      if (code === binds.mark) {
+        if (down && !repeat && pointerRef.current) markRef.current(pointerRef.current.x, pointerRef.current.y)
+        return true
+      }
+      return false
+    }
+    // Botones del mouse asignados (la rueda marca, de fábrica); solo sobre el campo, y sin el desplazamiento de la rueda
+    const onMouseDown = (event: MouseEvent) => {
+      if (event.button === 0 || !field.contains(event.target as Node)) return
+      pointerRef.current = { x: event.clientX, y: event.clientY }
+      if (gameAction(getSettings().keys, mouseCode(event.button), true, false)) event.preventDefault()
+    }
+    const onMouseUp = (event: MouseEvent) => {
+      if (event.button !== 0) gameAction(getSettings().keys, mouseCode(event.button), false, false)
+    }
+    const onPointerMove = (event: PointerEvent) => {
+      pointerRef.current = { x: event.clientX, y: event.clientY }
+    }
+    markRef.current = (clientX, clientY) => {
+      if (!net || game.over || menuRef.current) return
+      const area = field.getBoundingClientRect()
+      const view = game.player.view
+      let x = (clientX - area.left) / zoom + view.x
+      let y = (clientY - area.top) / zoom + view.y
+      // Sobre el minimapa: el lugar del mapa que se ve ahí
+      const mini = minimapRef.current
+      const box = mini && minimapOnRef.current ? mini.getBoundingClientRect() : null
+      if (box && clientX >= box.left && clientX <= box.right && clientY >= box.top && clientY <= box.bottom) {
+        const spot = minimapToWorld(game, box.width, clientX - box.left, clientY - box.top)
+        x = spot.x
+        y = spot.y
+      }
+      playSound('boton-clic')
+      if (isHost) {
+        addMark(game, game.player.id, x, y)
+        dirty = true
+      } else net.mesh.broadcast({ t: 'mark', x: Math.round(x), y: Math.round(y) } satisfies GuestMessage)
     }
     // Al perder el foco se sueltan las teclas (si no, el personaje sigue caminando) y se abre Configuración
     const onBlur = () => {
       setBoard(false)
+      setRoster(false)
       // En red la partida sigue (otros juegan): solo se sueltan las teclas. Jugando solo, se pausa con Configuración
       if (net) keys.clear()
       else openSettings()
@@ -684,6 +754,11 @@ export default function GameScreen({ accountId, character, color, name, net, sol
     }
     window.addEventListener('keydown', onKeyDown)
     window.addEventListener('keyup', onKeyUp)
+    window.addEventListener('mousedown', onMouseDown)
+    window.addEventListener('mouseup', onMouseUp)
+    window.addEventListener('pointermove', onPointerMove)
+    const noAuto = (event: MouseEvent) => event.button === 1 && field.contains(event.target as Node) && event.preventDefault()
+    window.addEventListener('auxclick', noAuto)
     window.addEventListener('blur', onBlur)
     document.addEventListener('visibilitychange', onVisibility)
 
@@ -762,7 +837,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
       // Lo que pide este jugador: teclado (si no hay un menú encima) o el último clic
       const blocked = menuRef.current || pausedRef.current || devOpenRef.current
       const move = moveKeys(getSettings().keys)
-      const held = (a: ActionId) => (blocked ? 0 : Number(move[a].some((code) => keys.has(code))))
+      const held = (a: MoveId) => (blocked ? 0 : Number(move[a].some((code) => keys.has(code))))
       me.input.dx = held('right') - held('left')
       me.input.dy = held('down') - held('up')
       if (blocked) me.target = null
@@ -846,7 +921,9 @@ export default function GameScreen({ accountId, character, color, name, net, sol
           for (const p of game.players) {
             // Si su conexión está atascada, esta foto se saltea (los sonidos esperan a la próxima)
             if (p === me || net.mesh.busy(p.id)) continue
-            net.mesh.send(p.id, encodeSnapshot(makeSnapshot(game, p, ++snapshotNumber, guestSounds.get(p.id) ?? [], stopped, pausedBy, waiting)), true)
+            const snap = makeSnapshot(game, p, ++snapshotNumber, guestSounds.get(p.id) ?? [], stopped, pausedBy, waiting)
+            if (guestRtt.size) snap.lag = Object.fromEntries([...guestRtt].map(([id, s]) => [id, Math.round(s * 1000)]))
+            net.mesh.send(p.id, encodeSnapshot(snap), true)
             guestSounds.set(p.id, [])
           }
         }
@@ -915,7 +992,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
       }
       // Marcos del grupo (también jugando solo, con el propio): vida, nivel, caídos y, en red, armas y pasivas de cada uno
       {
-        const next = partyOf(game.players, me.id)
+        const next = partyOf(game.players, me.id, game.clock)
         const key = partyKey(next)
         if (key !== shownParty) {
           shownParty = key
@@ -1012,7 +1089,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
           }
         }
         const big = bigMapRef.current
-        if (boardRef.current && fpsFrames % MINIMAP_EVERY === 0) {
+        if ((boardRef.current || rosterRef.current) && fpsFrames % MINIMAP_EVERY === 0) {
           const bctx = big?.getContext('2d')
           if (big && bctx && big.clientWidth && big.clientHeight) {
             const w = big.clientWidth
@@ -1028,7 +1105,9 @@ export default function GameScreen({ accountId, character, color, name, net, sol
             game.players.map((q) => {
               const list = dpsSamples.get(q.id) ?? []
               const from = list.length > DPS_WINDOW ? list[0] : 0
-              return { id: q.id, name: q.name, character: q.character, kills: q.kills, dps: span > 0 ? (q.damageDone - from) / span : 0, down: q.down }
+              const ms = isHost ? guestRtt.get(q.id) : q.id === game.player.id ? rtt : undefined
+              const ping = ms != null ? Math.round(ms * 1000) : isGuest && lag[q.id] !== undefined ? lag[q.id] : null
+              return { id: q.id, name: q.name, character: q.character, kills: q.kills, dps: span > 0 ? (q.damageDone - from) / span : 0, down: q.down, ping, host: isHost ? q.id === game.player.id : Object.keys(lag).length > 0 && lag[q.id] === undefined }
             }),
           )
         }
@@ -1072,6 +1151,10 @@ export default function GameScreen({ accountId, character, color, name, net, sol
       observer.disconnect()
       window.removeEventListener('keydown', onKeyDown)
       window.removeEventListener('keyup', onKeyUp)
+      window.removeEventListener('mousedown', onMouseDown)
+      window.removeEventListener('mouseup', onMouseUp)
+      window.removeEventListener('pointermove', onPointerMove)
+      window.removeEventListener('auxclick', noAuto)
       window.removeEventListener('blur', onBlur)
       document.removeEventListener('visibilitychange', onVisibility)
       sendMenuRef.current = () => undefined
@@ -1176,6 +1259,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
 
   const moveTo = (event: React.PointerEvent<HTMLCanvasElement>) => {
     const game = gameRef.current
+    if (event.button !== 0) return
     if (!game || game.over || game.player.choices || game.player.down || pausedRef.current || menuRef.current) return
     const rect = event.currentTarget.getBoundingClientRect()
     const view = game.player.view
@@ -1261,8 +1345,32 @@ export default function GameScreen({ accountId, character, color, name, net, sol
           <span>{name}</span>
         </div>
       </div>
+      {roster && !board && (
+        <div className="game-roster" aria-label="Jugadores">
+          <table className="game-board-stats">
+            <thead>
+              <tr>
+                <th>Jugador</th>
+                <th>DPS</th>
+                {net && <th>Ping</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {boardRows.map((row) => (
+                <tr key={row.id} className={row.down ? 'down' : ''}>
+                  <td>
+                    {row.name} <small>{CHARACTERS.find((c) => c.id === row.character)?.name}</small>
+                  </td>
+                  <td>{row.dps.toFixed(1).replace('.', ',')}</td>
+                  {net && <td>{row.host ? 'Anfitrión' : row.ping === null ? '…' : `${row.ping} ms`}</td>}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
       {board && (
-        <div className="game-board" aria-label="Tablero (Tab)">
+        <div className="game-board" aria-label="Mapa y estadísticas">
           {/* Como en Vampire Survivors: a la izquierda las estadísticas (las del personaje y la tabla de jugadores), a la
               derecha el mapa completo */}
           <div className="game-board-side">

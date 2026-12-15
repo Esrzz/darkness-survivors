@@ -928,3 +928,7 @@ img { -webkit-user-drag: none; }
 .game-slot-tip span { font-size: 13px; line-height: 1.35; color: #f1e3c4; }
 /* Con Configuración abierta (fuera del campo), el campo deja de apilar aparte para que los casilleros queden encima */
 .game-field:has(.inspect) { z-index: auto; }
+
+/* Jugadores (Tab, mientras se mantiene): nombre, DPS actual y ping */
+.game-roster { position: absolute; z-index: 9; top: 70px; left: 50%; transform: translateX(-50%); min-width: 340px; padding: 8px; background: rgba(12, 9, 8, 0.9); border: 1px solid #6b5536; box-shadow: 0 4px 16px #000c; pointer-events: none; }
+.game-roster .game-board-stats { width: 100%; }

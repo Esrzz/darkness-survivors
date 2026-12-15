@@ -3,12 +3,14 @@
  * El guardado está en settingsStore.ts; la partida las lee de ahí con getSettings().
  */
 
-export type ActionId = 'up' | 'down' | 'left' | 'right'
+export type ActionId = 'up' | 'down' | 'left' | 'right' | 'board' | 'players' | 'pick' | 'mark'
+/** Las que mueven al personaje */
+export type MoveId = 'up' | 'down' | 'left' | 'right'
 
 export interface ActionInfo {
   id: ActionId
   label: string
-  group: 'Movimiento'
+  group: 'Movimiento' | 'Partida'
 }
 
 /** Acciones que se pueden asignar a una tecla, en el orden en que se muestran. */
@@ -17,11 +19,19 @@ export const ACTIONS: ActionInfo[] = [
   { id: 'left', label: 'Moverse a la izquierda', group: 'Movimiento' },
   { id: 'down', label: 'Moverse hacia abajo', group: 'Movimiento' },
   { id: 'right', label: 'Moverse a la derecha', group: 'Movimiento' },
+  { id: 'board', label: 'Mapa y estadísticas', group: 'Partida' },
+  { id: 'players', label: 'Jugadores (mientras se mantiene)', group: 'Partida' },
+  { id: 'pick', label: 'Elegir la mejora marcada', group: 'Partida' },
+  { id: 'mark', label: 'Marcar en el mapa (multijugador)', group: 'Partida' },
 ]
 
 export type KeyBinds = Record<ActionId, string>
 
-export const DEFAULT_KEYS: KeyBinds = { up: 'KeyW', left: 'KeyA', down: 'KeyS', right: 'KeyD' }
+export const DEFAULT_KEYS: KeyBinds = { up: 'KeyW', left: 'KeyA', down: 'KeyS', right: 'KeyD', board: 'KeyM', players: 'Tab', pick: 'Space', mark: 'Mouse1' }
+
+/** Botones del mouse que se pueden asignar (el izquierdo camina y el derecho queda libre): rueda y laterales */
+export const MOUSE_BUTTONS = [1, 3, 4]
+export const mouseCode = (button: number) => `Mouse${button}`
 
 /**
  * Teclas que no se pueden asignar: Esc cierra menús; Ctrl y Windows/Cmd chocan con atajos del navegador o del
@@ -177,7 +187,8 @@ const NAMED: Record<string, string> = {
   AltRight: 'Alt Gr', Tab: 'Tab', CapsLock: 'Bloq Mayús', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→',
   Backquote: '`', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Backslash: '\\', Semicolon: 'Ñ',
   Quote: "'", Comma: ',', Period: '.', Slash: '/', IntlBackslash: '<', Insert: 'Insert', Delete: 'Supr', Home: 'Inicio',
-  End: 'Fin', PageUp: 'RePág', PageDown: 'AvPág',
+  End: 'Fin', PageUp: 'RePág', PageDown: 'AvPág', Mouse1: 'Rueda del mouse', Mouse3: 'Botón lateral atrás',
+  Mouse4: 'Botón lateral adelante',
 }
 
 /** Nombre corto de la tecla para mostrar ("KeyQ" → "Q", "Digit1" → "1", "Numpad3" → "Num 3"). */

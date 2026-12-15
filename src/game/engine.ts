@@ -335,8 +335,10 @@ export interface Player {
   shop: Passive[]
   /** Caído: sin vida, quieto y sin atacar hasta que un compañero lo reviva */
   down: boolean
-  /** Cuánto lleva de revivir (0 a 1) */
+  /** Cuánto lleva de revivir (0 a 1); no baja si el compañero se aleja */
   revive: number
+  /** Reloj del juego en que cayó (a los `AUTO_REVIVE` segundos se levanta solo) */
+  downAt: number
   /** Sonidos de este jugador en este paso (sus armas, sus golpes, su daño): solo los escucha él */
   sounds: SoundId[]
 }
@@ -358,6 +360,19 @@ export const maxHealth = (player: Player): number =>
 /** Para revivir a un compañero caído hay que quedarse quieto a esta distancia, durante tantos segundos; vuelve con esta parte de la vida */
 export const REVIVE_RADIUS = 70
 export const REVIVE_TIME = 3
+/** Segundos caído hasta levantarse solo */
+export const AUTO_REVIVE = 150
+/** Marcas en el mapa (multijugador): cuánto duran y cuántas puede tener cada jugador a la vez */
+export const MARK_TIME = 5
+const MARKS_PER_PLAYER = 3
+/** Una marca en el mapa (el signo de exclamación de la rueda del mouse) */
+export interface Mark {
+  x: number
+  y: number
+  /** Id del jugador que la puso */
+  by: string
+  at: number
+}
 const REVIVE_HEALTH = 0.5
 
 export interface Game {
@@ -386,6 +401,8 @@ export interface Game {
   dying: Dying[]
   /** Golpes recientes, del más viejo al más nuevo (ver `HIT_TIME`) */
   hits: Hit[]
+  /** Marcas en el mapa de los jugadores (multijugador) */
+  marks: Mark[]
   /** Tipos de enemigo que ya aparecieron en esta partida (para el Bestiario) */
   seen: Set<EnemyKind>
   /** Id del próximo enemigo */
@@ -452,6 +469,7 @@ function createPlayer(seed: PlayerSeed, x: number, y: number, width: number, hei
     chests: 0,
     down: false,
     revive: 0,
+    downAt: 0,
     sounds: [],
   }
 }
@@ -484,6 +502,7 @@ export function createGame(seeds: PlayerSeed[], width: number, height: number, r
     chests: [],
     dying: [],
     hits: [],
+    marks: [],
     seen: new Set(),
     nextEnemyId: 1,
     revision: 0,
@@ -1763,6 +1782,13 @@ function movePlayer(game: Game, p: Player, speed: number, dt: number, local = fa
  * más enemigos (uno por cada jugador en pie) y cada gema da menos (se reparte entre todos), así que se sube de nivel al
  * mismo ritmo que solo.
  */
+/** Pone una marca en el mapa (la más vieja del jugador se va si ya tenía MARKS_PER_PLAYER) */
+export function addMark(game: Game, by: string, x: number, y: number): void {
+  const mine = game.marks.filter((m) => m.by === by)
+  if (mine.length >= MARKS_PER_PLAYER) game.marks.splice(game.marks.indexOf(mine[0]), 1)
+  game.marks.push({ x: Math.max(0, Math.min(game.worldWidth, x)), y: Math.max(0, Math.min(game.worldHeight, y)), by, at: game.clock })
+}
+
 /** Descarta los golpes que ya no se ven (están ordenados) */
 export function pruneHits(game: Game): void {
   let gone = 0
@@ -1778,6 +1804,7 @@ export function step(game: Game, dt: number): void {
   while (gone < game.dying.length && game.clock - game.dying[gone].at >= Math.max(DEATH_TIME, BURST_TIME)) gone++
   if (gone) game.dying.splice(0, gone)
   pruneHits(game)
+  if (game.marks.length) game.marks = game.marks.filter((m) => game.clock - m.at < MARK_TIME)
 
   // Pasivas y estadísticas de cada personaje: la velocidad de ataque acorta la espera entre ataques
   const bonuses = new Map<Player, Bonus & ReturnType<typeof passiveBonus>>()
@@ -1967,14 +1994,16 @@ export function step(game: Game, dt: number): void {
     if (!p.down && p.health <= 0) {
       p.down = true
       p.revive = 0
+      p.downAt = game.clock
       p.target = null
       // Si quedan compañeros en pie, el que cae escucha la derrota; si no, suena una sola vez al final
       if (game.players.some((q) => !q.down && q.health > 0)) sound(p, 'derrota')
     }
     if (!p.down) continue
     const helpers = game.players.filter((q) => q !== p && !q.down && !q.moving && Math.hypot(q.x - p.x, q.y - p.y) <= REVIVE_RADIUS)
-    p.revive = Math.max(0, p.revive + (helpers.length ? dt : -dt) / REVIVE_TIME)
-    if (p.revive >= 1) {
+    // Lo avanzado no se pierde si el compañero se va; y a los AUTO_REVIVE segundos se levanta solo
+    if (helpers.length) p.revive = Math.min(1, p.revive + dt / REVIVE_TIME)
+    if (p.revive >= 1 || game.clock - p.downAt >= AUTO_REVIVE) {
       for (const q of helpers) q.revives++
       p.down = false
       p.revive = 0

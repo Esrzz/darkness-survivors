@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ACTIONS, bindKey, DEFAULT_KEYS, DEFAULT_SETTINGS, VOLUME_STEP, FPS_CAPS, keyLabel, RESERVED_KEYS } from '../lib/settings'
+import { ACTIONS, bindKey, DEFAULT_KEYS, DEFAULT_SETTINGS, VOLUME_STEP, FPS_CAPS, keyLabel, MOUSE_BUTTONS, mouseCode, RESERVED_KEYS } from '../lib/settings'
 import type { ActionId, ActionInfo } from '../lib/settings'
 import { resetSettings, updateSettings, useSettings } from '../lib/settingsStore'
 import { useFullscreen } from '../lib/useFullscreen'
@@ -38,6 +38,23 @@ export default function SettingsModal({ onClose, onPassword, onMoveAnything }: P
 
   // Esc cierra (o cancela la tecla que se está eligiendo). Se escucha antes que el juego para que no le llegue nada.
   useEffect(() => {
+    /** Asigna `code` a la acción que se está eligiendo */
+    const take = (code: string) => {
+      const target = capturing!
+      const prevOwner = ACTIONS.find((a) => a.id !== target && settings.keys[a.id] === code)
+      updateSettings((s) => {
+        s.keys = bindKey(s.keys, target, code) ?? s.keys
+      })
+      setNote(prevOwner ? `«${prevOwner.label}» pasó a ${keyLabel(settings.keys[target])}.` : null)
+      setCapturing(null)
+    }
+    // Eligiendo: la rueda y los botones laterales del mouse también se pueden asignar
+    const onMouse = (e: MouseEvent) => {
+      if (!capturing || !MOUSE_BUTTONS.includes(e.button)) return
+      e.preventDefault()
+      e.stopPropagation()
+      take(mouseCode(e.button))
+    }
     const onKey = (e: KeyboardEvent) => {
       e.stopPropagation()
       if (capturing) {
@@ -51,13 +68,7 @@ export default function SettingsModal({ onClose, onPassword, onMoveAnything }: P
           setNote(`${keyLabel(e.code)} no se puede usar (es del navegador o de los menús). Probá con otra.`)
           return
         }
-        const target = capturing
-        const prevOwner = ACTIONS.find((a) => a.id !== target && settings.keys[a.id] === e.code)
-        updateSettings((s) => {
-          s.keys = bindKey(s.keys, target, e.code) ?? s.keys
-        })
-        setNote(prevOwner ? `«${prevOwner.label}» pasó a ${keyLabel(settings.keys[target])}.` : null)
-        setCapturing(null)
+        take(e.code)
         return
       }
       if (e.code === 'Escape') {
@@ -68,9 +79,11 @@ export default function SettingsModal({ onClose, onPassword, onMoveAnything }: P
     const onKeyUp = (e: KeyboardEvent) => e.stopPropagation()
     window.addEventListener('keydown', onKey, true)
     window.addEventListener('keyup', onKeyUp, true)
+    window.addEventListener('mousedown', onMouse, true)
     return () => {
       window.removeEventListener('keydown', onKey, true)
       window.removeEventListener('keyup', onKeyUp, true)
+      window.removeEventListener('mousedown', onMouse, true)
     }
   }, [capturing, onClose, settings.keys])
 
@@ -199,7 +212,7 @@ export default function SettingsModal({ onClose, onPassword, onMoveAnything }: P
 
           {tab === 'atajos' && (
             <>
-              <p className="st-hint">Hacé clic en una tecla y apretá la nueva. Si ya la usaba otra acción, intercambian. Esc cancela.</p>
+              <p className="st-hint">Hacé clic en una tecla y apretá la nueva (también la rueda o los botones laterales del mouse). Si ya la usaba otra acción, intercambian. Esc cancela.</p>
               {Object.entries(groups).map(([group, list]) => (
                 <div key={group} className="st-keygroup">
                   <h3>{group}</h3>
