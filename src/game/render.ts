@@ -1,5 +1,7 @@
 import { createGround, drawGround, type Ground } from './ground'
 import { MAPS, type MapId } from './maps'
+import { growthAt } from './characters'
+import { passiveBonus, withShop } from './upgrades'
 import { drawSigil } from './sigil'
 import { drawFires, drawTorches } from './torch'
 import { BURST_TIME, DEATH_TIME, HIT_TIME, MARK_TIME, ENEMY_HURT_TIME, maxHealth, PLAYER_HURT_TIME, type EnemyKind, type Game, type Player, ENEMY_SPEED, ENEMY_SPEED_PER_MINUTE } from './engine'
@@ -394,7 +396,7 @@ function drawSlash(ctx: CanvasRenderingContext2D, x: number, y: number, facing: 
   drawTrail(ctx, angle, t, 1 - linger, SLASH.radius, SLASH.from, blood ? TRAIL_BLOOD : TRAIL_STEEL)
   if (sword.complete && sword.naturalWidth && t < 1.35) {
     const height = (SWORD_LENGTH * sword.naturalHeight) / sword.naturalWidth
-    ctx.globalAlpha = t < 1 ? 1 : Math.max(0, 1 - (t - 1) / 0.35)
+    ctx.globalAlpha = fx * (t < 1 ? 1 : Math.max(0, 1 - (t - 1) / 0.35))
     ctx.rotate(angle)
     ctx.imageSmoothingQuality = 'high'
     ctx.drawImage(sword, SLASH.radius - SWORD_LENGTH, -height / 2, SWORD_LENGTH, height)
@@ -464,7 +466,7 @@ function drawHalberd(ctx: CanvasRenderingContext2D, x: number, y: number, swing:
   drawCleave(ctx, angle, 1 - linger, swing.spread)
   if (image.complete && image.naturalWidth && t < 1.4) {
     const height = (HALBERD_LENGTH * image.naturalHeight) / image.naturalWidth
-    ctx.globalAlpha = t < 1 ? 1 : Math.max(0, 1 - (t - 1) / 0.4)
+    ctx.globalAlpha = fx * (t < 1 ? 1 : Math.max(0, 1 - (t - 1) / 0.4))
     ctx.rotate(angle)
     ctx.imageSmoothingQuality = 'high'
     ctx.drawImage(image, ALABARDA.radius + 6 - HALBERD_LENGTH, -height / 2, HALBERD_LENGTH, height)
@@ -487,7 +489,7 @@ function drawHalberdWindup(ctx: CanvasRenderingContext2D, x: number, y: number, 
   ctx.scale(swing.size, Math.cos(direction) < 0 ? -swing.size : swing.size)
   // Se echa hacia atrás de a poco (unos grados más allá del comienzo del barrido)
   ctx.rotate(toRadians((swing.spread !== undefined ? -swing.spread : ALABARDA.from) - 12 * ease(k)))
-  ctx.globalAlpha = Math.min(1, age / 0.2)
+  ctx.globalAlpha = fx * Math.min(1, age / 0.2)
   ctx.imageSmoothingQuality = 'high'
   // Brillo que crece en la hoja
   if (k > 0.2) {
@@ -545,7 +547,7 @@ function drawSkulls(ctx: CanvasRenderingContext2D, skulls: Skull[], sheet: HTMLI
     const size = SKULL_SIZE * (s.radius / CALAVERA.radius) * (0.6 + 0.4 * shown)
     const frame = Math.floor(s.age * CALAVERA.fps) % CALAVERA.frames
     ctx.save()
-    ctx.globalAlpha = shown
+    ctx.globalAlpha = fx * shown
     ctx.translate(s.x, s.y)
     if (s.vx > 0) ctx.scale(-1, 1)
     ctx.imageSmoothingQuality = 'high'
@@ -777,6 +779,16 @@ function enemySheet(sprites: Sprites, kind: EnemyKind): EnemySheet | null {
 /** Calidad visual baja: sin brillos sumados ni desenfoques, menos partículas, números y estela (ver `draw`) */
 let low = false
 
+/** Opacidad de las armas que se están dibujando (ver `effectAlpha`) */
+let fx = 1
+
+/** Cuanta más área, más transparentes las armas (desde el 150 % y hasta un 35 %); las de los compañeros, todavía más */
+function effectAlpha(p: Player, ally: boolean): number {
+  const area = passiveBonus(withShop(p)).size * (1 + growthAt(p.character, p.level).area)
+  const alpha = Math.max(0.35, Math.min(1, Math.sqrt(1.5 / area)))
+  return ally ? alpha * (0.5 + 0.5 * alpha) : alpha
+}
+
 export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites, numbers = true, lowQuality = false): void {
   low = lowQuality
   const { dpr } = sprites
@@ -790,12 +802,12 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   const players = game.players
 
   // Fuego de las antorchas, en el suelo
-  for (const q of players) drawFires(ctx, sprites.fire, q.fires, game.clock, dpr, low)
+  for (const q of players) drawFires(ctx, sprites.fire, q.fires, game.clock, dpr, low, effectAlpha(q, q !== game.player))
 
   // Suelo santificado, debajo de todo lo que camina
   for (const q of players) {
     for (const weapon of q.weapons) {
-      if (weapon.sigil) drawSigil(ctx, sprites.sigil, weapon.sigil, q.x, q.y, game.clock, dpr)
+      if (weapon.sigil) drawSigil(ctx, sprites.sigil, weapon.sigil, q.x, q.y, game.clock, dpr, effectAlpha(q, q !== game.player))
     }
   }
 
@@ -948,13 +960,10 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
     ctx.restore()
   }
 
-  // Jugadores: el de esta pantalla al final, encima de los demás
-  for (const q of players) if (q !== game.player) drawPlayer(ctx, game, sprites, q, sprites.others[q.id] ?? null, camX, camY, true)
-  drawPlayer(ctx, game, sprites, game.player, sprites.player, camX, camY, false)
-
-  for (const q of players) drawOrbits(ctx, game, q, sprites)
-
   for (const q of players) {
+    fx = effectAlpha(q, q !== game.player)
+    ctx.globalAlpha = fx
+    drawOrbits(ctx, game, q, sprites)
     for (const weapon of q.weapons) {
       if (weapon.id === 'tajo') for (const swing of weapon.swings) drawSlash(ctx, q.x, q.y, swing.facing, game.clock - swing.at, sprites.sword, swing.size ?? 1)
       if (weapon.id === 'vampirica') for (const swing of weapon.swings) drawSlash(ctx, q.x, q.y, swing.facing, game.clock - swing.at, sprites.swordVampirica, swing.size ?? 1, true, !!swing.full)
@@ -964,19 +973,27 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
     for (const echo of q.echoes) drawEcho(ctx, echo)
     drawAxes(ctx, q.axes, sprites)
     drawSkulls(ctx, q.skulls, sprites.skull)
+    // El Pentagrama y la Profecía no dependen del área: se ven igual siempre
+    ctx.globalAlpha = 1
     for (const weapon of q.weapons) {
       if (weapon.id === 'pentagrama') drawEraser(ctx, game, q, false, game.clock - weapon.firedAt, sprites.pentagram)
       if (weapon.id === 'luna') drawEraser(ctx, game, q, true, game.clock - weapon.firedAt, sprites.moon)
     }
+    ctx.globalAlpha = fx
     for (const strike of q.strikes) {
       const sheet = strike.storm ? sprites.tormenta : sprites.rayo
       if (!sheet.complete || !sheet.naturalWidth) continue
       if (strike.storm) drawStorm(ctx, strike, game.clock, sheet)
       else drawStrike(ctx, strike, game.clock, sheet)
     }
+    ctx.globalAlpha = 1
     drawTorches(ctx, sprites.torch, q.torches, game.clock)
     for (const flash of q.flashes) drawLevelFlash(ctx, q.x, q.y, flash.weapon, game.clock - flash.at, sprites)
   }
+  // Jugadores por encima de las armas, así siempre se ven; el de esta pantalla al final
+  ctx.globalAlpha = 1
+  for (const q of players) if (q !== game.player) drawPlayer(ctx, game, sprites, q, sprites.others[q.id] ?? null, camX, camY, true)
+  drawPlayer(ctx, game, sprites, game.player, sprites.player, camX, camY, false)
   drawHits(ctx, game, camX, camY, view.width, view.height, numbers, dpr)
   // Marcas de los jugadores en el campo, un poco más arriba del lugar marcado
   for (const m of game.marks) drawMarkSign(ctx, m.x, m.y - 14, game.clock - m.at, 1.3)
@@ -1183,7 +1200,7 @@ function drawOrbits(ctx: CanvasRenderingContext2D, game: Game, p: Player, sprite
       // El orbe, un poco transparente
       const at = orbPosition(orbit, i, age)
       ctx.save()
-      ctx.globalAlpha = ORB_ALPHA
+      ctx.globalAlpha = fx * ORB_ALPHA
       ctx.imageSmoothingQuality = 'high'
       ctx.translate(cx + at.x, cy + at.y)
       if (turn) ctx.rotate(turn)

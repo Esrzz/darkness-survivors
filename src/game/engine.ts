@@ -1053,30 +1053,44 @@ const ORBIT_PICKUP = 14
 const orbitHitAt = new WeakMap<Weapon, WeakMap<Enemy, number>>()
 
 /** Sol, Luna o Eclipse: sale una vuelta con lo que dan ahora las pasivas (el Lente suma uno por nivel, la Pluma acelera, la Biblia agranda y aleja). */
-/** Cuánto del ancho del orbe (en veces su tamaño de golpe) se ve por fuera de su centro, para el tope de la órbita */
+/** Cuánto del ancho del orbe (en veces su tamaño de golpe) se ve por fuera de su centro, para separar las órbitas */
 const ORB_EDGE = 1.3
-/** Cuánto agranda la órbita el tamaño de área, en proporción a lo que agranda el orbe */
-const ORBIT_GROWTH = 0.2
+/** Cuánto se acerca la órbita al centro, en veces el tamaño del orbe, para que no quede medio afuera de la pantalla */
+const ORB_OUT = 0.25
+/** Con la órbita del Sol en su tope, hasta qué parte de ella llega la de la Luna */
+const LUNAR_SHARE = 0.7
 /** El Eclipse no se apaga: su vuelta "dura" esto (un número, para que viaje bien en las fotos de la partida en red) */
 const ECLIPSE_FOREVER = 1e7
 
 /**
- * Lanza los orbes. El tamaño de área (Biblia) agranda los orbes y apenas la órbita (`ORBIT_GROWTH` de lo que crece el
- * orbe), así siguen pasando por donde se juntan los enemigos; como mucho hasta que el orbe toca el borde más cercano de la
- * pantalla del jugador. La Luna frena antes, en la misma proporción que tiene con el Sol, para no pisarse.
+ * Radio de la órbita para un área `area` (1 = sin mejoras). La Luna y el Eclipse se alejan lo que crece su orbe, así el
+ * borde de adentro queda siempre en el mismo lugar; el Sol va por fuera de la Luna, sin pisarla.
+ */
+function orbitRadius(id: OrbitalId, area: number): number {
+  const { lunar, sol } = ORBITALS
+  const base = ORBITALS[id === 'eclipse' ? 'eclipse' : 'lunar']
+  const radius = base.orbit + base.size * (area - 1) * ORB_EDGE
+  return id === 'sol' ? Math.max(sol.orbit, radius + (lunar.size + sol.size) * area * ORB_EDGE) : radius
+}
+
+/**
+ * Lanza los orbes. El tamaño de área agranda los orbes, sin tope, y aleja la órbita (ver `orbitRadius`), pero solo hasta
+ * donde la mayor parte del orbe sigue en la pantalla del jugador (`ORB_OUT`). Con áreas enormes el Sol y la Luna no entran
+ * separados y se pisan un poco; la Luna queda siempre por dentro (`LUNAR_SHARE`).
  */
 function launchOrbit(game: Game, p: Player, weapon: Weapon, id: OrbitalId, bonus: Bonus): boolean {
   const base = ORBITALS[id]
   const stats = orbitalStats(id, weapon.level)
   const size = base.size * bonus.size
-  const edge = Math.min(p.view.width / 2, p.view.height / 2 - Math.abs(ORBIT_OFFSET_Y)) - size * ORB_EDGE
-  const share = id === 'eclipse' ? 1 : base.orbit / ORBITALS.sol.orbit
+  const half = Math.min(p.view.width / 2, p.view.height / 2 - Math.abs(ORBIT_OFFSET_Y))
+  // La Luna frena respecto del tope del Sol, así queda por dentro
+  const limit = id === 'lunar' ? (half - ORBITALS.sol.size * bonus.size * ORB_OUT) * LUNAR_SHARE : half - size * ORB_OUT
   // El Eclipse gira siempre: cada tanto se actualiza con las pasivas del momento, sin cortar la vuelta ni volver a aparecer
   const keep = id === 'eclipse' && !!weapon.orbit
   if (!keep) weapon.firedAt = game.clock
   weapon.orbit = {
     count: stats.count + bonus.extra,
-    radius: Math.max(base.orbit, Math.min(base.orbit * (1 + (bonus.size - 1) * ORBIT_GROWTH), edge * share)),
+    radius: Math.max(base.orbit, Math.min(orbitRadius(id, bonus.size), limit)),
     size,
     speed: base.speed * bonus.shot,
     duration: id === 'eclipse' ? ECLIPSE_FOREVER : stats.duration,
