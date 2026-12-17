@@ -3,6 +3,8 @@
  * El guardado está en settingsStore.ts; la partida las lee de ahí con getSettings().
  */
 
+import { isSongId, type SongId } from './songs'
+
 export type ActionId = 'up' | 'down' | 'left' | 'right' | 'board' | 'players' | 'pick' | 'mark'
 /** Las que mueven al personaje */
 export type MoveId = 'up' | 'down' | 'left' | 'right'
@@ -57,8 +59,8 @@ export interface Settings {
   hudLook: HudLooks
   /** Marcos del grupo en red: la foto de Discord de cada uno (de fábrica) o el retrato de su personaje */
   /** `damageNumbers`: números de daño sobre los enemigos; `lowHealth`: borde rojo con poca vida */
-  /** `cursor`: mouse del juego (ver CURSORS) */
-  other: { partyCharacters: boolean; damageNumbers: boolean; lowHealth: boolean; cursor: CursorId }
+  /** `cursor`: mouse del juego (ver CURSORS); `menuMusic`: canción del menú */
+  other: { partyCharacters: boolean; damageNumbers: boolean; lowHealth: boolean; cursor: CursorId; menuMusic: SongId }
 }
 
 /** Mouses para elegir en Configuración → Otros; las imágenes están en public/ui/cursor (ver styles.css) */
@@ -116,7 +118,7 @@ export const DEFAULT_SETTINGS: Settings = {
   audio: { music: 60, effects: 80 },
   hud: {},
   hudLook: {},
-  other: { partyCharacters: false, damageNumbers: true, lowHealth: true, cursor: 'ds' },
+  other: { partyCharacters: false, damageNumbers: true, lowHealth: true, cursor: 'ds', menuMusic: 'main-menu' },
 }
 
 export const cloneSettings = (s: Settings): Settings => ({ keys: { ...s.keys }, video: { ...s.video }, audio: { ...s.audio }, hud: cloneHud(s.hud), hudLook: cloneHud(s.hudLook as HudLayout) as HudLooks, other: { ...s.other } })
@@ -151,6 +153,8 @@ export function sanitizeSettings(data: unknown): Settings {
   for (const k of ['partyCharacters', 'damageNumbers', 'lowHealth'] as const) if (typeof d.other?.[k] === 'boolean') s.other[k] = d.other[k] as boolean
   const cursor = CURSORS.find((c) => c.id === d.other?.cursor)
   if (cursor) s.other.cursor = cursor.id
+  const song = d.other?.menuMusic
+  if (isSongId(song)) s.other.menuMusic = song
   for (const { id } of HUD_PARTS) {
     const v = (d.hud as Record<string, Partial<HudSpot>> | undefined)?.[id]
     const x = Number(v?.x)

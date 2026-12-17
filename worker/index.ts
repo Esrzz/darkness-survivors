@@ -16,13 +16,18 @@ import {
   type RoomState,
   type ServerMessage,
 } from '../shared/room'
+import { Gold } from './gold'
 import { isRankingMap, RANKING_MAX_TIME, RANKING_SIZE, type RankingBoard, type RankingEntry, type RankingMode, type RankingResult, type RankingSubmit } from '../shared/ranking'
+
+export { Gold }
 
 interface Env {
   ASSETS: Fetcher
   ROOMS: DurableObjectNamespace<Room>
   /** Uno solo para todo el juego: los tiempos de cada mapa */
   RANKING: DurableObjectNamespace<Ranking>
+  /** Uno solo: el oro que da o quita el desarrollador, en vivo */
+  GOLD: DurableObjectNamespace<Gold>
   /** TURN de Cloudflare (opcional, como secretos del Worker): sin ellos, /api/ice devuelve solo el STUN */
   TURN_KEY_ID?: string
   TURN_KEY_API_TOKEN?: string
@@ -113,6 +118,10 @@ export default {
     if (match) {
       if (request.headers.get('Upgrade') !== 'websocket') return new Response('Se espera un WebSocket', { status: 426 })
       return env.ROOMS.get(env.ROOMS.idFromName(match[1])).fetch(request)
+    }
+    if (url.pathname === '/api/gold/ws') {
+      if (request.headers.get('Upgrade') !== 'websocket') return new Response('Se espera un WebSocket', { status: 426 })
+      return env.GOLD.get(env.GOLD.idFromName('global')).fetch(request)
     }
     const ranking = url.pathname.match(/^\/api\/ranking\/([a-z0-9-]+)$/)
     if (ranking) {

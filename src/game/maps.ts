@@ -1,6 +1,8 @@
 // Mapas: cómo se ve el suelo de cada uno. Las imágenes viven en public/game/maps/<id>/. El suelo es un mosaico que se
 // repite y encima van adornos sueltos repartidos al azar (siempre en el mismo lugar); ninguno es un obstáculo.
 
+import type { SongId } from '../lib/songs'
+
 export interface Decoration {
   /** Recorte dentro de la hoja de adornos: x, y, ancho, alto */
   source: readonly [number, number, number, number]
@@ -135,6 +137,8 @@ interface MapRules {
   enemies: readonly ('cuervo' | 'zombie' | 'ghost' | 'esqueleto' | 'sepulturero' | 'rey')[]
   floorWeapons: readonly ('kunai' | 'sigilo')[]
   difficulty: { label: string; factor: number }
+  /** Su música (ver src/lib/songs.ts) */
+  song: SongId
   /**
    * Mapa con mayoría de esqueletos: `others`, qué parte de los enemigos no son cuervos; `share`, cuántos de esos son
    * esqueletos (llega a eso en `ramp` segundos desde `start`). Sin esto, las reglas de siempre (ver `SKELETON`).
@@ -147,16 +151,19 @@ export const MAP_RULES: Record<MapId, MapRules> = {
     enemies: ['cuervo', 'zombie', 'esqueleto', 'sepulturero'],
     floorWeapons: ['kunai', 'sigilo'],
     difficulty: { label: 'Fácil', factor: 1 },
+    song: 'umbral-tranquilo',
   },
   teodelina: {
     enemies: ['cuervo', 'zombie', 'ghost', 'esqueleto', 'sepulturero'],
     floorWeapons: ['kunai', 'sigilo'],
     difficulty: { label: 'Fácil-media', factor: 1.5 },
+    song: 'graveyard-vigil',
   },
   castillo: {
     enemies: ['cuervo', 'zombie', 'ghost', 'esqueleto', 'sepulturero', 'rey'],
     floorWeapons: ['kunai', 'sigilo'],
     difficulty: { label: 'Media', factor: 2 },
+    song: 'tomb-of-mist',
     skeletons: { others: 0.85, share: 0.75, start: 60, ramp: 240 },
   },
 }

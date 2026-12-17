@@ -22,7 +22,7 @@ import { checkAchievements, runOf, type Achievement } from '../lib/achievements'
 import RankingModal from './RankingModal'
 import { fetchRanking, readBest, storeBest, submitRun } from '../lib/ranking'
 import { ROOM_MAPS, startProblem, type RoomState } from '../../shared/room'
-import { MAPS, type MapId } from '../game/maps'
+import { MAP_RULES, MAPS, type MapId } from '../game/maps'
 
 /** Última partida de la que cada invitado recibió fotos, por conexión (ver `run` en `Snapshot`) */
 const lastRuns = new WeakMap<object, string>()
@@ -369,7 +369,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
     }
     let lastStep = -1
     preloadSounds()
-    playMusic(mapId)
+    playMusic(MAP_RULES[mapId].song)
     let shownSeconds = -1
     let shownX = NaN
     let shownY = NaN

@@ -8,6 +8,8 @@ interface Props {
   avatar: string | null
   onLogout: () => void
   onSettings: () => void
+  /** Solo el desarrollador: abre Dar o quitar oro */
+  onGold?: () => void
 }
 
 /** Tuerca de Configuración (contorno, hereda el color del texto). */
@@ -18,7 +20,7 @@ const Gear = () => (
   </svg>
 )
 
-export default function Header({ accountId, name, avatar, onLogout, onSettings }: Props) {
+export default function Header({ accountId, name, avatar, onLogout, onSettings, onGold }: Props) {
   const [coins, setCoins] = useState(() => readProgress(accountId).coins)
   useEffect(() => {
     setCoins(readProgress(accountId).coins)
@@ -31,11 +33,15 @@ export default function Header({ accountId, name, avatar, onLogout, onSettings }
         <span className="brand-name">Darkness Survivors</span>
       </div>
       <div className="topbar-user">
-        {/* Monedas de la cuenta; el + (comprar monedas) todavía no funciona */}
+        {/* Monedas de la cuenta; el + (comprar monedas) todavía no funciona, salvo para el desarrollador: da y quita oro */}
         <div className="topbar-coins" title="Monedas">
           <img src="/game/icons/moneda.png" alt="" draggable={false} />
           <span>{coins.toLocaleString('es-AR')}</span>
-          <button type="button" className="topbar-coins-add" aria-label="Comprar monedas" title="Comprar monedas: muy pronto">+</button>
+          {onGold ? (
+            <button type="button" className="topbar-coins-add" aria-label="Dar o quitar oro" title="Dar o quitar oro" onClick={onGold}>+</button>
+          ) : (
+            <button type="button" className="topbar-coins-add" aria-label="Comprar monedas" title="Comprar monedas: muy pronto">+</button>
+          )}
         </div>
         <Avatar name={name} src={avatar} size={34} />
         <span className="user-name">{name}</span>

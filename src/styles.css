@@ -170,14 +170,14 @@ button, input { font: inherit; color: inherit; }
 .modal { max-height: calc(100vh - 40px); overflow: auto; }
 /* Firefox no tiene ::-webkit-scrollbar (en Chrome estas dos propiedades agregarían flechitas a la barra) */
 @supports not selector(::-webkit-scrollbar) {
-  .modal { scrollbar-width: thin; scrollbar-color: #6b5426 transparent; }
+  .modal, .gold-list, .song-choices { scrollbar-width: thin; scrollbar-color: #6b5426 transparent; }
 }
-.modal::-webkit-scrollbar-button { display: none; }
+:is(.modal, .gold-list, .song-choices)::-webkit-scrollbar-button { display: none; }
 /* Barra de desplazamiento de los modales: finita y dorada oscura, como el marco */
-.modal::-webkit-scrollbar { width: 7px; }
-.modal::-webkit-scrollbar-track { background: transparent; }
-.modal::-webkit-scrollbar-thumb { background: linear-gradient(#8a6a2a, #4a3818); border-radius: 4px; }
-.modal::-webkit-scrollbar-thumb:hover { background: #b08a3a; }
+:is(.modal, .gold-list, .song-choices)::-webkit-scrollbar { width: 7px; }
+:is(.modal, .gold-list, .song-choices)::-webkit-scrollbar-track { background: transparent; }
+:is(.modal, .gold-list, .song-choices)::-webkit-scrollbar-thumb { background: linear-gradient(#8a6a2a, #4a3818); border-radius: 4px; }
+:is(.modal, .gold-list, .song-choices)::-webkit-scrollbar-thumb:hover { background: #b08a3a; }
 .pw-modal .pw-body { display: flex; flex-direction: column; gap: 14px; }
 
 /* ---------- Pantalla inicial ---------- */
@@ -1023,3 +1023,16 @@ a[href], summary, select, input[type='checkbox'], input[type='radio'], input[typ
 .customize-card .color-dots { grid-column: 1 / -1; }
 .customize-card .color-current { min-width: 0; }
 .customize-card .color-arrow { width: 32px; height: 36px; }
+
+/* Música del menú (Configuración → Jugabilidad): con muchas canciones, la lista se desplaza */
+.song-choices { max-height: 220px; overflow-y: auto; }
+
+/* Dar o quitar oro (solo el desarrollador) */
+.gold-modal { width: min(520px, 100%); display: flex; flex-direction: column; gap: 10px; }
+.gold-list { display: flex; flex-direction: column; gap: 4px; height: min(360px, 45vh); overflow-y: auto; padding-right: 4px; }
+.gold-user { flex: none; display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; }
+.gold-name { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; overflow: hidden; white-space: nowrap; }
+.gold-name small { color: #8fc07a; }
+.gold-pending { color: #e8c76a; white-space: nowrap; }
+.gold-give { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 8px; }
+.gold-note { min-height: 1.4em; margin: 0; text-align: center; }

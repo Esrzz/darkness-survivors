@@ -6,8 +6,8 @@
  * todavía no existe, ese sonido simplemente no suena (se intenta cargar una sola vez). Para tener variantes de un mismo
  * sonido (que no canse cuando se repite), agregar más archivos a su lista: se elige uno al azar cada vez.
  */
-import type { MapId } from '../game/maps'
 import { getSettings, subscribeSettings } from './settingsStore'
+import { SONGS, type SongId } from './songs'
 
 export type SoundId =
   // Armas
@@ -44,9 +44,6 @@ export type SoundId =
   | 'boton-hover'
   | 'boton-clic'
   | 'pausa'
-
-/** La del menú y una por mapa */
-export type MusicId = 'menu' | MapId
 
 interface SoundDef {
   /** Archivos en public/sfx/; con varios, se elige uno al azar */
@@ -109,17 +106,6 @@ export const SOUNDS: Record<SoundId, SoundDef> = {
   'boton-hover': { files: sfx('boton-hover'), volume: 0.25, gap: 0.04 },
   'boton-clic': { files: sfx('boton-clic'), volume: 0.4, gap: 0.04 },
   pausa: { files: sfx('pausa'), volume: 0.5 },
-}
-
-/**
- * `loop`: segundo en el que vuelve al principio (si no está, al terminar el archivo). Ese punto cae justo en el compás, con
- * el final ya fundido sobre el comienzo; lo que sigue en el archivo es un resto igual al principio.
- */
-export const MUSIC: Record<MusicId, { file: string; loop?: number }> = {
-  menu: { file: '/music/menu.ogg' },
-  pradera: { file: '/music/pradera.ogg' },
-  teodelina: { file: '/music/teodelina.ogg', loop: 172.793 },
-  castillo: { file: '/music/castillo.ogg', loop: 153.508 },
 }
 
 // ---------- Efectos ----------
@@ -215,13 +201,13 @@ interface Track {
 }
 
 let music: Track | null = null
-let musicId: MusicId | null = null
+let musicId: SongId | null = null
 /** Pistas que se están apagando */
 const fading: Track[] = []
 let fadeTimer = 0
 let lastFade = 0
 /** Pistas que no existen (no se reintentan) */
-const missingMusic = new Set<MusicId>()
+const missingMusic = new Set<SongId>()
 
 const musicVolume = () => Math.min(1, getSettings().audio.music / 100)
 
@@ -259,7 +245,7 @@ function startFades(): void {
 }
 
 /** Cambia la música (null la apaga) con un fundido: la que suena baja de a poco y la nueva sube. Si ya suena esa pista, no la reinicia. */
-export function playMusic(id: MusicId | null): void {
+export function playMusic(id: SongId | null): void {
   if (id === musicId) return
   musicId = id
   if (music) {
@@ -281,8 +267,8 @@ export function playMusic(id: MusicId | null): void {
 }
 
 /** Descarga la pista y la pone en bucle. Antes del primer clic o tecla queda lista, y suena con ese gesto (ver `installAudio`). */
-async function startTrack(ctx: AudioContext, id: MusicId, track: Track): Promise<void> {
-  const { file, loop } = MUSIC[id]
+async function startTrack(ctx: AudioContext, id: SongId, track: Track): Promise<void> {
+  const { file, loop } = SONGS[id]
   try {
     const res = await fetch(file)
     if (!res.ok) throw new Error(String(res.status))

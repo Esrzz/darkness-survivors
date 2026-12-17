@@ -201,6 +201,11 @@ export function saveProgress(accountId: string, progress: Progress) {
   listeners.forEach((listener) => listener())
 }
 
+// Otra pestaña del mismo navegador guardó algo
+window.addEventListener('storage', (event) => {
+  if (event.key?.startsWith('ds-progress:')) listeners.forEach((listener) => listener())
+})
+
 /** Avisa cuando cambia el progreso (para refrescar menús abiertos). */
 export function onProgress(listener: () => void): () => void {
   listeners.add(listener)
@@ -301,6 +306,30 @@ export function addCoins(accountId: string, amount: number): void {
   const progress = readProgress(accountId)
   progress.coins += Math.floor(amount)
   saveProgress(accountId, progress)
+}
+
+/**
+ * Oro que dio (o quitó, en negativo) el desarrollador: nunca baja de cero. Cada envío se aplica una sola vez aunque llegue
+ * repetido (se recuerdan los últimos). Devuelve cuánto queda.
+ */
+export function applyGrant(accountId: string, id: number, amount: number): number {
+  const seenKey = `ds-oro-recibido:${accountId}`
+  let seen: number[] = []
+  try {
+    seen = JSON.parse(localStorage.getItem(seenKey) ?? '[]') as number[]
+  } catch {
+    /* sin almacenamiento */
+  }
+  const progress = readProgress(accountId)
+  if (seen.includes(id)) return progress.coins
+  try {
+    localStorage.setItem(seenKey, JSON.stringify([...seen, id].slice(-200)))
+  } catch {
+    /* sin almacenamiento: dura hasta cerrar la pestaña */
+  }
+  progress.coins = Math.max(0, progress.coins + Math.trunc(amount))
+  saveProgress(accountId, progress)
+  return progress.coins
 }
 
 /** Compra un reroll; false si no alcanzan las monedas */

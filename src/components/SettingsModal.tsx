@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { SONG_IDS, SONGS } from '../lib/songs'
 import { ACTIONS, bindKey, CURSORS, DEFAULT_KEYS, DEFAULT_SETTINGS, VOLUME_STEP, FPS_CAPS, keyLabel, MOUSE_BUTTONS, mouseCode, RESERVED_KEYS } from '../lib/settings'
 import type { ActionId, ActionInfo } from '../lib/settings'
 import { resetSettings, updateSettings, useSettings } from '../lib/settingsStore'
@@ -212,6 +213,28 @@ export default function SettingsModal({ onClose, onPassword, onMoveAnything }: P
                   <span className="st-value">{settings.audio[k] === 0 ? 'Mudo' : `${settings.audio[k]} %`}</span>
                 </div>
               ))}
+            </div>
+          )}
+
+          {tab === 'jugabilidad' && (
+            <div className="st-row">
+              <div className="st-label">
+                <span>Música del menú</span>
+              </div>
+              <div className="st-choices song-choices" role="radiogroup" aria-label="Música del menú">
+                {SONG_IDS.map((id) => (
+                  <button
+                    key={id}
+                    type="button"
+                    role="radio"
+                    aria-checked={settings.other.menuMusic === id}
+                    className={`st-choice${settings.other.menuMusic === id ? ' on' : ''}`}
+                    onClick={() => updateSettings((s) => void (s.other.menuMusic = id))}
+                  >
+                    {SONGS[id].name}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
 

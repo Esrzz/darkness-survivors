@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import AuroraBackground from './components/AuroraBackground'
 import CharacterSelectModal from './components/CharacterSelectModal'
 import CollectionModal, { type CollectionTab } from './components/CollectionModal'
+import GoldModal from './components/GoldModal'
 import ShopModal from './components/ShopModal'
 import Header from './components/Header'
 import GameScreen from './components/GameScreen'
@@ -31,6 +32,9 @@ import { lookText, readLook, storeLook } from './lib/look'
 import { useMembers } from './lib/members'
 import { pwHasPassword } from './lib/password'
 import { playMusic } from './lib/audio'
+import { connectGold } from './lib/gold'
+import { useSettings } from './lib/settingsStore'
+import { GOLD_ADMIN } from '../shared/gold'
 
 export default function App() {
   const [token, setToken] = useState<string | null>(() => readToken())
@@ -53,6 +57,7 @@ export default function App() {
   const [hudEditing, setHudEditing] = useState(false)
   const [collection, setCollection] = useState<CollectionTab | null>(null)
   const [shopOpen, setShopOpen] = useState(false)
+  const [goldOpen, setGoldOpen] = useState(false)
   // Jugar con amigos: la sala abierta y, al comenzar, la partida en red
   const [roomOpen, setRoomOpen] = useState(false)
   const [rankingOpen, setRankingOpen] = useState(false)
@@ -70,9 +75,15 @@ export default function App() {
   const look = useMemo(() => (session ? lookText(readLook(session.id, character)) : ''), [session?.id, character, playing])
 
   // Música del menú fuera de la partida (la de la partida la pone GameScreen)
+  const { menuMusic } = useSettings().other
   useEffect(() => {
-    if (!playing) playMusic('menu')
-  }, [playing])
+    if (!playing) playMusic(menuMusic)
+  }, [playing, menuMusic])
+
+  // Oro en vivo: también en plena partida
+  const accountId = session?.id
+  const accountName = session?.name ?? ''
+  useEffect(() => (accountId ? connectGold({ id: accountId, name: accountName }, token) : undefined), [accountId, accountName, token])
 
   // Al volver de Discord
   useEffect(() => {
@@ -127,6 +138,7 @@ export default function App() {
     setMapSelectOpen(false)
     setCollection(null)
     setRankingOpen(false)
+    setGoldOpen(false)
     setPlaying(false)
   }
 
@@ -148,7 +160,7 @@ export default function App() {
         <LoginScreen members={members} error={loginError} onToken={takeToken} onGuest={enterAsGuest} />
       ) : (
         <>
-          {!playing && <Header accountId={session.id} name={name} avatar={member?.avatar ?? null} onLogout={logout} onSettings={() => setSettingsOpen(true)} />}
+          {!playing && <Header accountId={session.id} name={name} avatar={member?.avatar ?? null} onLogout={logout} onSettings={() => setSettingsOpen(true)} onGold={token && session.id === GOLD_ADMIN ? () => setGoldOpen(true) : undefined} />}
           {!playing ? (
             <StartScreen onPlay={() => setMapSelectOpen(true)} onCollection={setCollection} onInvite={() => setRoomOpen(true)} onRanking={() => setRankingOpen(true)} onShop={() => setShopOpen(true)} onPatchNotes={() => setPatchNotesOpen(true)} />
           ) : (
@@ -225,6 +237,7 @@ export default function App() {
           )}
           {rankingOpen && !playing && <RankingModal onClose={() => setRankingOpen(false)} />}
           {patchNotesOpen && !playing && <PatchNotesModal onClose={() => setPatchNotesOpen(false)} />}
+          {goldOpen && !playing && <GoldModal members={members} onClose={() => setGoldOpen(false)} />}
           {shopOpen && !playing && <ShopModal accountId={session.id} onClose={() => setShopOpen(false)} />}
           {collection && !playing && <CollectionModal accountId={session.id} tab={collection} onClose={() => setCollection(null)} />}
           {mapSelectOpen && !playing && (

@@ -99,7 +99,7 @@ migración `v1` lo crea en el primer deploy). Antes del primer deploy: `npx wran
 ## Sonidos
 
 Los efectos van en `public/sfx/` y la música en `public/music/`, en `.ogg`. Si falta un archivo, ese sonido no suena (no
-rompe nada). El volumen de cada uno, cuánto se puede repetir y las variantes (`nombre-1.ogg`, `nombre-2.ogg`…) se ajustan
+rompe nada). La lista de canciones está en `src/lib/songs.ts`. El volumen de cada uno, cuánto se puede repetir y las variantes (`nombre-1.ogg`, `nombre-2.ogg`…) se ajustan
 en `src/lib/audio.ts`. Los efectos se recortan para que arranquen al instante, se pasan a mono y se normalizan al mismo pico.
 
 | Archivo | Cuándo suena |
@@ -128,7 +128,7 @@ en `src/lib/audio.ts`. Los efectos se recortan para que arranquen al instante, s
 | `sfx/boton-hover.ogg` | Pasar el mouse por un botón |
 | `sfx/boton-clic.ogg` | Clic en un botón |
 | `sfx/pausa.ogg` | Pausa |
-| `music/menu.ogg` | Música del menú (en bucle) |
+| `music/menu.ogg` | Música del menú (en bucle; en Configuración → Jugabilidad se puede elegir otra) |
 | `music/pradera.ogg` | Música de la pradera (en bucle) |
 | `music/teodelina.ogg` | Música de Teodelina fúnebre (en bucle) |
 | `music/castillo.ogg` | Música del Salón del Castillo de Teodelina (en bucle) |

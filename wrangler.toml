@@ -4,6 +4,8 @@
 name = "darkness-survivors"
 main = "worker/index.ts"
 compatibility_date = "2025-06-01"
+# para comprobar la sesión con el Worker de Gaming Zone, que está en la misma cuenta (si no, Cloudflare corta el pedido)
+compatibility_flags = ["global_fetch_strictly_public"]
 
 [assets]
 directory = "./dist"
@@ -21,6 +23,10 @@ class_name = "Room"
 name = "RANKING"
 class_name = "Ranking"
 
+[[durable_objects.bindings]]
+name = "GOLD"
+class_name = "Gold"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Room"]
@@ -29,3 +35,8 @@ new_sqlite_classes = ["Room"]
 [[migrations]]
 tag = "v2"
 new_sqlite_classes = ["Ranking"]
+
+# oro que da o quita el desarrollador, en vivo
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["Gold"]
