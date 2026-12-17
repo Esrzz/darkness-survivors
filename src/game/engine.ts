@@ -6,7 +6,7 @@ import { MAP_RULES, type MapId } from './maps'
 import type { SoundId } from '../lib/audio'
 import { sound } from './sound'
 import { Grid } from './grid'
-import { ANTORCHA, antorchaStats, espinasStats, fireHits, type Fire, type Torch, createWeapon, KNOCKBACK, ARCO, arcoStats, KUNAI, kunaiStats, LEVEL_FLASH_TIME, RAYO_DELAY, RAYO_TIME, rayoStats, sigilHits, SIGILO, sigiloStats, SLASH, slashStats, swingHits, ALABARDA, alabardaStats, HACHA, hachaStats, VERDUGO, verdugoStats, REY, reyStats, REY_ECHO, MAX_ECHOES, reyEchoPoints, type Axe, CALAVERA, calaveraStats, moveSkull, type Skull, echoHits, type Echo, eraseDelay, ERASER_RELOJ_PER_LEVEL, LUNA, pentagramaStats, SWING_DELAY, ECLIPSE_BURN, isOrbital, COMPUESTO, compuestoStats, gemelosStats, VAMPIRICA, TORMENTA, STORM_FIRST, STORM_SECOND, STORM_TIME, ORBIT_HIT_EVERY, ORBIT_OFFSET_Y, ENEMY_HEAD, ORBITALS, orbHits, orbitalStats, orbPosition, orbScale, type OrbitalId, type Kunai, type LevelFlash, type Sigil, type Strike, type Weapon, type WeaponId } from './weapons'
+import { ANTORCHA, antorchaStats, CAMINO, caminoStats, type Flame, espinasStats, fireHits, type Fire, type Torch, createWeapon, KNOCKBACK, ARCO, arcoStats, KUNAI, kunaiStats, LEVEL_FLASH_TIME, RAYO_DELAY, RAYO_TIME, rayoStats, sigilHits, SIGILO, sigiloStats, SLASH, slashStats, swingHits, ALABARDA, alabardaStats, HACHA, hachaStats, VERDUGO, verdugoStats, REY, reyStats, REY_ECHO, MAX_ECHOES, reyEchoPoints, type Axe, CALAVERA, calaveraStats, moveSkull, type Skull, echoHits, type Echo, eraseDelay, ERASER_RELOJ_PER_LEVEL, LUNA, pentagramaStats, SWING_DELAY, ECLIPSE_BURN, isOrbital, COMPUESTO, compuestoStats, gemelosStats, VAMPIRICA, TORMENTA, STORM_FIRST, STORM_SECOND, STORM_TIME, ORBIT_HIT_EVERY, ORBIT_OFFSET_Y, ENEMY_HEAD, ORBITALS, orbHits, orbitalStats, orbPosition, orbScale, type OrbitalId, type Kunai, type LevelFlash, type Sigil, type Strike, type Weapon, type WeaponId } from './weapons'
 
 /** Velocidad base del jugador (la pasiva Botas la multiplica) */
 export const PLAYER_SPEED = 230
@@ -57,27 +57,35 @@ export const ENEMY_CONTACT = PLAYER_RADIUS + ENEMY_RADIUS
 const SKELETON = { start: 5 * 60, share: 0.15, hp: 4, speed: 0.7 }
 /**
  * Sepulturero, el jefe: llega cada `every` segundos (si el anterior sigue vivo, ese turno se pierde). Al llegar, un cerco
- * de esqueletos rodea la pantalla y no deja salir hasta que el jefe muere. `hp`: su vida, en veces la de un zombi de ese
+ * de esqueletos rodea la pantalla y no deja salir hasta que el jefe muere; si tarda, llegan más cercos (ver `RING`). `hp`: su vida, en veces la de un zombi de ese
  * minuto, y crece más que ellos con cada visita (a los 10 minutos, 40 zombis; a los 20, 121; a los 30, 232), por cada jugador encerrado; `wall`: la de
  * cada esqueleto del cerco, en veces la de un zombi; `wallDamage`: cuánto pega cada uno (tocan varios a la vez); `xp`: la experiencia, en
  * lo que dan tantos zombis.
  */
 export const BOSS = { every: 10 * 60, hp: 40, growth: 1.6, wall: 12, wallDamage: 0.5, speed: 0.8, damage: 3, radius: 55, xp: 25 }
 const bossTimes = (clock: number): number => BOSS.hp * Math.max(1, clock / BOSS.every) ** BOSS.growth
+/** Rey esqueleto: el jefe del Salón del Castillo. Reemplaza al Sepulturero cada `every` segundos; `hp` y `xp`, en veces lo de él */
+export const KING = { every: 30 * 60, hp: 2, xp: 2, speed: 0.9, radius: 60 }
+/**
+ * Mientras el jefe siga vivo, cada `every` segundos aparece otro cerco alrededor de cada jugador: si se escapó, uno entero;
+ * si sigue encerrado, uno `shrink` veces más chico (hasta `min`). Cada jugador tiene como mucho `max` a la vez: el más viejo se deshace.
+ */
+export const RING = { every: 30, shrink: 0.85, min: 0.62, max: 3 }
+export const isBoss = (kind: EnemyKind): boolean => kind === 'sepulturero' || kind === 'rey'
 /** Separación entre los esqueletos del cerco: menos que el ancho del jugador más el de uno, así no se pasa entre medio */
 const WALL_GAP = 46
 /** Radio del cuerpo de cada tipo */
-export const radiusOf = (kind: EnemyKind): number => (kind === 'sepulturero' ? BOSS.radius : ENEMY_RADIUS)
+export const radiusOf = (kind: EnemyKind): number => (kind === 'sepulturero' ? BOSS.radius : kind === 'rey' ? KING.radius : ENEMY_RADIUS)
 /** Distancia a la que cada tipo toca al jugador */
 export const contactOf = (kind: EnemyKind): number => PLAYER_RADIUS + radiusOf(kind)
 /** No los mueve nada: ni empujones ni la atracción de la Tormenta */
-const heavy = (kind: EnemyKind): boolean => kind === 'sepulturero' || kind === 'cerco'
+const heavy = (kind: EnemyKind): boolean => isBoss(kind) || kind === 'cerco'
 /** Velocidad de cada tipo a los `clock` segundos de partida (el cerco está quieto) */
 export const walkSpeedOf = (kind: EnemyKind, clock: number): number => {
   if (kind === 'cerco') return 0
   const base = enemySpeed(clock)
   if (kind === 'cuervo') return base + ravenExtraSpeed(clock)
-  return kind === 'esqueleto' ? base * SKELETON.speed : kind === 'sepulturero' ? base * BOSS.speed : base
+  return kind === 'esqueleto' ? base * SKELETON.speed : kind === 'sepulturero' ? base * BOSS.speed : kind === 'rey' ? base * KING.speed : base
 }
 export const SPAWN_INTERVAL = 1
 /**
@@ -151,7 +159,16 @@ export const ENEMY_INFO: Record<Exclude<EnemyKind, 'cerco'>, { name: string; hp:
     speed: Math.round(ENEMY_SPEED * BOSS.speed),
     hpPerMinute: 0,
     speedPerMinute: ENEMY_SPEED_PER_MINUTE * BOSS.speed,
-    note: `Jefe. Esa es su vida en el minuto ${BOSS.every / 60}; crece mucho en cada visita. Llega cada ${BOSS.every / 60} minutos con un cerco de esqueletos que no deja salir hasta que muere. Suelta un signo de pregunta.`,
+    note: `Jefe. Esa es su vida en el minuto ${BOSS.every / 60}; crece mucho en cada visita. Llega cada ${BOSS.every / 60} minutos con un cerco de esqueletos que no deja salir hasta que muere; si tardás, llegan más cercos. Suelta un signo de pregunta.`,
+  },
+  rey: {
+    name: 'Rey esqueleto',
+    hp: enemyHp(KING.every) * Math.round(bossTimes(KING.every) * KING.hp),
+    damage: ENEMY_DAMAGE * BOSS.damage,
+    speed: Math.round(ENEMY_SPEED * KING.speed),
+    hpPerMinute: 0,
+    speedPerMinute: ENEMY_SPEED_PER_MINUTE * KING.speed,
+    note: `Jefe del Salón del Castillo. Esa es su vida en el minuto ${KING.every / 60}: el doble que la del Sepulturero. Llega cada ${KING.every / 60} minutos en su lugar, con sus mismos cercos. Suelta un signo de pregunta.`,
   },
 }
 
@@ -293,11 +310,15 @@ export interface Projectile {
 }
 
 /** `cerco`: los esqueletos que encierran al jugador mientras vive el jefe; no caminan y no tienen ficha en el Bestiario */
-export type EnemyKind = 'zombie' | 'ghost' | 'cuervo' | 'esqueleto' | 'sepulturero' | 'cerco'
+export type EnemyKind = 'zombie' | 'ghost' | 'cuervo' | 'esqueleto' | 'sepulturero' | 'cerco' | 'rey'
 
 /** Cerco del jefe: una elipse alrededor de los jugadores encerrados */
 export interface Arena {
   id: number
+  /** El jefe que encierra (su `arena`): al morir, se abren todos sus cercos */
+  boss: number
+  /** Tamaño respecto del primero (1) */
+  scale: number
   x: number
   y: number
   rx: number
@@ -392,6 +413,8 @@ export interface Player {
   strikes: Strike[]
   torches: Torch[]
   fires: Fire[]
+  /** Camino infernal: las llamas que va dejando, de la más vieja a la más nueva */
+  trail: Flame[]
   /** Destellos de armas recién mejoradas, del más viejo al más nuevo */
   flashes: LevelFlash[]
   /** Niveles subidos que todavía no eligió */
@@ -413,6 +436,8 @@ export interface Player {
   weaponDamage: Partial<Record<WeaponId, number>>
   /** Enemigos que mató, por tipo */
   killsByKind: Partial<Record<EnemyKind, number>>
+  /** Jefes que cayeron en la partida estando él (los cuenta todo el grupo, lo mate quien lo mate) */
+  bosses: Partial<Record<EnemyKind, number>>
   /** Compañeros que revivió (para los logros) */
   revives: number
   /** Para las tareas de los colores: vida curada, daño hecho con críticos, manzanas comidas y signos de pregunta abiertos */
@@ -516,6 +541,9 @@ export interface Game {
   seen: Set<EnemyKind>
   /** Cuándo llega el próximo jefe y encierros en curso (no viajan en red) */
   nextBoss: number
+  nextRing: number
+  /** Velocidad de la partida (1, 2 o 3): cuántos pasos se dan por cuadro. La maneja el anfitrión */
+  speed: number
   arenas: Arena[]
   /** Id del próximo enemigo */
   nextEnemyId: number
@@ -564,6 +592,8 @@ function createPlayer(seed: PlayerSeed, x: number, y: number, width: number, hei
     strikes: [],
     torches: [],
     fires: [],
+    trail: [],
+    bosses: {},
     flashes: [],
     pendingLevels: 0,
     choices: null,
@@ -615,6 +645,8 @@ export function createGame(seeds: PlayerSeed[], width: number, height: number, r
     spawnTimer: SPAWN_INTERVAL,
     nextWave: WAVE_INTERVAL,
     nextBoss: BOSS.every,
+    nextRing: Infinity,
+    speed: 1,
     arenas: [],
     chests: [],
     dying: [],
@@ -776,9 +808,12 @@ function spawnEnemy(game: Game, p: Player): void {
 
 /** Qué enemigo toca: al empezar solo cuervos; desde el minuto 1 van entrando los demás del mapa (en la pradera, zombis; en Teodelina, zombis y fantasmas). */
 function pickKind(game: Game): EnemyKind {
-  const share = Math.min(1, Math.max(0, (game.clock - OTHERS_START) / OTHERS_RAMP)) * OTHERS_SHARE
-  if (game.rng() >= share) return 'cuervo'
-  if (game.clock >= SKELETON.start && game.rng() < SKELETON.share) return 'esqueleto'
+  const own = MAP_RULES[game.map].skeletons
+  const ramp = Math.min(1, Math.max(0, (game.clock - OTHERS_START) / OTHERS_RAMP))
+  if (game.rng() >= ramp * (own?.others ?? OTHERS_SHARE)) return 'cuervo'
+  // Los esqueletos: en el castillo son la mayoría y entran de a poco
+  const bones = own ? own.share * Math.min(1, Math.max(0, (game.clock - own.start) / own.ramp)) : game.clock >= SKELETON.start ? SKELETON.share : 0
+  if (game.rng() < bones) return 'esqueleto'
   const others = MAP_RULES[game.map].enemies.filter((kind) => kind === 'zombie' || kind === 'ghost')
   return others[Math.floor(game.rng() * others.length)] ?? 'cuervo'
 }
@@ -799,31 +834,58 @@ const insideArena = (a: Arena, p: { x: number; y: number }): boolean => ((p.x - 
  * Llega el jefe: cada jugador en pie que no haya quedado dentro del cerco de otro tiene el suyo, con su Sepulturero. El
  * cerco es una elipse de esqueletos a la medida de su pantalla, con él en el medio; lo que cae fuera del mapa no hace falta.
  */
-function spawnBoss(game: Game, alive: Player[]): void {
+function spawnBoss(game: Game, alive: Player[], kind: 'sepulturero' | 'rey'): void {
   sound(game, 'oleada')
+  game.nextRing = game.clock + RING.every
   for (const p of alive) {
     if (game.arenas.some((a) => insideArena(a, p))) continue
-    const arena: Arena = { id: game.nextEnemyId++, x: p.x, y: p.y, rx: p.view.width * 0.43, ry: p.view.height * 0.41 }
-    game.arenas.push(arena)
-    // Los esqueletos van a la misma distancia uno del otro a lo largo de la elipse
-    const at = (t: number) => ({ x: arena.x + Math.cos(t) * arena.rx, y: arena.y + Math.sin(t) * arena.ry })
-    const STEPS = 2000
-    let walked = WALL_GAP
-    let last = at(0)
-    for (let i = 0; i < STEPS; i++) {
-      const point = at((i / STEPS) * Math.PI * 2)
-      walked += Math.hypot(point.x - last.x, point.y - last.y)
-      last = point
-      if (walked < WALL_GAP) continue
-      walked = 0
-      if (point.x < 0 || point.y < 0 || point.x > game.worldWidth || point.y > game.worldHeight) continue
-      addEnemy(game, 'cerco', point.x, point.y, BOSS.wall, arena.id)
-    }
+    const boss = game.nextEnemyId++
+    const arena = placeRing(game, p, boss, 1)
     const inside = alive.filter((q) => insideArena(arena, q)).length
     // Aparece de espaldas al jugador, o del otro lado si ahí se termina el mapa
     const side = p.x - arena.rx * 0.7 * p.facing
     const x = side > BOSS.radius && side < game.worldWidth - BOSS.radius ? side : p.x + arena.rx * 0.7 * p.facing
-    addEnemy(game, 'sepulturero', x, p.y, bossTimes(game.clock) * inside, arena.id)
+    addEnemy(game, kind, x, p.y, bossTimes(game.clock) * (kind === 'rey' ? KING.hp : 1) * inside, boss)
+  }
+}
+
+/** Pone un cerco de esqueletos alrededor del jugador, a la medida de su pantalla (`scale`: más chico) */
+function placeRing(game: Game, p: Player, boss: number, scale: number): Arena {
+  const arena: Arena = { id: game.nextEnemyId++, boss, scale, x: p.x, y: p.y, rx: p.view.width * 0.43 * scale, ry: p.view.height * 0.41 * scale }
+  game.arenas.push(arena)
+  // Los esqueletos van a la misma distancia uno del otro a lo largo de la elipse
+  const at = (t: number) => ({ x: arena.x + Math.cos(t) * arena.rx, y: arena.y + Math.sin(t) * arena.ry })
+  const STEPS = 2000
+  let walked = WALL_GAP
+  let last = at(0)
+  for (let i = 0; i < STEPS; i++) {
+    const point = at((i / STEPS) * Math.PI * 2)
+    walked += Math.hypot(point.x - last.x, point.y - last.y)
+    last = point
+    if (walked < WALL_GAP) continue
+    walked = 0
+    if (point.x < 0 || point.y < 0 || point.x > game.worldWidth || point.y > game.worldHeight) continue
+    addEnemy(game, 'cerco', point.x, point.y, BOSS.wall, arena.id)
+  }
+  return arena
+}
+
+/** El jefe sigue vivo: otro cerco para cada jugador en pie (ver `RING`), salvo que ya haya quedado dentro del nuevo de otro */
+function closeRings(game: Game, alive: Player[]): void {
+  const bosses = game.enemies.filter((e) => isBoss(e.kind) && e.hp > 0)
+  if (!bosses.length) {
+    game.nextRing = Infinity
+    return
+  }
+  game.nextRing = game.clock + RING.every
+  sound(game, 'oleada')
+  const fresh: Arena[] = []
+  for (const p of alive) {
+    if (fresh.some((a) => insideArena(a, p))) continue
+    const mine = game.arenas.filter((a) => insideArena(a, p))
+    if (mine.length >= RING.max) game.arenas = game.arenas.filter((a) => a !== mine[0])
+    const boss = bosses.reduce((a, b) => (Math.hypot(b.x - p.x, b.y - p.y) < Math.hypot(a.x - p.x, a.y - p.y) ? b : a))
+    fresh.push(placeRing(game, p, boss.arena ?? 0, mine.length ? Math.max(RING.min, Math.min(...mine.map((a) => a.scale)) * RING.shrink) : 1))
   }
 }
 
@@ -928,8 +990,9 @@ function reap(game: Game, p: Player): void {
   const enemies = game.enemies
   // Muere un jefe: se abre su cerco y deja un signo de pregunta
   for (const enemy of enemies) {
-    if (enemy.hp > 0 || enemy.kind !== 'sepulturero') continue
-    game.arenas = game.arenas.filter((a) => a.id !== enemy.arena)
+    if (enemy.hp > 0 || !isBoss(enemy.kind)) continue
+    game.arenas = game.arenas.filter((a) => a.boss !== enemy.arena)
+    for (const q of game.players) q.bosses[enemy.kind] = (q.bosses[enemy.kind] ?? 0) + 1
     game.chests.push({ x: enemy.x, y: enemy.y })
     sound(game, 'cofre')
   }
@@ -945,7 +1008,7 @@ function reap(game: Game, p: Player): void {
       const kind = enemy.kind === 'cerco' ? 'esqueleto' : enemy.kind
       p.killsByKind[kind] = (p.killsByKind[kind] ?? 0) + 1
       if (!enemy.erased) {
-        dropGem(game, enemy.x, enemy.y, (GEM_VALUE * (enemy.kind === 'sepulturero' ? enemyHp(game.clock) * BOSS.xp : enemy.kind === 'cerco' ? enemyHp(game.clock) : enemy.maxHp / factorOf(game))) / game.players.length)
+        dropGem(game, enemy.x, enemy.y, (GEM_VALUE * (isBoss(enemy.kind) ? enemyHp(game.clock) * BOSS.xp * (enemy.kind === 'rey' ? KING.xp : 1) : enemy.kind === 'cerco' ? enemyHp(game.clock) : enemy.maxHp / factorOf(game))) / game.players.length)
         if (game.rng() < APPLE_CHANCE) {
           if (game.clock - game.appleAt >= APPLE_EVERY) {
             dropPickup(game.apples, enemy.x, enemy.y, MAX_APPLES)
@@ -1836,6 +1899,48 @@ function updateTorches(game: Game, p: Player): void {
   reap(game, p)
 }
 
+/** Camino infernal: dónde dejó la última llama cada jugador, cuándo se vuelve a revisar qué pisan y cuándo puede quemarse otra vez cada enemigo */
+const trails = new WeakMap<Player, { x: number; y: number; next: number; burnAt: WeakMap<Enemy, number> }>()
+
+/**
+ * Deja una llama cada tantos píxeles recorridos (por eso, a más velocidad, más largo es el camino). Un enemigo se quema una
+ * vez cada `CAMINO.tick`, pise las llamas que pise. El Reloj de arena y la velocidad de ataque hacen que queme más seguido.
+ */
+function updateTrail(game: Game, p: Player, bonus: Bonus): void {
+  const weapon = p.down ? undefined : p.weapons.find((w) => w.id === 'camino')
+  if (!weapon && !p.trail.length) return
+  let mark = trails.get(p)
+  if (!mark) trails.set(p, (mark = { x: p.x, y: p.y, next: 0, burnAt: new WeakMap() }))
+  let distance = Math.hypot(p.x - mark.x, p.y - mark.y)
+  // Un salto (se levantó, se reconectó) no deja camino
+  if (!weapon || distance > CAMINO.jump) {
+    mark.x = p.x
+    mark.y = p.y
+  } else {
+    const stats = caminoStats(weapon.level)
+    const radius = stats.radius * bonus.size
+    const gap = radius * CAMINO.gap
+    while (distance >= gap) {
+      mark.x += ((p.x - mark.x) / distance) * gap
+      mark.y += ((p.y - mark.y) / distance) * gap
+      distance -= gap
+      p.trail.push({ x: mark.x, y: mark.y, at: game.clock, duration: stats.duration, radius, burn: stats.burn * bonus.damage })
+    }
+  }
+  if (p.trail.some((f) => game.clock - f.at >= f.duration)) p.trail = p.trail.filter((f) => game.clock - f.at < f.duration)
+  // Qué enemigos las pisan se mira unas 12 veces por segundo: alcanza y con caminos largos ahorra mucho
+  if (game.clock < mark.next && mark.next - game.clock < 1) return
+  mark.next = game.clock + CAMINO.check
+  for (const f of p.trail) {
+    for (const enemy of enemiesNear(game, f.x, f.y, f.radius + ENEMY_RADIUS)) {
+      if (enemy.hp <= 0 || game.clock < (mark.burnAt.get(enemy) ?? 0) || !fireHits(enemy.x - f.x, enemy.y - f.y, f.radius, radiusOf(enemy.kind))) continue
+      mark.burnAt.set(enemy, game.clock + CAMINO.tick * bonus.cooldown - CAMINO.check / 2)
+      hurt(game, p, enemy, f.burn, 0, 0, 0, 'camino')
+    }
+  }
+  reap(game, p)
+}
+
 /** Hace caer los rayos: al llegar al suelo dañan a todo lo que esté dentro de su radio; después se descartan. */
 function updateStrikes(game: Game, p: Player, dt: number): void {
   const list = p.strikes
@@ -2035,6 +2140,7 @@ export function devApply(game: Game, p: Player, action: DevAction): void {
       q.strikes = []
       q.torches = []
       q.fires = []
+      q.trail = []
       q.flashes = []
       q.hurtAt = -Infinity
       q.shieldUntil = 0
@@ -2062,7 +2168,7 @@ function nearestAlive(game: Game, x: number, y: number): { player: Player; dista
 }
 
 /** Velocidad de movimiento de un jugador (personaje y pasivas), en veces la base */
-const speedOf = (p: Player): number => statsOf(p.character).speed * passiveBonus(withShop(p)).speed
+const speedOf = (p: Player): number => statsOf(p.character).speed * passiveBonus(withShop(p)).speed * (1 + growthAt(p.character, p.level).speed)
 
 /** En red, el invitado se mueve a sí mismo con esto (las mismas reglas que el anfitrión). */
 export function walk(game: Game, p: Player, dt: number): void {
@@ -2145,7 +2251,7 @@ export function step(game: Game, dt: number): void {
     const character = statsOf(p.character)
     const bonus = passiveBonus(withShop(p))
     bonus.cooldown /= character.attackSpeed
-    bonus.speed *= character.speed
+    bonus.speed *= character.speed * (1 + growthAt(p.character, p.level).speed)
     // Lo que el personaje ganó por nivel
     const growth = growthAt(p.character, p.level)
     bonus.shot *= 1 + growth.shot
@@ -2186,14 +2292,17 @@ export function step(game: Game, dt: number): void {
 
   // Jefe cada 10 minutos. Un cerco sin nadie en pie adentro se deshace (si no, taparía el paso para revivir)
   if (game.clock >= game.nextBoss) {
-    game.nextBoss = (Math.floor(game.clock / BOSS.every) + 1) * BOSS.every
-    if (!game.enemies.some((e) => e.kind === 'sepulturero')) spawnBoss(game, alive)
+    const turn = Math.floor(game.clock / BOSS.every) * BOSS.every
+    game.nextBoss = turn + BOSS.every
+    const king = turn % KING.every === 0 && (MAP_RULES[game.map].enemies as readonly string[]).includes('rey')
+    if (!game.enemies.some((e) => isBoss(e.kind))) spawnBoss(game, alive, king ? 'rey' : 'sepulturero')
   }
+  if (game.clock >= game.nextRing) closeRings(game, alive)
   if (game.arenas.length) game.arenas = game.arenas.filter((a) => alive.some((p) => insideArena(a, p)))
 
   // Enemigos: persiguen al jugador en pie más cercano y, al tocarlo, golpean con su propio cooldown
   const enemies = game.enemies
-  const speeds = Object.fromEntries((['cuervo', 'zombie', 'ghost', 'esqueleto', 'sepulturero', 'cerco'] as const).map((kind) => [kind, walkSpeedOf(kind, game.clock)])) as Record<EnemyKind, number>
+  const speeds = Object.fromEntries((['cuervo', 'zombie', 'ghost', 'esqueleto', 'sepulturero', 'cerco', 'rey'] as const).map((kind) => [kind, walkSpeedOf(kind, game.clock)])) as Record<EnemyKind, number>
   const damage = enemyDamage(game.clock) * factorOf(game)
   const knockFade = Math.exp(-KNOCK_DECAY * dt)
   let kept = 0
@@ -2214,7 +2323,7 @@ export function step(game: Game, dt: number): void {
     const distance = near.distance || 1
     if (distance > Math.hypot(p.view.width, p.view.height) + DESPAWN_EXTRA) {
       // El jefe no se pierde: vuelve a aparecer al borde de la pantalla
-      if (e.kind !== 'sepulturero') continue
+      if (!isBoss(e.kind)) continue
       const reach = (Math.hypot(p.view.width, p.view.height) / 2 + SPAWN_MARGIN) / distance
       e.x = p.x + (e.x - p.x) * reach
       e.y = p.y + (e.y - p.y) * reach
@@ -2237,7 +2346,7 @@ export function step(game: Game, dt: number): void {
       e.y += (ey / distance) * speed * dt
     } else if (e.hitCooldown <= 0 && game.clock >= p.shieldUntil) {
       // Armadura: resta parte del daño
-      p.health = Math.max(0, p.health - damage * (e.kind === 'sepulturero' ? BOSS.damage : e.kind === 'cerco' ? BOSS.wallDamage : 1) * p.mods.armor)
+      p.health = Math.max(0, p.health - damage * (isBoss(e.kind) ? BOSS.damage : e.kind === 'cerco' ? BOSS.wallDamage : 1) * p.mods.armor)
       p.calmBest = calmNow(p, game.clock)
       p.hurtAt = game.clock
       sound(p, statsOf(p.character).voice === 'mujer' ? 'jugadora-herida' : 'jugador-herido')
@@ -2265,6 +2374,7 @@ export function step(game: Game, dt: number): void {
     if (!p.down) {
       for (const weapon of p.weapons) {
         weapon.cooldown -= dt
+        if (weapon.id === 'camino') continue // no se dispara: sale al caminar (ver `updateTrail`)
         if (weapon.id === 'espinas') continue // no se dispara: responde a los golpes (ver el contacto con enemigos)
         if (weapon.id === 'pentagrama' || weapon.id === 'luna') {
           if (eraserWait(p, weapon, game.clock)!.left <= 0) fire(game, p, weapon, bonus)
@@ -2284,6 +2394,7 @@ export function step(game: Game, dt: number): void {
     moveProjectiles(game, p, dt)
     updateStrikes(game, p, dt)
     updateTorches(game, p)
+    updateTrail(game, p, bonus)
     updateOrbits(game, p)
     if (!p.down && bonus.regen > 0) heal(p, bonus.regen * dt)
   }

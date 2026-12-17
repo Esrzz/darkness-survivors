@@ -2,7 +2,7 @@
 // Para agregar otra arma o pasiva: su entrada en WEAPONS / PASSIVES y el efecto donde se usa.
 import type { Game, Player } from './engine'
 import { sound } from './sound'
-import { createWeapon, ESPINAS, espinasStats, orbitalStats, alabardaStats, hachaStats, calaveraStats, antorchaStats, pentagramaStats, arcoStats, kunaiStats, rayoStats, sigiloStats, slashStats, type WeaponId } from './weapons'
+import { createWeapon, ESPINAS, espinasStats, orbitalStats, alabardaStats, hachaStats, calaveraStats, caminoStats, antorchaStats, pentagramaStats, arcoStats, kunaiStats, rayoStats, sigiloStats, slashStats, type WeaponId } from './weapons'
 
 export type PassiveId =
   | 'reloj' | 'guantelete' | 'botas' | 'iman' | 'corazon' | 'lente' | 'pluma' | 'biblia' | 'sabiduria'
@@ -40,6 +40,7 @@ export const WEAPONS: Record<WeaponId, { name: string; maxLevel: number; icon: s
   tormenta: { name: 'Tormenta magnética', maxLevel: 1, icon: '/game/icons/tormenta.png' },
   hacha: { name: 'Hacha', maxLevel: 8, icon: '/game/icons/hacha.png' },
   calavera: { name: 'Calavera', maxLevel: 8, icon: '/game/icons/calavera.png' },
+  camino: { name: 'Camino infernal', maxLevel: 8, icon: '/game/icons/camino.png' },
   verdugo: { name: 'Hacha del verdugo', maxLevel: 1, icon: '/game/icons/verdugo.png' },
   rey: { name: 'Alabarda del rey', maxLevel: 1, icon: '/game/icons/rey.png' },
 }
@@ -88,12 +89,12 @@ export const PASSIVES: Record<PassiveId, { name: string; maxLevel: number; icon:
   obsidiana: { name: 'Punta de obsidiana', maxLevel: 5, icon: '/game/icons/obsidiana.png' },
 }
 
-/** Armas a las que les cambia algo cada pasiva (las que no figuran, como Botas o Imán, son del personaje). Ver `bonus` en engine.ts. */
+/** Armas a las que les cambia algo cada pasiva (las que no figuran, como la Armadura, son del personaje). Ver `bonus` en engine.ts. */
 const ORBITING: WeaponId[] = ['sol', 'lunar', 'eclipse']
 /** Evoluciones que golpean (las afectan las mismas pasivas que a su arma) */
 const EVOLVED: WeaponId[] = ['compuesto', 'gemelos', 'vampirica', 'tormenta', 'verdugo', 'rey']
-const HITTING: WeaponId[] = ['tajo', 'arco', 'rayo', 'kunai', 'sigilo', 'antorcha', 'alabarda', 'hacha', 'calavera', 'espinas', ...ORBITING, ...EVOLVED]
-const FIRING: WeaponId[] = ['tajo', 'arco', 'rayo', 'kunai', 'sigilo', 'antorcha', 'alabarda', 'hacha', 'calavera', 'pentagrama', 'luna', ...ORBITING, ...EVOLVED]
+const HITTING: WeaponId[] = ['tajo', 'arco', 'rayo', 'kunai', 'sigilo', 'antorcha', 'alabarda', 'hacha', 'calavera', 'espinas', 'camino', ...ORBITING, ...EVOLVED]
+const FIRING: WeaponId[] = ['tajo', 'arco', 'rayo', 'kunai', 'sigilo', 'antorcha', 'alabarda', 'hacha', 'calavera', 'camino', 'pentagrama', 'luna', ...ORBITING, ...EVOLVED]
 export const PASSIVE_WEAPONS: Partial<Record<PassiveId, WeaponId[]>> = {
   reloj: FIRING,
   guantelete: HITTING,
@@ -102,10 +103,11 @@ export const PASSIVE_WEAPONS: Partial<Record<PassiveId, WeaponId[]>> = {
   rabia: HITTING,
   ejecutor: HITTING,
   colmillo: HITTING,
-  mancuernas: HITTING,
+  mancuernas: HITTING.filter((id) => id !== 'camino'),
+  botas: ['camino'],
   lente: ['tajo', 'arco', 'rayo', 'kunai', 'antorcha', 'alabarda', 'hacha', 'calavera', ...ORBITING, ...EVOLVED],
   pluma: ['arco', 'kunai', 'antorcha', 'alabarda', 'hacha', 'calavera', ...ORBITING, 'compuesto', 'gemelos', 'verdugo', 'rey'],
-  biblia: ['tajo', 'rayo', 'sigilo', 'antorcha', 'alabarda', 'hacha', 'calavera', ...ORBITING, 'vampirica', 'tormenta', 'verdugo', 'rey'],
+  biblia: ['tajo', 'rayo', 'sigilo', 'antorcha', 'alabarda', 'hacha', 'calavera', 'camino', ...ORBITING, 'vampirica', 'tormenta', 'verdugo', 'rey'],
   iman: ['eclipse', 'tormenta'],
   obsidiana: ['arco', 'kunai', 'alabarda', 'hacha', 'compuesto', 'gemelos'],
 }
@@ -219,6 +221,7 @@ const INTRO: Record<WeaponId | PassiveId, string> = {
   tormenta: 'Evolución del Rayo: cada rayo atrae hacia el centro a los enemigos de donde cae y, un segundo después, vuelve a caer en el mismo lugar. El Imán aumenta la fuerza con que los atrae.',
   hacha: 'Arroja un hacha hacia arriba que cae girando y pega fuerte a cada enemigo que cruza.',
   calavera: 'Lanza una calavera en llamas que atraviesa a todos los enemigos y rebota en los bordes de la pantalla.',
+  camino: 'Dejás un camino de fuego por donde corrés, que quema a los enemigos que lo pisan. Cuanto más rápido corrés, más largo es.',
   verdugo: 'Evolución del Hacha: arroja hachas en todas las direcciones que giran en espiral, atraviesan a todos y pegan el doble.',
   rey: 'Evolución de la Alabarda: barre media vuelta, pega mucho más fuerte y empuja más lejos. Sus ondas atraviesan a todos los enemigos y rebotan en los bordes de la pantalla.',
   espinas: `Cuando un enemigo te golpea, recibe ${ESPINAS.damage} de daño y sale despedido.`,
@@ -338,6 +341,14 @@ function upgradeText(id: WeaponId | PassiveId, level: number): string {
     const parts = [`Sale un ${fasterBy(before.interval, after.interval)} % más seguido.`]
     if (after.damage > before.damage) parts.push(`Pega ${plural(after.damage - before.damage, 'punto', 'puntos')} más fuerte.`)
     if (after.count > before.count) parts.push(`Sale ${plural(after.count - before.count, 'calavera', 'calaveras')} más.`)
+    return parts.join(' ')
+  }
+  if (id === 'camino') {
+    const before = caminoStats(level - 1)
+    const after = caminoStats(level)
+    const parts = ['Las llamas duran más.']
+    if (after.burn > before.burn) parts.push(`Queman ${plural(after.burn - before.burn, 'punto', 'puntos')} más.`)
+    if (after.radius > before.radius) parts.push('El camino es más ancho.')
     return parts.join(' ')
   }
   if (id === 'pentagrama') {

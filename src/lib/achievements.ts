@@ -25,6 +25,8 @@ export interface Achievement {
   item?: string
   /** Para las cifras de cada personaje (`timeByCharacter` y las demás): de cuál */
   character?: string
+  /** Para `killsByKind`, `timeByMap` y `damageByWeapon`: de qué enemigo, mapa o arma */
+  of?: string
 }
 
 export const ACHIEVEMENT_GROUPS: { id: AchievementGroup; label: string; icon: string }[] = [
@@ -49,9 +51,15 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'sobrevivir-30', group: 'supervivencia', name: 'Señor de la oscuridad', description: 'Sobreviví 30 minutos en una partida.', metric: 'bestTime', goal: 30 * 60 },
   { id: 'sobrevivir-45', group: 'supervivencia', name: 'Inmortal', description: 'Sobreviví 45 minutos en una partida.', metric: 'bestTime', goal: 45 * 60 },
   { id: 'sobrevivir-60', group: 'supervivencia', name: 'Más allá del alba', description: 'Sobreviví 60 minutos en una partida.', metric: 'bestTime', goal: 60 * 60 },
+  { id: 'castillo-10', group: 'supervivencia', name: 'Huésped indeseado', description: 'Sobreviví 10 minutos en el Salón del Castillo de Teodelina.', metric: 'timeByMap', goal: 10 * 60, of: 'castillo' },
+  { id: 'castillo-30', group: 'supervivencia', name: 'Dueño del castillo', description: 'Sobreviví 30 minutos en el Salón del Castillo de Teodelina.', metric: 'timeByMap', goal: 30 * 60, of: 'castillo' },
   { id: 'matar-1000', group: 'matanza', name: 'Cazador', description: 'Eliminá 1.000 enemigos en total.', metric: 'killsTotal', goal: 1000 },
   { id: 'matar-10000', group: 'matanza', name: 'Verdugo', description: 'Eliminá 10.000 enemigos en total.', metric: 'killsTotal', goal: 10000 },
   { id: 'matar-100000', group: 'matanza', name: 'Azote de la noche', description: 'Eliminá 100.000 enemigos en total.', metric: 'killsTotal', goal: 100000 },
+  { id: 'sepulturero', group: 'matanza', name: 'Bajo tierra', description: 'Derrotá al Sepulturero.', metric: 'killsByKind', goal: 1, of: 'sepulturero' },
+  { id: 'sepulturero-10', group: 'matanza', name: 'Exhumador', description: 'Derrotá 10 veces al Sepulturero.', metric: 'killsByKind', goal: 10, of: 'sepulturero' },
+  { id: 'rey-esqueleto', group: 'matanza', name: 'Jaque mate', description: 'Derrotá al Rey esqueleto.', metric: 'killsByKind', goal: 1, of: 'rey' },
+  { id: 'esqueletos-5000', group: 'matanza', name: 'Rompehuesos', description: 'Eliminá 5.000 esqueletos en total.', metric: 'killsByKind', goal: 5000, of: 'esqueleto' },
   { id: 'masacre', group: 'matanza', name: 'Masacre', description: 'Eliminá 1.000 enemigos en una sola partida.', metric: 'bestKills', goal: 1000 },
   { id: 'danio-millon', group: 'matanza', name: 'Devastador', description: 'Hacé 1.000.000 de daño en una partida.', metric: 'bestDamage', goal: 1000000 },
   { id: 'nivel-25', group: 'armas', name: 'Veterano', description: 'Llegá a nivel 25 en una partida.', metric: 'bestLevel', goal: 25 },
@@ -62,6 +70,9 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'eldric-10', group: 'personajes', name: 'Aprendiz de la tormenta', description: 'Sobreviví 10 minutos con Eldric.', metric: 'timeByCharacter', goal: 10 * 60, character: 'eldric' },
   { id: 'eldric-nivel-50', group: 'personajes', name: 'Archimago', description: 'Llegá a nivel 50 con Eldric.', metric: 'levelByCharacter', goal: 50, character: 'eldric' },
   { id: 'eldric-tormenta', group: 'personajes', name: 'Señor del trueno', description: 'Conseguí la Tormenta magnética con Eldric.', metric: 'evolutionsByCharacter', goal: 1, item: 'tormenta', character: 'eldric' },
+  { id: 'lilith-10', group: 'personajes', name: 'Alma en llamas', description: 'Sobreviví 10 minutos con Lilith.', metric: 'timeByCharacter', goal: 10 * 60, character: 'lilith' },
+  { id: 'lilith-nivel-50', group: 'personajes', name: 'Reina del infierno', description: 'Llegá a nivel 50 con Lilith.', metric: 'levelByCharacter', goal: 50, character: 'lilith' },
+  { id: 'camino-danio', group: 'armas', name: 'Tierra quemada', description: 'Hacé 100.000 de daño con Camino infernal en una partida.', metric: 'damageByWeapon', goal: 100000, of: 'camino' },
   { id: 'evo-luna', group: 'evoluciones', name: 'Luna llena', description: 'Conseguí la Luna.', metric: 'evolutions', goal: 1, item: 'luna' },
   { id: 'evo-eclipse', group: 'evoluciones', name: 'Eclipse total', description: 'Conseguí el Eclipse.', metric: 'evolutions', goal: 1, item: 'eclipse' },
   { id: 'evo-compuesto', group: 'evoluciones', name: 'Ojo certero', description: 'Conseguí el Arco compuesto.', metric: 'evolutions', goal: 1, item: 'compuesto' },
@@ -102,11 +113,17 @@ export interface RunStats {
   calm: number
   coins: number
   damage: number
+  map: string
+  killsByKind: Record<string, number>
+  weaponDamage: Record<string, number>
   /** Lo que la partida suma a las tareas de los colores del personaje */
   characterRun: CharacterStats
 }
 
-export const runOf = (me: Player, time: number, group: boolean): RunStats => ({
+export const runOf = (me: Player, time: number, group: boolean, map: string): RunStats => ({
+  map,
+  killsByKind: { ...me.killsByKind, ...me.bosses },
+  weaponDamage: { ...me.weaponDamage },
   time,
   kills: me.kills,
   level: me.level,
@@ -131,6 +148,13 @@ export const runOf = (me: Player, time: number, group: boolean): RunStats => ({
     ghosts: me.killsByKind.ghost ?? 0,
   },
 })
+
+/** Junta dos listas de cifras por nombre */
+const combine = (a: Record<string, number>, b: Record<string, number>, how: (x: number, y: number) => number): Record<string, number> => {
+  const out = { ...a }
+  for (const [k, v] of Object.entries(b)) out[k] = how(out[k] ?? 0, v)
+  return out
+}
 
 /** Lo guardado más la partida en curso */
 function merge(stats: AchievementStats, run: RunStats | null): AchievementStats {
@@ -159,14 +183,17 @@ function merge(stats: AchievementStats, run: RunStats | null): AchievementStats 
     bestDamage: Math.max(stats.bestDamage, run.damage),
     timeByCharacter: { ...stats.timeByCharacter, [run.character]: Math.max(stats.timeByCharacter[run.character] ?? 0, run.time) },
     levelByCharacter: { ...stats.levelByCharacter, [run.character]: Math.max(stats.levelByCharacter[run.character] ?? 0, run.level) },
+    killsByKind: combine(stats.killsByKind, run.killsByKind, (x, y) => x + y),
+    timeByMap: combine(stats.timeByMap, { [run.map]: run.time }, Math.max),
+    damageByWeapon: combine(stats.damageByWeapon, run.weaponDamage, Math.max),
     evolutionsByCharacter: { ...stats.evolutionsByCharacter, [run.character]: [...new Set([...(stats.evolutionsByCharacter[run.character] ?? []), ...run.evolutions])] },
   }
 }
 
 /** Cifra que mira un logro (para la barra de progreso) */
-export const metricValue = (stats: AchievementStats, achievement: Pick<Achievement, 'metric' | 'item' | 'character'>): number => {
+export const metricValue = (stats: AchievementStats, achievement: Pick<Achievement, 'metric' | 'item' | 'character' | 'of'>): number => {
   const all = stats[achievement.metric]
-  const v = typeof all === 'object' && !Array.isArray(all) ? (all[achievement.character ?? ''] ?? 0) : all
+  const v = typeof all === 'object' && !Array.isArray(all) ? (all[achievement.character ?? achievement.of ?? ''] ?? 0) : all
   if (Array.isArray(v)) return achievement.item ? (v.includes(achievement.item) ? 1 : 0) : v.length
   return v
 }

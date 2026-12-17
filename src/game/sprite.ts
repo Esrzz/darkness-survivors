@@ -19,6 +19,7 @@ export const CHARACTERS = [
   { id: 'aaron', name: 'Aaron', atlas: '/game/aaron-cartoon.png', defaultColor: 'dorado', hair: 'dorado', hairLabel: 'Casco' },
   { id: 'olgrim', name: 'Olgrim', atlas: '/game/olgrim-cartoon.png', defaultColor: 'verde', hair: 'negro', hairLabel: 'Capucha' },
   { id: 'eldric', name: 'Eldric', atlas: '/game/eldric-cartoon.png', defaultColor: 'plateado', hair: 'marron', hairLabel: 'Pelo' },
+  { id: 'lilith', name: 'Lilith', atlas: '/game/lilith-cartoon.png', defaultColor: 'naranja', hair: 'marron', hairLabel: 'Pelo' },
 ] as const
 
 export type CharacterId = (typeof CHARACTERS)[number]['id']

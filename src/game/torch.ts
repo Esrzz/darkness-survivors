@@ -1,4 +1,4 @@
-import { ANTORCHA, type Fire, type Torch } from './weapons'
+import { ANTORCHA, type Fire, type Flame, type Torch } from './weapons'
 
 // Dibujo de la Antorcha: la antorcha girando en el aire y el fuego que deja en el suelo.
 // La hoja del fuego (public/game/antorcha/fuego.png) tiene 13 cuadros de 320 × 320: 0-2 la antorcha clavándose y
@@ -31,12 +31,14 @@ const cache = new Map<number, { canvas: HTMLCanvasElement; cell: number }>()
  * área cada nivel armaba una hoja nueva enorme y la memoria y los cuadros se caían. Se guardan pocos tamaños a la vez.
  */
 const MAX_CELL = 512
-const KEEP = 3
+const KEEP = 8
+/** Los tamaños se redondean a estos píxeles, así dos fuegos casi iguales comparten hoja */
+const CELL_STEP = 24
 /** Los cuadros del estallido (la antorcha clavándose) no crecen con el área: van siempre al tamaño de la antorcha */
 const STUCK_FRAMES = 3
 
 function scaledSheet(sheet: HTMLImageElement, radius: number, dpr: number) {
-  const cellWanted = Math.ceil((CELL * 2 * radius * dpr) / FIRE_WIDTH)
+  const cellWanted = Math.ceil((CELL * 2 * radius * dpr) / FIRE_WIDTH / CELL_STEP) * CELL_STEP
   const key = Math.min(MAX_CELL, cellWanted)
   let entry = cache.get(key)
   if (entry) {
@@ -108,6 +110,30 @@ export function drawFires(ctx: CanvasRenderingContext2D, sheet: HTMLImageElement
     }
     ctx.globalAlpha = 1
   }
+}
+
+const TRAIL_ALPHA = 0.5
+const TRAIL_FADE = 0.45
+/** De la posición del jugador a la base de las llamas (sus pies) */
+const TRAIL_FEET = 30
+
+/** Llamas del Camino infernal: el mismo fuego del suelo, más chico, cada una a su ritmo; se encienden y se apagan de a poco. */
+export function drawFlames(ctx: CanvasRenderingContext2D, sheet: HTMLImageElement, trail: Flame[], clock: number, dpr: number, opacity = 1): void {
+  if (!trail.length || !sheet.complete || !sheet.naturalWidth) return
+  for (const f of trail) {
+    const age = clock - f.at
+    const left = f.duration - age
+    if (age < 0 || left <= 0) continue
+    // Un poco más ancha que lo que quema, para que las vecinas se fundan en un solo camino
+    const radius = f.radius * 1.15
+    const { canvas, cell } = scaledSheet(sheet, radius, dpr)
+    const grow = Math.min(1, 0.45 + age / 0.25)
+    const scale = ((2 * radius) / FIRE_WIDTH) * grow
+    const index = left < TRAIL_FADE ? FADE_FIRST + Math.min(FADE_FRAMES - 1, Math.floor((1 - left / TRAIL_FADE) * FADE_FRAMES)) : LOOP_FIRST + (Math.floor(age * LOOP_FPS + f.at * 37) % LOOP_FRAMES)
+    ctx.globalAlpha = TRAIL_ALPHA * opacity * Math.min(1, left / TRAIL_FADE)
+    ctx.drawImage(canvas, index * (cell + GUTTER * 2) + GUTTER, 0, cell, cell, f.x - CENTER_X * scale, f.y + TRAIL_FEET - BASE_Y * scale, CELL * scale, CELL * scale)
+  }
+  ctx.globalAlpha = 1
 }
 
 /** Antorchas en el aire: hacen una parábola, giran y dejan su sombra en el suelo. */

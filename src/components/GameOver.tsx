@@ -52,7 +52,7 @@ interface Props {
   net?: { onAgain: () => void; onLobby: () => void; againProblem: string | null; closed: string | null }
 }
 
-const KINDS: Exclude<EnemyKind, 'cerco'>[] = ['cuervo', 'zombie', 'ghost', 'esqueleto', 'sepulturero']
+const KINDS: Exclude<EnemyKind, 'cerco'>[] = ['cuervo', 'zombie', 'ghost', 'esqueleto', 'sepulturero', 'rey']
 const number = (v: number) => Math.round(v).toLocaleString('es-AR')
 const swatchOf = (color: string) => COLORS.find((c) => c.id === clothOf(color))?.swatch ?? '#c9b98f'
 /** El negro no se ve sobre el fondo oscuro del gráfico */

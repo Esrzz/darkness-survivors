@@ -7,7 +7,7 @@ import { passiveBonus, withShop } from './upgrades'
 import { moveSkull, type Echo, type Kunai } from './weapons'
 import { deflateSync, inflateSync } from 'fflate'
 
-const KINDS: EnemyKind[] = ['cuervo', 'zombie', 'ghost', 'esqueleto', 'sepulturero', 'cerco']
+const KINDS: EnemyKind[] = ['cuervo', 'zombie', 'ghost', 'esqueleto', 'sepulturero', 'cerco', 'rey']
 
 /** Enemigos que se mandan: hasta tantas pantallas de distancia (alcanza para el minimapa) */
 const ENEMY_REACH = 3
@@ -55,6 +55,8 @@ export interface Snapshot {
   over: boolean
   /** Partida de prueba (menú de desarrollo): no cuenta para nadie */
   dev?: boolean
+  /** Velocidad de la partida, si no es la normal */
+  speed?: number
   seen: EnemyKind[]
   players: PlayerSnap[]
   /** De a 8: id, tipo, x, y, vida, vida máxima, fase, último golpe */
@@ -109,6 +111,7 @@ function snapPlayer(p: Player, near: (x: number, y: number) => boolean): PlayerS
     damageDone: r1(p.damageDone),
     weaponDamage: Object.fromEntries(Object.entries(p.weaponDamage).map(([k, v]) => [k, Math.round(v ?? 0)])),
     killsByKind: p.killsByKind,
+    bosses: p.bosses,
     revives: p.revives,
     healed: Math.round(p.healed),
     critDamage: Math.round(p.critDamage),
@@ -133,6 +136,7 @@ function snapPlayer(p: Player, near: (x: number, y: number) => boolean): PlayerS
     strikes: rounded(p.strikes.filter((s) => near(s.x, s.y))),
     torches: rounded(p.torches.filter((t) => near(t.toX, t.toY) || near(t.fromX, t.fromY))),
     fires: rounded(p.fires.filter((f) => near(f.x, f.y))),
+    trail: rounded(p.trail.filter((f) => near(f.x, f.y))),
     flashes: p.flashes,
   }
 }
@@ -174,6 +178,7 @@ export function makeSnapshot(game: Game, to: Player, n: number, sounds: SoundId[
     ...(waiting.length ? { waiting } : {}),
     over: game.over,
     ...(game.dev ? { dev: true } : {}),
+    ...(game.speed !== 1 ? { speed: game.speed } : {}),
     seen: [...game.seen],
     players: game.players.map((p) => snapPlayer(p, near)),
     enemies,
@@ -203,6 +208,7 @@ export function applySnapshot(game: Game, snap: Snapshot, myId: string): { x: nu
   game.worldWidth = snap.worldWidth
   game.worldHeight = snap.worldHeight
   game.over = snap.over
+  game.speed = snap.speed ?? 1
   if (snap.dev) game.dev = true
   for (const kind of snap.seen) game.seen.add(kind)
   game.players = snap.players.map((s) => {
@@ -313,6 +319,8 @@ export class Smoother {
   /** Enemigos: dónde se dibujó cada uno el cuadro anterior (para corregir de a poco al llegar cada foto) */
   private shown = new Map<number, { x: number; y: number }>()
   private lastApply = 0
+  /** Velocidad de la partida con que se midió `offset`: el reloj de la partida corre tantas veces más rápido que el real */
+  private speed = 1
 
   setRtt(seconds: number): void {
     this.rtt = Math.max(0, Math.min(1, seconds))
@@ -320,10 +328,14 @@ export class Smoother {
 
   /** Recién aplicada una foto (con `applySnapshot`); `hostMe` es dónde el anfitrión cree que está este jugador */
   onSnapshot(game: Game, now: number, hostMe: { x: number; y: number } | null): void {
-    const o = game.clock - now / 1000
-    if (this.offset === null || Math.abs(o - this.offset) > RESYNC) this.offset = o
+    if (game.speed !== this.speed) {
+      this.speed = game.speed
+      this.offset = null
+    }
+    const o = game.clock - (now / 1000) * this.speed
+    if (this.offset === null || Math.abs(o - this.offset) > RESYNC * this.speed) this.offset = o
     // Las fotos que llegan tarde no adelantan el reloj: se toma la más adelantada, con un leve retroceso
-    else this.offset = Math.max(o, this.offset - 0.002)
+    else this.offset = Math.max(o, this.offset - 0.002 * this.speed)
     const at = new Map<string, { x: number; y: number }>()
     for (const p of game.players) if (p !== game.player) at.set(`p${p.id}`, { x: p.x, y: p.y })
     for (const e of game.enemies) at.set(`e${e.id}`, { x: e.x, y: e.y })
@@ -370,7 +382,7 @@ export class Smoother {
     this.lastApply = now
 
     // Compañeros: un momento un poco anterior, interpolado entre las dos fotos que lo rodean
-    const delayed = paused ? latest.clock : Math.max(frames[0].clock, Math.min(latest.clock + MAX_EXTRAPOLATE, now / 1000 + this.offset - RENDER_DELAY))
+    const delayed = paused ? latest.clock : Math.max(frames[0].clock, Math.min(latest.clock + MAX_EXTRAPOLATE * this.speed, (now / 1000) * this.speed + this.offset - RENDER_DELAY * this.speed))
     let i = frames.length - 1
     while (i > 0 && frames[i - 1].clock > delayed) i--
     const a = frames[Math.max(0, i - 1)]
@@ -388,11 +400,11 @@ export class Smoother {
     }
 
     // El presente del anfitrión: su reloj de la última foto más lo que pasó desde entonces y la ida de la red
-    const present = paused ? latest.clock : Math.max(latest.clock, Math.min(latest.clock + MAX_AHEAD, now / 1000 + this.offset + this.rtt / 2))
+    const present = paused ? latest.clock : Math.max(latest.clock, Math.min(latest.clock + MAX_AHEAD * this.speed, (now / 1000) * this.speed + this.offset + (this.rtt / 2) * this.speed))
     const ahead = present - latest.clock
     const targets = game.players.filter((p) => !p.down)
     const walk = Object.fromEntries(KINDS.map((kind) => [kind, walkSpeedOf(kind, present)])) as Record<EnemyKind, number>
-    const ease = 1 - Math.exp(-CORRECTION * frameDt)
+    const ease = 1 - Math.exp(-CORRECTION * this.speed * frameDt)
     for (const e of game.enemies) {
       const from = latest.at.get(`e${e.id}`)
       if (!from) continue

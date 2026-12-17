@@ -1,7 +1,7 @@
 // Armas del jugador. Cada una ataca sola cuando se cumple su tiempo de recarga; para agregar otra: su id acá, sus
 // datos, su golpe en `fire` y su dibujo en render.ts.
 
-export type WeaponId = 'tajo' | 'arco' | 'rayo' | 'kunai' | 'sigilo' | 'antorcha' | 'alabarda' | 'pentagrama' | 'luna' | 'espinas' | 'sol' | 'lunar' | 'eclipse' | 'compuesto' | 'gemelos' | 'vampirica' | 'tormenta' | 'hacha' | 'verdugo' | 'rey' | 'calavera'
+export type WeaponId = 'tajo' | 'arco' | 'rayo' | 'kunai' | 'sigilo' | 'antorcha' | 'alabarda' | 'pentagrama' | 'luna' | 'espinas' | 'sol' | 'lunar' | 'eclipse' | 'compuesto' | 'gemelos' | 'vampirica' | 'tormenta' | 'hacha' | 'verdugo' | 'rey' | 'calavera' | 'camino'
 
 export interface Weapon {
   id: WeaponId
@@ -455,6 +455,42 @@ export interface Fire {
   ticks: number
 }
 
+/**
+ * Camino infernal: el jugador deja llamas por donde corre y queman a los enemigos que las pisan. Sale por distancia
+ * recorrida, no por tiempo: quieto no deja nada y, a más velocidad, más largo es el camino. La afectan el daño, la espera
+ * (quema más seguido), el área (camino más ancho) y los críticos; ni la cantidad ni la velocidad de proyectiles.
+ */
+export const CAMINO = {
+  burn: 1,
+  /** Cada cuánto se quema un mismo enemigo, pise las llamas que pise */
+  tick: 0.5,
+  check: 0.08,
+  duration: 2.5,
+  /** Medio ancho de cada llama */
+  radius: 26,
+  /** Separación entre llamas, en radios */
+  gap: 0.8,
+  /** Un salto más largo que esto no deja camino */
+  jump: 500,
+}
+
+/** Lo que mejora el Camino infernal por nivel: las llamas duran más, cada 2 niveles queman más y cada 3 el camino se ensancha. */
+export function caminoStats(level: number): { burn: number; duration: number; radius: number } {
+  const n = Math.max(0, level - 1)
+  return { burn: CAMINO.burn + Math.ceil(n / 2), duration: CAMINO.duration + 0.3 * n, radius: CAMINO.radius + 5 * Math.floor(n / 3) }
+}
+
+/** Una llama del Camino infernal */
+export interface Flame {
+  x: number
+  y: number
+  /** Reloj del juego al dejarla */
+  at: number
+  duration: number
+  radius: number
+  burn: number
+}
+
 /** ¿El fuego de radio `radius` alcanza a un enemigo de radio `r`? `dx`/`dy` se miden desde el centro del fuego. */
 export function fireHits(dx: number, dy: number, radius: number, r: number): boolean {
   return Math.hypot(dx / (radius + r), dy / (radius * ANTORCHA.squash + r)) <= 1
@@ -809,6 +845,8 @@ export const KNOCKBACK: Record<WeaponId, number> = {
   hacha: 24,
   /** Pasa por encima de todos: apenas los mueve */
   calavera: 6,
+  /** Solo quema */
+  camino: 0,
   verdugo: 30,
   /** La Alabarda del rey empuja mucho, con el barrido y con los ecos */
   rey: 70,

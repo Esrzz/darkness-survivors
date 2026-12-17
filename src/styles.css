@@ -438,6 +438,13 @@ img { -webkit-user-drag: none; }
 .game-timer.no-minimap { top: 30px; }
 .game-timer-time { display: block; }
 .game-timer-coins { display: flex; align-items: center; justify-content: center; gap: 4px; margin-top: 2px; font-size: 14px; color: #f3d98a; }
+/* Velocidad de la partida (×2 y ×3), debajo del reloj */
+.game-speed { display: flex; justify-content: center; gap: 6px; margin-top: 5px; }
+.game-speed button { min-width: 36px; padding: 2px 7px; border: 1px solid #6b5636; border-radius: 3px; background: #1c1412cc; color: #cdbf9d; font: 600 13px var(--serif); pointer-events: auto; cursor: pointer; }
+.game-speed button:hover:not(:disabled) { border-color: #e8c76a; color: #f6ead0; }
+.game-speed button.on { border-color: #f2b84b; background: #8f1d22; color: #fff2cf; }
+.game-speed button:disabled { cursor: default; }
+.game-speed button:disabled:not(.on) { opacity: 0.45; }
 .game-timer-coins img { width: 16px; height: 16px; object-fit: contain; }
 
 /* ---------- Move anything ---------- */
@@ -784,8 +791,8 @@ img { -webkit-user-drag: none; }
 .over-box h3, .over-section { font: 12px var(--serif); letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); }
 .over-section { margin: 4px 0 -4px; }
 .over-big { font: 700 34px/1.1 var(--serif); color: #f6ead0; font-variant-numeric: tabular-nums; }
-.over-kinds { list-style: none; margin: 0; padding: 0; display: flex; gap: 16px; font-size: 15px; }
-.over-kinds li { display: flex; gap: 6px; }
+.over-kinds { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; font-size: 15px; }
+.over-kinds li { display: flex; gap: 6px; white-space: nowrap; }
 .over-kinds span { color: var(--muted); }
 .over-weapons { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .over-weapons li { display: grid; grid-template-columns: 30px 190px 1fr 70px; align-items: center; gap: 10px; padding: 3px 8px; background: #0b090a; border: 1px solid var(--line-soft); }
@@ -839,7 +846,7 @@ img { -webkit-user-drag: none; }
 .over-achievements small { color: var(--muted); }
 
 /* ---------- Elegir mapa (jugando solo) ---------- */
-.map-select-modal { width: min(640px, 100%); gap: 16px; }
+.map-select-modal { width: min(860px, 100%); gap: 16px; }
 .map-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
 .map-card {
   display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; min-height: 190px; padding: 14px 16px; text-align: left; cursor: var(--cursor-click);

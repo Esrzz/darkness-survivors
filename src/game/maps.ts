@@ -28,6 +28,8 @@ export interface MapLook {
   noRepeat?: boolean
   /** La mitad de los adornos se dibuja espejada (de izquierda a derecha) */
   mirror?: boolean
+  /** Alfombras que cruzan el mapa a lo largo y a lo ancho (la hoja: tramo vertical, tramo acostado y cruce, de `side` px cada uno) */
+  carpet?: { src: string; side: number; width: number; everyX: number; everyY: number }
 }
 
 export const MAPS = {
@@ -92,6 +94,28 @@ export const MAPS = {
       { source: [1499, 193, 171, 146], weight: 2 }, // Planta seca
     ],
   },
+  castillo: {
+    color: '#24272c',
+    ground: '/game/maps/3/suelo.webp',
+    tile: 640,
+    atlas: '/game/maps/2/adornos.png',
+    scale: 0.36,
+    cell: 230,
+    density: 0.4,
+    noRepeat: true,
+    mirror: true,
+    carpet: { src: '/game/maps/3/alfombra.webp', side: 512, width: 190, everyX: 1500, everyY: 1250 },
+    decorations: [
+      { source: [319, 0, 207, 156], weight: 1 }, // Sarcófago
+      { source: [729, 0, 185, 128], weight: 2, size: 0.6 }, // Cráneo
+      { source: [916, 0, 221, 143], weight: 1.2 }, // Esqueleto
+      { source: [1139, 0, 212, 133], weight: 1.5 }, // Pila de huesos
+      { source: [0, 193, 217, 122], weight: 0.5 }, // Caballero caído
+      { source: [219, 193, 221, 99], weight: 0.6 }, // Cadáver
+      { source: [442, 193, 203, 106], weight: 1 }, // Charco de sangre
+      { source: [647, 193, 220, 113], weight: 0.8 }, // Sangre, huesos y daga
+    ],
+  },
 } satisfies Record<string, MapLook>
 
 export type MapId = keyof typeof MAPS
@@ -107,7 +131,18 @@ export const difficultyText = (map: MapId): string => {
   return `${label} · ×${factor.toLocaleString('es-AR', { minimumFractionDigits: factor % 1 ? 2 : 0 })}`
 }
 
-export const MAP_RULES: Record<MapId, { enemies: readonly ('cuervo' | 'zombie' | 'ghost' | 'esqueleto' | 'sepulturero')[]; floorWeapons: readonly ('kunai' | 'sigilo')[]; difficulty: { label: string; factor: number } }> = {
+interface MapRules {
+  enemies: readonly ('cuervo' | 'zombie' | 'ghost' | 'esqueleto' | 'sepulturero' | 'rey')[]
+  floorWeapons: readonly ('kunai' | 'sigilo')[]
+  difficulty: { label: string; factor: number }
+  /**
+   * Mapa con mayoría de esqueletos: `others`, qué parte de los enemigos no son cuervos; `share`, cuántos de esos son
+   * esqueletos (llega a eso en `ramp` segundos desde `start`). Sin esto, las reglas de siempre (ver `SKELETON`).
+   */
+  skeletons?: { others: number; share: number; start: number; ramp: number }
+}
+
+export const MAP_RULES: Record<MapId, MapRules> = {
   pradera: {
     enemies: ['cuervo', 'zombie', 'esqueleto', 'sepulturero'],
     floorWeapons: ['kunai', 'sigilo'],
@@ -117,5 +152,11 @@ export const MAP_RULES: Record<MapId, { enemies: readonly ('cuervo' | 'zombie' |
     enemies: ['cuervo', 'zombie', 'ghost', 'esqueleto', 'sepulturero'],
     floorWeapons: ['kunai', 'sigilo'],
     difficulty: { label: 'Fácil-media', factor: 1.5 },
+  },
+  castillo: {
+    enemies: ['cuervo', 'zombie', 'ghost', 'esqueleto', 'sepulturero', 'rey'],
+    floorWeapons: ['kunai', 'sigilo'],
+    difficulty: { label: 'Media', factor: 2 },
+    skeletons: { others: 0.85, share: 0.75, start: 60, ramp: 240 },
   },
 }

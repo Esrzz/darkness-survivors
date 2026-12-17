@@ -34,8 +34,9 @@ const ENEMY_ART: Record<Listed, { src: string; frameWidth: number; frameHeight: 
   ghost: { src: '/game/ghost.png', frameWidth: 132, frameHeight: 173 },
   esqueleto: { src: '/game/esqueleto.png', frameWidth: 153, frameHeight: 240, frames: 12 },
   sepulturero: { src: '/game/sepulturero.png', frameWidth: 270, frameHeight: 300, frames: 12 },
+  rey: { src: '/game/rey-esqueleto.png', frameWidth: 254, frameHeight: 300, frames: 12 },
 }
-const ORDER: Listed[] = ['cuervo', 'zombie', 'ghost', 'esqueleto', 'sepulturero']
+const ORDER: Listed[] = ['cuervo', 'zombie', 'ghost', 'esqueleto', 'sepulturero', 'rey']
 const PORTRAIT_HEIGHT = 84
 
 const number = (v: number) => v.toLocaleString('es-AR', { maximumFractionDigits: 1 })
@@ -101,7 +102,7 @@ function Achievements({ progress }: { progress: Progress }) {
             {ACHIEVEMENTS.filter((a) => a.group === group.id).map((a) => {
               const at = progress.achievements[a.id]
               const value = Math.floor(Math.min(a.goal, metricValue(progress.stats, a)))
-              const isTime = a.metric === 'bestTime' || a.metric === 'bestGroupTime' || a.metric === 'bestCalm' || a.metric === 'timeByCharacter'
+              const isTime = a.metric === 'bestTime' || a.metric === 'bestGroupTime' || a.metric === 'bestCalm' || a.metric === 'timeByCharacter' || a.metric === 'timeByMap'
               const show = (v: number) => (isTime ? formatTime(v) : number(v))
               return (
                 <li key={a.id} className={`achievement${at ? ' won' : ''}`}>

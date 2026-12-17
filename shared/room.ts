@@ -10,6 +10,7 @@ export const ROOM_CODE_LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ'
 export const ROOM_MAPS = [
   { id: 'pradera', name: 'Llanuras pampeanas' },
   { id: 'teodelina', name: 'Teodelina fúnebre' },
+  { id: 'castillo', name: 'Salón del Castillo de Teodelina' },
 ] as const
 export type RoomMapId = (typeof ROOM_MAPS)[number]['id']
 

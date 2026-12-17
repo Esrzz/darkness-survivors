@@ -16,7 +16,7 @@ export function playerStats(p: Player, players: Player[]): [string, string][] {
     ['Nivel', String(p.level)],
     ['Vida', `${Math.ceil(p.health)} / ${maxHealth(p)}`],
     ['Regeneración', `${num(bonus.regen)} por segundo`],
-    ['Velocidad', `${Math.round(PLAYER_SPEED * character.speed * bonus.speed)}`],
+    ['Velocidad', `${Math.round(PLAYER_SPEED * character.speed * bonus.speed * (1 + growth.speed))}`],
     ['Velocidad de ataque', pct((character.attackSpeed * (1 + growth.haste)) / bonus.cooldown)],
     ['Daño', pct(bonus.damage)],
     ['Crítico', `${num((growth.crit + bonus.crit) * 100)} % (×${num(CRIT_MULTIPLIER + bonus.critDamage)})`],

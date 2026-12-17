@@ -16,11 +16,14 @@ export interface Ground {
   scaledDecorations: { normal: HTMLCanvasElement; mirrored: HTMLCanvasElement | null }[] | null
   /** Con `noRepeat`: el orden mezclado de los adornos en la grilla (ver `drawGround`) */
   order: number[] | null
+  /** Alfombra del mapa (si tiene): la hoja y sus tres piezas ya escaladas (tramo vertical, acostado y cruce) */
+  carpet: HTMLImageElement | null
+  scaledCarpet: HTMLCanvasElement[] | null
 }
 
 export function createGround(look: MapLook, dpr: number): Ground {
   const image = (src: string) => Object.assign(new Image(), { src })
-  return { look, tile: image(look.ground), atlas: image(look.atlas), dpr, scaledTile: null, scaledDecorations: null, order: null }
+  return { look, tile: image(look.ground), atlas: image(look.atlas), dpr, scaledTile: null, scaledDecorations: null, order: null, carpet: look.carpet ? image(look.carpet.src) : null, scaledCarpet: null }
 }
 
 function scaled(source: CanvasImageSource, sx: number, sy: number, sw: number, sh: number, width: number, height: number): HTMLCanvasElement {
@@ -57,6 +60,41 @@ function hash(x: number, y: number, salt: number): number {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296
 }
 
+/** Alfombras: caminos rectos que cruzan todo el mapa, uno cada `everyX` (verticales) y cada `everyY` (acostados), con un medallón donde se cruzan */
+function drawCarpet(ctx: CanvasRenderingContext2D, ground: Ground, x: number, y: number, width: number, height: number): void {
+  const { look, carpet, dpr } = ground
+  const c = look.carpet
+  if (!c || !carpet) return
+  if (!ground.scaledCarpet && carpet.complete && carpet.naturalWidth) {
+    ground.scaledCarpet = [0, 1, 2].map((i) => scaled(carpet, i * c.side, 0, c.side, c.side, c.width * dpr, c.width * dpr))
+  }
+  if (!ground.scaledCarpet) return
+  const [vertical, flat, cross] = ground.scaledCarpet
+  const size = vertical.width / dpr
+  // En píxeles de pantalla enteros, como el resto del suelo
+  const snap = (v: number) => Math.round(v * dpr) / dpr
+  const firstX = Math.floor((x - size) / c.everyX)
+  const firstY = Math.floor((y - size) / c.everyY)
+  const columns: number[] = []
+  const rows: number[] = []
+  for (let i = firstX; i * c.everyX + c.everyX / 2 < x + width; i++) columns.push(snap(i * c.everyX + c.everyX / 2))
+  for (let j = firstY; j * c.everyY + c.everyY / 2 < y + height; j++) rows.push(snap(j * c.everyY + c.everyY / 2))
+  for (const top of rows) for (let k = Math.floor(x / size); k * size < x + width; k++) ctx.drawImage(flat, k * size, top, size, size)
+  for (const left of columns) for (let k = Math.floor(y / size); k * size < y + height; k++) ctx.drawImage(vertical, left, k * size, size, size)
+  for (const left of columns) for (const top of rows) ctx.drawImage(cross, left, top, size, size)
+}
+
+/** ¿El adorno pisaría una alfombra? (ahí no se ponen) */
+function onCarpet(look: MapLook, left: number, top: number, w: number, h: number): boolean {
+  const c = look.carpet
+  if (!c) return false
+  const hits = (from: number, length: number, every: number) => {
+    const at = Math.round((from + length / 2 - (every + c.width) / 2) / every) * every + every / 2
+    return from + length > at && from < at + c.width
+  }
+  return hits(left, w, c.everyX) || hits(top, h, c.everyY)
+}
+
 /** `x`, `y` son la esquina de la cámara; el contexto ya está en coordenadas del mapa. */
 export function drawGround(ctx: CanvasRenderingContext2D, ground: Ground, x: number, y: number, width: number, height: number): void {
   const { look, tile, atlas, dpr } = ground
@@ -75,6 +113,7 @@ export function drawGround(ctx: CanvasRenderingContext2D, ground: Ground, x: num
     ctx.fillStyle = look.color
     ctx.fillRect(x, y, width, height)
   }
+  drawCarpet(ctx, ground, x, y, width, height)
   if (!ground.scaledDecorations && atlas.complete && atlas.naturalWidth) {
     ground.scaledDecorations = look.decorations.map(({ source: [sx, sy, sw, sh], size = 1 }) => {
       const normal = scaled(atlas, sx, sy, sw, sh, sw * look.scale * size * dpr, sh * look.scale * size * dpr)
@@ -119,6 +158,7 @@ export function drawGround(ctx: CanvasRenderingContext2D, ground: Ground, x: num
       // En píxeles de pantalla enteros, para que se copie sin suavizado
       const left = Math.round((i * cell + hash(i, j, 3) * (cell - w)) * dpr) / dpr
       const top = Math.round((j * cell + hash(i, j, 4) * (cell - h)) * dpr) / dpr
+      if (onCarpet(look, left, top, w, h)) continue
       ctx.drawImage(sprite, left, top, w, h)
     }
   }

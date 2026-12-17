@@ -3,8 +3,8 @@ import { MAPS, type MapId } from './maps'
 import { growthAt } from './characters'
 import { passiveBonus, withShop } from './upgrades'
 import { drawSigil } from './sigil'
-import { drawFires, drawTorches } from './torch'
-import { BURST_TIME, DEATH_TIME, HIT_TIME, MARK_TIME, ENEMY_HURT_TIME, maxHealth, PLAYER_HURT_TIME, type EnemyKind, type Game, type Player, ENEMY_SPEED, ENEMY_SPEED_PER_MINUTE } from './engine'
+import { drawFires, drawTorches, drawFlames } from './torch'
+import { isBoss, BURST_TIME, DEATH_TIME, HIT_TIME, MARK_TIME, ENEMY_HURT_TIME, maxHealth, PLAYER_HURT_TIME, type EnemyKind, type Game, type Player, ENEMY_SPEED, ENEMY_SPEED_PER_MINUTE } from './engine'
 import { FRAME_HEIGHT, FRAME_WIDTH, WALK_FRAMES } from './sprite'
 import { ENEMY_HEAD, ALABARDA, HACHA, VERDUGO, reyEchoPoints, type Axe, CALAVERA, type Skull, isOrbital, LEVEL_FLASH_TIME, LUNA, ORBIT_OFFSET_Y, ORBITALS, orbPosition, orbScale, PENTAGRAMA, RAYO, SLASH, GEMELOS, stormFrame, type Echo, type OrbitalId, type Strike, type Swing, type WeaponId } from './weapons'
 
@@ -37,17 +37,20 @@ const ENEMY_LOOKS: Record<EnemyKind, { frameWidth: number; frameHeight: number; 
   esqueleto: { frameWidth: 153, frameHeight: 240, width: 51, height: 80, feet: 30, frames: 12 },
   cerco: { frameWidth: 153, frameHeight: 240, width: 51, height: 80, feet: 30, frames: 12 },
   sepulturero: { frameWidth: 270, frameHeight: 300, width: 200, height: 222, feet: 55, frames: 12 },
+  rey: { frameWidth: 254, frameHeight: 300, width: 212, height: 250, feet: 60, frames: 12 },
 }
 const framesOf = (kind: EnemyKind): number => ENEMY_LOOKS[kind].frames ?? ENEMY_FRAMES
 /** Corrimiento del cuerpo del zombi en cada cuadro de su hoja (px de la hoja): se descuenta para que no tiemble */
 const ZOMBIE_SHIFT = [0, 0, 0, 2.3, 0.9, 1.7, 2.2, 2.9, 4.4, 2.6, 0]
 
 /** Cuadros por segundo de cada enemigo: el cuervo aletea rápido; el zombi arrastra los pies */
-const ENEMY_FPS: Record<EnemyKind, number> = { zombie: 9, ghost: 9, cuervo: 17, esqueleto: 8, sepulturero: 5, cerco: 0 }
+const ENEMY_FPS: Record<EnemyKind, number> = { zombie: 9, ghost: 9, cuervo: 17, esqueleto: 8, sepulturero: 5, cerco: 0, rey: 6 }
 /** Altura de la barra de vida de un enemigo, arriba de su cabeza (que queda a unos 44 px sobre el centro de colisión) */
 const ENEMY_BAR_Y = -49
 /** La del jefe: más grande, arriba de la lápida */
 const BOSS_BAR = { y: -186, width: 150, height: 10 }
+/** La del Rey esqueleto, arriba de la corona */
+const KING_BAR = { y: -208, width: 190, height: 12 }
 
 export interface Sprites {
   dpr: number
@@ -57,6 +60,9 @@ export interface Sprites {
   raven: HTMLImageElement
   skeleton: HTMLImageElement
   boss: HTMLImageElement
+  king: HTMLImageElement
+  /** Ícono del Camino infernal, para el destello al mejorarlo */
+  trailIcon: HTMLImageElement
   gem: HTMLCanvasElement
   redGem: HTMLCanvasElement
   /** La flecha del arco, horizontal y con la punta a la derecha */
@@ -264,6 +270,8 @@ export function createSprites(dpr: number, map: MapId = 'pradera'): Sprites {
     axeVerdugo: image('/game/verdugo.png'),
     skull: image('/game/calavera.png'),
     skullIcon: image('/game/icons/calavera.png'),
+    king: image('/game/rey-esqueleto.png'),
+    trailIcon: image('/game/icons/camino.png'),
   }
   return { ...evolved, dpr, zombie, ghost, raven, skeleton, boss, gem, redGem, arrow, kunai, rayo, rayoIcon, sigil, sigilIcon, thornsIcon, orbs, apple, magnet, coin, torch, fire, torchIcon, player: null, others: {}, sword, halberd, pentagram, moon, pentagramIcon, moonIcon, ground: createGround(MAPS[map], dpr), enemySheets: {}, playerHurt: new Map(), chest: makeChest(dpr) }
 }
@@ -736,7 +744,7 @@ function drawLevelFlash(ctx: CanvasRenderingContext2D, x: number, y: number, wea
 
   // Arma que sube: aparece rápido, se queda y se apaga al final
   // El rayo y el sigilo no tienen un arma que dibujar: sube su ícono
-  const icon = weapon === 'calavera' ? sprites.skullIcon : weapon === 'hacha' ? sprites.axe : weapon === 'verdugo' ? sprites.axeVerdugo : weapon === 'rayo' ? sprites.rayoIcon : weapon === 'sigilo' ? sprites.sigilIcon : weapon === 'antorcha' ? sprites.torchIcon : weapon === 'pentagrama' ? sprites.pentagramIcon : weapon === 'luna' ? sprites.moonIcon : weapon === 'espinas' ? sprites.thornsIcon : isOrbital(weapon) ? sprites.orbs[weapon] : null
+  const icon = weapon === 'camino' ? sprites.trailIcon : weapon === 'calavera' ? sprites.skullIcon : weapon === 'hacha' ? sprites.axe : weapon === 'verdugo' ? sprites.axeVerdugo : weapon === 'rayo' ? sprites.rayoIcon : weapon === 'sigilo' ? sprites.sigilIcon : weapon === 'antorcha' ? sprites.torchIcon : weapon === 'pentagrama' ? sprites.pentagramIcon : weapon === 'luna' ? sprites.moonIcon : weapon === 'espinas' ? sprites.thornsIcon : isOrbital(weapon) ? sprites.orbs[weapon] : null
   const drawn: Partial<Record<WeaponId, HTMLImageElement>> = { arco: sprites.arrow, kunai: sprites.kunai, alabarda: sprites.halberd, rey: sprites.halberdRey, compuesto: sprites.arrowCompuesto, gemelos: sprites.kunaiGemelos, vampirica: sprites.swordVampirica, tormenta: sprites.tormentaIcon }
   const image = icon ?? drawn[weapon] ?? sprites.sword
   if (image.complete && image.naturalWidth) {
@@ -783,7 +791,7 @@ function drawShadow(ctx: CanvasRenderingContext2D, x: number, y: number) {
 function enemySheet(sprites: Sprites, kind: EnemyKind): EnemySheet | null {
   const cached = sprites.enemySheets[kind]
   if (cached) return cached
-  const image = { ghost: sprites.ghost, cuervo: sprites.raven, zombie: sprites.zombie, esqueleto: sprites.skeleton, cerco: sprites.skeleton, sepulturero: sprites.boss }[kind]
+  const image = { ghost: sprites.ghost, cuervo: sprites.raven, zombie: sprites.zombie, esqueleto: sprites.skeleton, cerco: sprites.skeleton, sepulturero: sprites.boss, rey: sprites.king }[kind]
   if (!image.complete || !image.naturalWidth) return null
   return (sprites.enemySheets[kind] = buildEnemySheet(image, kind, sprites.dpr))
 }
@@ -814,7 +822,8 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   drawGround(ctx, sprites.ground, camX, camY, view.width, view.height)
   const players = game.players
 
-  // Fuego de las antorchas, en el suelo
+  // Camino infernal y fuego de las antorchas, en el suelo
+  for (const q of players) drawFlames(ctx, sprites.fire, q.trail, game.clock, dpr, effectAlpha(q, q !== game.player))
   for (const q of players) drawFires(ctx, sprites.fire, q.fires, game.clock, dpr, low, effectAlpha(q, q !== game.player))
 
   // Suelo santificado, debajo de todo lo que camina
@@ -907,7 +916,7 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
     // El cerco está parado: siempre el primer cuadro
     const frame = e.kind === 'cerco' ? 0 : Math.floor(game.clock * ENEMY_FPS[e.kind] + e.phase * framesOf(e.kind)) % framesOf(e.kind)
     ctx.setTransform(mirror * dpr, 0, 0, dpr, (e.x - camX) * dpr, (e.y + look.feet - camY) * dpr)
-    if (e.kind === 'sepulturero') {
+    if (isBoss(e.kind)) {
       // Al jefe le pegan sin parar: el rojo va suave, si no quedaría todo el tiempo teñido
       ctx.drawImage(sheet.normal, frame * sheet.cellWidth, 0, sheet.cellWidth, sheet.cellHeight, -look.width / 2 - g, -look.height - g, cw, ch)
       if (source === sheet.normal) continue
@@ -938,7 +947,7 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   for (let i = 0; i < enemies.length; i++) {
     const e = enemies[i]
     // (el cerco, solo si ya le pegaron)
-    if (e.kind !== 'sepulturero' && (e.kind !== 'cerco' || e.hp < e.maxHp) && e.maxHp > 1 && e.x > left && e.x < right && e.y > top && e.y < bottom) bars.push(e)
+    if (!isBoss(e.kind) && (e.kind !== 'cerco' || e.hp < e.maxHp) && e.maxHp > 1 && e.x > left && e.x < right && e.y > top && e.y < bottom) bars.push(e)
   }
   ctx.fillStyle = '#1c1412'
   for (let i = 0; i < bars.length; i++) ctx.fillRect(bars[i].x - 18, bars[i].y + ENEMY_BAR_Y, 36, 6)
@@ -947,8 +956,8 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   ctx.fillStyle = '#d8323a'
   for (let i = 0; i < bars.length; i++) ctx.fillRect(bars[i].x - 17, bars[i].y + ENEMY_BAR_Y + 1, (34 * Math.max(0, bars[i].hp)) / bars[i].maxHp, 4)
   for (const e of enemies) {
-    if (e.kind !== 'sepulturero') continue
-    const { y, width, height } = BOSS_BAR
+    if (!isBoss(e.kind)) continue
+    const { y, width, height } = e.kind === 'rey' ? KING_BAR : BOSS_BAR
     ctx.fillStyle = '#1c1412'
     ctx.fillRect(e.x - width / 2 - 2, e.y + y - 2, width + 4, height + 4)
     ctx.fillStyle = '#4a3d38'
@@ -1041,6 +1050,7 @@ const BURST_COLORS: Record<EnemyKind, string[]> = {
   esqueleto: ['226, 214, 184', '168, 152, 120', '96, 70, 46'],
   cerco: ['226, 214, 184', '168, 152, 120', '96, 70, 46'],
   sepulturero: ['150, 24, 24', '96, 14, 14', '120, 140, 70'],
+  rey: ['226, 214, 184', '201, 156, 62', '120, 18, 28'],
 }
 
 /**
@@ -1375,7 +1385,7 @@ export function drawMinimap(ctx: CanvasRenderingContext2D, game: Game, size: num
   for (let i = 0; i < enemies.length; i++) ctx.fillRect(r + (enemies[i].x - p.x) * scale - 1, r + (enemies[i].y - p.y) * scale - 1, 2, 2)
   // El jefe, más grande y dorado
   ctx.fillStyle = '#f2b84b'
-  for (const e of enemies) if (e.kind === 'sepulturero') ctx.fillRect(r + (e.x - p.x) * scale - 3, r + (e.y - p.y) * scale - 3, 6, 6)
+  for (const e of enemies) if (isBoss(e.kind)) ctx.fillRect(r + (e.x - p.x) * scale - 3, r + (e.y - p.y) * scale - 3, 6, 6)
   ctx.restore()
   // Manzanas e imanes: su dibujo chiquito, en su lugar (afuera, pegados al borde y más tenues)
   for (const [image, list] of [[MINI_APPLE, game.apples], [MINI_MAGNET, game.magnets]] as const) {

@@ -194,6 +194,9 @@ export default function GameScreen({ accountId, character, color, name, net, sol
   const settings = useSettings()
   const { showFps } = settings.video
   const [minimap, setMinimap] = useState(readMinimap)
+  /** Velocidad de la partida (x1, x2 o x3); en red la maneja el anfitrión y los demás la ven */
+  const [speed, setSpeed] = useState(1)
+  const speedRef = useRef<(next: number) => void>(() => undefined)
   const minimapOnRef = useRef(minimap)
   // Números de daño y aviso de poca vida (Configuración → Otros): el bucle los lee en cada cuadro
   const otherRef = useRef(settings.other)
@@ -859,6 +862,8 @@ export default function GameScreen({ accountId, character, color, name, net, sol
       }
     }
     let dpsSecond = -1
+    let shownSpeed = 1
+    setSpeed(1)
     /** Daño hecho por cada jugador al empezar cada uno de los últimos segundos (para el DPS) */
     const dpsSamples = new Map<string, number[]>()
     /** `background`: lo llama el reloj aparte con la pestaña oculta (se simula y se manda, pero no se dibuja) */
@@ -904,7 +909,8 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         if (sharedPause) pausedBy = game.players.filter((p) => menus.has(p.id)).map((p) => p.name)
         const stopped = net ? pausedBy.length > 0 || waitingFor.size > 0 : localMenu
         if (!stopped && !game.over) {
-          step(game, dt)
+          // Velocidad x2 o x3: más pasos por cuadro, cada uno igual de largo (si alguien tiene que elegir mejora, `step` no avanza)
+          for (let i = 0; i < game.speed && !game.over; i++) step(game, dt)
           dirty = true
           if (game.over) keys.clear()
         }
@@ -912,7 +918,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         // Invitado: se mueve acá mismo (sin esperar al anfitrión) y le avisa dónde está en cada cuadro; lo demás se
         // suaviza entre las fotos que llegan
         const running = !netPaused && !game.over && !hostLost
-        if (running && !me.down && !me.choices && lastSnap >= 0) walk(game, me, dt)
+        if (running && !me.down && !me.choices && lastSnap >= 0) for (let i = 0; i < game.speed; i++) walk(game, me, dt)
         else me.moving = false
         // Gemas: se juntan en el acto en esta pantalla (la experiencia la suma el anfitrión al enterarse)
         if (running && !me.down) {
@@ -1004,7 +1010,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         const players = game.players.map(summaryOf)
         // La partida se suma a las cifras de los logros (y se revisan por última vez)
         if (!game.dev) {
-          const gained = checkAchievements(accountId, runOf(me, game.clock, !!net), true)
+          const gained = checkAchievements(accountId, runOf(me, game.clock, !!net, mapId), true)
           runAchievements.push(...gained.achievements)
           announceColors(gained.colors)
         }
@@ -1075,7 +1081,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         dpsSecond = second
         // Logros: una revisión por segundo de partida (las de prueba no ganan logros)
         if (!game.dev && !game.over) {
-          const gained = checkAchievements(accountId, runOf(me, game.clock, !!net), false)
+          const gained = checkAchievements(accountId, runOf(me, game.clock, !!net, mapId), false)
           if (gained.achievements.length) {
             runAchievements.push(...gained.achievements)
             setNotice(`Logro: ${gained.achievements.map((a) => a.name).join(', ')}`)
@@ -1120,6 +1126,10 @@ export default function GameScreen({ accountId, character, color, name, net, sol
           shownX = screenX
           shownY = screenY
           identity.style.transform = `translate3d(${screenX}px, ${screenY}px, 0)`
+        }
+        if (game.speed !== shownSpeed) {
+          shownSpeed = game.speed
+          setSpeed(game.speed)
         }
         const seconds = Math.floor(game.clock)
         if (seconds !== shownSeconds) {
@@ -1180,6 +1190,11 @@ export default function GameScreen({ accountId, character, color, name, net, sol
       frame = requestAnimationFrame((t) => tick(t))
     }
     let shownOver = false
+    speedRef.current = (next) => {
+      if (isGuest || game.over) return
+      game.speed = game.speed === next ? 1 : next
+      dirty = true
+    }
     frame = requestAnimationFrame((now) => tick(now))
     // En red, con la pestaña oculta el navegador deja de llamar a requestAnimationFrame y frena los relojes comunes; un
     // Worker (cuyo reloj no se frena) avisa a ritmo parejo y la partida sigue: el anfitrión simula y manda fotos, el
@@ -1199,9 +1214,10 @@ export default function GameScreen({ accountId, character, color, name, net, sol
     return () => {
       disposed = true
       // Salir a mitad de partida: lo jugado igual suma a las cifras de los logros
-      if (!game.over && !game.dev && game.clock > 0) checkAchievements(accountId, runOf(game.player, game.clock, !!net), true)
+      if (!game.over && !game.dev && game.clock > 0) checkAchievements(accountId, runOf(game.player, game.clock, !!net, mapId), true)
       saveCoins()
       shopTimers.forEach((t) => window.clearTimeout(t))
+      speedRef.current = () => undefined
       rerollRef.current = () => undefined
       devRef.current = () => undefined
       cancelAnimationFrame(frame)
@@ -1353,6 +1369,23 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         <span className="game-timer-coins" aria-label="Monedas de la partida">
           <img src="/game/icons/moneda.png" alt="" draggable={false} />
           <b>0</b>
+        </span>
+        <span className="game-speed" role="group" aria-label="Velocidad de la partida">
+          {[2, 3].map((n) => (
+            <button
+              key={n}
+              type="button"
+              tabIndex={-1}
+              className={speed === n ? 'on' : ''}
+              aria-pressed={speed === n}
+              disabled={!!net && !net.mesh.isHost}
+              title={net && !net.mesh.isHost ? 'La velocidad la cambia el anfitrión' : `Velocidad ×${n}`}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => speedRef.current(n)}
+            >
+              ×{n}
+            </button>
+          ))}
         </span>
       </div>
       {notice && <div className="game-notice" role="status">{notice}</div>}
