@@ -502,7 +502,7 @@ export type HostMessage = { t: 'pong'; c: number } | { t: 'ping'; c: number }
 // falta para dibujarlo: su id (los 16 bits de abajo alcanzan para distinguir a los vivos), tipo y fase de animación en
 // un byte, la vida como fracción (para la barra) y la vida máxima (hasta 255).
 
-const VERSION = 5
+const VERSION = 6
 /** Golpes por foto como mucho, y de hace cuánto (s): con unas 45 fotos por segundo, cada golpe viaja en varias */
 const HITS_PER_SNAP = 60
 const HIT_WINDOW = 0.12
@@ -534,8 +534,8 @@ export function encodeRaw(snap: Snapshot): ArrayBuffer {
   for (let i = 0; i < enemies.length; i += 8) {
     const maxHp = Math.max(1, enemies[i + 5])
     view.setUint16(o, enemies[i] & 0xffff)
-    // Tipo en los 2 bits de arriba, fase de animación (0-1) en los 6 de abajo
-    view.setUint8(o + 2, (enemies[i + 1] << 6) | Math.round(Math.min(1, Math.max(0, enemies[i + 6])) * 63))
+    // Tipo en los 4 bits de arriba (hasta 16 tipos), fase de animación (0-1) en los 4 de abajo
+    view.setUint8(o + 2, (enemies[i + 1] << 4) | Math.round(Math.min(1, Math.max(0, enemies[i + 6])) * 15))
     view.setUint16(o + 3, u16(enemies[i + 2]))
     view.setUint16(o + 5, u16(enemies[i + 3]))
     view.setUint8(o + 7, Math.round(Math.min(1, Math.max(0, enemies[i + 4] / maxHp)) * 255))
@@ -590,7 +590,7 @@ function decodeRaw(buffer: ArrayBuffer): Snapshot | null {
     for (let i = 0; i < ne; i++, o += 10) {
       const kindPhase = view.getUint8(o + 2)
       const maxHp = view.getUint8(o + 8)
-      enemies.push(view.getUint16(o), kindPhase >> 6, view.getUint16(o + 3), view.getUint16(o + 5), (view.getUint8(o + 7) / 255) * maxHp, maxHp, (kindPhase & 63) / 63, time(view.getUint8(o + 9)))
+      enemies.push(view.getUint16(o), kindPhase >> 4, view.getUint16(o + 3), view.getUint16(o + 5), (view.getUint8(o + 7) / 255) * maxHp, maxHp, (kindPhase & 15) / 15, time(view.getUint8(o + 9)))
     }
     const gems: number[] = []
     const ng = view.getUint16(o)
