@@ -364,6 +364,17 @@ export function buyCharacter(accountId: string, id: string): boolean {
   return true
 }
 
+/** Devuelve el último nivel comprado de la pasiva y recupera todo lo que costó; false si no tiene ninguno */
+export function refundPassive(accountId: string, id: PassiveId): boolean {
+  const progress = readProgress(accountId)
+  const level = progress.shop[id] ?? 0
+  if (level <= 0) return false
+  progress.coins += shopPrice(level)
+  progress.shop[id] = level - 1
+  saveProgress(accountId, progress)
+  return true
+}
+
 /** Compra el próximo nivel de la pasiva; false si no alcanzan las monedas o ya está al tope */
 export function buyPassive(accountId: string, id: PassiveId): boolean {
   const progress = readProgress(accountId)

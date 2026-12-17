@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { introOf, PASSIVES, type PassiveId } from '../game/upgrades'
 import { playSound } from '../lib/audio'
-import { buyPassive, buyReroll, onProgress, readProgress, REROLL_PRICE, shopMax, shopPrice } from '../lib/progress'
+import { buyPassive, buyReroll, onProgress, readProgress, refundPassive, REROLL_PRICE, shopMax, shopPrice } from '../lib/progress'
 
 interface Props {
   accountId: string
@@ -20,7 +20,7 @@ const Price = ({ amount }: { amount: number }) => (
 
 /**
  * Tienda: rerolls (se gastan al usarlos, en cualquier partida) y niveles de pasivas que tienen todos los personajes desde
- * el principio de cada partida, sin ocupar casillero.
+ * el principio de cada partida, sin ocupar casillero. Cada nivel se puede devolver por lo que costó.
  */
 export default function ShopModal({ accountId, onClose }: Props) {
   const [progress, setProgress] = useState(() => readProgress(accountId))
@@ -81,9 +81,16 @@ export default function ShopModal({ accountId, onClose }: Props) {
                     Nivel {level}/{max}
                   </span>
                 </div>
-                <button type="button" className="btn shop-buy" disabled={full || progress.coins < price} onClick={() => buy(buyPassive(accountId, id))}>
-                  {full ? 'Máximo' : <Price amount={price} />}
-                </button>
+                <div className="shop-actions">
+                  <button type="button" className="btn shop-buy" disabled={full || progress.coins < price} onClick={() => buy(buyPassive(accountId, id))}>
+                    {full ? 'Máximo' : <Price amount={price} />}
+                  </button>
+                  {level > 0 && (
+                    <button type="button" className="link shop-refund" aria-label={`Devolver un nivel de ${PASSIVES[id].name}: +${number(shopPrice(level))}`} onClick={() => refundPassive(accountId, id)}>
+                      Devolver +{number(shopPrice(level))}
+                    </button>
+                  )}
+                </div>
               </div>
             )
           })}
