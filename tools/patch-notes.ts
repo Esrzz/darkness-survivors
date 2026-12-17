@@ -30,7 +30,8 @@ function readNotes(): PatchNote[] {
       const paragraphs = body.trim().split(/\n\s*\n/)
       const title = paragraphs[0].replace(/\s*\n\s*/g, ' ').trim()
       const last = paragraphs.length > 1 ? paragraphs[paragraphs.length - 1].trim() : ''
-      const signed = last && !last.includes('\n') && last.length <= 40
+      // Una firma larga vale si nombra a las IA («Misunder, Claude Opus 5.5, Gemini…»); si no, es parte del mensaje
+      const signed = last && !last.includes('\n') && (last.length <= 40 || (last.length <= 120 && /claude|gemini|gpt|codex/i.test(last)))
       return { hash, date, title, author: signed ? last.replace(/^[—–-]\s*/, '') : gitAuthor }
     })
 }
