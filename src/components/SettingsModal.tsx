@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react'
 import { SONG_IDS, SONGS } from '../lib/songs'
+import type { StoredAccount } from '../lib/account'
+import EmailPanel from './EmailPanel'
+import RegisterForm from './RegisterForm'
 import { ACTIONS, bindKey, CURSORS, DEFAULT_KEYS, DEFAULT_SETTINGS, VOLUME_STEP, FPS_CAPS, keyLabel, MOUSE_BUTTONS, mouseCode, RESERVED_KEYS } from '../lib/settings'
 import type { ActionId, ActionInfo } from '../lib/settings'
 import { resetSettings, updateSettings, useSettings } from '../lib/settingsStore'
@@ -21,6 +24,10 @@ interface Props {
   onPassword?: () => void
   /** Move anything: cierra Configuración y deja mover y agrandar el HUD. Solo durante la partida (si no, no se pasa). */
   onMoveAnything?: () => void
+  /** Sesión de una cuenta (no invitado): la pestaña Cuenta deja cargar el correo */
+  authToken?: string
+  /** Invitado: la pestaña Cuenta deja crear la cuenta sin perder lo jugado */
+  onRegister?: (account: StoredAccount) => void
 }
 
 function Toggle({ on, label, disabled, onChange }: { on: boolean; label: string; disabled?: boolean; onChange: () => void }) {
@@ -30,7 +37,7 @@ function Toggle({ on, label, disabled, onChange }: { on: boolean; label: string;
 }
 
 /** Configuraciones: video, jugabilidad, atajos de teclado y cuenta. Todo se guarda solo al cambiarlo; por ahora no se aplica a nada. */
-export default function SettingsModal({ onClose, onPassword, onMoveAnything }: Props) {
+export default function SettingsModal({ onClose, onPassword, onMoveAnything, authToken, onRegister }: Props) {
   const [tab, setTab] = useState<Tab>('video')
   const settings = useSettings()
   const fs = useFullscreen()
@@ -348,6 +355,16 @@ export default function SettingsModal({ onClose, onPassword, onMoveAnything }: P
 
           {tab === 'cuenta' && (
             <>
+              {onRegister && (
+                <div className="st-row">
+                  <div className="st-label">
+                    <span>Crear cuenta</span>
+                  </div>
+                  <p className="st-hint">Estás como invitado: si cerrás sesión, se pierde lo que jugaste. Con una cuenta queda guardado y seguís desde cualquier computadora.</p>
+                  <RegisterForm onDone={onRegister} />
+                </div>
+              )}
+              {authToken && <EmailPanel token={authToken} />}
               {onPassword && (
                 <div className="st-row">
                   <div className="st-label">
@@ -359,7 +376,7 @@ export default function SettingsModal({ onClose, onPassword, onMoveAnything }: P
                   </div>
                 </div>
               )}
-              <p className="st-hint">Tu configuración se guarda en este navegador.</p>
+              <p className="st-hint">{authToken ? 'Tu progreso y tu configuración se guardan en tu cuenta.' : 'Tu configuración se guarda en este navegador.'}</p>
             </>
           )}
         </div>

@@ -1,0 +1,81 @@
+/**
+ * Cuentas propias del juego (nombre y contraseña, sin Discord): las guarda el Worker de este juego (ver worker/accounts.ts).
+ * La sesión queda en este navegador. El correo es opcional y se puede cargar después, desde Configuración → Cuenta.
+ */
+import type { AccountError, AccountInfo } from '../../shared/account'
+import type { Session } from './auth'
+
+const KEY = 'ds-account'
+
+export interface StoredAccount extends Session {
+  token: string
+}
+
+export function readAccount(): StoredAccount | null {
+  try {
+    const a = JSON.parse(localStorage.getItem(KEY) ?? 'null') as StoredAccount | null
+    return a && typeof a.id === 'string' && typeof a.name === 'string' && typeof a.token === 'string' ? a : null
+  } catch {
+    return null
+  }
+}
+
+export function storeAccount(account: StoredAccount | null): void {
+  try {
+    if (account) localStorage.setItem(KEY, JSON.stringify(account))
+    else localStorage.removeItem(KEY)
+  } catch {
+    /* sin almacenamiento: dura hasta cerrar la pestaña */
+  }
+}
+
+export type AccountResult<T> = { ok: true; value: T } | { ok: false; error: AccountError }
+
+async function call<T>(method: string, path: string, body?: unknown, token?: string): Promise<AccountResult<T>> {
+  try {
+    const res = await fetch(path, {
+      method,
+      headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    })
+    if (res.ok) return { ok: true, value: (res.status === 204 ? null : await res.json()) as T }
+    const error = ((await res.json().catch(() => ({}))) as { error?: AccountError }).error
+    return { ok: false, error: error ?? 'down' }
+  } catch {
+    return { ok: false, error: 'down' }
+  }
+}
+
+export const registerAccount = (name: string, password: string, email: string) =>
+  call<{ token: string; account: AccountInfo }>('POST', '/api/account/register', { name, password, email })
+export const loginAccount = (name: string, password: string) => call<{ token: string; account: AccountInfo }>('POST', '/api/account/login', { name, password })
+export const logoutAccount = (token: string) => call<null>('POST', '/api/account/logout', {}, token)
+export const accountMe = (token: string) => call<AccountInfo>('GET', '/api/account/me', undefined, token)
+export const setAccountEmail = (token: string, email: string) => call<AccountInfo>('POST', '/api/account/email', { email }, token)
+
+export const ACCOUNT_ERRORS: Record<AccountError, string> = {
+  'name-taken': 'Ese nombre ya está en uso. Probá con otro.',
+  'name-member': 'Ese nombre es de un perfil de Gaming Zone: entrá con Discord o con la contraseña de ese perfil.',
+  invalid: 'Revisá los datos: el nombre va de 2 a 20 caracteres y la contraseña de 6 a 72.',
+  wrong: 'Nombre o contraseña incorrectos.',
+  locked: 'Demasiados intentos. Probá de nuevo en 15 minutos.',
+  'no-account': 'No hay ninguna cuenta con ese nombre.',
+  session: 'Tu sesión venció. Iniciá sesión de nuevo.',
+  down: 'No se pudo conectar. Probá de nuevo en un rato.',
+}
+
+/**
+ * Pasa lo guardado en este navegador de una cuenta a otra (el invitado que crea su cuenta no pierde lo que juntó).
+ * Mueve todas las claves con el id viejo.
+ */
+export function moveLocalData(from: string, to: string): void {
+  try {
+    for (const k of Object.keys(localStorage)) {
+      if (!k.includes(from)) continue
+      localStorage.setItem(k.replaceAll(from, to), localStorage.getItem(k) ?? '')
+      localStorage.removeItem(k)
+    }
+  } catch {
+    /* sin almacenamiento: nada que mover */
+  }
+}

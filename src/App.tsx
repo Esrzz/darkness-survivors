@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import AuroraBackground from './components/AuroraBackground'
 import CharacterSelectModal from './components/CharacterSelectModal'
 import CollectionModal, { type CollectionTab } from './components/CollectionModal'
@@ -34,6 +34,8 @@ import { pwHasPassword } from './lib/password'
 import { playMusic } from './lib/audio'
 import { connectGold } from './lib/gold'
 import { useSettings } from './lib/settingsStore'
+import { ACCOUNT_ERRORS, accountMe, logoutAccount, moveLocalData, readAccount, storeAccount, type StoredAccount } from './lib/account'
+import { startCloud } from './lib/cloud'
 import { GOLD_ADMIN } from '../shared/gold'
 
 export default function App() {
@@ -41,7 +43,12 @@ export default function App() {
   const [loginError, setLoginError] = useState<string | null>(null)
   // Invitado: sin token, para probar desde varios dispositivos sin Discord
   const [guest, setGuest] = useState<Session | null>(() => (readToken() ? null : readGuest()))
-  const session = sessionFromToken(token) ?? guest
+  // Cuenta del juego (nombre y contraseña)
+  const [account, setAccount] = useState<StoredAccount | null>(() => (readToken() ? null : readAccount()))
+  const session = sessionFromToken(token) ?? account ?? guest
+  /** Sesión con la que se habla con el servidor (Discord, perfil de Gaming Zone o cuenta del juego); los invitados no tienen */
+  const authToken = token ?? account?.token ?? null
+  const isDev = !!token && session?.id === GOLD_ADMIN
   const { members } = useMembers()
   const [playing, setPlaying] = useState(false)
   const [characterSelectOpen, setCharacterSelectOpen] = useState(false)
@@ -83,7 +90,36 @@ export default function App() {
   // Oro en vivo: también en plena partida
   const accountId = session?.id
   const accountName = session?.name ?? ''
-  useEffect(() => (accountId ? connectGold({ id: accountId, name: accountName }, token) : undefined), [accountId, accountName, token])
+  useEffect(() => (accountId ? connectGold({ id: accountId, name: accountName }, authToken) : undefined), [accountId, accountName, authToken])
+
+  // Guardado en el servidor (los invitados no): en plena partida no se recarga la página
+  const playingRef = useRef(playing)
+  playingRef.current = playing
+  useEffect(() => {
+    if (!accountId || !authToken) return
+    return startCloud(accountId, authToken, () => playingRef.current, () => {
+      storeToken(null)
+      setToken(null)
+      storeAccount(null)
+      setAccount(null)
+      setLoginError(ACCOUNT_ERRORS.session)
+    })
+  }, [accountId, authToken])
+
+  // La sesión de una cuenta del juego puede haber vencido
+  useEffect(() => {
+    if (!account) return
+    let off = false
+    accountMe(account.token).then((r) => {
+      if (off || r.ok || r.error !== 'session') return
+      storeAccount(null)
+      setAccount(null)
+      setLoginError(ACCOUNT_ERRORS.session)
+    })
+    return () => {
+      off = true
+    }
+  }, [account])
 
   // Al volver de Discord
   useEffect(() => {
@@ -129,6 +165,9 @@ export default function App() {
   const logout = () => {
     storeToken(null)
     setToken(null)
+    if (account) void logoutAccount(account.token)
+    storeAccount(null)
+    setAccount(null)
     if (guest) endGuest(guest)
     setGuest(null)
     setPwModal(null)
@@ -148,6 +187,22 @@ export default function App() {
     setLoginError(null)
   }
 
+  /** Entró con una cuenta del juego; si venía de invitado, se lleva lo que jugó */
+  const takeAccount = (a: StoredAccount) => {
+    if (guest) {
+      moveLocalData(guest.id, a.id)
+      try {
+        localStorage.removeItem('ds-guest')
+      } catch {
+        /* sin almacenamiento */
+      }
+      setGuest(null)
+    }
+    storeAccount(a)
+    setAccount(a)
+    setLoginError(null)
+  }
+
   const enterAsGuest = () => {
     setGuest(startGuest())
     setLoginError(null)
@@ -157,10 +212,10 @@ export default function App() {
     <>
       <AuroraBackground />
       {!session ? (
-        <LoginScreen members={members} error={loginError} onToken={takeToken} onGuest={enterAsGuest} />
+        <LoginScreen members={members} error={loginError} onToken={takeToken} onAccount={takeAccount} onGuest={enterAsGuest} />
       ) : (
         <>
-          {!playing && <Header accountId={session.id} name={name} avatar={member?.avatar ?? null} onLogout={logout} onSettings={() => setSettingsOpen(true)} onGold={token && session.id === GOLD_ADMIN ? () => setGoldOpen(true) : undefined} />}
+          {!playing && <Header accountId={session.id} name={name} avatar={member?.avatar ?? null} onLogout={logout} onSettings={() => setSettingsOpen(true)} onGold={isDev ? () => setGoldOpen(true) : undefined} />}
           {!playing ? (
             <StartScreen onPlay={() => setMapSelectOpen(true)} onCollection={setCollection} onInvite={() => setRoomOpen(true)} onRanking={() => setRankingOpen(true)} onShop={() => setShopOpen(true)} onPatchNotes={() => setPatchNotesOpen(true)} />
           ) : (
@@ -172,6 +227,7 @@ export default function App() {
               name={name}
               net={net ?? undefined}
               soloMap={soloMap}
+              dev={isDev}
               menuOpen={settingsOpen || hudEditing || pwModal !== null}
               editingHud={hudEditing}
               onEditHudDone={() => setHudEditing(false)}
@@ -207,6 +263,8 @@ export default function App() {
                     }
                   : undefined
               }
+              authToken={authToken ?? undefined}
+              onRegister={guest ? (a) => takeAccount(a) : undefined}
               onPassword={
                 token
                   ? () => {

@@ -16,10 +16,11 @@ import {
   type RoomState,
   type ServerMessage,
 } from '../shared/room'
+import { Accounts } from './accounts'
 import { Gold } from './gold'
 import { isRankingMap, RANKING_MAX_TIME, RANKING_SIZE, type RankingBoard, type RankingEntry, type RankingMode, type RankingResult, type RankingSubmit } from '../shared/ranking'
 
-export { Gold }
+export { Accounts, Gold }
 
 interface Env {
   ASSETS: Fetcher
@@ -28,6 +29,9 @@ interface Env {
   RANKING: DurableObjectNamespace<Ranking>
   /** Uno solo: el oro que da o quita el desarrollador, en vivo */
   GOLD: DurableObjectNamespace<Gold>
+  /** Uno solo: las cuentas propias y el guardado del progreso de todas */
+  ACCOUNTS: DurableObjectNamespace<Accounts>
+  GAMING_ZONE_API?: string
   /** TURN de Cloudflare (opcional, como secretos del Worker): sin ellos, /api/ice devuelve solo el STUN */
   TURN_KEY_ID?: string
   TURN_KEY_API_TOKEN?: string
@@ -101,6 +105,24 @@ function randomCode(): string {
 /** Texto corto y limpio (nombres, ids) */
 const clean = (value: string | null, max: number) => (value ?? '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, max)
 
+/** Cuentas y guardado: la sesión va en `Authorization: Bearer …` */
+async function account(request: Request, url: URL, env: Env): Promise<Response> {
+  const accounts = env.ACCOUNTS.get(env.ACCOUNTS.idFromName('global'))
+  const token = (request.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '')
+  const body = request.method === 'POST' || request.method === 'PUT' ? ((await request.json().catch(() => ({}))) as Record<string, unknown>) : {}
+  const answer = (r: { ok: true; value: unknown } | { ok: false; error: string }) =>
+    r.ok ? json(r.value) : json({ error: r.error }, r.error === 'session' ? 401 : r.error === 'locked' ? 429 : r.error === 'down' ? 503 : r.error === 'no-account' ? 404 : 400)
+  const path = url.pathname
+  if (path === '/api/account/register' && request.method === 'POST') return answer(await accounts.register(body.name, body.password, body.email))
+  if (path === '/api/account/login' && request.method === 'POST') return answer(await accounts.login(body.name, body.password))
+  if (path === '/api/account/logout' && request.method === 'POST') return (await accounts.logout(token), new Response(null, { status: 204 }))
+  if (path === '/api/account/me' && request.method === 'GET') return answer(await accounts.me(token))
+  if (path === '/api/account/email' && request.method === 'POST') return answer(await accounts.setEmail(token, body.email))
+  if (path === '/api/save' && request.method === 'GET') return answer(await accounts.getSave(token))
+  if (path === '/api/save' && request.method === 'PUT') return answer(await accounts.putSave(token, body.data, body.version))
+  return new Response('No existe', { status: 404 })
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url)
@@ -119,6 +141,7 @@ export default {
       if (request.headers.get('Upgrade') !== 'websocket') return new Response('Se espera un WebSocket', { status: 426 })
       return env.ROOMS.get(env.ROOMS.idFromName(match[1])).fetch(request)
     }
+    if (url.pathname.startsWith('/api/account/') || url.pathname === '/api/save') return account(request, url, env)
     if (url.pathname === '/api/gold/ws') {
       if (request.headers.get('Upgrade') !== 'websocket') return new Response('Se espera un WebSocket', { status: 426 })
       return env.GOLD.get(env.GOLD.idFromName('global')).fetch(request)

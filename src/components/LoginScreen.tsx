@@ -2,6 +2,8 @@ import { useState } from 'react'
 import Avatar from './Avatar'
 import { loginUrl } from '../lib/auth'
 import { pwLogin } from '../lib/password'
+import { ACCOUNT_ERRORS, loginAccount, type StoredAccount } from '../lib/account'
+import RegisterForm from './RegisterForm'
 import { findAvatar, NAME_MAX, suggest, validName } from '../lib/profile'
 import type { DiscordAvatar } from '../lib/profile'
 
@@ -10,12 +12,15 @@ interface Props {
   error: string | null
   /** El Worker devolvió una sesión (nombre + contraseña de perfil) */
   onToken: (token: string) => void
-  /** Entrar sin cuenta (para pruebas en varios dispositivos) */
+  /** Entró con una cuenta del juego (o la acaba de crear) */
+  onAccount: (account: StoredAccount) => void
+  /** Entrar sin cuenta: después puede crearla sin perder lo que juntó */
   onGuest: () => void
 }
 
-/** Entrada: Discord (la sesión de Gaming Zone) o el nombre de un perfil con su contraseña. */
-export default function LoginScreen({ members, error, onToken, onGuest }: Props) {
+/** Entrada: Discord (la sesión de Gaming Zone), una cuenta del juego o un perfil de Gaming Zone con su contraseña, o invitado. */
+export default function LoginScreen({ members, error, onToken, onAccount, onGuest }: Props) {
+  const [registering, setRegistering] = useState(false)
   const [name, setName] = useState('')
   const [pw, setPw] = useState('')
   const [busy, setBusy] = useState(false)
@@ -29,6 +34,16 @@ export default function LoginScreen({ members, error, onToken, onGuest }: Props)
     if (!validName(name) || !pw || busy) return
     setBusy(true)
     setProblem(null)
+    // Primero, una cuenta del juego con ese nombre; si no hay, un perfil de Gaming Zone
+    const own = await loginAccount(name.trim(), pw)
+    if (own.ok) {
+      setBusy(false)
+      return onAccount({ token: own.value.token, id: own.value.account.id, name: own.value.account.name })
+    }
+    if (own.error !== 'no-account') {
+      setBusy(false)
+      return setProblem(ACCOUNT_ERRORS[own.error])
+    }
     const r = await pwLogin(name.trim(), pw)
     setBusy(false)
     if (r.ok) return onToken(r.token)
@@ -39,30 +54,45 @@ export default function LoginScreen({ members, error, onToken, onGuest }: Props)
     )
   }
 
+  const brand = (
+    <div className="brandline">
+      <div className="brand-top">Gaming Zone</div>
+      <h1>Darkness Survivors</h1>
+    </div>
+  )
+  if (registering) {
+    return (
+      <main className="stage">
+        {brand}
+        <div className="card">
+          <h2>Crear cuenta</h2>
+          <RegisterForm onDone={onAccount} onCancel={() => setRegistering(false)} />
+        </div>
+      </main>
+    )
+  }
+
   return (
     <main className="stage">
-      <div className="brandline">
-        <div className="brand-top">Gaming Zone</div>
-        <h1>Darkness Survivors</h1>
-      </div>
+      {brand}
       <form className="card" onSubmit={submit}>
         <h2>Cruzá el umbral</h2>
         <a className="btn primary" href={loginUrl()}>Iniciar sesión con Discord</a>
         {error && <p className="err" role="alert">{error}</p>}
-        <div className="or"><span>o con tu perfil</span></div>
-        <p className="muted">Escribí el nombre de tu perfil de Gaming Zone y su contraseña.</p>
+        <div className="or"><span>o con tu cuenta</span></div>
+        <p className="muted">Tu cuenta del juego o tu perfil de Gaming Zone, con su contraseña.</p>
         <div className="name-row">
           <Avatar name={name || '?'} src={match?.avatar} size={48} />
           <input
             className="input"
             maxLength={NAME_MAX}
-            placeholder="Nombre de perfil"
+            placeholder="Nombre"
             value={name}
             onChange={(e) => {
               setName(e.target.value)
               setProblem(null)
             }}
-            aria-label="Nombre de perfil"
+            aria-label="Nombre"
           />
         </div>
         {hints.length > 0 && (
@@ -93,8 +123,10 @@ export default function LoginScreen({ members, error, onToken, onGuest }: Props)
         <button className="btn" type="submit" disabled={busy || !validName(name) || !pw}>
           {busy ? 'Comprobando…' : 'Entrar'}
         </button>
+        <button className="btn" type="button" onClick={() => setRegistering(true)}>Crear cuenta</button>
         <div className="or"><span>o sin cuenta</span></div>
         <button className="btn" type="button" onClick={onGuest}>Entrar como invitado</button>
+        <p className="muted login-guest-hint">Después podés crear tu cuenta sin perder lo que jugaste.</p>
       </form>
     </main>
   )

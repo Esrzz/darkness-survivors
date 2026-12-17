@@ -33,15 +33,11 @@ export default function Header({ accountId, name, avatar, onLogout, onSettings, 
         <span className="brand-name">Darkness Survivors</span>
       </div>
       <div className="topbar-user">
-        {/* Monedas de la cuenta; el + (comprar monedas) todavía no funciona, salvo para el desarrollador: da y quita oro */}
+        {/* Monedas de la cuenta; con un + solo para el desarrollador, que da y quita oro */}
         <div className="topbar-coins" title="Monedas">
           <img src="/game/icons/moneda.png" alt="" draggable={false} />
           <span>{coins.toLocaleString('es-AR')}</span>
-          {onGold ? (
-            <button type="button" className="topbar-coins-add" aria-label="Dar o quitar oro" title="Dar o quitar oro" onClick={onGold}>+</button>
-          ) : (
-            <button type="button" className="topbar-coins-add" aria-label="Comprar monedas" title="Comprar monedas: muy pronto">+</button>
-          )}
+          {onGold && <button type="button" className="topbar-coins-add" aria-label="Dar o quitar oro" title="Dar o quitar oro" onClick={onGold}>+</button>}
         </div>
         <Avatar name={name} src={avatar} size={34} />
         <span className="user-name">{name}</span>

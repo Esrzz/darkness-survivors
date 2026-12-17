@@ -1,0 +1,182 @@
+// Cuentas del juego (un solo Durable Object, con SQLite): las propias, con nombre y contraseña, y el guardado del progreso
+// de todas, también el de las de Discord. La contraseña se guarda solo como hash (PBKDF2) y la sesión, como hash del token.
+import { DurableObject } from 'cloudflare:workers'
+import {
+  ACCOUNT_ID_PREFIX,
+  ACCOUNT_TOKEN_PREFIX,
+  REWARD_EMAIL,
+  SAVE_MAX,
+  validAccountName,
+  validAccountPassword,
+  validEmail,
+  type AccountError,
+  type AccountInfo,
+} from '../shared/account'
+import type { Gold } from './gold'
+import { clean, gzMember, gzWho, type GzEnv } from './gz'
+
+export interface AccountsEnv extends GzEnv {
+  GOLD: DurableObjectNamespace<Gold>
+}
+
+type Result<T> = { ok: true; value: T } | { ok: false; error: AccountError }
+
+/** Quién es (las de Discord no tienen correo guardado acá si nunca cargaron uno) */
+interface Who {
+  id: string
+  name: string
+  own: boolean
+}
+
+const ITERATIONS = 100_000
+/** Intentos fallidos seguidos antes de esperar */
+const MAX_FAILS = 6
+const LOCK_MS = 15 * 60 * 1000
+/** Lo que dura sin usarse una sesión propia */
+const SESSION_MS = 180 * 24 * 60 * 60 * 1000
+/** Una sesión de Gaming Zone ya comprobada no se vuelve a preguntar por este tiempo */
+const GZ_CACHE_MS = 10 * 60 * 1000
+
+const bytes = (n: number) => crypto.getRandomValues(new Uint8Array(n))
+const b64 = (data: ArrayBuffer | Uint8Array) => btoa(String.fromCharCode(...new Uint8Array(data))).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
+const sha = async (text: string) => b64(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))
+
+async function hashPassword(password: string, salt: string): Promise<string> {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits'])
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode(salt), iterations: ITERATIONS }, key, 256)
+  return b64(bits)
+}
+
+/** Para comparar nombres: sin mayúsculas, acentos, espacios ni símbolos ("Kawaga." y "kawaga" son el mismo) */
+const nameKey = (name: string) =>
+  name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9ñ]/g, '')
+
+export class Accounts extends DurableObject<AccountsEnv> {
+  private gzCache = new Map<string, { who: Who; until: number }>()
+
+  constructor(ctx: DurableObjectState, env: AccountsEnv) {
+    super(ctx, env)
+    const sql = ctx.storage.sql
+    sql.exec('CREATE TABLE IF NOT EXISTS accounts (id TEXT PRIMARY KEY, name TEXT NOT NULL, key TEXT NOT NULL UNIQUE, salt TEXT NOT NULL, hash TEXT NOT NULL, at INTEGER NOT NULL)')
+    sql.exec('CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, id TEXT NOT NULL, used INTEGER NOT NULL)')
+    sql.exec('CREATE TABLE IF NOT EXISTS emails (id TEXT PRIMARY KEY, email TEXT NOT NULL, at INTEGER NOT NULL)')
+    sql.exec('CREATE TABLE IF NOT EXISTS saves (id TEXT PRIMARY KEY, data TEXT NOT NULL, version INTEGER NOT NULL, at INTEGER NOT NULL)')
+    sql.exec('CREATE TABLE IF NOT EXISTS fails (key TEXT PRIMARY KEY, count INTEGER NOT NULL, until INTEGER NOT NULL)')
+  }
+
+  async register(name: unknown, password: unknown, email: unknown): Promise<Result<{ token: string; account: AccountInfo }>> {
+    const shown = clean(name, 40)
+    const pw = String(password ?? '')
+    const mail = clean(email, 120)
+    if (!validAccountName(shown) || !validAccountPassword(pw) || (mail && !validEmail(mail)) || !nameKey(shown)) return { ok: false, error: 'invalid' }
+    const key = nameKey(shown)
+    if (this.ctx.storage.sql.exec('SELECT 1 FROM accounts WHERE key = ?', key).toArray().length) return { ok: false, error: 'name-taken' }
+    // Los nombres de los perfiles de Gaming Zone son de sus dueños: entran con Discord o con su contraseña de Gaming Zone
+    const member = await gzMember(this.env, shown)
+    if (member === null) return { ok: false, error: 'down' }
+    if (member) return { ok: false, error: 'name-member' }
+    const id = ACCOUNT_ID_PREFIX + crypto.randomUUID()
+    const salt = b64(bytes(16))
+    const hash = await hashPassword(pw, salt)
+    // Mientras se calculaba el hash pudo registrarse otro con el mismo nombre
+    if (this.ctx.storage.sql.exec('SELECT 1 FROM accounts WHERE key = ?', key).toArray().length) return { ok: false, error: 'name-taken' }
+    this.ctx.storage.sql.exec('INSERT INTO accounts (id, name, key, salt, hash, at) VALUES (?, ?, ?, ?, ?, ?)', id, shown, key, salt, hash, Date.now())
+    if (mail) await this.saveEmail({ id, name: shown, own: true }, mail)
+    return { ok: true, value: { token: await this.newSession(id), account: { id, name: shown, email: mail || null } } }
+  }
+
+  async login(name: unknown, password: unknown): Promise<Result<{ token: string; account: AccountInfo }>> {
+    const key = nameKey(clean(name, 40))
+    const row = this.ctx.storage.sql.exec<{ id: string; name: string; salt: string; hash: string }>('SELECT id, name, salt, hash FROM accounts WHERE key = ?', key).toArray()[0]
+    if (!row) return { ok: false, error: 'no-account' }
+    const fail = this.ctx.storage.sql.exec<{ count: number; until: number }>('SELECT count, until FROM fails WHERE key = ?', key).toArray()[0]
+    if (fail && fail.count >= MAX_FAILS && fail.until > Date.now()) return { ok: false, error: 'locked' }
+    if ((await hashPassword(String(password ?? ''), row.salt)) !== row.hash) {
+      const count = fail && fail.until > Date.now() ? fail.count + 1 : 1
+      this.ctx.storage.sql.exec('INSERT OR REPLACE INTO fails (key, count, until) VALUES (?, ?, ?)', key, count, Date.now() + LOCK_MS)
+      return { ok: false, error: count >= MAX_FAILS ? 'locked' : 'wrong' }
+    }
+    this.ctx.storage.sql.exec('DELETE FROM fails WHERE key = ?', key)
+    return { ok: true, value: { token: await this.newSession(row.id), account: this.info({ id: row.id, name: row.name, own: true }) } }
+  }
+
+  async logout(token: unknown): Promise<void> {
+    const t = String(token ?? '')
+    if (t.startsWith(ACCOUNT_TOKEN_PREFIX)) this.ctx.storage.sql.exec('DELETE FROM sessions WHERE hash = ?', await sha(t))
+  }
+
+  /** Quién es el dueño de la sesión (propia o de Gaming Zone) */
+  async whoami(token: unknown): Promise<Result<Who>> {
+    const t = clean(token, 3000)
+    if (!t) return { ok: false, error: 'session' }
+    if (t.startsWith(ACCOUNT_TOKEN_PREFIX)) {
+      const hash = await sha(t)
+      const row = this.ctx.storage.sql
+        .exec<{ id: string; name: string; used: number }>('SELECT a.id AS id, a.name AS name, s.used AS used FROM sessions s JOIN accounts a ON a.id = s.id WHERE s.hash = ?', hash)
+        .toArray()[0]
+      if (!row || row.used + SESSION_MS < Date.now()) return { ok: false, error: 'session' }
+      // Se anota el uso como mucho una vez por día (cada escritura cuenta)
+      if (Date.now() - row.used > 24 * 60 * 60 * 1000) this.ctx.storage.sql.exec('UPDATE sessions SET used = ? WHERE hash = ?', Date.now(), hash)
+      return { ok: true, value: { id: row.id, name: row.name, own: true } }
+    }
+    const cached = this.gzCache.get(t)
+    if (cached && cached.until > Date.now()) return { ok: true, value: cached.who }
+    const who = await gzWho(this.env, t)
+    if (who === 'down') return { ok: false, error: 'down' }
+    if (!who) return { ok: false, error: 'session' }
+    const value = { ...who, own: false }
+    if (this.gzCache.size > 500) this.gzCache.clear()
+    this.gzCache.set(t, { who: value, until: Date.now() + GZ_CACHE_MS })
+    return { ok: true, value }
+  }
+
+  async me(token: unknown): Promise<Result<AccountInfo>> {
+    const who = await this.whoami(token)
+    return who.ok ? { ok: true, value: this.info(who.value) } : who
+  }
+
+  /** Carga o cambia el correo; la primera vez de cada cuenta regala oro */
+  async setEmail(token: unknown, email: unknown): Promise<Result<AccountInfo>> {
+    const who = await this.whoami(token)
+    if (!who.ok) return who
+    const mail = clean(email, 120)
+    if (!validEmail(mail)) return { ok: false, error: 'invalid' }
+    await this.saveEmail(who.value, mail)
+    return { ok: true, value: this.info(who.value) }
+  }
+
+  async getSave(token: unknown): Promise<Result<{ data: string | null; version: number }>> {
+    const who = await this.whoami(token)
+    if (!who.ok) return who
+    const row = this.ctx.storage.sql.exec<{ data: string; version: number }>('SELECT data, version FROM saves WHERE id = ?', who.value.id).toArray()[0]
+    return { ok: true, value: row ? { data: row.data, version: row.version } : { data: null, version: 0 } }
+  }
+
+  /** Guarda si nadie lo cambió desde `base`; si no, devuelve lo que hay (otro dispositivo guardó antes) */
+  async putSave(token: unknown, data: unknown, base: unknown): Promise<Result<{ saved: boolean; data: string | null; version: number }>> {
+    const who = await this.whoami(token)
+    if (!who.ok) return who
+    if (typeof data !== 'string' || data.length > SAVE_MAX) return { ok: false, error: 'invalid' }
+    const row = this.ctx.storage.sql.exec<{ data: string; version: number }>('SELECT data, version FROM saves WHERE id = ?', who.value.id).toArray()[0]
+    const current = row?.version ?? 0
+    if (Number(base) !== current) return { ok: true, value: { saved: false, data: row?.data ?? null, version: current } }
+    this.ctx.storage.sql.exec('INSERT OR REPLACE INTO saves (id, data, version, at) VALUES (?, ?, ?, ?)', who.value.id, data, current + 1, Date.now())
+    return { ok: true, value: { saved: true, data: null, version: current + 1 } }
+  }
+
+  private async newSession(id: string): Promise<string> {
+    const token = ACCOUNT_TOKEN_PREFIX + b64(bytes(32))
+    this.ctx.storage.sql.exec('INSERT INTO sessions (hash, id, used) VALUES (?, ?, ?)', await sha(token), id, Date.now())
+    return token
+  }
+
+  private info(who: Who): AccountInfo {
+    const email = this.ctx.storage.sql.exec<{ email: string }>('SELECT email FROM emails WHERE id = ?', who.id).toArray()[0]?.email ?? null
+    return { id: who.id, name: who.name, email }
+  }
+
+  private async saveEmail(who: Who, email: string): Promise<void> {
+    this.ctx.storage.sql.exec('INSERT OR REPLACE INTO emails (id, email, at) VALUES (?, ?, ?)', who.id, email, Date.now())
+    await this.env.GOLD.get(this.env.GOLD.idFromName('global')).reward(who.id, who.name, 'email', REWARD_EMAIL)
+  }
+}

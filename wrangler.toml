@@ -27,6 +27,10 @@ class_name = "Ranking"
 name = "GOLD"
 class_name = "Gold"
 
+[[durable_objects.bindings]]
+name = "ACCOUNTS"
+class_name = "Accounts"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Room"]
@@ -40,3 +44,8 @@ new_sqlite_classes = ["Ranking"]
 [[migrations]]
 tag = "v3"
 new_sqlite_classes = ["Gold"]
+
+# cuentas propias del juego y el guardado del progreso
+[[migrations]]
+tag = "v4"
+new_sqlite_classes = ["Accounts"]

@@ -45,6 +45,8 @@ interface Props {
   net?: NetSession
   /** Mapa elegido para jugar solo (en red lo decide la votación) */
   soloMap: MapId
+  /** El desarrollador (Misunder): solo él tiene las teclas 0 (menú de desarrollo) y 9 (adelantar un minuto) */
+  dev?: boolean
   /** Hay un menú abierto encima (Configuración y lo que se abre desde ahí): solo, la partida espera; en red, según la pausa compartida */
   menuOpen: boolean
   /** Esc: abre Configuración (Esc otra vez la cierra, desde la ventana) */
@@ -187,7 +189,7 @@ function lookVars(look: HudLook | undefined): React.CSSProperties | undefined {
   return vars as React.CSSProperties
 }
 
-export default function GameScreen({ accountId, character, color, name, net, soloMap, menuOpen, onSettings, onExit, onNetStart, onNetLobby, editingHud, onEditHudDone }: Props) {
+export default function GameScreen({ accountId, character, color, name, net, soloMap, dev = false, menuOpen, onSettings, onExit, onNetStart, onNetLobby, editingHud, onEditHudDone }: Props) {
   const fieldRef = useRef<HTMLElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const xpRef = useRef<HTMLDivElement>(null)
@@ -688,15 +690,15 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         event.preventDefault()
         return
       }
-      // Desarrollo: 0 abre o cierra el menú de desarrollo (también en red); 9, jugando solo, adelanta la partida 1 minuto
-      if (event.key === '0' && !event.repeat) {
+      // Desarrollo (solo el desarrollador): 0 abre o cierra el menú de desarrollo (también en red); 9, jugando solo, adelanta la partida 1 minuto
+      if (dev && event.key === '0' && !event.repeat) {
         event.preventDefault()
         if (pausedRef.current || game.over || menuRef.current) return
         keys.clear()
         setDevOpen((open) => !open)
         return
       }
-      if (!net && event.key === '9') {
+      if (dev && !net && event.key === '9') {
         event.preventDefault()
         if (pausedRef.current || game.over || devOpenRef.current) return
         devAdvance(game, 60)

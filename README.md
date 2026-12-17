@@ -65,6 +65,14 @@ que va creciendo de a poco (primero con armas). Viene de _Into the darkness_, de
 - En red la partida no se frena con la pestaña oculta: un Worker del navegador marca el ritmo cuando el navegador deja
   de dibujar, y perder el foco solo suelta las teclas (jugando solo, sí pausa).
 
+## Cuentas y guardado
+Además de Discord y de los perfiles de Gaming Zone, se puede crear una cuenta del juego con nombre y contraseña (correo
+opcional). Las guarda el Worker de este juego (`worker/accounts.ts`, contraseñas solo como hash). Todo lo que el juego
+guarda en el navegador de una cuenta (progreso, oro, tienda, récords y configuración) se sube al servidor unos segundos
+después de cada cambio y se baja al entrar desde otra computadora (`src/lib/cloud.ts`). Los invitados no se guardan, pero
+pueden crear su cuenta desde Configuración → Cuenta sin perder lo jugado. Regalos de oro, una vez por cuenta: 500 por
+entrar con Discord y 500 por cargar un correo.
+
 ## Cómo funciona el login
 La sesión la firma el Worker de Gaming Zone (`https://gaming-zone-api.gamingzone.workers.dev`). Al volver de Discord
 deja el token en `#gz_login=…`; se guarda en `localStorage['ds-session']`. Este juego solo lee el nombre y el id del

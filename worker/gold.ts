@@ -1,12 +1,16 @@
 // Oro en vivo (un solo Durable Object): cada jugador con el juego abierto deja una conexión. El desarrollador manda o
 // quita oro y el navegador del usuario lo aplica en el momento; si no está, el envío espera a que entre.
 import { DurableObject } from 'cloudflare:workers'
+import { REWARD_DISCORD } from '../shared/account'
 import { GOLD_ADMIN, GOLD_MAX, type GoldClientMessage, type GoldServerMessage, type GoldUser } from '../shared/gold'
+import type { Accounts } from './accounts'
 
 export interface GoldEnv {
-  /** Otra dirección para comprobar la sesión (solo para probar en esta computadora) */
-  GAMING_ZONE_API?: string
+  ACCOUNTS: DurableObjectNamespace<Accounts>
 }
+
+/** Cuentas a las que se les puede dar oro aunque no estén conectadas: las de Discord y las propias */
+const ACCOUNT_ID = /^(\d{5,25}|ds-[0-9a-f-]{36})$/
 
 /** Lo que cada conexión lleva pegado, una vez comprobado quién es */
 interface Seat {
@@ -17,7 +21,6 @@ interface Seat {
   joined: number
 }
 
-const GAMING_ZONE = 'https://gaming-zone-api.gamingzone.workers.dev'
 const clean = (value: unknown, max: number) => String(value ?? '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, max)
 const validCoins = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
 
@@ -25,6 +28,7 @@ export class Gold extends DurableObject<GoldEnv> {
   constructor(ctx: DurableObjectState, env: GoldEnv) {
     super(ctx, env)
     ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, name TEXT NOT NULL, coins INTEGER, at INTEGER NOT NULL)')
+    ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS rewards (user TEXT NOT NULL, kind TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (user, kind))')
     ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS grants (id INTEGER PRIMARY KEY AUTOINCREMENT, user TEXT NOT NULL, amount INTEGER NOT NULL, at INTEGER NOT NULL)')
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'))
   }
@@ -58,7 +62,7 @@ export class Gold extends DurableObject<GoldEnv> {
       const { to, amount } = msg
       if (typeof to !== 'string' || !Number.isSafeInteger(amount) || !amount || Math.abs(amount) > GOLD_MAX) return
       // Una cuenta de Discord (esté o no conectada) o un invitado que esté ahora
-      if (!/^\d{5,25}$/.test(to) && !this.seats().some((s) => s.seat.guest && s.seat.id === to)) return
+      if (!ACCOUNT_ID.test(to) && !this.seats().some((s) => s.seat.guest && s.seat.id === to)) return
       const { id } = this.ctx.storage.sql.exec<{ id: number }>('INSERT INTO grants (user, amount, at) VALUES (?, ?, ?) RETURNING id', to, amount, Date.now()).one()
       this.deliver(to, id)
       this.tellAdmin()
@@ -73,6 +77,17 @@ export class Gold extends DurableObject<GoldEnv> {
     this.left(ws)
   }
 
+  /** Regalo de una sola vez por cuenta (`kind`: por qué); false si ya lo tenía */
+  async reward(user: string, name: string, kind: string, amount: number): Promise<boolean> {
+    if (this.ctx.storage.sql.exec('SELECT 1 FROM rewards WHERE user = ? AND kind = ?', user, kind).toArray().length) return false
+    this.ctx.storage.sql.exec('INSERT INTO rewards (user, kind, at) VALUES (?, ?, ?)', user, kind, Date.now())
+    this.ctx.storage.sql.exec('INSERT INTO users (id, name, coins, at) VALUES (?, ?, NULL, ?) ON CONFLICT (id) DO UPDATE SET name = excluded.name', user, clean(name, 32), Date.now())
+    const { id } = this.ctx.storage.sql.exec<{ id: number }>('INSERT INTO grants (user, amount, at) VALUES (?, ?, ?) RETURNING id', user, amount, Date.now()).one()
+    this.deliver(user, id)
+    this.tellAdmin()
+    return true
+  }
+
   private isAdmin(seat: Seat): boolean {
     return !seat.guest && seat.id === GOLD_ADMIN
   }
@@ -81,17 +96,10 @@ export class Gold extends DurableObject<GoldEnv> {
   private async enter(ws: WebSocket, msg: Extract<GoldClientMessage, { t: 'hello' }>): Promise<void> {
     let who: { id: string; name: string; guest: boolean } | null = null
     if ('token' in msg) {
-      const token = clean(msg.token, 3000)
-      try {
-        const res = await fetch(`${this.env.GAMING_ZONE_API ?? GAMING_ZONE}/auth/me`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(8000) })
-        if (res.status !== 200 && res.status !== 401) throw new Error(String(res.status))
-        if (res.status === 200) {
-          const part = token.split('.')[0].replaceAll('-', '+').replaceAll('_', '/')
-          const data = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(part), (c) => c.charCodeAt(0)))) as { sub?: unknown; n?: unknown }
-          if (typeof data.sub === 'string' && /^\d{5,25}$/.test(data.sub)) who = { id: data.sub, name: clean(data.n, 32), guest: false }
-        }
-      } catch {
-        // Gaming Zone no respondió: se corta y el juego vuelve a intentar
+      const r = await this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName('global')).whoami(msg.token)
+      if (r.ok) who = { id: r.value.id, name: r.value.name, guest: false }
+      else if (r.error === 'down') {
+        // No se pudo comprobar la sesión: se corta y el juego vuelve a intentar
         ws.close(1013, 'sin respuesta')
         return
       }
@@ -106,6 +114,8 @@ export class Gold extends DurableObject<GoldEnv> {
     this.send(ws, { t: 'ready' })
     this.deliver(seat.id)
     this.tellAdmin()
+    // Regalo por entrar con Discord (también a los que ya jugaban): una sola vez
+    if (/^\d{5,25}$/.test(seat.id)) await this.reward(seat.id, seat.name, 'discord', REWARD_DISCORD)
   }
 
   private left(ws: WebSocket): void {

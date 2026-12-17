@@ -1038,3 +1038,9 @@ a[href], summary, select, input[type='checkbox'], input[type='radio'], input[typ
 .gold-pending { color: #e8c76a; white-space: nowrap; }
 .gold-give { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 8px; }
 .gold-note { min-height: 1.4em; margin: 0; text-align: center; }
+
+/* Crear cuenta (entrada y Configuración → Cuenta) */
+.register-form { display: flex; flex-direction: column; gap: 10px; }
+.register-hint { font-size: 14px; }
+.login-guest-hint { font-size: 14px; text-align: center; }
+.email-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; }
