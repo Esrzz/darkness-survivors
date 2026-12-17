@@ -82,9 +82,8 @@ export async function loadPlayerSheet(characterId: string, look: string): Promis
   const character = CHARACTERS.find((item) => item.id === characterId) ?? CHARACTERS[0]
   const cloth = clothOf(look) || character.defaultColor
   const hair = hairOf(look) in HAIR_TONES ? hairOf(look) : character.hair
-  // Capucha o casco del color de la ropa: queda el dibujo original
-  const original = hair === cloth && character.hairLabel !== 'Pelo'
-  const [atlas, mask] = await Promise.all([loadImage(character.atlas), original ? null : loadImage(character.atlas.replace('-cartoon', '-pelo'))])
+  // El pelo, la capucha o el casco se pintan siempre: el dibujo los trae de un solo color, sin importar el de la ropa
+  const [atlas, mask] = await Promise.all([loadImage(character.atlas), loadImage(character.atlas.replace('-cartoon', '-pelo'))])
   if (atlas.naturalWidth !== 1000 || atlas.naturalHeight !== FRAME_HEIGHT * COLOR_ROWS) {
     throw new Error(`Unexpected player atlas size: ${atlas.naturalWidth}x${atlas.naturalHeight}`)
   }
@@ -95,6 +94,6 @@ export async function loadPlayerSheet(characterId: string, look: string): Promis
   const ctx = sheet.getContext('2d')
   if (!ctx) throw new Error('Could not create player sprite canvas')
   ctx.drawImage(atlas, 0, row * FRAME_HEIGHT, atlas.naturalWidth, FRAME_HEIGHT, 0, 0, atlas.naturalWidth, FRAME_HEIGHT)
-  if (mask) paintHair(ctx, mask, row, hair)
+  paintHair(ctx, mask, row, hair)
   return sheet
 }

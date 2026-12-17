@@ -155,7 +155,8 @@ const SPEED_PER_LEVEL = 0.08 // Botas: cada nivel suma un 8 % de velocidad de mo
 const MAGNET_PER_LEVEL = 0.3 // Imán: cada nivel suma un 30 % de radio para atraer gemas
 const SHOT_PER_LEVEL = 0.1 // Pluma mágica: cada nivel suma un 10 % de velocidad a flechas y kunais
 const SIZE_PER_LEVEL = 0.1 // Biblia: cada nivel agranda los hechizos un 10 %
-const XP_PER_LEVEL = 0.08 // Sabiduría: cada nivel suma un 8 % de experiencia
+const XP_PER_LEVEL = 0.02 // Sabiduría: cada nivel suma un 2 % de experiencia
+const XP_SHOP_PER_LEVEL = 0.01 // Sabiduría comprada en la tienda: un 1 % por nivel
 const GOLD_PER_LEVEL = 0.05 // Codicia: cada nivel suma un 5 % de monedas a las que juntás
 const ARMOR_PER_LEVEL = 0.08 // Armadura: cada nivel resta un 8 % del daño recibido
 const STEAL_PER_LEVEL = 0.01 // Colmillo de vampiro: cada nivel cura el 1 % del daño hecho…
@@ -393,6 +394,13 @@ function upgradeText(id: WeaponId | PassiveId, level: number): string {
 const describe = (id: WeaponId | PassiveId, level: number) => (level <= 1 ? INTRO[id] : upgradeText(id, level))
 /** Qué hace un arma o pasiva (el texto de cuando se elige por primera vez) */
 export const introOf = (id: WeaponId | PassiveId): string => INTRO[id]
+/** Texto de la pasiva en la tienda (la Sabiduría comprada rinde menos que la de la partida) */
+export const shopIntroOf = (id: PassiveId): string =>
+  id === 'sabiduria' ? `Todo el grupo gana un ${Math.round(XP_SHOP_PER_LEVEL * 100)} % más de experiencia.` : INTRO[id]
+
+/** Experiencia que suma la Sabiduría de un jugador (0.1 = 10 %): la de la partida y la de la tienda, sumadas */
+export const wisdomOf = (p: { passives: Passive[]; shop?: Passive[] }): number =>
+  XP_PER_LEVEL * passiveLevel(p.passives, 'sabiduria') + XP_SHOP_PER_LEVEL * passiveLevel(p.shop ?? [], 'sabiduria')
 
 const passiveLevel = (passives: Passive[], id: PassiveId) => passives.find((p) => p.id === id)?.level ?? 0
 
@@ -411,7 +419,6 @@ export interface PassiveBonus {
   extra: number
   shot: number
   size: number
-  xp: number
   /** Lo que vale cada moneda que junta (Codicia) */
   gold: number
   /** Lo que se multiplica el daño recibido (Armadura) */
@@ -462,7 +469,6 @@ export function passiveBonus(passives: Passive[]): PassiveBonus {
     knock: 1 + KNOCK_PER_LEVEL * passiveLevel(passives, 'mancuernas'),
     graves: passiveLevel(passives, 'tumba'),
     gold: 1 + GOLD_PER_LEVEL * passiveLevel(passives, 'codicia'),
-    xp: 1 + XP_PER_LEVEL * passiveLevel(passives, 'sabiduria'),
     damage: 1 + DAMAGE_PER_LEVEL * passiveLevel(passives, 'guantelete'),
     haste: HASTE_PER_LEVEL * passiveLevel(passives, 'reloj'),
     speed: 1 + SPEED_PER_LEVEL * passiveLevel(passives, 'botas'),

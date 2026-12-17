@@ -297,8 +297,8 @@ export const CHARACTER_PRICE = 100
 /** Tope de nivel de las pasivas en la tienda que no llegan al de la partida */
 const SHOP_MAX: Partial<Record<PassiveId, number>> = { lente: 2, tumba: 1 }
 
-/** Pasivas que cuestan el triple: proyectiles (Lente partido), resurrección (Tumba bendita) y poder (Guantelete de hierro) */
-const SHOP_FACTOR: Partial<Record<PassiveId, number>> = { lente: 3, tumba: 3, guantelete: 3 }
+/** Pasivas más caras: proyectiles (Lente partido) el cuádruple; resurrección (Tumba bendita) y poder (Guantelete de hierro), el triple */
+const SHOP_FACTOR: Partial<Record<PassiveId, number>> = { lente: 4, tumba: 3, guantelete: 3 }
 
 export const shopMax = (id: PassiveId): number => SHOP_MAX[id] ?? PASSIVES[id].maxLevel
 const basePrice = (level: number): number => SHOP_FIRST_PRICE * 2 ** (level - 1)

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { introOf, PASSIVES, type PassiveId } from '../game/upgrades'
+import { shopIntroOf, PASSIVES, type PassiveId } from '../game/upgrades'
 import { playSound } from '../lib/audio'
 import { buyPassive, buyReroll, onProgress, readProgress, refundOf, refundPassive, REROLL_PRICE, shopMax, shopPrice } from '../lib/progress'
 
@@ -76,7 +76,7 @@ export default function ShopModal({ accountId, onClose }: Props) {
                 <img className="shop-icon" src={PASSIVES[id].icon} alt="" draggable={false} />
                 <div className="shop-body">
                   <strong>{PASSIVES[id].name}</strong>
-                  <small>{introOf(id)}</small>
+                  <small>{shopIntroOf(id)}</small>
                   <span className="shop-level">
                     Nivel {level}/{max}
                   </span>

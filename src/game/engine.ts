@@ -1,6 +1,6 @@
 // Simulación del juego: sin React ni DOM, solo datos y reglas. El tiempo del juego (`clock`) solo avanza dentro de
 // `step`, así que pausar (no llamar a `step`) congela también los cooldowns.
-import { evolvedAway, LUCKY_CHEST, luckyExtras, MAX_PASSIVES, MAX_WEAPONS, offerChoices, PASSIVES, passiveBonus, withShop, WEAPONS, type Choice, type Passive, type PassiveBonus, type PassiveId } from './upgrades'
+import { wisdomOf, evolvedAway, LUCKY_CHEST, luckyExtras, MAX_PASSIVES, MAX_WEAPONS, offerChoices, PASSIVES, passiveBonus, withShop, WEAPONS, type Choice, type Passive, type PassiveBonus, type PassiveId } from './upgrades'
 import { attackSpeedAt, growthAt, statsOf } from './characters'
 import { MAP_RULES, type MapId } from './maps'
 import type { SoundId } from '../lib/audio'
@@ -2042,7 +2042,7 @@ function moveProjectiles(game: Game, p: Player, dt: number): void {
 
 /** Sabiduría: la única pasiva que vale para todo el grupo; las de cada jugador se suman y todos ganan lo mismo. */
 export function groupXp(players: Player[]): number {
-  return players.reduce((total, p) => total + passiveBonus(withShop(p)).xp - 1, 1)
+  return players.reduce((total, p) => total + wisdomOf(p), 1)
 }
 
 /** Suma experiencia a todos (es compartida); cada nivel completado deja una mejora por elegir a cada uno. */
