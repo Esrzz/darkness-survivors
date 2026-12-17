@@ -369,7 +369,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
     }
     let lastStep = -1
     preloadSounds()
-    playMusic('pradera')
+    playMusic(mapId)
     let shownSeconds = -1
     let shownX = NaN
     let shownY = NaN

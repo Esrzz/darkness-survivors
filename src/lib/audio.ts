@@ -1,11 +1,12 @@
 /**
  * Sonido del juego. Los efectos van con Web Audio (se decodifican una vez y se pueden superponer muchos); la música,
- * con un <audio> en bucle. El volumen sale de Configuración → Sonido (música y efectos) y se aplica al instante.
+ * también, para que repita sin ningún corte. El volumen sale de Configuración → Sonido (música y efectos) y se aplica al instante.
  *
  * Para sumar un sonido: dejar el archivo en public/sfx/ (o public/music/) con el nombre que figura acá. Si un archivo
  * todavía no existe, ese sonido simplemente no suena (se intenta cargar una sola vez). Para tener variantes de un mismo
  * sonido (que no canse cuando se repite), agregar más archivos a su lista: se elige uno al azar cada vez.
  */
+import type { MapId } from '../game/maps'
 import { getSettings, subscribeSettings } from './settingsStore'
 
 export type SoundId =
@@ -44,7 +45,8 @@ export type SoundId =
   | 'boton-clic'
   | 'pausa'
 
-export type MusicId = 'menu' | 'pradera'
+/** La del menú y una por mapa */
+export type MusicId = 'menu' | MapId
 
 interface SoundDef {
   /** Archivos en public/sfx/; con varios, se elige uno al azar */
@@ -109,9 +111,15 @@ export const SOUNDS: Record<SoundId, SoundDef> = {
   pausa: { files: sfx('pausa'), volume: 0.5 },
 }
 
-export const MUSIC: Record<MusicId, string> = {
-  menu: '/music/menu.ogg',
-  pradera: '/music/pradera.ogg',
+/**
+ * `loop`: segundo en el que vuelve al principio (si no está, al terminar el archivo). Ese punto cae justo en el compás, con
+ * el final ya fundido sobre el comienzo; lo que sigue en el archivo es un resto igual al principio.
+ */
+export const MUSIC: Record<MusicId, { file: string; loop?: number }> = {
+  menu: { file: '/music/menu.ogg' },
+  pradera: { file: '/music/pradera.ogg' },
+  teodelina: { file: '/music/teodelina.ogg', loop: 172.793 },
+  castillo: { file: '/music/castillo.ogg', loop: 153.508 },
 }
 
 // ---------- Efectos ----------
@@ -196,7 +204,9 @@ const MUSIC_FADE_OUT = 1.2
 const MUSIC_FADE_IN = 1.8
 
 interface Track {
-  audio: HTMLAudioElement
+  gain: GainNode
+  /** Vacío mientras se descarga */
+  source: AudioBufferSourceNode | null
   /** 0 a 1: cuánto del volumen de música de Configuración tiene ahora (sube o baja en los fundidos) */
   level: number
   /** Hacia dónde va `level` y a qué ritmo (por segundo); al llegar a 0 bajando, la pista se detiene */
@@ -216,7 +226,7 @@ const missingMusic = new Set<MusicId>()
 const musicVolume = () => Math.min(1, getSettings().audio.music / 100)
 
 function setVolume(track: Track): void {
-  track.audio.volume = Math.max(0, Math.min(1, track.level * musicVolume()))
+  track.gain.gain.value = Math.max(0, Math.min(1, track.level * musicVolume()))
 }
 
 /** Avanza los fundidos (unas 30 veces por segundo mientras haya alguno en curso). */
@@ -232,7 +242,8 @@ function stepFades(): void {
   }
   for (let i = fading.length - 1; i >= 0; i--) {
     if (fading[i].level > 0) continue
-    fading[i].audio.pause()
+    fading[i].source?.stop()
+    fading[i].gain.disconnect()
     fading.splice(i, 1)
   }
   if (!fading.length && (!music || music.level === music.target)) {
@@ -257,21 +268,40 @@ export function playMusic(id: MusicId | null): void {
     fading.push(music)
     music = null
   }
-  if (id && !missingMusic.has(id)) {
-    const audio = new Audio(MUSIC[id])
-    audio.loop = true
-    audio.preload = 'auto'
-    const track: Track = { audio, level: 0, target: 1, rate: 1 / MUSIC_FADE_IN }
-    audio.onerror = () => {
-      missingMusic.add(id)
-      if (music === track) music = null
-    }
+  const ctx = id && !missingMusic.has(id) ? ensureContext() : null
+  if (ctx && id) {
+    const gain = ctx.createGain()
+    gain.connect(ctx.destination)
+    const track: Track = { gain, source: null, level: 0, target: 1, rate: 1 / MUSIC_FADE_IN }
     music = track
     setVolume(track)
-    // Sin un clic o una tecla antes, el navegador no deja sonar: se vuelve a intentar con el primer gesto (ver `installAudio`)
-    audio.play().catch(() => undefined)
+    void startTrack(ctx, id, track)
   }
   startFades()
+}
+
+/** Descarga la pista y la pone en bucle. Antes del primer clic o tecla queda lista, y suena con ese gesto (ver `installAudio`). */
+async function startTrack(ctx: AudioContext, id: MusicId, track: Track): Promise<void> {
+  const { file, loop } = MUSIC[id]
+  try {
+    const res = await fetch(file)
+    if (!res.ok) throw new Error(String(res.status))
+    const buffer = await ctx.decodeAudioData(await res.arrayBuffer())
+    // Mientras cargaba se pidió otra
+    if (music !== track) return
+    track.source = ctx.createBufferSource()
+    track.source.buffer = buffer
+    track.source.loop = true
+    track.source.loopEnd = loop ?? buffer.duration
+    track.source.connect(track.gain)
+    track.level = 0
+    setVolume(track)
+    track.source.start()
+    startFades()
+  } catch {
+    missingMusic.add(id)
+    if (music === track) music = null
+  }
 }
 
 // ---------- Volumen y desbloqueo ----------
@@ -292,7 +322,6 @@ export function installAudio(): void {
   const unlock = () => {
     const ctx = ensureContext()
     if (ctx && ctx.state === 'suspended') void ctx.resume()
-    if (music?.audio.paused) music.audio.play().catch(() => undefined)
   }
   window.addEventListener('pointerdown', unlock, true)
   window.addEventListener('keydown', unlock, true)

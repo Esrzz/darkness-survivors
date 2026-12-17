@@ -14,6 +14,7 @@ const AI = [
   { id: 'claude', name: 'Claude', match: /claude|opus|sonnet|haiku|fable|mythos|anthropic/i },
   { id: 'codex', name: 'Codex', match: /codex/i },
   { id: 'chatgpt', name: 'ChatGPT', match: /chat\s*gpt|\bgpt|openai/i },
+  { id: 'flowmusic', name: 'Google Flow Music', match: /flow\s*music/i },
   { id: 'gemini', name: 'Gemini', match: /gemini|nano\s*banana|google/i },
   { id: 'copilot', name: 'Copilot', match: /copilot/i },
   { id: 'kiro', name: 'Kiro', match: /kiro/i },

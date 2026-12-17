@@ -130,3 +130,5 @@ en `src/lib/audio.ts`. Los efectos se recortan para que arranquen al instante, s
 | `sfx/pausa.ogg` | Pausa |
 | `music/menu.ogg` | Música del menú (en bucle) |
 | `music/pradera.ogg` | Música de la pradera (en bucle) |
+| `music/teodelina.ogg` | Música de Teodelina fúnebre (en bucle) |
+| `music/castillo.ogg` | Música del Salón del Castillo de Teodelina (en bucle) |
