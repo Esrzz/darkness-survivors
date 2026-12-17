@@ -18,6 +18,7 @@ const AI = [
   { id: 'copilot', name: 'Copilot', match: /copilot/i },
   { id: 'kiro', name: 'Kiro', match: /kiro/i },
   { id: 'photoshop', name: 'Photoshop', match: /photoshop/i },
+  { id: 'elevenlabs', name: 'Eleven Labs', match: /eleven\s*labs/i },
   { id: 'grok', name: 'Grok', match: /grok/i },
   { id: 'deepseek', name: 'DeepSeek', match: /deepseek/i },
 ]

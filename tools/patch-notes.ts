@@ -10,6 +10,18 @@ export interface PatchNote {
   author: string
 }
 
+/**
+ * Créditos que faltan en la firma de commits viejos: se suman acá en lugar de reescribir el historial (los commits
+ * posteriores perderían su firma verificada). Estos cinco agregaron o cambiaron sonidos.
+ */
+const EXTRA_CREDITS: Record<string, string> = {
+  f1a3114: 'Eleven Labs',
+  '174ef6a': 'Eleven Labs',
+  '5ee8ffe': 'Eleven Labs',
+  dcd1c7a: 'Eleven Labs',
+  '0cec7e5': 'Eleven Labs',
+}
+
 const ID = 'virtual:patch-notes'
 const RESOLVED = '\0' + ID
 
@@ -32,7 +44,9 @@ function readNotes(): PatchNote[] {
       const last = paragraphs.length > 1 ? paragraphs[paragraphs.length - 1].trim() : ''
       // Una firma larga vale si nombra a las IA («Misunder, Claude Opus 5.5, Gemini…»); si no, es parte del mensaje
       const signed = last && !last.includes('\n') && (last.length <= 40 || (last.length <= 120 && /claude|gemini|gpt|codex/i.test(last)))
-      return { hash, date, title, author: signed ? last.replace(/^[—–-]\s*/, '') : gitAuthor }
+      const author = signed ? last.replace(/^[—–-]\s*/, '') : gitAuthor
+      const extra = EXTRA_CREDITS[hash.slice(0, 7)]
+      return { hash, date, title, author: extra ? `${author}, ${extra}` : author }
     })
 }
 
