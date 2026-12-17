@@ -63,6 +63,8 @@ export interface Progress {
   season: number
   /** Nivel comprado de cada pasiva en la tienda: lo tienen todos los personajes */
   shop: Partial<Record<PassiveId, number>>
+  /** Lo que se pagó por cada uno de esos niveles, para devolver lo mismo (ver `refundOf`) */
+  shopPaid: Partial<Record<PassiveId, number[]>>
 }
 
 /** Lo que miran los logros: mejores marcas de una partida, sumas de todas y cosas que pasaron alguna vez */
@@ -135,7 +137,7 @@ function restart(accountId: string, saved: string): void {
 }
 
 export function readProgress(accountId: string): Progress {
-  const progress: Progress = { colors: {}, bestiary: [], weapons: [], achievements: {}, stats: emptyStats(), characterStats: {}, coins: 0, rerolls: 0, characters: [], season: SEASON, shop: {} }
+  const progress: Progress = { colors: {}, bestiary: [], weapons: [], achievements: {}, stats: emptyStats(), characterStats: {}, coins: 0, rerolls: 0, characters: [], season: SEASON, shop: {}, shopPaid: {} }
   try {
     const saved = localStorage.getItem(key(accountId))
     const data = JSON.parse(saved ?? '{}') as Partial<Progress>
@@ -165,6 +167,11 @@ export function readProgress(accountId: string): Progress {
     if (data.shop && typeof data.shop === 'object') {
       for (const [id, level] of Object.entries(data.shop)) {
         if (id in PASSIVES && Number.isFinite(level)) progress.shop[id as PassiveId] = Math.min(shopMax(id as PassiveId), Math.max(0, Math.floor(Number(level))))
+      }
+    }
+    if (data.shopPaid && typeof data.shopPaid === 'object') {
+      for (const [id, paid] of Object.entries(data.shopPaid)) {
+        if (id in PASSIVES && Array.isArray(paid) && paid.every((n) => Number.isSafeInteger(n) && n >= 0)) progress.shopPaid[id as PassiveId] = paid.slice(0, progress.shop[id as PassiveId] ?? 0)
       }
     }
     if (Array.isArray(data.weapons)) progress.weapons = data.weapons.filter((id): id is WeaponId => id in WEAPONS)
@@ -290,9 +297,18 @@ export const CHARACTER_PRICE = 100
 /** Tope de nivel de las pasivas en la tienda que no llegan al de la partida */
 const SHOP_MAX: Partial<Record<PassiveId, number>> = { lente: 2, tumba: 1 }
 
+/** Pasivas que cuestan el triple: proyectiles (Lente partido), resurrección (Tumba bendita) y poder (Guantelete de hierro) */
+const SHOP_FACTOR: Partial<Record<PassiveId, number>> = { lente: 3, tumba: 3, guantelete: 3 }
+
 export const shopMax = (id: PassiveId): number => SHOP_MAX[id] ?? PASSIVES[id].maxLevel
+const basePrice = (level: number): number => SHOP_FIRST_PRICE * 2 ** (level - 1)
 /** Precio del próximo nivel de la pasiva (`level` es el que se compraría) */
-export const shopPrice = (level: number): number => SHOP_FIRST_PRICE * 2 ** (level - 1)
+export const shopPrice = (id: PassiveId, level: number): number => basePrice(level) * (SHOP_FACTOR[id] ?? 1)
+/** Lo que vuelve al devolver el último nivel comprado: lo que se pagó (sin anotar, se compró al precio de antes) */
+export const refundOf = (progress: Progress, id: PassiveId): number => {
+  const level = progress.shop[id] ?? 0
+  return level > 0 ? (progress.shopPaid[id]?.[level - 1] ?? basePrice(level)) : 0
+}
 
 /** Las pasivas compradas, para empezar la partida con ellas */
 export function shopPassives(accountId: string): Passive[] {
@@ -369,8 +385,9 @@ export function refundPassive(accountId: string, id: PassiveId): boolean {
   const progress = readProgress(accountId)
   const level = progress.shop[id] ?? 0
   if (level <= 0) return false
-  progress.coins += shopPrice(level)
+  progress.coins += refundOf(progress, id)
   progress.shop[id] = level - 1
+  progress.shopPaid[id] = progress.shopPaid[id]?.slice(0, level - 1)
   saveProgress(accountId, progress)
   return true
 }
@@ -379,9 +396,11 @@ export function refundPassive(accountId: string, id: PassiveId): boolean {
 export function buyPassive(accountId: string, id: PassiveId): boolean {
   const progress = readProgress(accountId)
   const level = (progress.shop[id] ?? 0) + 1
-  if (level > shopMax(id) || progress.coins < shopPrice(level)) return false
-  progress.coins -= shopPrice(level)
+  const price = shopPrice(id, level)
+  if (level > shopMax(id) || progress.coins < price) return false
+  progress.coins -= price
   progress.shop[id] = level
+  progress.shopPaid[id] = Array.from({ length: level }, (_, k) => (k === level - 1 ? price : (progress.shopPaid[id]?.[k] ?? basePrice(k + 1))))
   saveProgress(accountId, progress)
   return true
 }

@@ -1,7 +1,7 @@
 // Simulación del juego: sin React ni DOM, solo datos y reglas. El tiempo del juego (`clock`) solo avanza dentro de
 // `step`, así que pausar (no llamar a `step`) congela también los cooldowns.
 import { evolvedAway, LUCKY_CHEST, luckyExtras, MAX_PASSIVES, MAX_WEAPONS, offerChoices, PASSIVES, passiveBonus, withShop, WEAPONS, type Choice, type Passive, type PassiveBonus, type PassiveId } from './upgrades'
-import { growthAt, statsOf } from './characters'
+import { attackSpeedAt, growthAt, statsOf } from './characters'
 import { MAP_RULES, type MapId } from './maps'
 import type { SoundId } from '../lib/audio'
 import { sound } from './sound'
@@ -2261,15 +2261,14 @@ export function step(game: Game, dt: number): void {
   const bonuses = new Map<Player, Bonus & ReturnType<typeof passiveBonus>>()
   for (const p of game.players) {
     const character = statsOf(p.character)
-    const bonus = passiveBonus(withShop(p))
-    bonus.cooldown /= character.attackSpeed
+    const passives = passiveBonus(withShop(p))
+    const bonus = { ...passives, cooldown: 1 / attackSpeedAt(p.character, p.level, passives.haste) }
     bonus.speed *= character.speed * (1 + growthAt(p.character, p.level).speed)
     // Lo que el personaje ganó por nivel
     const growth = growthAt(p.character, p.level)
     bonus.shot *= 1 + growth.shot
     bonus.size *= 1 + growth.area
     bonus.knock *= 1 + growth.knock
-    bonus.cooldown /= 1 + growth.haste
     p.crit = growth.crit + bonus.crit
     p.mods = bonus
     if (bonus.steal > 0) {

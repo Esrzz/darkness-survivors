@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { introOf, PASSIVES, type PassiveId } from '../game/upgrades'
 import { playSound } from '../lib/audio'
-import { buyPassive, buyReroll, onProgress, readProgress, refundPassive, REROLL_PRICE, shopMax, shopPrice } from '../lib/progress'
+import { buyPassive, buyReroll, onProgress, readProgress, refundOf, refundPassive, REROLL_PRICE, shopMax, shopPrice } from '../lib/progress'
 
 interface Props {
   accountId: string
@@ -70,7 +70,7 @@ export default function ShopModal({ accountId, onClose }: Props) {
             const level = progress.shop[id] ?? 0
             const max = shopMax(id)
             const full = level >= max
-            const price = shopPrice(level + 1)
+            const price = shopPrice(id, level + 1)
             return (
               <div key={id} className={`shop-item${full ? ' full' : ''}`}>
                 <img className="shop-icon" src={PASSIVES[id].icon} alt="" draggable={false} />
@@ -86,8 +86,8 @@ export default function ShopModal({ accountId, onClose }: Props) {
                     {full ? 'Máximo' : <Price amount={price} />}
                   </button>
                   {level > 0 && (
-                    <button type="button" className="link shop-refund" aria-label={`Devolver un nivel de ${PASSIVES[id].name}: +${number(shopPrice(level))}`} onClick={() => refundPassive(accountId, id)}>
-                      Devolver +{number(shopPrice(level))}
+                    <button type="button" className="link shop-refund" aria-label={`Devolver un nivel de ${PASSIVES[id].name}: +${number(refundOf(progress, id))}`} onClick={() => refundPassive(accountId, id)}>
+                      Devolver +{number(refundOf(progress, id))}
                     </button>
                   )}
                 </div>

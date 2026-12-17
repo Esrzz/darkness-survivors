@@ -149,7 +149,7 @@ export function evolvesWith(choice: Pick<Choice, 'kind' | 'id'>, weapons: { id: 
 }
 
 /** Qué da cada nivel de pasiva */
-const COOLDOWN_PER_LEVEL = 0.1 // Reloj de arena: cada nivel acorta la espera entre ataques un 10 %
+const HASTE_PER_LEVEL = 0.1 // Reloj de arena: cada nivel suma un 10 % de velocidad de ataque
 const DAMAGE_PER_LEVEL = 0.2 // Guantelete de hierro: cada nivel suma un 20 % de daño
 const SPEED_PER_LEVEL = 0.08 // Botas: cada nivel suma un 8 % de velocidad de movimiento
 const MAGNET_PER_LEVEL = 0.3 // Imán: cada nivel suma un 30 % de radio para atraer gemas
@@ -189,7 +189,7 @@ export interface Choice {
   description: string
 }
 
-const COOLDOWN_PERCENT = Math.round(COOLDOWN_PER_LEVEL * 100)
+const HASTE_PERCENT = Math.round(HASTE_PER_LEVEL * 100)
 const SPEED_PERCENT = Math.round(SPEED_PER_LEVEL * 100)
 const MAGNET_PERCENT = Math.round(MAGNET_PER_LEVEL * 100)
 const XP_PERCENT = Math.round(XP_PER_LEVEL * 100)
@@ -235,7 +235,7 @@ const INTRO: Record<WeaponId | PassiveId, string> = {
   tumba: 'Si caés, te levantás una vez con la mitad de la vida.',
   obsidiana: 'Tus flechas, kunais y ecos atraviesan 1 enemigo más antes de empezar a gastar su daño (4 con el Arco compuesto).',
   biblia: 'Agranda tus hechizos y los orbes que giran a tu alrededor.',
-  reloj: `Tus armas atacan un ${COOLDOWN_PERCENT} % más seguido.`,
+  reloj: `Tus armas atacan un ${HASTE_PERCENT} % más seguido.`,
   guantelete: 'Tus armas y hechizos pegan más fuerte.',
   botas: `Tu velocidad de movimiento sube un ${SPEED_PERCENT} %.`,
   iman: `Atrae las gemas desde un ${MAGNET_PERCENT} % más lejos.`,
@@ -369,7 +369,7 @@ function upgradeText(id: WeaponId | PassiveId, level: number): string {
   if (id === 'mancuernas') return `Un ${pc(KNOCK_PER_LEVEL)} % más de empuje (en total, ${pc(KNOCK_PER_LEVEL * level)} %).`
   if (id === 'tumba') return `Una resurrección más (en total, ${level}).`
   if (id === 'sabiduria') return `Un ${XP_PERCENT} % más de experiencia para todo el grupo (en total, ${XP_PERCENT * level} %).`
-  if (id === 'reloj') return `Un ${COOLDOWN_PERCENT} % menos de espera entre ataques (en total, ${COOLDOWN_PERCENT * level} %).`
+  if (id === 'reloj') return `Un ${HASTE_PERCENT} % más de velocidad de ataque (en total, +${HASTE_PERCENT * level} %).`
   if (id === 'guantelete') return 'Tus armas y hechizos pegan más fuerte.'
   if (id === 'biblia') return 'Tus hechizos y orbes se agrandan un poco más.'
   if (id === 'sigilo') {
@@ -402,7 +402,8 @@ const passiveLevel = (passives: Passive[], id: PassiveId) => passives.find((p) =
  */
 export interface PassiveBonus {
   damage: number
-  cooldown: number
+  /** Velocidad de ataque que suma el Reloj de arena (0.1 = 10 %) */
+  haste: number
   speed: number
   magnet: number
   health: number
@@ -463,7 +464,7 @@ export function passiveBonus(passives: Passive[]): PassiveBonus {
     gold: 1 + GOLD_PER_LEVEL * passiveLevel(passives, 'codicia'),
     xp: 1 + XP_PER_LEVEL * passiveLevel(passives, 'sabiduria'),
     damage: 1 + DAMAGE_PER_LEVEL * passiveLevel(passives, 'guantelete'),
-    cooldown: Math.max(0.2, 1 - COOLDOWN_PER_LEVEL * passiveLevel(passives, 'reloj')),
+    haste: HASTE_PER_LEVEL * passiveLevel(passives, 'reloj'),
     speed: 1 + SPEED_PER_LEVEL * passiveLevel(passives, 'botas'),
     magnet: 1 + MAGNET_PER_LEVEL * passiveLevel(passives, 'iman'),
     health: HEALTH_PER_LEVEL * passiveLevel(passives, 'corazon'),

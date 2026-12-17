@@ -5,7 +5,7 @@ import type { WeaponId } from './weapons'
  * estadísticas base y lo que gana cada vez que sube de nivel. Más adelante se le sumarán pasivas propias.
  * - `health`: vida máxima que suma a la base.
  * - `speed`: multiplica la velocidad de movimiento.
- * - `attackSpeed`: multiplica la velocidad de ataque (la espera entre ataques se divide por este valor).
+ * - `attackSpeed`: velocidad de ataque con la que empieza (ver `attackSpeedAt`).
  * - `growth`: lo que suma por cada nivel después del primero (ver `CharacterGrowth`).
  */
 export interface CharacterStats {
@@ -25,7 +25,7 @@ export interface CharacterStats {
  * - `shot`: velocidad de proyectiles (0.015 = 1,5 %).
  * - `area`: tamaño de los hechizos (0.01 = 1 %).
  * - `knock`: empuje de las armas (0.02 = 2 %).
- * - `haste`: velocidad de ataque (0.01 = 1 %): la espera entre ataques se divide por lo acumulado, así nunca llega a cero.
+ * - `haste`: velocidad de ataque que suma (0.01 = 1 %, ver `attackSpeedAt`).
  * - `speed`: velocidad de movimiento (0.005 = 0,5 %), sin tope.
  */
 export interface CharacterGrowth {
@@ -57,6 +57,12 @@ export function growthAt(characterId: string, level: number): Required<Character
   const n = Math.max(0, level - 1)
   return { health: (g.health ?? 0) * n, crit: (g.crit ?? 0) * n, shot: (g.shot ?? 0) * n, area: (g.area ?? 0) * n, knock: (g.knock ?? 0) * n, haste: (g.haste ?? 0) * n, speed: (g.speed ?? 0) * n }
 }
+
+/**
+ * Velocidad de ataque (1 = 100 %): la del personaje, lo que ganó por nivel y `haste` (Reloj de arena, de la partida y de la
+ * tienda) se suman, no se multiplican. La espera entre ataques se divide por esto.
+ */
+export const attackSpeedAt = (characterId: string, level: number, haste: number): number => statsOf(characterId).attackSpeed + growthAt(characterId, level).haste + haste
 
 /** Texto corto de lo que gana por nivel, para el panel de estadísticas. */
 export function growthText(characterId: string): string {
