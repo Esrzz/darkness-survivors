@@ -290,7 +290,10 @@ const APPLE_REACH_X = PLAYER_RADIUS + 16
 const APPLE_REACH_UP = PLAYER_TOP + 14
 const APPLE_REACH_DOWN = PLAYER_BOTTOM + 12
 /** Monedas: las suelta esta parte de los enemigos al morir; se juntan como las gemas y se suman a la cuenta al terminar */
-export const COIN_CHANCE = 0.05
+export const COIN_CHANCE = 0.035
+/** Monedas que suelta un jefe, y las de los que llegan cada 30 minutos */
+const BOSS_COINS = 50
+const KING_COINS = 100
 
 /** Flecha en vuelo */
 export interface Projectile {
@@ -330,6 +333,8 @@ export interface Enemy {
   id: number
   /** Lo borró el Pentagrama: al sacarlo no suelta gema */
   erased?: boolean
+  /** Monedas que suelta al morir (los jefes) */
+  coins?: number
   kind: EnemyKind
   x: number
   y: number
@@ -846,6 +851,7 @@ function spawnBoss(game: Game, alive: Player[], kind: 'sepulturero' | 'rey'): vo
     const side = p.x - arena.rx * 0.7 * p.facing
     const x = side > BOSS.radius && side < game.worldWidth - BOSS.radius ? side : p.x + arena.rx * 0.7 * p.facing
     addEnemy(game, kind, x, p.y, bossTimes(game.clock) * (kind === 'rey' ? KING.hp : 1) * inside, boss)
+    game.enemies[game.enemies.length - 1].coins = kind === 'rey' || Math.floor(game.clock / BOSS.every) % (KING.every / BOSS.every) === 0 ? KING_COINS : BOSS_COINS
   }
 }
 
@@ -994,6 +1000,12 @@ function reap(game: Game, p: Player): void {
     game.arenas = game.arenas.filter((a) => a.boss !== enemy.arena)
     for (const q of game.players) q.bosses[enemy.kind] = (q.bosses[enemy.kind] ?? 0) + 1
     game.chests.push({ x: enemy.x, y: enemy.y })
+    // Sus monedas quedan desparramadas alrededor
+    for (let i = 0; i < (enemy.coins ?? BOSS_COINS); i++) {
+      const angle = game.rng() * Math.PI * 2
+      const far = 50 + Math.sqrt(game.rng()) * 170
+      game.coins.push({ x: Math.min(game.worldWidth - 20, Math.max(20, enemy.x + Math.cos(angle) * far)), y: Math.min(game.worldHeight - 20, Math.max(20, enemy.y + Math.sin(angle) * far * 0.7)) })
+    }
     sound(game, 'cofre')
   }
   let kept = 0
@@ -2424,7 +2436,7 @@ export function step(game: Game, dt: number): void {
     game.coins,
     dt,
     (p) => {
-      p.coins++
+      p.coins += bonuses.get(p)!.gold
       sound(p, 'moneda')
     },
     (p) => GEM_MAGNET * bonuses.get(p)!.magnet,

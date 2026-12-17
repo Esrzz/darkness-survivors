@@ -119,7 +119,7 @@ function snapPlayer(p: Player, near: (x: number, y: number) => boolean): PlayerS
     critDamage: Math.round(p.critDamage),
     apples: p.apples,
     chests: p.chests,
-    coins: p.coins,
+    coins: r2(p.coins),
     shop: p.shop,
     stolen: Math.round(p.stolen),
     calmBest: r1(p.calmBest),

@@ -4,6 +4,7 @@ import { MAX_HEALTH, PLAYER_SPEED } from '../game/engine'
 import { growthText, statsOf } from '../game/characters'
 import { WEAPONS } from '../game/upgrades'
 import LookEditor, { useLook } from './LookEditor'
+import UnlockCharacter, { useOwned } from './UnlockCharacter'
 
 interface Props {
   accountId: string
@@ -12,7 +13,8 @@ interface Props {
   onCancel: () => void
 }
 
-export function Portrait({ character, color, size }: { character: string; color: string; size: 'card' | 'focus' | 'mini' }) {
+/** Dibujo del personaje quieto; `locked`: todavía no lo tiene, se ve solo la silueta */
+export function Portrait({ character, color, size, locked = false }: { character: string; color: string; size: 'card' | 'focus' | 'mini'; locked?: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => {
@@ -28,16 +30,16 @@ export function Portrait({ character, color, size }: { character: string; color:
     return () => { cancelled = true }
   }, [character, color])
 
-  return <canvas ref={canvas} className={`character-portrait character-portrait-${size}`} width={PREVIEW_WIDTH} height={FRAME_HEIGHT} aria-hidden="true" />
+  return <canvas ref={canvas} className={`character-portrait character-portrait-${size}${locked ? ' locked' : ''}`} width={PREVIEW_WIDTH} height={FRAME_HEIGHT} aria-hidden="true" />
 }
 
 /** Retrato de la tarjeta, con el aspecto que tiene guardado */
-function CardPortrait({ accountId, character }: { accountId: string; character: string }) {
-  return <Portrait character={character} color={useLook(accountId, character)} size="card" />
+function CardPortrait({ accountId, character, locked }: { accountId: string; character: string; locked: boolean }) {
+  return <Portrait character={character} color={useLook(accountId, character)} size="card" locked={locked} />
 }
 
 /** Panel de estadísticas del personaje elegido (solo texto, a la izquierda del selector). */
-function StatsPanel({ characterId, name }: { characterId: string; name: string }) {
+function StatsPanel({ characterId, name, locked }: { characterId: string; name: string; locked: boolean }) {
   const stats = statsOf(characterId)
   const rows: [string, string][] = [
     ['Arma inicial', WEAPONS[stats.weapon].name],
@@ -54,7 +56,7 @@ function StatsPanel({ characterId, name }: { characterId: string; name: string }
         {rows.map(([label, value]) => (
           <div key={label}>
             <dt>{label}</dt>
-            <dd>{value}</dd>
+            <dd>{locked ? '???' : value}</dd>
           </div>
         ))}
       </dl>
@@ -66,6 +68,9 @@ export default function CharacterSelectModal({ accountId, currentCharacter, onCo
   const [characterId, setCharacterId] = useState(currentCharacter)
   const selected = CHARACTERS.find((character) => character.id === characterId) ?? CHARACTERS[0]
   const look = useLook(accountId, selected.id)
+  const owns = useOwned(accountId)
+  const locked = !owns(selected.id)
+  const nameOf = (character: { id: string; name: string }) => (owns(character.id) ? character.name : '???')
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -77,7 +82,7 @@ export default function CharacterSelectModal({ accountId, currentCharacter, onCo
 
   return (
     <div className="modal-backdrop character-select-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onCancel()}>
-      <StatsPanel characterId={selected.id} name={selected.name} />
+      <StatsPanel characterId={selected.id} name={nameOf(selected)} locked={locked} />
       <section className="modal character-select-modal" role="dialog" aria-modal="true" aria-labelledby="character-select-title">
         <div className="character-select-heading">
           <div>
@@ -92,13 +97,13 @@ export default function CharacterSelectModal({ accountId, currentCharacter, onCo
             <button
               key={character.id}
               type="button"
-              className={`character-card${character.id === characterId ? ' selected' : ''}`}
+              className={`character-card${character.id === characterId ? ' selected' : ''}${owns(character.id) ? '' : ' locked'}`}
               aria-pressed={character.id === characterId}
               autoFocus={character.id === characterId}
               onClick={() => setCharacterId(character.id)}
             >
-              <CardPortrait accountId={accountId} character={character.id} />
-              <span className="character-card-name">{character.name}</span>
+              <CardPortrait accountId={accountId} character={character.id} locked={!owns(character.id)} />
+              <span className="character-card-name">{nameOf(character)}</span>
               {character.id === characterId && <span className="character-card-check" aria-hidden="true">✓</span>}
             </button>
           ))}
@@ -107,16 +112,22 @@ export default function CharacterSelectModal({ accountId, currentCharacter, onCo
         <div className="character-focus">
           {/* Vista previa: el personaje con el color elegido */}
           <div className="character-focus-stage">
-            <Portrait character={selected.id} color={look} size="focus" />
+            <Portrait character={selected.id} color={look} size="focus" locked={locked} />
           </div>
-          <h3>{selected.name}</h3>
-          <LookEditor accountId={accountId} characterId={selected.id} />
-          <small className="character-color-hint">Los demás colores se ganan con tareas: están en Desbloqueados.</small>
+          <h3>{nameOf(selected)}</h3>
+          {locked ? (
+            <UnlockCharacter accountId={accountId} characterId={selected.id} />
+          ) : (
+            <>
+              <LookEditor accountId={accountId} characterId={selected.id} />
+              <small className="character-color-hint">Los demás colores se ganan con tareas: están en Desbloqueados.</small>
+            </>
+          )}
         </div>
 
         <div className="character-select-actions">
           <button type="button" className="btn ghost" onClick={onCancel}>Volver</button>
-          <button type="button" className="btn primary" onClick={() => onConfirm(selected.id)}>Jugar</button>
+          <button type="button" className="btn primary" disabled={locked} onClick={() => onConfirm(selected.id)}>Jugar</button>
         </div>
       </section>
     </div>

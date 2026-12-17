@@ -5,6 +5,7 @@ import { lookText, readLook } from '../lib/look'
 import { createRoom, RoomLink, type RoomHandlers } from '../net/room'
 import { Mesh } from '../net/peers'
 import { Portrait } from './CharacterSelectModal'
+import UnlockCharacter, { useOwned } from './UnlockCharacter'
 import { difficultyText, MAPS } from '../game/maps'
 
 /** Lo que queda armado al comenzar: la sala y las conexiones directas, que pasan a la partida */
@@ -142,6 +143,9 @@ export default function RoomModal({ accountId, name, resume, onClose, onStart }:
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
+  const owns = useOwned(accountId)
+  /** Personaje sin comprar que tocó: se ofrece desbloquearlo */
+  const [wanted, setWanted] = useState<string | null>(null)
   const me = state?.players.find((p) => p.id === accountId)
   const isHost = !!state && state.hostId === accountId
   const mesh = meshRef.current
@@ -215,12 +219,26 @@ export default function RoomModal({ accountId, name, resume, onClose, onStart }:
             <h3>Tu personaje</h3>
             <div className="room-characters">
               {CHARACTERS.map((c) => (
-                <button key={c.id} type="button" className={`room-character${me.character === c.id ? ' selected' : ''}`} aria-pressed={me.character === c.id} onClick={() => pick(c.id)}>
-                  <Portrait character={c.id} color={colorFor(accountId, c.id)} size="card" />
-                  <span>{c.name}</span>
+                <button key={c.id} type="button" className={`room-character${(wanted ?? me.character) === c.id ? ' selected' : ''}${owns(c.id) ? '' : ' locked'}`} aria-pressed={me.character === c.id} onClick={() => {
+                  setWanted(owns(c.id) ? null : c.id)
+                  if (owns(c.id)) pick(c.id)
+                }}>
+                  <Portrait character={c.id} color={colorFor(accountId, c.id)} size="card" locked={!owns(c.id)} />
+                  <span>{owns(c.id) ? c.name : '???'}</span>
                 </button>
               ))}
             </div>
+
+            {wanted && (
+              <UnlockCharacter
+                accountId={accountId}
+                characterId={wanted}
+                onUnlock={() => {
+                  pick(wanted)
+                  setWanted(null)
+                }}
+              />
+            )}
 
             <h3>Mapa</h3>
             <div className="room-maps">

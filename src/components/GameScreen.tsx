@@ -27,6 +27,9 @@ import { MAPS, type MapId } from '../game/maps'
 /** Última partida de la que cada invitado recibió fotos, por conexión (ver `run` en `Snapshot`) */
 const lastRuns = new WeakMap<object, string>()
 
+/** Monedas de la partida entre todos (con Codicia cada una vale más de 1: se cuentan las enteras) */
+const groupCoins = (game: Game): number => Math.floor(game.players.reduce((sum, p) => sum + (p.coins ?? 0), 0) + 1e-6)
+
 const isMapId = (id: string | undefined): id is MapId => !!id && id in MAPS
 import type { RankingMode, RankingSubmit } from '../../shared/ranking'
 
@@ -329,7 +332,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
     const saveCoins = (): number => {
       if (coinsSaved || game.dev) return 0
       coinsSaved = true
-      const total = game.players.reduce((sum, p) => sum + (p.coins ?? 0), 0)
+      const total = groupCoins(game)
       addCoins(accountId, total)
       return total
     }
@@ -1145,7 +1148,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
           timerLabel.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
         }
         // Monedas juntadas en la partida (todo el grupo: es lo que se suma a la cuenta)
-        const coins = game.players.reduce((sum, q) => sum + (q.coins ?? 0), 0)
+        const coins = groupCoins(game)
         if (coins !== shownCoins && coinLabel) {
           shownCoins = coins
           coinLabel.textContent = coins.toLocaleString('es-AR')
@@ -1557,7 +1560,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         <div className="modal-backdrop game-pause-backdrop" role="presentation">
           <div key={choices.map((c) => c.id).join()} ref={choiceListRef} className={`modal game-choice-modal${choices.length > 4 ? " wide" : ""}`} role="dialog" aria-modal="true">
             {choices.map((choice, index) => {
-              const related = relatedTo(choice, slots.weapons, slots.passives)
+              const related = relatedTo(choice, slots.weapons)
               const evolves = evolvesWith(choice, slots.weapons, slots.passives, known)
               return (
               <button key={choice.id} type="button" className={`btn game-choice ${choice.kind}${index === selected ? ' selected' : ''}`} autoFocus={index === 0} onMouseEnter={() => setSelected(index)} onFocus={() => setSelected(index)} onClick={() => pickRef.current(index)}>
@@ -1575,10 +1578,10 @@ export default function GameScreen({ accountId, character, color, name, net, sol
                     <div className="game-choice-links">
                       {related.length > 0 && (
                         <div className="game-choice-related">
-                          <span>{choice.kind === 'passive' ? 'Afecta a' : 'La mejoran'}</span>
+                          <span>Afecta a</span>
                           <div className="game-choice-icons">
                             {related.map((r) => (
-                              <img key={r.id} className={r.kind} src={r.icon} alt={r.name} title={r.name} draggable={false} />
+                              <img key={r.id} className="weapon" src={r.icon} alt={r.name} title={r.name} draggable={false} />
                             ))}
                           </div>
                         </div>
@@ -1588,12 +1591,10 @@ export default function GameScreen({ accountId, character, color, name, net, sol
                           <span>Evoluciona con</span>
                           <div className="game-choice-icons">
                             {evolves.map((e) => (
-                              <span key={e.into.id} className="game-choice-recipe">
+                              <span key={e.into} className="game-choice-recipe">
                                 {e.needs.map((n) => (
                                   <img key={n.id} className={`${n.kind}${n.owned ? ' owned' : ''}`} src={n.icon} alt={n.name} title={n.owned ? `${n.name} (la tenés)` : n.name} draggable={false} />
                                 ))}
-                                <i aria-hidden="true">→</i>
-                                <img className="weapon evolved" src={e.into.icon} alt={e.into.name} title={e.into.name} draggable={false} />
                               </span>
                             ))}
                           </div>

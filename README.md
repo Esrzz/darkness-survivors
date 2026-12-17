@@ -16,10 +16,14 @@ que va creciendo de a poco (primero con armas). Viene de _Into the darkness_, de
   tamaño del HUD y del minimapa, volumen, atajos de movimiento); las demás todavía no se aplican.
 - Antes de jugar se elige personaje (`CharacterSelectModal`): Kirian (Espada de combate), Luna (Arco de novato), Miles
   (Kunai), Aaron (Sigilo sagrado), Olgrim (Hacha), Eldric (Rayo; ataca más seguido con cada nivel) y Lilith (Camino infernal; corre más rápido con cada nivel). Ropa y pelo (o capucha, o casco) se eligen por separado y quedan guardados por personaje (`LookEditor`, `src/lib/look.ts`); los colores se ganan con tareas. El pelo se pinta con su máscara `public/game/<personaje>-pelo.png`.
+- Monedas: las sueltan los enemigos (`COIN_CHANCE`) y los jefes (50, o 100 los de cada 30 minutos); Codicia suma un 5 % por nivel. En la
+  tienda cada nivel de una pasiva cuesta el doble que el anterior (desde 200). Kirian viene con la cuenta; los demás personajes cuestan 100 y hasta
+  comprarlos se ve solo su silueta (`UnlockCharacter`).
+- Ropa: los atlas tienen un solo dibujo por personaje con la tela repintada en los 8 colores.
 - Velocidad ×2 y ×3 (botones debajo del reloj): la partida da más pasos por cuadro (`game.speed`); en red la cambia solo el
   anfitrión y viaja en cada foto.
 - La partida (`GameScreen` + `src/game/`): mapa Pradera, enemigos (cuervos en bandadas, zombis, fantasmas, esqueletos con escudo y, cada 10 minutos, el Sepulturero: un jefe con un cerco que no deja salir hasta que muere y que se repite cada 30 s; `BOSS` y `RING` en `engine.ts`), gemas de
-  experiencia, subida de nivel con 8 armas (las 4 iniciales más Rayo, Antorcha, Alabarda, que barre hacia donde mirás y suelta un eco, Pentagrama, que borra la pantalla y evoluciona en Profecía sangrienta con Sabiduría, Camino infernal, que deja fuego por donde corrés, y Sol y Luna, que giran alrededor y evolucionan juntos en Eclipse con Imán; evoluciones en `EVOLUTIONS` de `upgrades.ts`) (más Espinas, que responde a los golpes, y Calavera, que atraviesa a todos y rebota en los bordes de la pantalla) y 18 pasivas; manzanas que curan, signos de pregunta, HUD con
+  experiencia, subida de nivel con 8 armas (las 4 iniciales más Rayo, Antorcha, Alabarda, que barre hacia donde mirás y suelta un eco, Pentagrama, que borra la pantalla y evoluciona en Profecía sangrienta con Sabiduría, Camino infernal, que deja fuego por donde corrés, y Sol y Luna, que giran alrededor y evolucionan juntos en Eclipse con Imán; evoluciones en `EVOLUTIONS` de `upgrades.ts`) (más Espinas, que responde a los golpes, y Calavera, que atraviesa a todos y rebota en los bordes de la pantalla) y 20 pasivas; manzanas que curan, signos de pregunta, HUD con
   minimapa y reloj, pausa y derrota. Movimiento con los atajos de Configuración (WASD de fábrica) y las flechas.
 - Mapas (`src/game/maps.ts`, imágenes en `public/game/maps/<n>/`): «Llanuras pampeanas» (cuervos y zombis; dificultad ×1) y «Teodelina
   fúnebre» (cuervos, zombis y fantasmas; cementerio; dificultad ×1,5: vida, golpe y cantidad de enemigos, ver `MAP_RULES`) y «Salón del Castillo de Teodelina» (mayoría de esqueletos, alfombras rojas, dificultad ×2; en el minuto 30 el jefe es el Rey esqueleto, `KING`). Jugando solo se elige en `MapSelectModal` antes del personaje.
@@ -31,6 +35,7 @@ que va creciendo de a poco (primero con armas). Viene de _Into the darkness_, de
   tiempo; no entran partidas de prueba, cortadas ni con invitados. El Worker no valida la sesión: confía en el juego.
 - Colección (`CollectionModal`): Bestiario, Logros (16, en `src/lib/achievements.ts`: supervivencia, matanza, armas y
   nivel, multijugador; con barra de progreso, aviso en partida y lista en el final; las partidas de prueba no cuentan) y Cosméticos (los colores de cada personaje). El progreso se guarda por cuenta en este navegador
+  (para volver a cero a todos se sube `SEASON` en `progress.ts`; las cuentas de `KEEP_PROGRESS` se salvan y queda una copia)
   (`localStorage['ds-progress:<id>']`, `progress.ts`).
 
 - Jugar con amigos (`RoomModal`): «Multijugador» crea una sala con un código de 5 letras; el amigo lo escribe en

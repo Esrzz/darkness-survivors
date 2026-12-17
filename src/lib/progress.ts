@@ -57,6 +57,10 @@ export interface Progress {
   coins: number
   /** Rerolls comprados sin usar: cada uno vuelve a sortear las mejoras una vez, en cualquier partida */
   rerolls: number
+  /** Personajes comprados (el primero viene con la cuenta, ver `ownsCharacter`) */
+  characters: string[]
+  /** Temporada en que se guardó (ver `SEASON`) */
+  season: number
   /** Nivel comprado de cada pasiva en la tienda: lo tienen todos los personajes */
   shop: Partial<Record<PassiveId, number>>
 }
@@ -115,10 +119,34 @@ const KINDS: EnemyKind[] = ['cuervo', 'zombie', 'ghost', 'esqueleto', 'sepulture
 const key = (accountId: string) => `ds-progress:${accountId}`
 const listeners = new Set<() => void>()
 
+/**
+ * Reinicio general: un progreso guardado en una temporada anterior vuelve a cero la primera vez que se lee (queda una copia
+ * en `ds-progress-antes:<cuenta>`). Para reiniciar otra vez a todos, subir el número. Las cuentas de `KEEP_PROGRESS` (Misunder)
+ * conservan lo suyo, con todos los personajes que ya podían usar.
+ */
+const SEASON = 1
+const KEEP_PROGRESS = ['955813065255972864']
+
+function restart(accountId: string, saved: string): void {
+  const bests = Object.keys(localStorage).filter((k) => k.startsWith(`ds-best:${accountId}:`))
+  localStorage.setItem(`ds-progress-antes:${accountId}`, JSON.stringify({ progress: saved, bests: Object.fromEntries(bests.map((k) => [k, localStorage.getItem(k)])) }))
+  for (const k of bests) localStorage.removeItem(k)
+  localStorage.setItem(key(accountId), JSON.stringify({ season: SEASON }))
+}
+
 export function readProgress(accountId: string): Progress {
-  const progress: Progress = { colors: {}, bestiary: [], weapons: [], achievements: {}, stats: emptyStats(), characterStats: {}, coins: 0, rerolls: 0, shop: {} }
+  const progress: Progress = { colors: {}, bestiary: [], weapons: [], achievements: {}, stats: emptyStats(), characterStats: {}, coins: 0, rerolls: 0, characters: [], season: SEASON, shop: {} }
   try {
-    const data = JSON.parse(localStorage.getItem(key(accountId)) ?? '{}') as Partial<Progress>
+    const saved = localStorage.getItem(key(accountId))
+    const data = JSON.parse(saved ?? '{}') as Partial<Progress>
+    if (saved && (data.season ?? 0) < SEASON) {
+      if (!KEEP_PROGRESS.includes(accountId)) {
+        restart(accountId, saved)
+        return progress
+      }
+      if (!data.characters) data.characters = CHARACTERS.map((c) => c.id)
+    }
+    if (Array.isArray(data.characters)) progress.characters = CHARACTERS.map((c) => c.id).filter((id) => data.characters!.includes(id))
     if (data.colors && typeof data.colors === 'object') {
       for (const [character, list] of Object.entries(data.colors)) {
         if (Array.isArray(list)) progress.colors[character] = list.filter((id) => COLORS.some((c) => c.id === id))
@@ -250,14 +278,16 @@ export function discoverWeapons(accountId: string, ids: Iterable<WeaponId>): boo
 
 /** Precio de un reroll */
 export const REROLL_PRICE = 100
-/** Precio de cada nivel de pasiva en la tienda: este número por el nivel que se compra (200, 400, 600…) */
-export const SHOP_PRICE_PER_LEVEL = 200
+/** Precio del primer nivel de cada pasiva en la tienda; cada compra duplica el de la siguiente (200, 400, 800…) */
+export const SHOP_FIRST_PRICE = 200
+/** Precio de cada personaje */
+export const CHARACTER_PRICE = 100
 /** Tope de nivel de las pasivas en la tienda que no llegan al de la partida */
 const SHOP_MAX: Partial<Record<PassiveId, number>> = { lente: 2, tumba: 1 }
 
 export const shopMax = (id: PassiveId): number => SHOP_MAX[id] ?? PASSIVES[id].maxLevel
 /** Precio del próximo nivel de la pasiva (`level` es el que se compraría) */
-export const shopPrice = (level: number): number => SHOP_PRICE_PER_LEVEL * level
+export const shopPrice = (level: number): number => SHOP_FIRST_PRICE * 2 ** (level - 1)
 
 /** Las pasivas compradas, para empezar la partida con ellas */
 export function shopPassives(accountId: string): Passive[] {
@@ -288,6 +318,19 @@ export function spendReroll(accountId: string): boolean {
   const progress = readProgress(accountId)
   if (progress.rerolls <= 0) return false
   progress.rerolls--
+  saveProgress(accountId, progress)
+  return true
+}
+
+/** ¿La cuenta tiene al personaje? El primero de la lista viene con la cuenta; los demás se compran */
+export const ownsCharacter = (accountId: string, id: string): boolean => id === CHARACTERS[0].id || readProgress(accountId).characters.includes(id)
+
+/** Compra el personaje; false si no alcanzan las monedas o ya lo tiene */
+export function buyCharacter(accountId: string, id: string): boolean {
+  const progress = readProgress(accountId)
+  if (progress.coins < CHARACTER_PRICE || ownsCharacter(accountId, id)) return false
+  progress.coins -= CHARACTER_PRICE
+  progress.characters.push(id)
   saveProgress(accountId, progress)
   return true
 }

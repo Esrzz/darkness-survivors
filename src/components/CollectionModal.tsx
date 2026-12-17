@@ -5,6 +5,7 @@ import { COLORS } from '../lib/color'
 import { COLOR_TASKS, emptyCharacterStats, onProgress, readProgress, unlockedColors } from '../lib/progress'
 import { Portrait } from './CharacterSelectModal'
 import LookEditor, { useLook } from './LookEditor'
+import UnlockCharacter, { useOwned } from './UnlockCharacter'
 import { ACHIEVEMENT_GROUPS, ACHIEVEMENTS, metricValue } from '../lib/achievements'
 import { formatTime } from '../lib/ranking'
 import type { Progress } from '../lib/progress'
@@ -210,6 +211,7 @@ function Cosmetics({ accountId, progress }: { accountId: string; progress: Progr
   const [open, setOpen] = useState<string | null>(null)
   const [hover, setHover] = useState<string | null>(null)
   const shown = hover ?? open
+  const owns = useOwned(accountId)
   return (
     <div className="cosmetics">
       <h3 className="unlocked-title">Colores</h3>
@@ -218,17 +220,18 @@ function Cosmetics({ accountId, progress }: { accountId: string; progress: Progr
         const owned = unlockedColors(accountId, character.id)
         const base = defaultColorOf(character.id)
         const stats = progress.characterStats[character.id] ?? emptyCharacterStats()
-        const expanded = shown === character.id
+        const has = owns(character.id)
+        const expanded = has && shown === character.id
         return (
           <section
             key={character.id}
-            className={`color-character${expanded ? ' open' : ''}`}
+            className={`color-character${expanded ? ' open' : ''}${has ? '' : ' locked'}`}
             onMouseEnter={() => setHover(character.id)}
             onMouseLeave={() => setHover(null)}
           >
-            <button type="button" className="color-character-head" aria-expanded={expanded} onClick={() => setOpen((current) => (current === character.id ? null : character.id))}>
-              <Portrait character={character.id} color={base} size="mini" />
-              <strong>{character.name}</strong>
+            <button type="button" className="color-character-head" disabled={!has} aria-expanded={expanded} onClick={() => setOpen((current) => (current === character.id ? null : character.id))}>
+              <Portrait character={character.id} color={base} size="mini" locked={!has} />
+              <strong>{has ? character.name : '???'}</strong>
               <small>{owned.length} / {COLORS.length}</small>
               <span className="color-swatches" aria-hidden="true">
                 {COLORS.map((color) => (
@@ -278,12 +281,13 @@ function Cosmetics({ accountId, progress }: { accountId: string; progress: Progr
 }
 /** Un personaje con su aspecto y los colores de cada parte */
 function CustomizeCard({ accountId, character }: { accountId: string; character: (typeof CHARACTERS)[number] }) {
+  const has = useOwned(accountId)(character.id)
   return (
     <article className="customize-card">
-      <Portrait character={character.id} color={useLook(accountId, character.id)} size="focus" />
+      <Portrait character={character.id} color={useLook(accountId, character.id)} size="focus" locked={!has} />
       <div>
-        <strong>{character.name}</strong>
-        <LookEditor accountId={accountId} characterId={character.id} />
+        <strong>{has ? character.name : '???'}</strong>
+        {has ? <LookEditor accountId={accountId} characterId={character.id} /> : <UnlockCharacter accountId={accountId} characterId={character.id} />}
       </div>
     </article>
   )

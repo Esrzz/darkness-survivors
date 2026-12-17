@@ -6,7 +6,7 @@ import { createWeapon, ESPINAS, espinasStats, orbitalStats, alabardaStats, hacha
 
 export type PassiveId =
   | 'reloj' | 'guantelete' | 'botas' | 'iman' | 'corazon' | 'lente' | 'pluma' | 'biblia' | 'sabiduria'
-  | 'armadura' | 'colmillo' | 'ojo' | 'garra' | 'trebol' | 'rabia' | 'ejecutor' | 'mancuernas' | 'tumba' | 'obsidiana'
+  | 'armadura' | 'colmillo' | 'ojo' | 'garra' | 'trebol' | 'rabia' | 'ejecutor' | 'mancuernas' | 'tumba' | 'obsidiana' | 'codicia'
 
 export interface Passive {
   id: PassiveId
@@ -87,6 +87,7 @@ export const PASSIVES: Record<PassiveId, { name: string; maxLevel: number; icon:
   mancuernas: { name: 'Mancuernas', maxLevel: 5, icon: '/game/icons/mancuernas.png' },
   tumba: { name: 'Tumba bendita', maxLevel: 3, icon: '/game/icons/tumba.png' },
   obsidiana: { name: 'Punta de obsidiana', maxLevel: 5, icon: '/game/icons/obsidiana.png' },
+  codicia: { name: 'Codicia', maxLevel: 5, icon: '/game/icons/codicia.png' },
 }
 
 /** Armas a las que les cambia algo cada pasiva (las que no figuran, como la Armadura, son del personaje). Ver `bonus` en engine.ts. */
@@ -112,15 +113,11 @@ export const PASSIVE_WEAPONS: Partial<Record<PassiveId, WeaponId[]>> = {
   obsidiana: ['arco', 'kunai', 'alabarda', 'hacha', 'compuesto', 'gemelos'],
 }
 
-/** De lo que ya tiene el jugador, lo que se relaciona con la opción: para una pasiva, las armas que mejora; para un arma, las pasivas que la mejoran. */
-export function relatedTo(choice: Pick<Choice, 'kind' | 'id'>, weapons: { id: string }[], passives: { id: string }[]): { kind: 'weapon' | 'passive'; id: string; icon: string; name: string }[] {
-  if (choice.kind === 'passive') {
-    const list = PASSIVE_WEAPONS[choice.id as PassiveId] ?? []
-    return weapons.filter((w) => list.includes(w.id as WeaponId)).map((w) => ({ kind: 'weapon' as const, id: w.id, ...WEAPONS[w.id as WeaponId] }))
-  }
-  return passives
-    .filter((x) => PASSIVE_WEAPONS[x.id as PassiveId]?.includes(choice.id as WeaponId))
-    .map((x) => ({ kind: 'passive' as const, id: x.id, ...PASSIVES[x.id as PassiveId] }))
+/** Las armas del jugador que mejora la pasiva («Afecta a»); para un arma, nada. */
+export function relatedTo(choice: Pick<Choice, 'kind' | 'id'>, weapons: { id: string }[]): { id: string; icon: string; name: string }[] {
+  if (choice.kind !== 'passive') return []
+  const list = PASSIVE_WEAPONS[choice.id as PassiveId] ?? []
+  return weapons.filter((w) => list.includes(w.id as WeaponId)).map((w) => ({ id: w.id, ...WEAPONS[w.id as WeaponId] }))
 }
 
 /** Ícono de un arma o pasiva para las tarjetas de mejora (`owned`: ya la tiene) */
@@ -133,21 +130,20 @@ export interface LinkIcon {
 }
 
 /**
- * Recetas de evolución en las que entra la opción, solo las de evoluciones ya conocidas (`known`): lo que le falta
- * (las otras armas y la pasiva) y en qué evoluciona.
+ * Con qué evoluciona el arma (las otras armas y la pasiva de cada receta), solo si el jugador ya conoce esa evolución
+ * (`known`). Para una pasiva, nada.
  */
-export function evolvesWith(choice: Pick<Choice, 'kind' | 'id'>, weapons: { id: string }[], passives: { id: string }[], known: string[]): { needs: LinkIcon[]; into: LinkIcon }[] {
+export function evolvesWith(choice: Pick<Choice, 'kind' | 'id'>, weapons: { id: string }[], passives: { id: string }[], known: string[]): { into: WeaponId; needs: LinkIcon[] }[] {
+  if (choice.kind !== 'weapon') return []
   const has = (list: { id: string }[], id: string) => list.some((x) => x.id === id)
-  const out: { needs: LinkIcon[]; into: LinkIcon }[] = []
+  const out: { into: WeaponId; needs: LinkIcon[] }[] = []
   for (const [evo, rule] of Object.entries(EVOLUTIONS) as [WeaponId, { from: WeaponId[]; passive: PassiveId }][]) {
-    if (!known.includes(evo)) continue
-    const uses = choice.kind === 'passive' ? rule.passive === choice.id : rule.from.includes(choice.id as WeaponId)
-    if (!uses) continue
+    if (!known.includes(evo) || !rule.from.includes(choice.id as WeaponId)) continue
     const needs: LinkIcon[] = rule.from
       .filter((w) => w !== choice.id)
       .map((w) => ({ kind: 'weapon' as const, id: w, icon: WEAPONS[w].icon, name: WEAPONS[w].name, owned: has(weapons, w) }))
-    if (choice.kind === 'weapon') needs.push({ kind: 'passive', id: rule.passive, icon: PASSIVES[rule.passive].icon, name: PASSIVES[rule.passive].name, owned: has(passives, rule.passive) })
-    out.push({ needs, into: { kind: 'weapon', id: evo, icon: WEAPONS[evo].icon, name: WEAPONS[evo].name, owned: has(weapons, evo) } })
+    needs.push({ kind: 'passive', id: rule.passive, icon: PASSIVES[rule.passive].icon, name: PASSIVES[rule.passive].name, owned: has(passives, rule.passive) })
+    out.push({ into: evo, needs })
   }
   return out
 }
@@ -160,6 +156,7 @@ const MAGNET_PER_LEVEL = 0.3 // Imán: cada nivel suma un 30 % de radio para atr
 const SHOT_PER_LEVEL = 0.1 // Pluma mágica: cada nivel suma un 10 % de velocidad a flechas y kunais
 const SIZE_PER_LEVEL = 0.1 // Biblia: cada nivel agranda los hechizos un 10 %
 const XP_PER_LEVEL = 0.08 // Sabiduría: cada nivel suma un 8 % de experiencia
+const GOLD_PER_LEVEL = 0.05 // Codicia: cada nivel suma un 5 % de monedas a las que juntás
 const ARMOR_PER_LEVEL = 0.08 // Armadura: cada nivel resta un 8 % del daño recibido
 const STEAL_PER_LEVEL = 0.01 // Colmillo de vampiro: cada nivel cura el 1 % del daño hecho…
 const CRIT_PER_LEVEL = 0.05 // Ojo de águila: cada nivel suma un 5 % de crítico
@@ -226,6 +223,7 @@ const INTRO: Record<WeaponId | PassiveId, string> = {
   rey: 'Evolución de la Alabarda: barre media vuelta, pega mucho más fuerte y empuja más lejos. Sus ondas atraviesan a todos los enemigos y rebotan en los bordes de la pantalla.',
   espinas: `Cuando un enemigo te golpea, recibe ${ESPINAS.damage} de daño y sale despedido.`,
   sabiduria: `Todo el grupo gana un ${XP_PERCENT} % más de experiencia.`,
+  codicia: `Ganás un ${pc(GOLD_PER_LEVEL)} % más de monedas.`,
   armadura: `Recibís un ${pc(ARMOR_PER_LEVEL)} % menos de daño.`,
   colmillo: `Te curás el ${pc(STEAL_PER_LEVEL)} % del daño que hacés.`,
   ojo: `Un ${pc(CRIT_PER_LEVEL)} % más de probabilidad de crítico.`,
@@ -359,6 +357,7 @@ function upgradeText(id: WeaponId | PassiveId, level: number): string {
     if (after.spare > before.spare) parts.push(`Las gemas y los signos de pregunta se salvan un ${Math.round(after.spare * 100)} % de las veces.`)
     return parts.join(' ')
   }
+  if (id === 'codicia') return `Un ${pc(GOLD_PER_LEVEL)} % más de monedas (en total, ${pc(GOLD_PER_LEVEL * level)} %).`
   if (id === 'armadura') return `Un ${pc(ARMOR_PER_LEVEL)} % menos de daño recibido (en total, ${pc(ARMOR_PER_LEVEL * level)} %).`
   if (id === 'colmillo') return `Te curás un ${pc(STEAL_PER_LEVEL)} % más del daño que hacés (en total, ${pc(STEAL_PER_LEVEL * level)} %).`
   if (id === 'ojo') return `Un ${pc(CRIT_PER_LEVEL)} % más de probabilidad de crítico (en total, ${pc(CRIT_PER_LEVEL * level)} %).`
@@ -412,6 +411,8 @@ export interface PassiveBonus {
   shot: number
   size: number
   xp: number
+  /** Lo que vale cada moneda que junta (Codicia) */
+  gold: number
   /** Lo que se multiplica el daño recibido (Armadura) */
   armor: number
   /** Parte del daño hecho que cura (Colmillo de vampiro) */
@@ -459,6 +460,7 @@ export function passiveBonus(passives: Passive[]): PassiveBonus {
     execute: EXECUTE_PER_LEVEL * passiveLevel(passives, 'ejecutor'),
     knock: 1 + KNOCK_PER_LEVEL * passiveLevel(passives, 'mancuernas'),
     graves: passiveLevel(passives, 'tumba'),
+    gold: 1 + GOLD_PER_LEVEL * passiveLevel(passives, 'codicia'),
     xp: 1 + XP_PER_LEVEL * passiveLevel(passives, 'sabiduria'),
     damage: 1 + DAMAGE_PER_LEVEL * passiveLevel(passives, 'guantelete'),
     cooldown: Math.max(0.2, 1 - COOLDOWN_PER_LEVEL * passiveLevel(passives, 'reloj')),
