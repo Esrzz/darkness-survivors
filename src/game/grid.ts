@@ -5,9 +5,9 @@
 const CELL = 128
 /**
  * Margen que se suma a cada consulta: cubre el cuerpo del enemigo (se mide desde sus pies y la cabeza queda más arriba) y
- * lo poco que algunos se mueven después de armar la grilla (empujones y la atracción de la Tormenta).
+ * lo que el jefe es más ancho que los demás, y lo poco que algunos se mueven después de armar la grilla (empujones y la atracción de la Tormenta).
  */
-const SLACK = 72
+const SLACK = 110
 const OFFSET = 1 << 15
 const keyOf = (cx: number, cy: number) => (cx + OFFSET) * 65536 + (cy + OFFSET)
 

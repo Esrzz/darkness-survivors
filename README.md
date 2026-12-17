@@ -15,12 +15,12 @@ que va creciendo de a poco (primero con armas). Viene de _Into the darkness_, de
   (`localStorage['ds-settings']`, `settingsStore.ts`). La partida ya usa algunas opciones (límite de FPS, mostrar FPS,
   tamaño del HUD y del minimapa, volumen, atajos de movimiento); las demás todavía no se aplican.
 - Antes de jugar se elige personaje (`CharacterSelectModal`): Kirian (Espada de combate), Luna (Arco de novato), Miles
-  (Kunai), Aaron (Sigilo sagrado), Olgrim (Hacha) y Eldric (Rayo; ataca más seguido con cada nivel), cada uno con su color desbloqueable (`ColorModal`).
-- La partida (`GameScreen` + `src/game/`): mapa Pradera, enemigos (cuervos en bandadas, zombis, fantasmas), gemas de
+  (Kunai), Aaron (Sigilo sagrado), Olgrim (Hacha) y Eldric (Rayo; ataca más seguido con cada nivel). Ropa y pelo (o capucha, o casco) se eligen por separado y quedan guardados por personaje (`LookEditor`, `src/lib/look.ts`); los colores se ganan con tareas. El pelo se pinta con su máscara `public/game/<personaje>-pelo.png`.
+- La partida (`GameScreen` + `src/game/`): mapa Pradera, enemigos (cuervos en bandadas, zombis, fantasmas, esqueletos con escudo y, cada 10 minutos, el Sepulturero: un jefe con un cerco que no deja salir hasta que muere; `BOSS` en `engine.ts`), gemas de
   experiencia, subida de nivel con 8 armas (las 4 iniciales más Rayo, Antorcha, Alabarda, que barre hacia donde mirás y suelta un eco, Pentagrama, que borra la pantalla y evoluciona en Profecía sangrienta con Sabiduría, y Sol y Luna, que giran alrededor y evolucionan juntos en Eclipse con Imán; evoluciones en `EVOLUTIONS` de `upgrades.ts`) (más Espinas, que responde a los golpes, y Calavera, que atraviesa a todos y rebota en los bordes de la pantalla) y 18 pasivas; manzanas que curan, signos de pregunta, HUD con
   minimapa y reloj, pausa y derrota. Movimiento con los atajos de Configuración (WASD de fábrica) y las flechas.
-- Mapas (`src/game/maps.ts`, imágenes en `public/game/maps/<n>/`): «Llanuras pampeanas» (cuervos y zombis) y «Teodelina
-  fúnebre» (cuervos, zombis y fantasmas; cementerio). Jugando solo se elige en `MapSelectModal` antes del personaje.
+- Mapas (`src/game/maps.ts`, imágenes en `public/game/maps/<n>/`): «Llanuras pampeanas» (cuervos y zombis; dificultad ×1) y «Teodelina
+  fúnebre» (cuervos, zombis y fantasmas; cementerio; dificultad ×1,5: vida, golpe y cantidad de enemigos, ver `MAP_RULES`). Jugando solo se elige en `MapSelectModal` antes del personaje.
 - Final de partida (`GameOver`): tiempo sobrevivido, récord propio (en este navegador) y del mapa, puesto en el ranking,
   nivel, enemigos eliminados (total y por tipo), daño de cada arma y, en red, un gráfico del daño de cada jugador.
   Las teclas de desarrollo (0 sube un nivel, 9 adelanta un minuto) marcan la partida como de prueba: no cuenta.

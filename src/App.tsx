@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import AuroraBackground from './components/AuroraBackground'
 import CharacterSelectModal from './components/CharacterSelectModal'
 import CollectionModal, { type CollectionTab } from './components/CollectionModal'
@@ -26,10 +26,8 @@ import {
   storeToken,
   type Session,
 } from './lib/auth'
-import { defaultColorOf } from './game/sprite'
 import { DEFAULT_CHARACTER, readCharacter, storeCharacter } from './lib/character'
-import { readColor, storeColor } from './lib/color'
-import { unlockedColors } from './lib/progress'
+import { lookText, readLook, storeLook } from './lib/look'
 import { useMembers } from './lib/members'
 import { pwHasPassword } from './lib/password'
 import { playMusic } from './lib/audio'
@@ -51,7 +49,6 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false)
   // Personaje y color: se eligen al darle a Jugar y se guardan por cuenta en este navegador; el color también se
   // cambia desde Configuración → Cuenta
-  const [chosen, setChosen] = useState<{ id: string; color: string } | null>(null)
   const [chosenCharacter, setChosenCharacter] = useState<{ id: string; character: string } | null>(null)
   const [hudEditing, setHudEditing] = useState(false)
   const [collection, setCollection] = useState<CollectionTab | null>(null)
@@ -64,15 +61,13 @@ export default function App() {
   // Cada partida en red de la misma sala es una pantalla nueva; al volver a la sala, esta sigue abierta
   const [netRound, setNetRound] = useState(0)
   const [lobby, setLobby] = useState<NetSession | null>(null)
-  const color = !session ? null : chosen?.id === session.id ? chosen.color : readColor(session.id)
   const character = !session
     ? DEFAULT_CHARACTER
     : chosenCharacter?.id === session.id
       ? chosenCharacter.character
       : (readCharacter(session.id) ?? DEFAULT_CHARACTER)
-  // Si la cuenta todavía no eligió color, se usa el del personaje por defecto
-  // (y si el color guardado no está desbloqueado para este personaje, también)
-  const activeColor = color && session && unlockedColors(session.id, character).includes(color) ? color : defaultColorOf(character)
+  // Ropa y pelo guardados para ese personaje (se fija al empezar: en plena partida no cambia)
+  const look = useMemo(() => (session ? lookText(readLook(session.id, character)) : ''), [session?.id, character, playing])
 
   // Música del menú fuera de la partida (la de la partida la pone GameScreen)
   useEffect(() => {
@@ -161,7 +156,7 @@ export default function App() {
               key={netRound}
               accountId={session.id}
               character={character}
-              color={activeColor}
+              color={look}
               name={name}
               net={net ?? undefined}
               soloMap={soloMap}
@@ -249,16 +244,15 @@ export default function App() {
             <CharacterSelectModal
               accountId={session.id}
               currentCharacter={character}
-              currentColor={activeColor}
               onCancel={() => {
                 setCharacterSelectOpen(false)
                 setMapSelectOpen(true)
               }}
-              onConfirm={(characterId, colorId) => {
+              onConfirm={(characterId) => {
+                // El color único de antes queda guardado en el personaje que se venía usando
+                storeLook(session.id, character, readLook(session.id, character))
                 storeCharacter(session.id, characterId)
                 setChosenCharacter({ id: session.id, character: characterId })
-                storeColor(session.id, colorId)
-                setChosen({ id: session.id, color: colorId })
                 setCharacterSelectOpen(false)
                 setPlaying(true)
               }}

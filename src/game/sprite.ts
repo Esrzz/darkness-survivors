@@ -1,4 +1,4 @@
-import { COLORS } from '../lib/color'
+import { clothOf, COLORS, hairOf, HAIR_TONES } from '../lib/color'
 
 // Atlas de cada personaje: 8 filas, una por color (ya pintadas), con 11 cuadros por fila (quieto + 10 de caminata).
 export const WALK_FRAMES = 10
@@ -10,13 +10,15 @@ export const PREVIEW_WIDTH = Math.ceil(FRAME_WIDTH)
 
 // `defaultColor` es el color con el que se muestra cada personaje en las tarjetas del selector y el que usa una cuenta
 // que todavía no eligió. Los atlas no tienen una fila azul: el violeta es lo más cercano para Luna.
+// `hair` es el color de fábrica del pelo; Miles, Aaron y Olgrim no muestran el pelo: ahí cambia la capucha o el casco
+// (`hairLabel`). El pelo se pinta encima con su máscara (`<atlas>-pelo.png`: misma grilla, tono y cobertura).
 export const CHARACTERS = [
-  { id: 'kirian', name: 'Kirian', atlas: '/game/player-cartoon.png', defaultColor: 'rojo' },
-  { id: 'luna', name: 'Luna', atlas: '/game/luna-cartoon.png', defaultColor: 'violeta' },
-  { id: 'miles', name: 'Miles', atlas: '/game/miles-cartoon.png', defaultColor: 'negro' },
-  { id: 'aaron', name: 'Aaron', atlas: '/game/aaron-cartoon.png', defaultColor: 'dorado' },
-  { id: 'olgrim', name: 'Olgrim', atlas: '/game/olgrim-cartoon.png', defaultColor: 'verde' },
-  { id: 'eldric', name: 'Eldric', atlas: '/game/eldric-cartoon.png', defaultColor: 'plateado' },
+  { id: 'kirian', name: 'Kirian', atlas: '/game/player-cartoon.png', defaultColor: 'rojo', hair: 'marron', hairLabel: 'Pelo' },
+  { id: 'luna', name: 'Luna', atlas: '/game/luna-cartoon.png', defaultColor: 'violeta', hair: 'marron', hairLabel: 'Pelo' },
+  { id: 'miles', name: 'Miles', atlas: '/game/miles-cartoon.png', defaultColor: 'negro', hair: 'negro', hairLabel: 'Capucha' },
+  { id: 'aaron', name: 'Aaron', atlas: '/game/aaron-cartoon.png', defaultColor: 'dorado', hair: 'dorado', hairLabel: 'Casco' },
+  { id: 'olgrim', name: 'Olgrim', atlas: '/game/olgrim-cartoon.png', defaultColor: 'verde', hair: 'negro', hairLabel: 'Capucha' },
+  { id: 'eldric', name: 'Eldric', atlas: '/game/eldric-cartoon.png', defaultColor: 'plateado', hair: 'marron', hairLabel: 'Pelo' },
 ] as const
 
 export type CharacterId = (typeof CHARACTERS)[number]['id']
@@ -48,19 +50,50 @@ function fetchImage(src: string): Promise<HTMLImageElement> {
   })
 }
 
-/** Extrae del atlas la fila del color elegido en el perfil y la deja en un canvas de una sola fila. */
-export async function loadPlayerSheet(characterId: string, colorId: string): Promise<HTMLCanvasElement> {
+/** Tono (0 a 1) que queda en el color medio del pelo */
+const HAIR_MID = 0.42
+const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
+
+/** Pinta el pelo de la fila ya dibujada en `ctx` con la máscara del personaje */
+function paintHair(ctx: CanvasRenderingContext2D, mask: HTMLImageElement, row: number, hair: string): void {
+  const width = ctx.canvas.width
+  const scratch = document.createElement('canvas')
+  scratch.width = width
+  scratch.height = FRAME_HEIGHT
+  const m = scratch.getContext('2d', { willReadFrequently: true })!
+  m.drawImage(mask, 0, row * FRAME_HEIGHT, width, FRAME_HEIGHT, 0, 0, width, FRAME_HEIGHT)
+  const tones = m.getImageData(0, 0, width, FRAME_HEIGHT).data
+  const image = ctx.getImageData(0, 0, width, FRAME_HEIGHT)
+  const px = image.data
+  const [dark, mid, light] = HAIR_TONES[hair].map(rgb)
+  for (let i = 0; i < px.length; i += 4) {
+    const cover = tones[i + 3] / 255
+    if (!cover) continue
+    const t = tones[i] / 255
+    const [from, to, part] = t < HAIR_MID ? [dark, mid, t / HAIR_MID] : [mid, light, (t - HAIR_MID) / (1 - HAIR_MID)]
+    for (let k = 0; k < 3; k++) px[i + k] = px[i + k] * (1 - cover) + (from[k] + (to[k] - from[k]) * part) * cover
+  }
+  ctx.putImageData(image, 0, 0)
+}
+
+/** Arma la fila del personaje con el aspecto pedido («ropa/pelo», ver `look.ts`) en un canvas. */
+export async function loadPlayerSheet(characterId: string, look: string): Promise<HTMLCanvasElement> {
   const character = CHARACTERS.find((item) => item.id === characterId) ?? CHARACTERS[0]
-  const atlas = await loadImage(character.atlas)
+  const cloth = clothOf(look) || character.defaultColor
+  const hair = hairOf(look) in HAIR_TONES ? hairOf(look) : character.hair
+  // Capucha o casco del color de la ropa: queda el dibujo original
+  const original = hair === cloth && character.hairLabel !== 'Pelo'
+  const [atlas, mask] = await Promise.all([loadImage(character.atlas), original ? null : loadImage(character.atlas.replace('-cartoon', '-pelo'))])
   if (atlas.naturalWidth !== 1000 || atlas.naturalHeight !== FRAME_HEIGHT * COLOR_ROWS) {
     throw new Error(`Unexpected player atlas size: ${atlas.naturalWidth}x${atlas.naturalHeight}`)
   }
-  const row = COLORS.find((color) => color.id === colorId)?.row ?? 0
+  const row = COLORS.find((color) => color.id === cloth)?.row ?? 0
   const sheet = document.createElement('canvas')
   sheet.width = atlas.naturalWidth
   sheet.height = FRAME_HEIGHT
   const ctx = sheet.getContext('2d')
   if (!ctx) throw new Error('Could not create player sprite canvas')
   ctx.drawImage(atlas, 0, row * FRAME_HEIGHT, atlas.naturalWidth, FRAME_HEIGHT, 0, 0, atlas.naturalWidth, FRAME_HEIGHT)
+  if (mask) paintHair(ctx, mask, row, hair)
   return sheet
 }

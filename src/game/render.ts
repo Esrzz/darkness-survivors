@@ -28,19 +28,26 @@ export const WALK_FPS = 12
 // del cuadro respecto del centro de colisión: el dibujo deja unos 2-4 px libres abajo, así que sus pies quedan a +28,
 // igual que PLAYER_FEET.
 const ENEMY_FRAMES = 11
-const ENEMY_LOOKS: Record<EnemyKind, { frameWidth: number; frameHeight: number; width: number; height: number; feet: number }> = {
+const ENEMY_LOOKS: Record<EnemyKind, { frameWidth: number; frameHeight: number; width: number; height: number; feet: number; frames?: number }> = {
   zombie: { frameWidth: 256, frameHeight: 352, width: 60, height: 82, feet: 30 },
   ghost: { frameWidth: 132, frameHeight: 173, width: 59, height: 77, feet: 32 },
   // Cuervo: 11 cuadros de 132 × 182; el cuerpo queda a la altura del centro de colisión
   cuervo: { frameWidth: 132, frameHeight: 182, width: 55, height: 76, feet: 34 },
+  // Esqueleto con escudo y Sepulturero: hojas de 12 cuadros (el jefe se dibuja unas tres veces más grande que un zombi)
+  esqueleto: { frameWidth: 153, frameHeight: 240, width: 51, height: 80, feet: 30, frames: 12 },
+  cerco: { frameWidth: 153, frameHeight: 240, width: 51, height: 80, feet: 30, frames: 12 },
+  sepulturero: { frameWidth: 270, frameHeight: 300, width: 200, height: 222, feet: 55, frames: 12 },
 }
+const framesOf = (kind: EnemyKind): number => ENEMY_LOOKS[kind].frames ?? ENEMY_FRAMES
 /** Corrimiento del cuerpo del zombi en cada cuadro de su hoja (px de la hoja): se descuenta para que no tiemble */
 const ZOMBIE_SHIFT = [0, 0, 0, 2.3, 0.9, 1.7, 2.2, 2.9, 4.4, 2.6, 0]
 
 /** Cuadros por segundo de cada enemigo: el cuervo aletea rápido; el zombi arrastra los pies */
-const ENEMY_FPS: Record<EnemyKind, number> = { zombie: 9, ghost: 9, cuervo: 17 }
+const ENEMY_FPS: Record<EnemyKind, number> = { zombie: 9, ghost: 9, cuervo: 17, esqueleto: 8, sepulturero: 5, cerco: 0 }
 /** Altura de la barra de vida de un enemigo, arriba de su cabeza (que queda a unos 44 px sobre el centro de colisión) */
 const ENEMY_BAR_Y = -49
+/** La del jefe: más grande, arriba de la lápida */
+const BOSS_BAR = { y: -186, width: 150, height: 10 }
 
 export interface Sprites {
   dpr: number
@@ -48,6 +55,8 @@ export interface Sprites {
   zombie: HTMLImageElement
   ghost: HTMLImageElement
   raven: HTMLImageElement
+  skeleton: HTMLImageElement
+  boss: HTMLImageElement
   gem: HTMLCanvasElement
   redGem: HTMLCanvasElement
   /** La flecha del arco, horizontal y con la punta a la derecha */
@@ -170,11 +179,11 @@ function buildEnemySheet(image: HTMLImageElement, kind: EnemyKind, dpr: number):
   const cellWidth = w + gutter * 2
   const cellHeight = h + gutter * 2
   const normal = document.createElement('canvas')
-  normal.width = cellWidth * ENEMY_FRAMES
+  normal.width = cellWidth * framesOf(kind)
   normal.height = cellHeight
   const ctx = normal.getContext('2d')!
   ctx.imageSmoothingQuality = 'high'
-  for (let i = 0; i < ENEMY_FRAMES; i++) {
+  for (let i = 0; i < framesOf(kind); i++) {
     // Cada cuadro se recorta de a uno: lo que hay fuera de su celda en la hoja original nunca entra
     const frame = document.createElement('canvas')
     frame.width = w
@@ -204,6 +213,10 @@ export function createSprites(dpr: number, map: MapId = 'pradera'): Sprites {
   ghost.src = '/game/ghost.png'
   const raven = new Image()
   raven.src = '/game/raven.png'
+  const skeleton = new Image()
+  skeleton.src = '/game/esqueleto.png'
+  const boss = new Image()
+  boss.src = '/game/sepulturero.png'
   // Gema: rombo azul violáceo con una cara más clara. La roja junta la experiencia cuando hay demasiadas en pantalla
   const gem = makeGem(dpr, '#3d4a8a', '#8fa0e0')
   const redGem = makeGem(dpr, '#8f1d22', '#f07a6e')
@@ -252,7 +265,7 @@ export function createSprites(dpr: number, map: MapId = 'pradera'): Sprites {
     skull: image('/game/calavera.png'),
     skullIcon: image('/game/icons/calavera.png'),
   }
-  return { ...evolved, dpr, zombie, ghost, raven, gem, redGem, arrow, kunai, rayo, rayoIcon, sigil, sigilIcon, thornsIcon, orbs, apple, magnet, coin, torch, fire, torchIcon, player: null, others: {}, sword, halberd, pentagram, moon, pentagramIcon, moonIcon, ground: createGround(MAPS[map], dpr), enemySheets: {}, playerHurt: new Map(), chest: makeChest(dpr) }
+  return { ...evolved, dpr, zombie, ghost, raven, skeleton, boss, gem, redGem, arrow, kunai, rayo, rayoIcon, sigil, sigilIcon, thornsIcon, orbs, apple, magnet, coin, torch, fire, torchIcon, player: null, others: {}, sword, halberd, pentagram, moon, pentagramIcon, moonIcon, ground: createGround(MAPS[map], dpr), enemySheets: {}, playerHurt: new Map(), chest: makeChest(dpr) }
 }
 
 /** Signo de pregunta del suelo: un medallón dorado que brilla, con el signo en el medio. */
@@ -770,7 +783,7 @@ function drawShadow(ctx: CanvasRenderingContext2D, x: number, y: number) {
 function enemySheet(sprites: Sprites, kind: EnemyKind): EnemySheet | null {
   const cached = sprites.enemySheets[kind]
   if (cached) return cached
-  const image = kind === 'ghost' ? sprites.ghost : kind === 'cuervo' ? sprites.raven : sprites.zombie
+  const image = { ghost: sprites.ghost, cuervo: sprites.raven, zombie: sprites.zombie, esqueleto: sprites.skeleton, cerco: sprites.skeleton, sepulturero: sprites.boss }[kind]
   if (!image.complete || !image.naturalWidth) return null
   return (sprites.enemySheets[kind] = buildEnemySheet(image, kind, sprites.dpr))
 }
@@ -856,10 +869,10 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   ctx.save()
   ctx.imageSmoothingQuality = 'high'
   // Solo se dibujan los que asoman en pantalla (los de afuera no se ven y cuestan lo mismo)
-  const left = camX - 60
-  const right = camX + view.width + 60
-  const top = camY - 40
-  const bottom = camY + view.height + 100
+  const left = camX - 110
+  const right = camX + view.width + 110
+  const top = camY - 60
+  const bottom = camY + view.height + 180
   // Cuadros de caminata del zombi: su velocidad crece parejo con los minutos, así que lo caminado (en "segundos a velocidad
   // inicial") es t + a·t²/2; la animación avanza a ese ritmo y nunca salta
   const accel = ENEMY_SPEED_PER_MINUTE / 60 / ENEMY_SPEED
@@ -891,9 +904,17 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
       ctx.drawImage(source, frame * sheet.cellWidth, 0, sheet.cellWidth, sheet.cellHeight, -look.width / 2 - g - shift, -look.height - g, cw, ch)
       continue
     }
-    const frame = Math.floor(game.clock * ENEMY_FPS[e.kind] + e.phase * ENEMY_FRAMES) % ENEMY_FRAMES
+    // El cerco está parado: siempre el primer cuadro
+    const frame = e.kind === 'cerco' ? 0 : Math.floor(game.clock * ENEMY_FPS[e.kind] + e.phase * framesOf(e.kind)) % framesOf(e.kind)
     ctx.setTransform(mirror * dpr, 0, 0, dpr, (e.x - camX) * dpr, (e.y + look.feet - camY) * dpr)
+    if (e.kind === 'sepulturero') {
+      // Al jefe le pegan sin parar: el rojo va suave, si no quedaría todo el tiempo teñido
+      ctx.drawImage(sheet.normal, frame * sheet.cellWidth, 0, sheet.cellWidth, sheet.cellHeight, -look.width / 2 - g, -look.height - g, cw, ch)
+      if (source === sheet.normal) continue
+      ctx.globalAlpha = 0.3
+    }
     ctx.drawImage(source, frame * sheet.cellWidth, 0, sheet.cellWidth, sheet.cellHeight, -look.width / 2 - g, -look.height - g, cw, ch)
+    ctx.globalAlpha = 1
   }
   // Recién muertos: quedan un instante en rojo y se apagan
   for (const d of game.dying) {
@@ -902,7 +923,7 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
     const sheet = enemySheet(sprites, d.kind)
     if (!sheet) continue
     const look = ENEMY_LOOKS[d.kind]
-    const frame = Math.floor(d.at * ENEMY_FPS[d.kind] + d.phase * ENEMY_FRAMES) % ENEMY_FRAMES
+    const frame = d.kind === 'cerco' ? 0 : Math.floor(d.at * ENEMY_FPS[d.kind] + d.phase * framesOf(d.kind)) % framesOf(d.kind)
     const g = sheet.gutter / dpr
     const flip = chasedX(players, d.x, d.y) < d.x ? -dpr : dpr
     ctx.setTransform(flip, 0, 0, dpr, (d.x - camX) * dpr, (d.y + look.feet - camY) * dpr)
@@ -916,7 +937,8 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   const bars: typeof enemies = []
   for (let i = 0; i < enemies.length; i++) {
     const e = enemies[i]
-    if (e.maxHp > 1 && e.x > left && e.x < right && e.y > top && e.y < bottom) bars.push(e)
+    // (el cerco, solo si ya le pegaron)
+    if (e.kind !== 'sepulturero' && (e.kind !== 'cerco' || e.hp < e.maxHp) && e.maxHp > 1 && e.x > left && e.x < right && e.y > top && e.y < bottom) bars.push(e)
   }
   ctx.fillStyle = '#1c1412'
   for (let i = 0; i < bars.length; i++) ctx.fillRect(bars[i].x - 18, bars[i].y + ENEMY_BAR_Y, 36, 6)
@@ -924,6 +946,16 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   for (let i = 0; i < bars.length; i++) ctx.fillRect(bars[i].x - 17, bars[i].y + ENEMY_BAR_Y + 1, 34, 4)
   ctx.fillStyle = '#d8323a'
   for (let i = 0; i < bars.length; i++) ctx.fillRect(bars[i].x - 17, bars[i].y + ENEMY_BAR_Y + 1, (34 * Math.max(0, bars[i].hp)) / bars[i].maxHp, 4)
+  for (const e of enemies) {
+    if (e.kind !== 'sepulturero') continue
+    const { y, width, height } = BOSS_BAR
+    ctx.fillStyle = '#1c1412'
+    ctx.fillRect(e.x - width / 2 - 2, e.y + y - 2, width + 4, height + 4)
+    ctx.fillStyle = '#4a3d38'
+    ctx.fillRect(e.x - width / 2, e.y + y, width, height)
+    ctx.fillStyle = '#d8323a'
+    ctx.fillRect(e.x - width / 2, e.y + y, (width * Math.max(0, e.hp)) / e.maxHp, height)
+  }
 
   // Flechas en vuelo, giradas hacia donde van (las del Arco compuesto, con su propio dibujo)
   const arrow = sprites.arrow
@@ -1006,6 +1038,9 @@ const BURST_COLORS: Record<EnemyKind, string[]> = {
   zombie: ['150, 24, 24', '96, 14, 14', '120, 140, 70'],
   ghost: ['190, 215, 255', '140, 170, 240', '235, 245, 255'],
   cuervo: ['34, 28, 40', '60, 52, 70', '140, 20, 24'],
+  esqueleto: ['226, 214, 184', '168, 152, 120', '96, 70, 46'],
+  cerco: ['226, 214, 184', '168, 152, 120', '96, 70, 46'],
+  sepulturero: ['150, 24, 24', '96, 14, 14', '120, 140, 70'],
 }
 
 /**
@@ -1338,6 +1373,9 @@ export function drawMinimap(ctx: CanvasRenderingContext2D, game: Game, size: num
   ctx.fillStyle = '#e0343c'
   const enemies = game.enemies
   for (let i = 0; i < enemies.length; i++) ctx.fillRect(r + (enemies[i].x - p.x) * scale - 1, r + (enemies[i].y - p.y) * scale - 1, 2, 2)
+  // El jefe, más grande y dorado
+  ctx.fillStyle = '#f2b84b'
+  for (const e of enemies) if (e.kind === 'sepulturero') ctx.fillRect(r + (e.x - p.x) * scale - 3, r + (e.y - p.y) * scale - 3, 6, 6)
   ctx.restore()
   // Manzanas e imanes: su dibujo chiquito, en su lugar (afuera, pegados al borde y más tenues)
   for (const [image, list] of [[MINI_APPLE, game.apples], [MINI_MAGNET, game.magnets]] as const) {

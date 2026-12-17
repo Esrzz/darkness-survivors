@@ -1,7 +1,7 @@
 import { ENEMY_INFO, type EnemyKind } from '../game/engine'
 import { WEAPONS } from '../game/upgrades'
 import type { WeaponId } from '../game/weapons'
-import { COLORS } from '../lib/color'
+import { clothOf, COLORS } from '../lib/color'
 import { formatTime } from '../lib/ranking'
 import { Portrait } from './CharacterSelectModal'
 import { ACHIEVEMENT_GROUPS, type Achievement } from '../lib/achievements'
@@ -52,11 +52,11 @@ interface Props {
   net?: { onAgain: () => void; onLobby: () => void; againProblem: string | null; closed: string | null }
 }
 
-const KINDS: EnemyKind[] = ['cuervo', 'zombie', 'ghost']
+const KINDS: Exclude<EnemyKind, 'cerco'>[] = ['cuervo', 'zombie', 'ghost', 'esqueleto', 'sepulturero']
 const number = (v: number) => Math.round(v).toLocaleString('es-AR')
-const swatchOf = (color: string) => COLORS.find((c) => c.id === color)?.swatch ?? '#c9b98f'
+const swatchOf = (color: string) => COLORS.find((c) => c.id === clothOf(color))?.swatch ?? '#c9b98f'
 /** El negro no se ve sobre el fondo oscuro del gráfico */
-const lineColor = (color: string) => (color === 'negro' ? '#8d93a0' : swatchOf(color))
+const lineColor = (color: string) => (clothOf(color) === 'negro' ? '#8d93a0' : swatchOf(color))
 
 /** Gráfico de líneas: daño acumulado de cada jugador a lo largo de la partida */
 function DamageChart({ players, history }: { players: PlayerSummary[]; history: Props['history'] }) {

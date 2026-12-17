@@ -98,15 +98,24 @@ export type MapId = keyof typeof MAPS
 
 /**
  * Reglas de cada mapa (aparte del dibujo): qué enemigos aparecen y qué armas pueden salir de los signos de pregunta que
- * hay lejos en el mapa.
+ * hay lejos en el mapa. `difficulty.factor` multiplica la vida, el golpe y la cantidad de enemigos (apariciones y oleadas);
+ * la velocidad no (con 1,5 los cuervos serían más rápidos que el jugador) ni la experiencia que da cada uno.
  */
-export const MAP_RULES: Record<MapId, { enemies: readonly ('cuervo' | 'zombie' | 'ghost')[]; floorWeapons: readonly ('kunai' | 'sigilo')[] }> = {
+/** «Fácil-media · ×1,50» */
+export const difficultyText = (map: MapId): string => {
+  const { label, factor } = MAP_RULES[map].difficulty
+  return `${label} · ×${factor.toLocaleString('es-AR', { minimumFractionDigits: factor % 1 ? 2 : 0 })}`
+}
+
+export const MAP_RULES: Record<MapId, { enemies: readonly ('cuervo' | 'zombie' | 'ghost' | 'esqueleto' | 'sepulturero')[]; floorWeapons: readonly ('kunai' | 'sigilo')[]; difficulty: { label: string; factor: number } }> = {
   pradera: {
-    enemies: ['cuervo', 'zombie'],
+    enemies: ['cuervo', 'zombie', 'esqueleto', 'sepulturero'],
     floorWeapons: ['kunai', 'sigilo'],
+    difficulty: { label: 'Fácil', factor: 1 },
   },
   teodelina: {
-    enemies: ['cuervo', 'zombie', 'ghost'],
+    enemies: ['cuervo', 'zombie', 'ghost', 'esqueleto', 'sepulturero'],
     floorWeapons: ['kunai', 'sigilo'],
+    difficulty: { label: 'Fácil-media', factor: 1.5 },
   },
 }

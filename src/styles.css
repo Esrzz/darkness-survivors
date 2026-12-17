@@ -339,6 +339,17 @@ img { -webkit-user-drag: none; }
 /* ---------- Elegir color ---------- */
 .color-modal { width: min(340px, 100%); align-items: center; }
 .color-preview { width: 117px; height: 162px; }
+/* Aspecto: ropa y pelo */
+.look-editor { display: flex; flex-direction: column; gap: 10px; }
+.look-part { display: grid; grid-template-columns: 76px 1fr; align-items: center; gap: 10px; }
+.look-part > span { color: var(--muted); font: 12px var(--serif); letter-spacing: 0.12em; text-transform: uppercase; text-align: right; }
+.look-part .color-stepper { justify-content: flex-start; }
+.character-focus .look-editor { flex-flow: row wrap; justify-content: center; align-items: flex-start; gap: 8px 22px; }
+.character-focus .look-part { grid-template-columns: auto 1fr; }
+.customize { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 10px; }
+.customize > .st-hint { grid-column: 1 / -1; }
+.customize-card { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid #2a201b; background: #1c1412; }
+.customize-card strong { display: block; margin-bottom: 8px; font: 17px var(--serif); letter-spacing: 0.1em; }
 .color-stepper { display: flex; align-items: center; justify-content: center; gap: 12px; }
 .color-arrow {
   display: inline-flex; align-items: center; justify-content: center; flex: none; width: 40px; height: 40px;
@@ -838,6 +849,7 @@ img { -webkit-user-drag: none; }
 .map-card strong { font: 500 20px/1.1 var(--serif); letter-spacing: 0.1em; text-transform: uppercase; color: #e3d6b8; text-shadow: 0 1px 3px #000, 0 0 10px #000; }
 .map-card span { font-size: 15px; color: #c9bea9; text-shadow: 0 1px 2px #000; }
 .map-card small { font-size: 13px; color: var(--ember); text-shadow: 0 1px 2px #000; }
+.map-difficulty { font: normal 12px var(--serif); letter-spacing: 0.08em; color: #f0b86a; text-shadow: 0 1px 2px #000; }
 .map-card:hover, .map-card.selected { border-color: var(--blood-hi); filter: brightness(1.12); box-shadow: 0 0 18px #b3262d44; }
 .map-card:active { transform: scale(0.98); }
 .map-card:focus-visible { outline: 2px solid #f0b86a; outline-offset: 4px; }

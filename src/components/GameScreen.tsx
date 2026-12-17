@@ -529,10 +529,13 @@ export default function GameScreen({ accountId, character, color, name, net, sol
             devApply(game, p, msg.a)
           } else if (msg.t === 'shop') {
             if (game.clock > 10 || !Array.isArray(msg.passives)) return
+            // Si todavía tiene la vida llena, la comprada en la tienda también arranca llena
+            const full = p.health >= maxHealth(p) - 0.01
             p.shop = msg.passives
               .filter((x) => x && x.id in PASSIVES && Number.isFinite(x.level))
               .map((x) => ({ id: x.id as PassiveId, level: Math.max(0, Math.min(shopMax(x.id as PassiveId), Math.floor(x.level))) }))
               .filter((x) => x.level > 0)
+            if (full) p.health = maxHealth(p)
           } else if (msg.t === 'menu') {
             if (msg.open) menus.add(from)
             else menus.delete(from)

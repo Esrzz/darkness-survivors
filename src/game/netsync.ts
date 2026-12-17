@@ -2,12 +2,12 @@
 // que necesita para dibujar (los jugadores completos y, de enemigos y gemas, solo lo que está cerca de él). El invitado
 // la vuelca en su propia copia de `Game` y la dibuja igual que si la corriera él.
 import type { SoundId } from '../lib/audio'
-import { ENEMY_CONTACT, enemySpeed, followCamera, pruneHits, ravenExtraSpeed, type DevAction, type EnemyKind, type Game, type Player } from './engine'
+import { contactOf, followCamera, pruneHits, walkSpeedOf, type DevAction, type EnemyKind, type Game, type Player } from './engine'
 import { passiveBonus, withShop } from './upgrades'
 import { moveSkull, type Echo, type Kunai } from './weapons'
 import { deflateSync, inflateSync } from 'fflate'
 
-const KINDS: EnemyKind[] = ['cuervo', 'zombie', 'ghost']
+const KINDS: EnemyKind[] = ['cuervo', 'zombie', 'ghost', 'esqueleto', 'sepulturero', 'cerco']
 
 /** Enemigos que se mandan: hasta tantas pantallas de distancia (alcanza para el minimapa) */
 const ENEMY_REACH = 3
@@ -391,8 +391,7 @@ export class Smoother {
     const present = paused ? latest.clock : Math.max(latest.clock, Math.min(latest.clock + MAX_AHEAD, now / 1000 + this.offset + this.rtt / 2))
     const ahead = present - latest.clock
     const targets = game.players.filter((p) => !p.down)
-    const walk = enemySpeed(present)
-    const ravenWalk = walk + ravenExtraSpeed(present)
+    const walk = Object.fromEntries(KINDS.map((kind) => [kind, walkSpeedOf(kind, present)])) as Record<EnemyKind, number>
     const ease = 1 - Math.exp(-CORRECTION * frameDt)
     for (const e of game.enemies) {
       const from = latest.at.get(`e${e.id}`)
@@ -411,7 +410,7 @@ export class Smoother {
       }
       if (best && ahead > 0) {
         const d = Math.sqrt(bestD)
-        const step = Math.min(Math.max(0, d - ENEMY_CONTACT), (e.kind === 'cuervo' ? ravenWalk : walk) * ahead)
+        const step = Math.min(Math.max(0, d - contactOf(e.kind)), walk[e.kind] * ahead)
         if (d > 0) {
           x += ((best.x - x) / d) * step
           y += ((best.y - y) / d) * step

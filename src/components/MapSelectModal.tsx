@@ -1,7 +1,6 @@
 import { useEffect } from 'react'
 import { ROOM_MAPS } from '../../shared/room'
-import { ENEMY_INFO } from '../game/engine'
-import { MAP_RULES, MAPS, type MapId } from '../game/maps'
+import { difficultyText, MAP_RULES, MAPS, type MapId } from '../game/maps'
 import { formatTime, readBest } from '../lib/ranking'
 
 interface Props {
@@ -12,6 +11,8 @@ interface Props {
 }
 
 const LAST_MAP_KEY = 'ds-map'
+
+const PLURAL = { cuervo: 'cuervos', zombie: 'zombis', ghost: 'fantasmas', esqueleto: 'esqueletos', sepulturero: 'un jefe' }
 
 /** Último mapa elegido para jugar solo (en este navegador) */
 export function readLastMap(): MapId {
@@ -53,7 +54,7 @@ export default function MapSelectModal({ accountId, current, onChoose, onCancel 
         <div className="map-cards">
           {ROOM_MAPS.map((m) => {
             const best = readBest(accountId, m.id, 'solo')
-            const enemies = MAP_RULES[m.id].enemies.map((k) => ENEMY_INFO[k].name.toLowerCase() + 's')
+            const enemies = MAP_RULES[m.id].enemies.map((k) => PLURAL[k])
             return (
               <button
                 key={m.id}
@@ -63,6 +64,7 @@ export default function MapSelectModal({ accountId, current, onChoose, onCancel 
                 style={{ backgroundImage: `linear-gradient(180deg, rgba(6,5,7,0.05) 30%, rgba(6,5,7,0.92) 92%), url('${MAPS[m.id].ground}')` }}
                 onClick={() => onChoose(m.id)}
               >
+                <em className="map-difficulty">Dificultad: {difficultyText(m.id)}</em>
                 <strong>{m.name}</strong>
                 <span>Enemigos: {list(enemies)}</span>
                 <small>{best ? `Tu récord: ${formatTime(best)}` : 'Sin récord todavía'}</small>

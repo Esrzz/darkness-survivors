@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { ROOM_CODE_LENGTH, ROOM_CODE_LETTERS, ROOM_MAPS, ROOM_MAX_PLAYERS, startProblem, type RoomMapId, type RoomState } from '../../shared/room'
 import { CHARACTERS, defaultColorOf } from '../game/sprite'
-import { readColor } from '../lib/color'
-import { unlockedColors } from '../lib/progress'
+import { lookText, readLook } from '../lib/look'
 import { createRoom, RoomLink, type RoomHandlers } from '../net/room'
 import { Mesh } from '../net/peers'
 import { Portrait } from './CharacterSelectModal'
-import { MAPS } from '../game/maps'
+import { difficultyText, MAPS } from '../game/maps'
 
 /** Lo que queda armado al comenzar: la sala y las conexiones directas, que pasan a la partida */
 export interface NetSession {
@@ -26,11 +25,8 @@ interface Props {
   onStart: (session: NetSession) => void
 }
 
-/** Color con que entra un personaje: el elegido por la cuenta si lo tiene desbloqueado; si no, el suyo de siempre. */
-function colorFor(accountId: string, character: string): string {
-  const color = readColor(accountId)
-  return color && unlockedColors(accountId, character).includes(color) ? color : defaultColorOf(character)
-}
+/** Aspecto («ropa/pelo») con que entra un personaje: el que tiene guardado esta cuenta */
+const colorFor = (accountId: string, character: string): string => lookText(readLook(accountId, character))
 
 /**
  * Sala para jugar con amigos: al abrirla se crea una (y se ve su código para pasarlo); también se puede entrar a otra con
@@ -98,7 +94,7 @@ export default function RoomModal({ accountId, name, resume, onClose, onStart }:
   const connect = (code: string, key?: string) => {
     leave()
     setError(null)
-    const me = { id: accountId, name, color: readColor(accountId) ?? '' }
+    const me = { id: accountId, name, color: '' }
     const link: RoomLink = new RoomLink(code, me, { onState: () => undefined, onSignal: () => undefined, onStart: () => undefined, onClosed: () => undefined }, key)
     link.handlers = handlersFor(link)
     linkRef.current = link
@@ -240,6 +236,7 @@ export default function RoomModal({ accountId, name, resume, onClose, onStart }:
                     onClick={() => vote(m.id)}
                   >
                     <strong>{m.name}</strong>
+                    <em className="map-difficulty">{difficultyText(m.id)}</em>
                     <small>{voters.length === 1 ? '1 voto' : `${voters.length} votos`}</small>
                     {/* Quién lo votó: el retrato de cada uno (con su nombre al pasar el mouse) */}
                     <span className="room-voters" aria-label={voters.length ? `Votado por ${voters.map((p) => p.name).join(', ')}` : undefined}>

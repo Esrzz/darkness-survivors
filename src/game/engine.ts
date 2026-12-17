@@ -53,6 +53,32 @@ export const enemyDamage = (clock: number): number => {
 export const ENEMY_RADIUS = 18
 export const ENEMY_HIT_INTERVAL = 0.85
 export const ENEMY_CONTACT = PLAYER_RADIUS + ENEMY_RADIUS
+/** Esqueleto con escudo: entra desde este minuto, es esta parte de los que no son cuervos, camina más lento y aguanta más */
+const SKELETON = { start: 5 * 60, share: 0.15, hp: 4, speed: 0.7 }
+/**
+ * Sepulturero, el jefe: llega cada `every` segundos (si el anterior sigue vivo, ese turno se pierde). Al llegar, un cerco
+ * de esqueletos rodea la pantalla y no deja salir hasta que el jefe muere. `hp`: su vida, en veces la de un zombi de ese
+ * minuto, y crece más que ellos con cada visita (a los 10 minutos, 40 zombis; a los 20, 121; a los 30, 232), por cada jugador encerrado; `wall`: la de
+ * cada esqueleto del cerco, en veces la de un zombi; `wallDamage`: cuánto pega cada uno (tocan varios a la vez); `xp`: la experiencia, en
+ * lo que dan tantos zombis.
+ */
+export const BOSS = { every: 10 * 60, hp: 40, growth: 1.6, wall: 12, wallDamage: 0.5, speed: 0.8, damage: 3, radius: 55, xp: 25 }
+const bossTimes = (clock: number): number => BOSS.hp * Math.max(1, clock / BOSS.every) ** BOSS.growth
+/** Separación entre los esqueletos del cerco: menos que el ancho del jugador más el de uno, así no se pasa entre medio */
+const WALL_GAP = 46
+/** Radio del cuerpo de cada tipo */
+export const radiusOf = (kind: EnemyKind): number => (kind === 'sepulturero' ? BOSS.radius : ENEMY_RADIUS)
+/** Distancia a la que cada tipo toca al jugador */
+export const contactOf = (kind: EnemyKind): number => PLAYER_RADIUS + radiusOf(kind)
+/** No los mueve nada: ni empujones ni la atracción de la Tormenta */
+const heavy = (kind: EnemyKind): boolean => kind === 'sepulturero' || kind === 'cerco'
+/** Velocidad de cada tipo a los `clock` segundos de partida (el cerco está quieto) */
+export const walkSpeedOf = (kind: EnemyKind, clock: number): number => {
+  if (kind === 'cerco') return 0
+  const base = enemySpeed(clock)
+  if (kind === 'cuervo') return base + ravenExtraSpeed(clock)
+  return kind === 'esqueleto' ? base * SKELETON.speed : kind === 'sepulturero' ? base * BOSS.speed : base
+}
 export const SPAWN_INTERVAL = 1
 /**
  * Dificultad por tiempo de partida. Aparición: +11,3 % de frecuencia cada 40 s. Vida: crece cada vez más rápido, 1,5 por
@@ -97,7 +123,7 @@ export const spawnInterval = (clock: number): number => SPAWN_INTERVAL / SPAWN_R
  * partida (los enemigos no tienen nivel: se hacen más fuertes a medida que pasan los minutos). Sale de las mismas
  * constantes que usa el juego.
  */
-export const ENEMY_INFO: Record<EnemyKind, { name: string; hp: number; damage: number; speed: number; hpPerMinute: number; speedPerMinute: number; note?: string }> = {
+export const ENEMY_INFO: Record<Exclude<EnemyKind, 'cerco'>, { name: string; hp: number; damage: number; speed: number; hpPerMinute: number; speedPerMinute: number; note?: string }> = {
   cuervo: {
     name: 'Cuervo',
     hp: RAVEN_HP,
@@ -109,6 +135,24 @@ export const ENEMY_INFO: Record<EnemyKind, { name: string; hp: number; damage: n
   },
   zombie: { name: 'Zombi', hp: ENEMY_HP, damage: ENEMY_DAMAGE, speed: ENEMY_SPEED, hpPerMinute: HP_PER_MINUTE, speedPerMinute: ENEMY_SPEED_PER_MINUTE, note: 'Su vida sube cada vez más rápido con los minutos.' },
   ghost: { name: 'Fantasma', hp: ENEMY_HP, damage: ENEMY_DAMAGE, speed: ENEMY_SPEED, hpPerMinute: HP_PER_MINUTE, speedPerMinute: ENEMY_SPEED_PER_MINUTE, note: 'Su vida sube cada vez más rápido con los minutos.' },
+  esqueleto: {
+    name: 'Esqueleto con escudo',
+    hp: ENEMY_HP * SKELETON.hp,
+    damage: ENEMY_DAMAGE,
+    speed: Math.round(ENEMY_SPEED * SKELETON.speed),
+    hpPerMinute: HP_PER_MINUTE * SKELETON.hp,
+    speedPerMinute: ENEMY_SPEED_PER_MINUTE * SKELETON.speed,
+    note: `Lento, pero aguanta ${SKELETON.hp} veces más que un zombi. Aparece desde el minuto ${SKELETON.start / 60}.`,
+  },
+  sepulturero: {
+    name: 'Sepulturero',
+    hp: enemyHp(BOSS.every) * BOSS.hp,
+    damage: ENEMY_DAMAGE * BOSS.damage,
+    speed: Math.round(ENEMY_SPEED * BOSS.speed),
+    hpPerMinute: 0,
+    speedPerMinute: ENEMY_SPEED_PER_MINUTE * BOSS.speed,
+    note: `Jefe. Esa es su vida en el minuto ${BOSS.every / 60}; crece mucho en cada visita. Llega cada ${BOSS.every / 60} minutos con un cerco de esqueletos que no deja salir hasta que muere. Suelta un signo de pregunta.`,
+  },
 }
 
 /** Los enemigos aparecen justo afuera de lo que se ve, a esta distancia del borde de la pantalla */
@@ -248,7 +292,17 @@ export interface Projectile {
   pierce: number
 }
 
-export type EnemyKind = 'zombie' | 'ghost' | 'cuervo'
+/** `cerco`: los esqueletos que encierran al jugador mientras vive el jefe; no caminan y no tienen ficha en el Bestiario */
+export type EnemyKind = 'zombie' | 'ghost' | 'cuervo' | 'esqueleto' | 'sepulturero' | 'cerco'
+
+/** Cerco del jefe: una elipse alrededor de los jugadores encerrados */
+export interface Arena {
+  id: number
+  x: number
+  y: number
+  rx: number
+  ry: number
+}
 
 export interface Enemy {
   /** Único en la partida (en red, para seguir a cada enemigo entre una foto y la siguiente) */
@@ -270,6 +324,8 @@ export interface Enemy {
   ky: number
   /** Reloj del juego del último golpe recibido (para el destello rojo) */
   hurtAt: number
+  /** Jefe y cerco: a qué encierro pertenecen (no viaja en red) */
+  arena?: number
   /** Quemadura del Eclipse: cuánto pega, cuándo pega la próxima, hasta cuándo dura y quién la dejó (no viaja en red) */
   /** Daño que sigue con el tiempo (quemadura del Eclipse, sangrado de la Espada vampírica): `damage` cada `every` segundos */
   dot?: { damage: number; next: number; every: number; until: number; by: Player; weapon: WeaponId }
@@ -458,6 +514,9 @@ export interface Game {
   marks: Mark[]
   /** Tipos de enemigo que ya aparecieron en esta partida (para el Bestiario) */
   seen: Set<EnemyKind>
+  /** Cuándo llega el próximo jefe y encierros en curso (no viajan en red) */
+  nextBoss: number
+  arenas: Arena[]
   /** Id del próximo enemigo */
   nextEnemyId: number
   /** Sube cada vez que cambian las armas o pasivas fuera de la elección de mejora (para refrescar el HUD) */
@@ -555,6 +614,8 @@ export function createGame(seeds: PlayerSeed[], width: number, height: number, r
     coins: [],
     spawnTimer: SPAWN_INTERVAL,
     nextWave: WAVE_INTERVAL,
+    nextBoss: BOSS.every,
+    arenas: [],
     chests: [],
     dying: [],
     hits: [],
@@ -569,7 +630,11 @@ export function createGame(seeds: PlayerSeed[], width: number, height: number, r
     rng,
   }
   placeChests(game)
-  for (const p of players) updateCamera(game, p)
+  for (const p of players) {
+    // Con la vida comprada en la tienda, la barra arranca llena
+    p.health = maxHealth(p)
+    updateCamera(game, p)
+  }
   return game
 }
 
@@ -641,7 +706,7 @@ function hurt(game: Game, p: Player, enemy: Enemy, damage: number, dirX: number,
     const missing = (RAGE_BELOW - p.health / maxHealth(p)) / RAGE_BELOW
     if (missing > 0) dealt *= 1 + m.rage * Math.min(1, missing)
   }
-  knock *= m.knock
+  knock *= heavy(enemy.kind) ? 0 : m.knock
   if (enemy.hp > 0) {
     const done = Math.min(dealt, enemy.hp)
     p.damageDone += done
@@ -656,7 +721,7 @@ function hurt(game: Game, p: Player, enemy: Enemy, damage: number, dirX: number,
       stealLeft.set(p, left - (p.health - before))
     }
     if (crit) p.critDamage += done
-    game.hits.push({ x: enemy.x, y: enemy.y - ENEMY_HEAD * 0.7, amount: done, crit, at: game.clock })
+    game.hits.push({ x: enemy.x, y: enemy.y - Math.max(ENEMY_HEAD, radiusOf(enemy.kind) * 1.6) * 0.7, amount: done, crit, at: game.clock })
     if (game.hits.length > MAX_HITS * 1.5) game.hits.splice(0, game.hits.length - MAX_HITS)
   }
   enemy.hp -= dealt
@@ -713,20 +778,59 @@ function spawnEnemy(game: Game, p: Player): void {
 function pickKind(game: Game): EnemyKind {
   const share = Math.min(1, Math.max(0, (game.clock - OTHERS_START) / OTHERS_RAMP)) * OTHERS_SHARE
   if (game.rng() >= share) return 'cuervo'
-  const others = MAP_RULES[game.map].enemies.filter((kind) => kind !== 'cuervo')
+  if (game.clock >= SKELETON.start && game.rng() < SKELETON.share) return 'esqueleto'
+  const others = MAP_RULES[game.map].enemies.filter((kind) => kind === 'zombie' || kind === 'ghost')
   return others[Math.floor(game.rng() * others.length)] ?? 'cuervo'
 }
 
-function addEnemy(game: Game, kind: EnemyKind, x: number, y: number): void {
-  const hp = kind === 'cuervo' ? RAVEN_HP + Math.floor(hpGrowth(game.clock) / 2) : enemyHp(game.clock)
-  game.enemies.push({ id: game.nextEnemyId++, kind, x, y, hp, maxHp: hp, hitCooldown: 0, phase: game.rng(), kx: 0, ky: 0, hurtAt: -Infinity })
-  game.seen.add(kind)
+/** Factor de dificultad del mapa: multiplica la vida, el golpe y la cantidad de enemigos */
+const factorOf = (game: Game): number => MAP_RULES[game.map].difficulty.factor
+
+function addEnemy(game: Game, kind: EnemyKind, x: number, y: number, times = 1, arena?: number): void {
+  const own = kind === 'cuervo' ? RAVEN_HP + Math.floor(hpGrowth(game.clock) / 2) : enemyHp(game.clock)
+  const hp = Math.round(own * times * factorOf(game) * (kind === 'esqueleto' ? SKELETON.hp : 1))
+  game.enemies.push({ id: game.nextEnemyId++, kind, x, y, hp, maxHp: hp, hitCooldown: 0, phase: game.rng(), kx: 0, ky: 0, hurtAt: -Infinity, ...(arena === undefined ? {} : { arena }) })
+  if (kind !== 'cerco') game.seen.add(kind)
+}
+
+const insideArena = (a: Arena, p: { x: number; y: number }): boolean => ((p.x - a.x) / a.rx) ** 2 + ((p.y - a.y) / a.ry) ** 2 <= 1
+
+/**
+ * Llega el jefe: cada jugador en pie que no haya quedado dentro del cerco de otro tiene el suyo, con su Sepulturero. El
+ * cerco es una elipse de esqueletos a la medida de su pantalla, con él en el medio; lo que cae fuera del mapa no hace falta.
+ */
+function spawnBoss(game: Game, alive: Player[]): void {
+  sound(game, 'oleada')
+  for (const p of alive) {
+    if (game.arenas.some((a) => insideArena(a, p))) continue
+    const arena: Arena = { id: game.nextEnemyId++, x: p.x, y: p.y, rx: p.view.width * 0.43, ry: p.view.height * 0.41 }
+    game.arenas.push(arena)
+    // Los esqueletos van a la misma distancia uno del otro a lo largo de la elipse
+    const at = (t: number) => ({ x: arena.x + Math.cos(t) * arena.rx, y: arena.y + Math.sin(t) * arena.ry })
+    const STEPS = 2000
+    let walked = WALL_GAP
+    let last = at(0)
+    for (let i = 0; i < STEPS; i++) {
+      const point = at((i / STEPS) * Math.PI * 2)
+      walked += Math.hypot(point.x - last.x, point.y - last.y)
+      last = point
+      if (walked < WALL_GAP) continue
+      walked = 0
+      if (point.x < 0 || point.y < 0 || point.x > game.worldWidth || point.y > game.worldHeight) continue
+      addEnemy(game, 'cerco', point.x, point.y, BOSS.wall, arena.id)
+    }
+    const inside = alive.filter((q) => insideArena(arena, q)).length
+    // Aparece de espaldas al jugador, o del otro lado si ahí se termina el mapa
+    const side = p.x - arena.rx * 0.7 * p.facing
+    const x = side > BOSS.radius && side < game.worldWidth - BOSS.radius ? side : p.x + arena.rx * 0.7 * p.facing
+    addEnemy(game, 'sepulturero', x, p.y, bossTimes(game.clock) * inside, arena.id)
+  }
 }
 
 /** Oleada: una bandada de cuervos aparece junta, repartida a lo largo de un borde de la pantalla, por afuera. */
 function spawnWave(game: Game, number: number, p: Player): void {
   sound(game, 'oleada')
-  const count = WAVE_BASE + WAVE_GROWTH * (number - 1)
+  const count = Math.round((WAVE_BASE + WAVE_GROWTH * (number - 1)) * factorOf(game))
   const { x: cx, y: cy } = p.view
   const first = Math.floor(game.rng() * 4)
   for (let i = 0; i < 4; i++) {
@@ -822,15 +926,26 @@ function enemiesInRect(game: Game, x0: number, y0: number, x1: number, y1: numbe
 /** Saca de la partida a los enemigos sin vida y suelta sus gemas. */
 function reap(game: Game, p: Player): void {
   const enemies = game.enemies
+  // Muere un jefe: se abre su cerco y deja un signo de pregunta
+  for (const enemy of enemies) {
+    if (enemy.hp > 0 || enemy.kind !== 'sepulturero') continue
+    game.arenas = game.arenas.filter((a) => a.id !== enemy.arena)
+    game.chests.push({ x: enemy.x, y: enemy.y })
+    sound(game, 'cofre')
+  }
   let kept = 0
   for (let i = 0; i < enemies.length; i++) {
     const enemy = enemies[i]
-    if (enemy.hp > 0) enemies[kept++] = enemy
-    else {
+    if (enemy.hp > 0) {
+      if (enemy.kind === 'cerco' && !game.arenas.some((a) => a.id === enemy.arena)) game.dying.push({ kind: enemy.kind, x: enemy.x, y: enemy.y, phase: enemy.phase, at: game.clock })
+      else enemies[kept++] = enemy
+    } else {
       p.kills++
-      p.killsByKind[enemy.kind] = (p.killsByKind[enemy.kind] ?? 0) + 1
+      // Los del cerco cuentan como esqueletos
+      const kind = enemy.kind === 'cerco' ? 'esqueleto' : enemy.kind
+      p.killsByKind[kind] = (p.killsByKind[kind] ?? 0) + 1
       if (!enemy.erased) {
-        dropGem(game, enemy.x, enemy.y, (GEM_VALUE * enemy.maxHp) / game.players.length)
+        dropGem(game, enemy.x, enemy.y, (GEM_VALUE * (enemy.kind === 'sepulturero' ? enemyHp(game.clock) * BOSS.xp : enemy.kind === 'cerco' ? enemyHp(game.clock) : enemy.maxHp / factorOf(game))) / game.players.length)
         if (game.rng() < APPLE_CHANCE) {
           if (game.clock - game.appleAt >= APPLE_EVERY) {
             dropPickup(game.apples, enemy.x, enemy.y, MAX_APPLES)
@@ -993,7 +1108,7 @@ function updateAxes(game: Game, p: Player, dt: number): void {
     axe.angle += axe.spin * dt
     for (const enemy of enemiesNear(game, axe.x, axe.y, axe.radius + ENEMY_RADIUS)) {
       if (axe.left === 0) break
-      if (enemy.hp <= 0 || axe.hit.includes(enemy) || !orbHits(axe.x, axe.y, axe.radius, enemy.x, enemy.y, ENEMY_RADIUS)) continue
+      if (enemy.hp <= 0 || axe.hit.includes(enemy) || !orbHits(axe.x, axe.y, axe.radius, enemy.x, enemy.y, radiusOf(enemy.kind))) continue
       axe.hit.push(enemy)
       if (axe.left > 0) axe.left--
       hurt(game, p, enemy, axe.damage, axe.weapon === 'verdugo' ? enemy.x - p.x : axe.vx, axe.weapon === 'verdugo' ? enemy.y - p.y : Math.abs(axe.vy) + 1, KNOCKBACK[axe.weapon], axe.weapon)
@@ -1034,7 +1149,7 @@ function updateSkulls(game: Game, p: Player, dt: number): void {
     if (s.age >= s.duration) continue
     moveSkull(s, p.view, dt)
     for (const enemy of enemiesNear(game, s.x, s.y, s.radius + ENEMY_RADIUS)) {
-      if (enemy.hp <= 0 || !orbHits(s.x, s.y, s.radius, enemy.x, enemy.y, ENEMY_RADIUS)) continue
+      if (enemy.hp <= 0 || !orbHits(s.x, s.y, s.radius, enemy.x, enemy.y, radiusOf(enemy.kind))) continue
       const last = s.hitAt.get(enemy)
       if (last !== undefined && game.clock - last < CALAVERA.hitEvery) continue
       s.hitAt.set(enemy, game.clock)
@@ -1121,7 +1236,7 @@ function updateOrbits(game: Game, p: Player): void {
       const ox = p.x + at.x
       const oy = cy + at.y
       for (const enemy of enemiesNear(game, ox, oy, orbit.size + ENEMY_RADIUS)) {
-        if (enemy.hp <= 0 || !orbHits(ox, oy, orbit.size, enemy.x, enemy.y, ENEMY_RADIUS)) continue
+        if (enemy.hp <= 0 || !orbHits(ox, oy, orbit.size, enemy.x, enemy.y, radiusOf(enemy.kind))) continue
         const last = hits.get(enemy)
         if (last !== undefined && game.clock - last < ORBIT_HIT_EVERY) continue
         hits.set(enemy, game.clock)
@@ -1179,7 +1294,7 @@ function updateSwings(game: Game, p: Player): void {
         sound(p, 'espada')
         const swingReach = (swing.angle === undefined ? SLASH.radius + Math.abs(SLASH.originX) : ALABARDA.radius) * swing.size + ENEMY_RADIUS
         for (const enemy of enemiesNear(game, p.x, p.y, swingReach)) {
-          if (!swingHits(swing, p.x, p.y, enemy.x, enemy.y, ENEMY_RADIUS)) continue
+          if (!swingHits(swing, p.x, p.y, enemy.x, enemy.y, radiusOf(enemy.kind))) continue
           const dealt = hurt(game, p, enemy, swing.damage, enemy.x - p.x, enemy.y - p.y, KNOCKBACK[id], id)
           // Espada vampírica: el corte sangra un tercio de lo que pegó, al segundo
           if (id === 'vampirica' && enemy.hp > 0) {
@@ -1225,7 +1340,8 @@ function updateErasers(game: Game, p: Player): void {
     weapon.erased = true
     const moon = weapon.id === 'luna'
     for (const enemy of game.enemies) {
-      if (enemy.hp <= 0 || !inView(p, enemy.x, enemy.y)) continue
+      // Al jefe y a su cerco no los borra nada: hay que pelear
+      if (enemy.hp <= 0 || heavy(enemy.kind) || !inView(p, enemy.x, enemy.y)) continue
       p.weaponDamage[weapon.id] = (p.weaponDamage[weapon.id] ?? 0) + enemy.hp
       p.damageDone += enemy.hp
       enemy.hp = 0
@@ -1293,7 +1409,7 @@ function updateEchoes(game: Game, p: Player, dt: number): void {
     }
     for (const enemy of enemiesNear(game, echo.x, echo.y, ALABARDA.echoWidth * echo.size + ALABARDA.echoDepth + ENEMY_RADIUS)) {
       if (echo.damage <= 1e-9) break
-      if (enemy.hp <= 0 || echo.hit.includes(enemy) || !echoHits(echo, enemy.x - echo.x, enemy.y - echo.y, ENEMY_RADIUS)) continue
+      if (enemy.hp <= 0 || echo.hit.includes(enemy) || !echoHits(echo, enemy.x - echo.x, enemy.y - echo.y, radiusOf(enemy.kind))) continue
       echo.hit.push(enemy)
       // Con la Punta de obsidiana atraviesa los primeros gratis; después gasta lo que le saca a cada uno y, sin daño, se apaga
       const free = echo.pierce > 0
@@ -1337,7 +1453,7 @@ function updateSigils(game: Game, p: Player): void {
       if (enemy.hp <= 0) continue
       const dx = enemy.x - p.x
       const dy = enemy.y - p.y - SIGILO.offsetY
-      if (!sigilHits(enemy.x - p.x, enemy.y - p.y, sigil.radius, ENEMY_RADIUS)) continue
+      if (!sigilHits(enemy.x - p.x, enemy.y - p.y, sigil.radius, radiusOf(enemy.kind))) continue
       const last = hits.get(enemy)
       if (last === undefined || game.clock - last >= SIGILO.tick) {
         hits.set(enemy, game.clock)
@@ -1347,6 +1463,7 @@ function updateSigils(game: Game, p: Player): void {
       const length = Math.hypot(dx, dy) || 1
       const ux = dx / length
       const uy = dy / length
+      if (heavy(enemy.kind)) continue
       const outward = enemy.kx * ux + enemy.ky * uy
       if (outward < repel) {
         enemy.kx += (repel - outward) * ux
@@ -1402,7 +1519,7 @@ function incomingDamage(game: Game, p: Player): Map<Enemy, number> {
     for (const swing of weapon.swings) {
       // La alabarda cambia de blanco hasta el golpe: no se cuenta como daño seguro
       if (swing.done || swing.angle !== undefined) continue
-      for (const enemy of game.enemies) if (swingHits(swing, p.x, p.y, enemy.x, enemy.y, ENEMY_RADIUS - PREDICT_SLACK)) add(enemy, swing.damage)
+      for (const enemy of game.enemies) if (swingHits(swing, p.x, p.y, enemy.x, enemy.y, radiusOf(enemy.kind) - PREDICT_SLACK)) add(enemy, swing.damage)
     }
   }
   for (const { sigil } of p.weapons) {
@@ -1411,12 +1528,12 @@ function incomingDamage(game: Game, p: Player): Map<Enemy, number> {
     const hits = sigilHitAt.get(sigil)
     for (const enemy of game.enemies) {
       const last = hits?.get(enemy)
-      if ((last === undefined || game.clock - last >= SIGILO.tick - 0.25) && sigilHits(enemy.x - p.x, enemy.y - p.y, sigil.radius, ENEMY_RADIUS - PREDICT_SLACK)) add(enemy, sigil.damage)
+      if ((last === undefined || game.clock - last >= SIGILO.tick - 0.25) && sigilHits(enemy.x - p.x, enemy.y - p.y, sigil.radius, radiusOf(enemy.kind) - PREDICT_SLACK)) add(enemy, sigil.damage)
     }
   }
   for (const s of p.strikes) {
     if (s.hit) continue
-    for (const enemy of game.enemies) if (Math.hypot(enemy.x - s.x, enemy.y - s.y) <= s.radius + ENEMY_RADIUS - PREDICT_SLACK) add(enemy, s.damage)
+    for (const enemy of game.enemies) if (Math.hypot(enemy.x - s.x, enemy.y - s.y) <= s.radius + radiusOf(enemy.kind) - PREDICT_SLACK) add(enemy, s.damage)
   }
 
   /** Enemigos que cruza un tramo recto, del más cercano al más lejano */
@@ -1430,7 +1547,7 @@ function incomingDamage(game: Game, p: Player): Map<Enemy, number> {
       const dy = enemy.y - y
       const at = dx * cos + dy * sin
       if (at < 0 || at > range) continue
-      if (Math.abs(-dx * sin + dy * cos) <= ENEMY_RADIUS + radius - PREDICT_SLACK) found.push({ enemy, at })
+      if (Math.abs(-dx * sin + dy * cos) <= radiusOf(enemy.kind) + radius - PREDICT_SLACK) found.push({ enemy, at })
     }
     return found.sort((a, b) => a.at - b.at).map((f) => f.enemy)
   }
@@ -1451,7 +1568,7 @@ function incomingDamage(game: Game, p: Player): Map<Enemy, number> {
       for (const enemy of game.enemies) {
         const ahead = (enemy.x - k.x) * Math.cos(k.angle) + (enemy.y - k.y) * Math.sin(k.angle)
         const aside = Math.abs((enemy.y - k.y) * Math.cos(k.angle) - (enemy.x - k.x) * Math.sin(k.angle))
-        if (enemy.hp > 0 && ahead >= 0 && aside <= ENEMY_RADIUS + KUNAI.radius - PREDICT_SLACK) range = Math.min(range, ahead + KUNAI.overshoot)
+        if (enemy.hp > 0 && ahead >= 0 && aside <= radiusOf(enemy.kind) + KUNAI.radius - PREDICT_SLACK) range = Math.min(range, ahead + KUNAI.overshoot)
       }
     }
     for (const enemy of along(k.x, k.y, k.angle, k.phase === 'out' ? range : Math.max(k.left, Math.hypot(p.view.width, p.view.height)), KUNAI.radius, k.hit)) add(enemy, k.damage)
@@ -1477,7 +1594,8 @@ function pickTarget(game: Game, p: Player, valid: (enemy: Enemy) => boolean): En
   let nearest: Enemy | null = null
   let nearestDistance = Infinity
   for (const enemy of game.enemies) {
-    if (enemy.hp <= 0 || !valid(enemy)) continue
+    // Al cerco no le apuntan (si no, taparía a los demás); igual lo golpea lo que lo cruza
+    if (enemy.hp <= 0 || enemy.kind === 'cerco' || !valid(enemy)) continue
     const d = (enemy.x - p.x) ** 2 + (enemy.y - p.y) ** 2
     if (d < nearestDistance) {
       nearestDistance = d
@@ -1554,7 +1672,7 @@ function updateKunais(game: Game, p: Player, dt: number): void {
     for (const enemy of enemiesNear(game, k.x, k.y, ENEMY_RADIUS + KUNAI.radius)) {
       if (k.damage <= 1e-9) break
       if (enemy.hp <= 0 || k.hit.includes(enemy)) continue
-      if (Math.hypot(enemy.x - k.x, enemy.y - k.y) <= ENEMY_RADIUS + KUNAI.radius) {
+      if (Math.hypot(enemy.x - k.x, enemy.y - k.y) <= radiusOf(enemy.kind) + KUNAI.radius) {
         // A la ida atraviesa todo sin gastar daño; al volver (y las mitades de los gemelos), con la Punta de obsidiana
         // atraviesa los primeros gratis y después gasta lo que le saca a cada uno
         const spends = k.phase !== 'out' && k.pierce <= 0
@@ -1603,7 +1721,7 @@ const SPLIT_SPREAD = 0.4
 function splitKunai(game: Game, p: Player, k: Kunai, claimed: Set<Enemy>, born: Kunai[]): void {
   const back = Math.atan2(p.y + SLASH.originY - k.y, p.x - k.x)
   const candidates = game.enemies
-    .filter((e) => e.hp > 0 && !k.hit.includes(e) && !claimed.has(e) && inView(p, e.x, e.y))
+    .filter((e) => e.hp > 0 && e.kind !== 'cerco' && !k.hit.includes(e) && !claimed.has(e) && inView(p, e.x, e.y))
     .map((e) => ({ e, d: (e.x - k.x) ** 2 + (e.y - k.y) ** 2 }))
     .sort((a, b) => a.d - b.d)
   sound(p, 'kunai-vuelta')
@@ -1618,7 +1736,7 @@ function splitKunai(game: Game, p: Player, k: Kunai, claimed: Set<Enemy>, born: 
 /** El rayo elige al azar entre los enemigos que se ven en pantalla (distintos entre sí) y cae sobre ellos. */
 function fireRayo(game: Game, p: Player, weapon: Weapon, bonus: Bonus): boolean {
   const { x: left, y: top } = p.view
-  const visible = game.enemies.filter((e) => e.hp > 0 && e.x >= left && e.x <= left + p.view.width && e.y >= top && e.y <= top + p.view.height)
+  const visible = game.enemies.filter((e) => e.hp > 0 && e.kind !== 'cerco' && e.x >= left && e.x <= left + p.view.width && e.y >= top && e.y <= top + p.view.height)
   if (!visible.length) return false
   // La Tormenta magnética cae como el rayo al máximo, y atrae desde `pull` veces su radio (el Imán lo agranda)
   const storm = weapon.id === 'tormenta'
@@ -1648,7 +1766,7 @@ function throwTorch(game: Game, p: Player, weapon: Weapon, bonus: Bonus): boolea
   let distance = ANTORCHA.idleDistance
   if (target) {
     // Dónde va a estar: se adelanta el blanco lo que camina mientras la antorcha vuela (dos pasadas alcanzan)
-    const walkSpeed = enemySpeed(game.clock) + (target.kind === 'cuervo' ? ravenExtraSpeed(game.clock) : 0)
+    const walkSpeed = walkSpeedOf(target.kind, game.clock)
     let tx = target.x
     let ty = target.y
     for (let i = 0; i < 2; i++) {
@@ -1656,7 +1774,7 @@ function throwTorch(game: Game, p: Player, weapon: Weapon, bonus: Bonus): boolea
       const ex = p.x - target.x
       const ey = p.y - target.y
       const d = Math.hypot(ex, ey) || 1
-      const walk = Math.min(d - ENEMY_CONTACT, walkSpeed * t)
+      const walk = Math.min(d - contactOf(target.kind), walkSpeed * t)
       tx = target.x + (ex / d) * Math.max(0, walk)
       ty = target.y + (ey / d) * Math.max(0, walk)
     }
@@ -1695,7 +1813,7 @@ function updateTorches(game: Game, p: Player): void {
       continue
     }
     for (const enemy of enemiesNear(game, t.toX, t.toY, t.radius + ENEMY_RADIUS)) {
-      if (enemy.hp > 0 && fireHits(enemy.x - t.toX, enemy.y - t.toY, t.radius, ENEMY_RADIUS)) hurt(game, p, enemy, t.damage, enemy.x - t.toX, enemy.y - t.toY, KNOCKBACK.antorcha, 'antorcha')
+      if (enemy.hp > 0 && fireHits(enemy.x - t.toX, enemy.y - t.toY, t.radius, radiusOf(enemy.kind))) hurt(game, p, enemy, t.damage, enemy.x - t.toX, enemy.y - t.toY, KNOCKBACK.antorcha, 'antorcha')
     }
     p.fires.push({ x: t.toX, y: t.toY, at: game.clock, burn: t.burn, duration: t.duration, radius: t.radius, ticks: 0 })
     sound(p, 'antorcha-impacto')
@@ -1709,7 +1827,7 @@ function updateTorches(game: Game, p: Player): void {
     if (age >= nextTick && nextTick < f.duration) {
       f.ticks++
       for (const enemy of enemiesNear(game, f.x, f.y, f.radius + ENEMY_RADIUS)) {
-        if (enemy.hp > 0 && fireHits(enemy.x - f.x, enemy.y - f.y, f.radius, ENEMY_RADIUS)) hurt(game, p, enemy, f.burn, 0, 0, 0, 'antorcha')
+        if (enemy.hp > 0 && fireHits(enemy.x - f.x, enemy.y - f.y, f.radius, radiusOf(enemy.kind))) hurt(game, p, enemy, f.burn, 0, 0, 0, 'antorcha')
       }
     }
     if (age < f.duration) p.fires[kept++] = f
@@ -1729,7 +1847,7 @@ function updateStrikes(game: Game, p: Player, dt: number): void {
     const blast = () => {
       sound(p, 'rayo')
       for (const enemy of enemiesNear(game, s.x, s.y, s.radius + ENEMY_RADIUS)) {
-        if (Math.hypot(enemy.x - s.x, enemy.y - s.y) <= s.radius + ENEMY_RADIUS) hurt(game, p, enemy, s.damage, enemy.x - s.x, enemy.y - s.y, KNOCKBACK[id], id)
+        if (Math.hypot(enemy.x - s.x, enemy.y - s.y) <= s.radius + radiusOf(enemy.kind)) hurt(game, p, enemy, s.damage, enemy.x - s.x, enemy.y - s.y, KNOCKBACK[id], id)
       }
       reap(game, p)
     }
@@ -1741,11 +1859,11 @@ function updateStrikes(game: Game, p: Player, dt: number): void {
       // Entre los dos golpes, atrae hacia el centro a los que están al alcance (sin pasarse del medio); el Imán da la fuerza
       const pull = storm.force * dt
       for (const enemy of enemiesNear(game, s.x, s.y, storm.pull + ENEMY_RADIUS)) {
-        if (enemy.hp <= 0) continue
+        if (enemy.hp <= 0 || heavy(enemy.kind)) continue
         const dx = s.x - enemy.x
         const dy = s.y - enemy.y
         const d = Math.hypot(dx, dy)
-        if (d > storm.pull + ENEMY_RADIUS || d < 1) continue
+        if (d > storm.pull + radiusOf(enemy.kind) || d < 1) continue
         const move = Math.min(pull, d * 0.5)
         enemy.x += (dx / d) * move
         enemy.y += (dy / d) * move
@@ -1909,6 +2027,7 @@ export function devApply(game: Game, p: Player, action: DevAction): void {
     const seconds = Math.max(0, Math.min(180 * 60, Math.floor(Number(action.seconds) || 0)))
     game.clock = seconds
     game.nextWave = (Math.floor(seconds / WAVE_INTERVAL) + 1) * WAVE_INTERVAL
+    game.nextBoss = (Math.floor(seconds / BOSS.every) + 1) * BOSS.every
     // Lo que estaba en curso se midió con el reloj anterior: se descarta y las armas quedan listas
     game.dying = []
     for (const q of game.players) {
@@ -1976,6 +2095,16 @@ function movePlayer(game: Game, p: Player, speed: number, dt: number, local = fa
     if (Math.abs(dx) > 0.1) p.facing = dx > 0 ? 1 : -1
     p.dirX = dx / length
     p.dirY = dy / length
+    // El cerco del jefe hace de pared
+    for (const e of game.enemies) {
+      if (e.kind !== 'cerco') continue
+      const wx = p.x - e.x
+      const wy = p.y - e.y
+      const d = Math.hypot(wx, wy)
+      if (d >= ENEMY_CONTACT || d < 0.01) continue
+      p.x = e.x + (wx / d) * ENEMY_CONTACT
+      p.y = e.y + (wy / d) * ENEMY_CONTACT
+    }
   }
   clampPlayer(game, p)
   updateCamera(game, p)
@@ -2039,7 +2168,7 @@ export function step(game: Game, dt: number): void {
   // Aparición de enemigos: uno por cada jugador en pie, en el borde de su pantalla
   game.spawnTimer -= dt
   for (let n = 0; game.spawnTimer <= 0; n++) {
-    game.spawnTimer += spawnInterval(game.clock)
+    game.spawnTimer += spawnInterval(game.clock) / factorOf(game)
     if (n >= MAX_SPAWNS_PER_STEP) {
       game.spawnTimer = Math.max(game.spawnTimer, 0.001)
       break
@@ -2055,16 +2184,27 @@ export function step(game: Game, dt: number): void {
     game.nextWave = (number + 1) * WAVE_INTERVAL
   }
 
+  // Jefe cada 10 minutos. Un cerco sin nadie en pie adentro se deshace (si no, taparía el paso para revivir)
+  if (game.clock >= game.nextBoss) {
+    game.nextBoss = (Math.floor(game.clock / BOSS.every) + 1) * BOSS.every
+    if (!game.enemies.some((e) => e.kind === 'sepulturero')) spawnBoss(game, alive)
+  }
+  if (game.arenas.length) game.arenas = game.arenas.filter((a) => alive.some((p) => insideArena(a, p)))
+
   // Enemigos: persiguen al jugador en pie más cercano y, al tocarlo, golpean con su propio cooldown
   const enemies = game.enemies
-  const baseSpeed = enemySpeed(game.clock)
-  const ravenSpeed = baseSpeed + ravenExtraSpeed(game.clock)
+  const speeds = Object.fromEntries((['cuervo', 'zombie', 'ghost', 'esqueleto', 'sepulturero', 'cerco'] as const).map((kind) => [kind, walkSpeedOf(kind, game.clock)])) as Record<EnemyKind, number>
+  const damage = enemyDamage(game.clock) * factorOf(game)
   const knockFade = Math.exp(-KNOCK_DECAY * dt)
   let kept = 0
   const thornKills = new Set<Player>()
   for (let i = 0; i < enemies.length; i++) {
     const e = enemies[i]
     if (e.hitCooldown > 0) e.hitCooldown -= dt
+    if (e.kind === 'cerco' && !game.arenas.some((a) => a.id === e.arena)) {
+      game.dying.push({ kind: e.kind, x: e.x, y: e.y, phase: e.phase, at: game.clock })
+      continue
+    }
     const near = nearestAlive(game, e.x, e.y)
     if (!near) {
       enemies[kept++] = e
@@ -2072,7 +2212,13 @@ export function step(game: Game, dt: number): void {
     }
     const p = near.player
     const distance = near.distance || 1
-    if (distance > Math.hypot(p.view.width, p.view.height) + DESPAWN_EXTRA) continue
+    if (distance > Math.hypot(p.view.width, p.view.height) + DESPAWN_EXTRA) {
+      // El jefe no se pierde: vuelve a aparecer al borde de la pantalla
+      if (e.kind !== 'sepulturero') continue
+      const reach = (Math.hypot(p.view.width, p.view.height) / 2 + SPAWN_MARGIN) / distance
+      e.x = p.x + (e.x - p.x) * reach
+      e.y = p.y + (e.y - p.y) * reach
+    }
     enemies[kept++] = e
     // Empujón: se suma al avance y se va apagando
     if (e.kx || e.ky) {
@@ -2084,13 +2230,14 @@ export function step(game: Game, dt: number): void {
     }
     const ex = p.x - e.x
     const ey = p.y - e.y
-    if (distance > ENEMY_CONTACT) {
-      const speed = e.kind === 'cuervo' ? ravenSpeed : baseSpeed
+    // El cerco empuja al jugador justo hasta el borde: se le da un margen para que tocarlo duela
+    if (distance > contactOf(e.kind) + (e.kind === 'cerco' ? 2 : 0)) {
+      const speed = speeds[e.kind]
       e.x += (ex / distance) * speed * dt
       e.y += (ey / distance) * speed * dt
     } else if (e.hitCooldown <= 0 && game.clock >= p.shieldUntil) {
       // Armadura: resta parte del daño
-      p.health = Math.max(0, p.health - enemyDamage(game.clock) * p.mods.armor)
+      p.health = Math.max(0, p.health - damage * (e.kind === 'sepulturero' ? BOSS.damage : e.kind === 'cerco' ? BOSS.wallDamage : 1) * p.mods.armor)
       p.calmBest = calmNow(p, game.clock)
       p.hurtAt = game.clock
       sound(p, statsOf(p.character).voice === 'mujer' ? 'jugadora-herida' : 'jugador-herido')

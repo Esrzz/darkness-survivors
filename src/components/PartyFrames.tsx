@@ -1,5 +1,5 @@
 import { AUTO_REVIVE, maxHealth, type Player } from '../game/engine'
-import { COLORS } from '../lib/color'
+import { clothOf, COLORS } from '../lib/color'
 import { useMembers } from '../lib/members'
 import { useSettings } from '../lib/settingsStore'
 import Avatar from './Avatar'
@@ -67,7 +67,7 @@ export default function PartyFrames({ party, meId, style, showSlots = false, ins
   return (
     <div className={`party${inspect ? ' inspect' : ''}`} data-hud="grupo" style={style} aria-label="Grupo">
       {party.map((m) => {
-        const swatch = COLORS.find((c) => c.id === m.color)?.swatch ?? '#c9b98f'
+        const swatch = COLORS.find((c) => c.id === clothOf(m.color))?.swatch ?? '#c9b98f'
         const ratio = m.max > 0 ? Math.min(1, m.health / m.max) : 0
         return (
           <div key={m.id} className={`party-frame${m.down ? ' down' : ''}${m.id === meId ? ' me' : ''}${!m.down && ratio <= 0.3 ? ' low' : ''}`}>

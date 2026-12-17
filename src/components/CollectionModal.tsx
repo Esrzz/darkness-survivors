@@ -1,21 +1,23 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { ENEMY_INFO, enemyDamage, type EnemyKind } from '../game/engine'
+import { ENEMY_DAMAGE, ENEMY_INFO, enemyDamage, type EnemyKind } from '../game/engine'
 import { CHARACTERS, defaultColorOf } from '../game/sprite'
 import { COLORS } from '../lib/color'
 import { COLOR_TASKS, emptyCharacterStats, onProgress, readProgress, unlockedColors } from '../lib/progress'
 import { Portrait } from './CharacterSelectModal'
+import LookEditor, { useLook } from './LookEditor'
 import { ACHIEVEMENT_GROUPS, ACHIEVEMENTS, metricValue } from '../lib/achievements'
 import { formatTime } from '../lib/ranking'
 import type { Progress } from '../lib/progress'
 import { BASE_WEAPONS, EVOLUTIONS, introOf, PASSIVES, WEAPONS } from '../game/upgrades'
 import type { WeaponId } from '../game/weapons'
 
-export type CollectionTab = 'bestiario' | 'logros' | 'desbloqueados'
+export type CollectionTab = 'bestiario' | 'logros' | 'desbloqueados' | 'personalizar'
 
 const TABS: { id: CollectionTab; label: string }[] = [
   { id: 'bestiario', label: 'Bestiario' },
   { id: 'logros', label: 'Logros' },
   { id: 'desbloqueados', label: 'Desbloqueados' },
+  { id: 'personalizar', label: 'Personalizar' },
 ]
 
 interface Props {
@@ -24,18 +26,21 @@ interface Props {
   onClose: () => void
 }
 
-/** Dibujo de cada enemigo para su ficha: el primer cuadro de su hoja (todas son de 11 cuadros en fila). */
-const ENEMY_ART: Record<EnemyKind, { src: string; frameWidth: number; frameHeight: number }> = {
+/** Dibujo de cada enemigo para su ficha: el primer cuadro de su hoja (11 cuadros en fila, salvo que diga otra cosa). */
+type Listed = Exclude<EnemyKind, 'cerco'>
+const ENEMY_ART: Record<Listed, { src: string; frameWidth: number; frameHeight: number; frames?: number }> = {
   cuervo: { src: '/game/raven.png', frameWidth: 132, frameHeight: 182 },
   zombie: { src: '/game/zombie-cartoon.png', frameWidth: 256, frameHeight: 352 },
   ghost: { src: '/game/ghost.png', frameWidth: 132, frameHeight: 173 },
+  esqueleto: { src: '/game/esqueleto.png', frameWidth: 153, frameHeight: 240, frames: 12 },
+  sepulturero: { src: '/game/sepulturero.png', frameWidth: 270, frameHeight: 300, frames: 12 },
 }
-const ORDER: EnemyKind[] = ['cuervo', 'zombie', 'ghost']
+const ORDER: Listed[] = ['cuervo', 'zombie', 'ghost', 'esqueleto', 'sepulturero']
 const PORTRAIT_HEIGHT = 84
 
 const number = (v: number) => v.toLocaleString('es-AR', { maximumFractionDigits: 1 })
 
-function EnemyPortrait({ kind, known }: { kind: EnemyKind; known: boolean }) {
+function EnemyPortrait({ kind, known }: { kind: Listed; known: boolean }) {
   const art = ENEMY_ART[kind]
   const scale = PORTRAIT_HEIGHT / art.frameHeight
   return (
@@ -45,7 +50,7 @@ function EnemyPortrait({ kind, known }: { kind: EnemyKind; known: boolean }) {
         width: art.frameWidth * scale,
         height: PORTRAIT_HEIGHT,
         backgroundImage: `url('${art.src}')`,
-        backgroundSize: `${art.frameWidth * 11 * scale}px ${PORTRAIT_HEIGHT}px`,
+        backgroundSize: `${art.frameWidth * (art.frames ?? 11) * scale}px ${PORTRAIT_HEIGHT}px`,
       }}
       aria-hidden="true"
     />
@@ -66,8 +71,8 @@ function Bestiary({ known }: { known: EnemyKind[] }) {
               {found ? (
                 <>
                   <dl>
-                    <div><dt>Vida</dt><dd>{info.hp} <small>+{number(info.hpPerMinute)} por minuto</small></dd></div>
-                    <div><dt>Daño</dt><dd>{info.damage} <small>{number(enemyDamage(30 * 60))} al minuto 30</small></dd></div>
+                    <div><dt>Vida</dt><dd>{number(info.hp)}{info.hpPerMinute > 0 && <small> +{number(info.hpPerMinute)} por minuto</small>}</dd></div>
+                    <div><dt>Daño</dt><dd>{info.damage} <small>{number((enemyDamage(30 * 60) * info.damage) / ENEMY_DAMAGE)} al minuto 30</small></dd></div>
                     <div><dt>Velocidad</dt><dd>{info.speed} <small>+{number(info.speedPerMinute)} por minuto</small></dd></div>
                   </dl>
                   {info.note && <p className="bestiary-note">{info.note}</p>}
@@ -207,7 +212,7 @@ function Cosmetics({ accountId, progress }: { accountId: string; progress: Progr
   return (
     <div className="cosmetics">
       <h3 className="unlocked-title">Colores</h3>
-      <p className="st-hint">Cada color se gana cumpliendo su tarea con ese personaje, sumando sus partidas.</p>
+      <p className="st-hint">Cada color se gana cumpliendo su tarea con ese personaje, sumando sus partidas. Sirve para la ropa y para el pelo: se eligen en Personalizar.</p>
       {CHARACTERS.map((character) => {
         const owned = unlockedColors(accountId, character.id)
         const base = defaultColorOf(character.id)
@@ -270,7 +275,30 @@ function Cosmetics({ accountId, progress }: { accountId: string; progress: Progr
     </div>
   )
 }
-/** Bestiario, Logros y Desbloqueados (armas, evoluciones y colores), en tres pestañas. Lo que todavía no se descubrió se ve tapado (como en Vampire Survivors). */
+/** Un personaje con su aspecto y los colores de cada parte */
+function CustomizeCard({ accountId, character }: { accountId: string; character: (typeof CHARACTERS)[number] }) {
+  return (
+    <article className="customize-card">
+      <Portrait character={character.id} color={useLook(accountId, character.id)} size="focus" />
+      <div>
+        <strong>{character.name}</strong>
+        <LookEditor accountId={accountId} characterId={character.id} />
+      </div>
+    </article>
+  )
+}
+
+/** Personalizar: la ropa y el pelo (o capucha, o casco) de cada personaje, por separado */
+function Customize({ accountId }: { accountId: string }) {
+  return (
+    <div className="customize">
+      <p className="st-hint">Cada personaje guarda su aspecto. Los demás colores se ganan con las tareas de Desbloqueados.</p>
+      {CHARACTERS.map((character) => <CustomizeCard key={character.id} accountId={accountId} character={character} />)}
+    </div>
+  )
+}
+
+/** Bestiario, Logros, Personalizar y Desbloqueados (armas, evoluciones y colores), en cuatro pestañas. Lo que todavía no se descubrió se ve tapado (como en Vampire Survivors). */
 export default function CollectionModal({ accountId, tab: initialTab, onClose }: Props) {
   const [tab, setTab] = useState<CollectionTab>(initialTab)
   // Se vuelve a leer si el progreso cambia mientras está abierto
@@ -303,6 +331,7 @@ export default function CollectionModal({ accountId, tab: initialTab, onClose }:
         </div>
         {tab === 'bestiario' && <Bestiary known={progress.bestiary} />}
         {tab === 'logros' && <Achievements progress={progress} />}
+        {tab === 'personalizar' && <Customize accountId={accountId} />}
         {tab === 'desbloqueados' && (
           <div className="unlocked">
             <Arsenal known={progress.weapons} />

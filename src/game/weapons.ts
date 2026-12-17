@@ -83,7 +83,7 @@ export function orbScale(orbit: Orbit, age: number): number {
 export function orbHits(ox: number, oy: number, size: number, ex: number, ey: number, r: number): boolean {
   const half = r + ENEMY_BODY_EXTRA
   const cx = Math.max(ex - half, Math.min(ox, ex + half))
-  const cy = Math.max(ey - ENEMY_HEAD, Math.min(oy, ey + ENEMY_FEET))
+  const cy = Math.max(ey - Math.max(ENEMY_HEAD, r * 1.6), Math.min(oy, ey + ENEMY_FEET))
   return (cx - ox) ** 2 + (cy - oy) ** 2 <= size * size
 }
 
@@ -236,7 +236,7 @@ export function sigilHits(dx: number, dy: number, radius: number, r: number): bo
   const ry = radius * SIGILO.squash
   const half = r + ENEMY_BODY_EXTRA
   const cx = Math.max(dx - half, Math.min(0, dx + half)) / rx
-  const cy = Math.max(dy - ENEMY_HEAD - SIGILO.offsetY, Math.min(0, dy + ENEMY_FEET - SIGILO.offsetY)) / ry
+  const cy = Math.max(dy - Math.max(ENEMY_HEAD, r * 1.6) - SIGILO.offsetY, Math.min(0, dy + ENEMY_FEET - SIGILO.offsetY)) / ry
   return cx * cx + cy * cy <= 1
 }
 
