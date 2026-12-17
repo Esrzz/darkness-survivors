@@ -43,6 +43,8 @@ export interface Snapshot {
   t: 's'
   /** Número de foto: el canal rápido puede desordenarlas, y una vieja se descarta */
   n: number
+  /** De qué partida es: la conexión sigue abierta al volver a intentar, y una foto atrasada de la anterior se descarta */
+  run?: string
   clock: number
   worldWidth: number
   worldHeight: number

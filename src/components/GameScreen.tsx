@@ -24,6 +24,9 @@ import { fetchRanking, readBest, storeBest, submitRun } from '../lib/ranking'
 import { ROOM_MAPS, startProblem, type RoomState } from '../../shared/room'
 import { MAPS, type MapId } from '../game/maps'
 
+/** Última partida de la que cada invitado recibió fotos, por conexión (ver `run` en `Snapshot`) */
+const lastRuns = new WeakMap<object, string>()
+
 const isMapId = (id: string | undefined): id is MapId => !!id && id in MAPS
 import type { RankingMode, RankingSubmit } from '../../shared/ranking'
 
@@ -405,6 +408,9 @@ export default function GameScreen({ accountId, character, color, name, net, sol
     /** Anfitrión: el último aviso de posición de cada invitado (los viejos, desordenados, se descartan) */
     const lastIn = new Map<string, number>()
     let snapshotNumber = 0
+    /** Anfitrión: el nombre de esta partida. Invitado: el de la anterior con esta misma conexión (sus fotos ya no valen) */
+    const run = crypto.randomUUID().slice(0, 8)
+    const oldRun = net ? lastRuns.get(net.mesh) : undefined
     /** Invitado: la última foto, si la partida está quieta y el suavizado entre fotos */
     let lastSnap = -1
     let netPaused = false
@@ -490,7 +496,8 @@ export default function GameScreen({ accountId, character, color, name, net, sol
               return
             }
             const snap = data instanceof ArrayBuffer ? decodeSnapshot(data) : (data as Snapshot)
-            if (snap?.t !== 's' || snap.n <= lastSnap) return
+            if (snap?.t !== 's' || snap.n <= lastSnap || (snap.run && snap.run === oldRun)) return
+            if (snap.run) lastRuns.set(net.mesh, snap.run)
             lastSnap = snap.n
             const wasOver = game.over
             const hostMe = applySnapshot(game, snap, accountId)
@@ -982,6 +989,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
             // (y también si la anterior todavía se está comprimiendo)
             if (p === me || net.mesh.busy(p.id) || packing.has(p.id)) continue
             const snap = makeSnapshot(game, p, ++snapshotNumber, guestSounds.get(p.id) ?? [], stopped, pausedBy, waiting)
+            snap.run = run
             if (guestRtt.size) snap.lag = Object.fromEntries([...guestRtt].map(([id, s]) => [id, Math.round(s * 1000)]))
             if (packer) {
               const raw = encodeRaw(snap)
