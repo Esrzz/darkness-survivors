@@ -2022,6 +2022,7 @@ export function step(game: Game, dt: number): void {
     bonus.shot *= 1 + growth.shot
     bonus.size *= 1 + growth.area
     bonus.knock *= 1 + growth.knock
+    bonus.cooldown /= 1 + growth.haste
     p.crit = growth.crit + bonus.crit
     p.mods = bonus
     if (bonus.steal > 0) {

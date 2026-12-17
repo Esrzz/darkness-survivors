@@ -11,7 +11,7 @@ import { addRun, readProgress, saveProgress, unlockColors, type AchievementStats
 import { COLORS } from './color'
 import { defaultColorOf } from '../game/sprite'
 
-export type AchievementGroup = 'supervivencia' | 'matanza' | 'armas' | 'evoluciones' | 'vida' | 'monedas' | 'colores' | 'grupo'
+export type AchievementGroup = 'supervivencia' | 'matanza' | 'armas' | 'evoluciones' | 'vida' | 'monedas' | 'colores' | 'grupo' | 'personajes'
 type Metric = keyof AchievementStats
 
 export interface Achievement {
@@ -23,12 +23,15 @@ export interface Achievement {
   goal: number
   /** Para las cifras que son listas: el logro pide que esté este elemento (por ejemplo, una evolución) */
   item?: string
+  /** Para las cifras de cada personaje (`timeByCharacter` y las demás): de cuál */
+  character?: string
 }
 
 export const ACHIEVEMENT_GROUPS: { id: AchievementGroup; label: string; icon: string }[] = [
   { id: 'supervivencia', label: 'Supervivencia', icon: '/game/icons/reloj.png' },
   { id: 'matanza', label: 'Matanza', icon: '/game/icons/guantelete.png' },
   { id: 'armas', label: 'Armas y nivel', icon: '/game/icons/tajo.png' },
+  { id: 'personajes', label: 'Personajes', icon: '/game/icons/rayo.png' },
   { id: 'evoluciones', label: 'Evoluciones', icon: '/game/icons/eclipse.png' },
   { id: 'vida', label: 'Vida', icon: '/game/icons/colmillo.png' },
   { id: 'monedas', label: 'Monedas', icon: '/game/icons/moneda.png' },
@@ -56,6 +59,9 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'arma-maxima', group: 'armas', name: 'Maestro de armas', description: 'Llevá un arma a su nivel máximo.', metric: 'weaponMax', goal: 1 },
   { id: 'arsenal', group: 'armas', name: 'Arsenal completo', description: `Tené ${WEAPON_COUNT} armas a la vez.`, metric: 'bestWeapons', goal: WEAPON_COUNT },
   { id: 'personajes', group: 'armas', name: 'Polifacético', description: 'Jugá una partida con cada personaje.', metric: 'characters', goal: CHARACTERS.length },
+  { id: 'eldric-10', group: 'personajes', name: 'Aprendiz de la tormenta', description: 'Sobreviví 10 minutos con Eldric.', metric: 'timeByCharacter', goal: 10 * 60, character: 'eldric' },
+  { id: 'eldric-nivel-50', group: 'personajes', name: 'Archimago', description: 'Llegá a nivel 50 con Eldric.', metric: 'levelByCharacter', goal: 50, character: 'eldric' },
+  { id: 'eldric-tormenta', group: 'personajes', name: 'Señor del trueno', description: 'Conseguí la Tormenta magnética con Eldric.', metric: 'evolutionsByCharacter', goal: 1, item: 'tormenta', character: 'eldric' },
   { id: 'evo-luna', group: 'evoluciones', name: 'Luna llena', description: 'Conseguí la Luna.', metric: 'evolutions', goal: 1, item: 'luna' },
   { id: 'evo-eclipse', group: 'evoluciones', name: 'Eclipse total', description: 'Conseguí el Eclipse.', metric: 'evolutions', goal: 1, item: 'eclipse' },
   { id: 'evo-compuesto', group: 'evoluciones', name: 'Ojo certero', description: 'Conseguí el Arco compuesto.', metric: 'evolutions', goal: 1, item: 'compuesto' },
@@ -151,12 +157,16 @@ function merge(stats: AchievementStats, run: RunStats | null): AchievementStats 
     bestCoins: Math.max(stats.bestCoins, run.coins),
     coinsTotal: stats.coinsTotal + run.coins,
     bestDamage: Math.max(stats.bestDamage, run.damage),
+    timeByCharacter: { ...stats.timeByCharacter, [run.character]: Math.max(stats.timeByCharacter[run.character] ?? 0, run.time) },
+    levelByCharacter: { ...stats.levelByCharacter, [run.character]: Math.max(stats.levelByCharacter[run.character] ?? 0, run.level) },
+    evolutionsByCharacter: { ...stats.evolutionsByCharacter, [run.character]: [...new Set([...(stats.evolutionsByCharacter[run.character] ?? []), ...run.evolutions])] },
   }
 }
 
 /** Cifra que mira un logro (para la barra de progreso) */
-export const metricValue = (stats: AchievementStats, achievement: Pick<Achievement, 'metric' | 'item'>): number => {
-  const v = stats[achievement.metric]
+export const metricValue = (stats: AchievementStats, achievement: Pick<Achievement, 'metric' | 'item' | 'character'>): number => {
+  const all = stats[achievement.metric]
+  const v = typeof all === 'object' && !Array.isArray(all) ? (all[achievement.character ?? ''] ?? 0) : all
   if (Array.isArray(v)) return achievement.item ? (v.includes(achievement.item) ? 1 : 0) : v.length
   return v
 }

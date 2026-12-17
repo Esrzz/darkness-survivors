@@ -96,7 +96,7 @@ function Achievements({ progress }: { progress: Progress }) {
             {ACHIEVEMENTS.filter((a) => a.group === group.id).map((a) => {
               const at = progress.achievements[a.id]
               const value = Math.floor(Math.min(a.goal, metricValue(progress.stats, a)))
-              const isTime = a.metric === 'bestTime' || a.metric === 'bestGroupTime' || a.metric === 'bestCalm'
+              const isTime = a.metric === 'bestTime' || a.metric === 'bestGroupTime' || a.metric === 'bestCalm' || a.metric === 'timeByCharacter'
               const show = (v: number) => (isTime ? formatTime(v) : number(v))
               return (
                 <li key={a.id} className={`achievement${at ? ' won' : ''}`}>

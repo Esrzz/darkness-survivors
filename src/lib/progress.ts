@@ -97,9 +97,13 @@ export interface AchievementStats {
   coinsTotal: number
   /** Daño hecho en la mejor partida */
   bestDamage: number
+  /** Con cada personaje: segundos de la partida más larga, nivel más alto y evoluciones conseguidas */
+  timeByCharacter: Record<string, number>
+  levelByCharacter: Record<string, number>
+  evolutionsByCharacter: Record<string, string[]>
 }
 
-const emptyStats = (): AchievementStats => ({ bestTime: 0, killsTotal: 0, bestKills: 0, bestLevel: 0, weaponMax: 0, bestWeapons: 0, characters: [], groupGames: 0, revives: 0, bestGroupTime: 0, colorsUnlocked: 0, bestCharacterColors: 0, evolutions: [], bestEvolutions: 0, bestStolen: 0, stolenTotal: 0, bestHealed: 0, bestCalm: 0, bestCoins: 0, coinsTotal: 0, bestDamage: 0 })
+const emptyStats = (): AchievementStats => ({ bestTime: 0, killsTotal: 0, bestKills: 0, bestLevel: 0, weaponMax: 0, bestWeapons: 0, characters: [], groupGames: 0, revives: 0, bestGroupTime: 0, colorsUnlocked: 0, bestCharacterColors: 0, evolutions: [], bestEvolutions: 0, bestStolen: 0, stolenTotal: 0, bestHealed: 0, bestCalm: 0, bestCoins: 0, coinsTotal: 0, bestDamage: 0, timeByCharacter: {}, levelByCharacter: {}, evolutionsByCharacter: {} })
 
 const KINDS: EnemyKind[] = ['cuervo', 'zombie', 'ghost']
 const key = (accountId: string) => `ds-progress:${accountId}`
@@ -139,7 +143,11 @@ export function readProgress(accountId: string): Progress {
       for (const k of Object.keys(progress.stats) as (keyof AchievementStats)[]) {
         if (k === 'characters') progress.stats.characters = Array.isArray(st.characters) ? st.characters.filter((c) => CHARACTERS.some((x) => x.id === c)) : []
         else if (k === 'evolutions') progress.stats.evolutions = Array.isArray(st.evolutions) ? st.evolutions.filter((id) => id in WEAPONS) : []
-        else if (Number.isFinite(st[k])) progress.stats[k] = Math.max(0, Number(st[k]))
+        else if (k === 'timeByCharacter' || k === 'levelByCharacter') {
+          for (const [c, v] of Object.entries(st[k] ?? {})) if (CHARACTERS.some((x) => x.id === c) && Number.isFinite(v)) progress.stats[k][c] = Math.max(0, Number(v))
+        } else if (k === 'evolutionsByCharacter') {
+          for (const [c, v] of Object.entries(st[k] ?? {})) if (CHARACTERS.some((x) => x.id === c) && Array.isArray(v)) progress.stats[k][c] = v.filter((id) => id in WEAPONS)
+        } else if (Number.isFinite(st[k])) progress.stats[k] = Math.max(0, Number(st[k]))
       }
     }
   } catch {

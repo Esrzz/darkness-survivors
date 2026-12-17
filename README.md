@@ -15,7 +15,7 @@ que va creciendo de a poco (primero con armas). Viene de _Into the darkness_, de
   (`localStorage['ds-settings']`, `settingsStore.ts`). La partida ya usa algunas opciones (límite de FPS, mostrar FPS,
   tamaño del HUD y del minimapa, volumen, atajos de movimiento); las demás todavía no se aplican.
 - Antes de jugar se elige personaje (`CharacterSelectModal`): Kirian (Espada de combate), Luna (Arco de novato), Miles
-  (Kunai) y Aaron (Sigilo sagrado), cada uno con su color desbloqueable (`ColorModal`).
+  (Kunai), Aaron (Sigilo sagrado), Olgrim (Hacha) y Eldric (Rayo; ataca más seguido con cada nivel), cada uno con su color desbloqueable (`ColorModal`).
 - La partida (`GameScreen` + `src/game/`): mapa Pradera, enemigos (cuervos en bandadas, zombis, fantasmas), gemas de
   experiencia, subida de nivel con 8 armas (las 4 iniciales más Rayo, Antorcha, Alabarda, que barre hacia donde mirás y suelta un eco, Pentagrama, que borra la pantalla y evoluciona en Profecía sangrienta con Sabiduría, y Sol y Luna, que giran alrededor y evolucionan juntos en Eclipse con Imán; evoluciones en `EVOLUTIONS` de `upgrades.ts`) (más Espinas, que responde a los golpes, y Calavera, que atraviesa a todos y rebota en los bordes de la pantalla) y 18 pasivas; manzanas que curan, signos de pregunta, HUD con
   minimapa y reloj, pausa y derrota. Movimiento con los atajos de Configuración (WASD de fábrica) y las flechas.
@@ -108,7 +108,7 @@ en `src/lib/audio.ts`. Los efectos se recortan para que arranquen al instante, s
 | `sfx/critico.ogg` | Golpe crítico |
 | `sfx/golpe.ogg` | Un enemigo recibe un golpe |
 | `sfx/oleada.ogg` | Llega una bandada de cuervos |
-| `sfx/herido-hombre-1..3.ogg` | Kirian, Miles o Aaron reciben daño |
+| `sfx/herido-hombre-1..3.ogg` | Kirian, Miles, Aaron, Olgrim o Eldric reciben daño |
 | `sfx/herida-mujer-1..3.ogg` | Luna recibe daño |
 | `sfx/paso.ogg` | Pasos al caminar |
 | `sfx/derrota.ogg` | Fin de la partida |
