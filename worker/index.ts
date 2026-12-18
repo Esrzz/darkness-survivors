@@ -111,7 +111,7 @@ async function account(request: Request, url: URL, env: Env): Promise<Response> 
   const token = (request.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '')
   const body = request.method === 'POST' || request.method === 'PUT' ? ((await request.json().catch(() => ({}))) as Record<string, unknown>) : {}
   const answer = (r: { ok: true; value: unknown } | { ok: false; error: string }) =>
-    r.ok ? json(r.value) : json({ error: r.error }, r.error === 'session' ? 401 : r.error === 'locked' ? 429 : r.error === 'down' ? 503 : r.error === 'no-account' ? 404 : r.error === 'forbidden' ? 403 : 400)
+    r.ok ? json(r.value) : json({ error: r.error }, r.error === 'session' ? 401 : r.error === 'locked' ? 429 : r.error === 'down' ? 503 : r.error === 'no-account' ? 404 : r.error === 'forbidden' || r.error === 'banned' ? 403 : 400)
   const path = url.pathname
   if (path === '/api/account/register' && request.method === 'POST') return answer(await accounts.register(body.name, body.password, body.email))
   if (path === '/api/account/login' && request.method === 'POST') return answer(await accounts.login(body.name, body.password))
@@ -418,6 +418,18 @@ export class Ranking extends DurableObject<Env> {
       'CREATE TABLE IF NOT EXISTS runs (id INTEGER PRIMARY KEY AUTOINCREMENT, map TEXT NOT NULL, mode TEXT NOT NULL, time REAL NOT NULL, players TEXT NOT NULL, at INTEGER NOT NULL)',
     )
     ctx.storage.sql.exec('CREATE INDEX IF NOT EXISTS runs_board ON runs (map, mode, time DESC)')
+    // Ids de los jugadores (para poder borrarle los tiempos a alguien); los tiempos de antes no los tienen
+    if (!ctx.storage.sql.exec<{ name: string }>('PRAGMA table_info(runs)').toArray().some((c) => c.name === 'ids')) ctx.storage.sql.exec("ALTER TABLE runs ADD COLUMN ids TEXT NOT NULL DEFAULT '[]'")
+  }
+
+  /** Borra los tiempos donde jugó esa cuenta (los de antes, que no guardaban ids, por su nombre) */
+  async removePlayer(id: string, name: string): Promise<void> {
+    const rows = this.ctx.storage.sql.exec<{ id: number; players: string; ids: string }>('SELECT id, players, ids FROM runs').toArray()
+    for (const row of rows) {
+      const ids = JSON.parse(row.ids) as string[]
+      const names = (JSON.parse(row.players) as { name: string }[]).map((p) => p.name)
+      if (ids.includes(id) || (!ids.length && name && names.includes(name))) this.ctx.storage.sql.exec('DELETE FROM runs WHERE id = ?', row.id)
+    }
   }
 
   private list(map: string, mode: RankingMode): RankingEntry[] {
@@ -441,7 +453,7 @@ export class Ranking extends DurableObject<Env> {
     if (cleanPlayers.some((p) => !p.name || !p.id || p.id.startsWith('guest-'))) return null
     const shown = cleanPlayers.map(({ name, character, color }) => ({ name, character, color }))
     const at = Date.now()
-    this.ctx.storage.sql.exec('INSERT INTO runs (map, mode, time, players, at) VALUES (?, ?, ?, ?, ?)', run.map, mode, time, JSON.stringify(shown), at)
+    this.ctx.storage.sql.exec('INSERT INTO runs (map, mode, time, players, at, ids) VALUES (?, ?, ?, ?, ?, ?)', run.map, mode, time, JSON.stringify(shown), at, JSON.stringify(cleanPlayers.map((p) => p.id)))
     const better = this.ctx.storage.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM runs WHERE map = ? AND mode = ? AND (time > ? OR (time = ? AND at < ?))', run.map, mode, time, time, at).one().n
     this.ctx.storage.sql.exec(
       'DELETE FROM runs WHERE map = ? AND mode = ? AND id NOT IN (SELECT id FROM runs WHERE map = ? AND mode = ? ORDER BY time DESC, at ASC LIMIT ?)',

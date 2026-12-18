@@ -1,10 +1,12 @@
-// Oro en vivo: lo que se dicen el juego y el Worker. El oro de cada cuenta vive en su navegador (ver src/lib/progress.ts);
-// el Worker solo guarda los envíos del desarrollador hasta que el navegador del usuario los aplica.
+// Oro en vivo y control de usuarios: lo que se dicen el juego y el Worker. El progreso de cada cuenta vive en su navegador
+// (ver src/lib/progress.ts); el Worker guarda lo que manda el desarrollador hasta que el navegador del usuario lo aplica.
 
-/** Única cuenta que puede dar y quitar oro (Misunder). El Worker lo comprueba con la sesión; acá solo decide si se ve el botón */
+/** Única cuenta que controla a los usuarios (Misunder). El Worker lo comprueba con la sesión; acá solo decide si se ve el botón */
 export const GOLD_ADMIN = '955813065255972864'
 /** Lo más que se puede dar o quitar de una vez */
 export const GOLD_MAX = 1_000_000
+/** El oro puede quedar en negativo (deuda), hasta acá */
+export const GOLD_MIN = -100_000_000
 
 export interface GoldUser {
   id: string
@@ -12,23 +14,88 @@ export interface GoldUser {
   /** Lo último que informó su navegador; null si nunca entró desde que existe esto */
   coins: number | null
   online: boolean
-  /** Suma de los envíos que todavía no recibió */
+  /** Suma de los envíos de oro que todavía no recibió */
   pending: number
+  banned: boolean
 }
 
+/** Un arma o pasiva de la partida, con su nivel */
+export interface RunSlot {
+  id: string
+  level: number
+}
+
+/** La partida que está jugando ahora */
+export interface RunState {
+  map: string
+  /** Segundos de partida */
+  clock: number
+  level: number
+  weapons: (RunSlot | null)[]
+  passives: (RunSlot | null)[]
+  /** En red */
+  net: boolean
+}
+
+/** Lo que informa el navegador de cada usuario, para el panel del desarrollador */
+export interface UserState {
+  coins: number
+  rerolls: number
+  achievements: string[]
+  shop: Record<string, number>
+  characters: string[]
+  /** Colores desbloqueados por personaje (sin el de siempre) */
+  colors: Record<string, string[]>
+  run: RunState | null
+}
+
+/** Cambios en la cuenta de un usuario: esperan a que entre, si no está */
+export type AdminOp =
+  | { k: 'achievement'; id: string; on: boolean }
+  | { k: 'passive'; id: string; level: number }
+  | { k: 'character'; id: string; on: boolean }
+  | { k: 'color'; character: string; color: string; on: boolean }
+  | { k: 'rerolls'; value: number }
+  /** Borra sus récords guardados (los del ranking los borra el Worker) */
+  | { k: 'records' }
+  /** Vuelve la cuenta a cero */
+  | { k: 'reset' }
+
+/** Cambios en la partida que está jugando (como el menú de desarrollo); si no está jugando, no pasa nada */
+export type RunOp =
+  | { k: 'weapon'; slot: number; id: string | null; level: number }
+  | { k: 'passive'; slot: number; id: string | null; level: number }
+  | { k: 'level'; level: number }
+  | { k: 'clock'; seconds: number }
+
 export type GoldClientMessage =
-  /** Primer mensaje: la sesión de Gaming Zone o, sin ella, el invitado */
+  /** Primer mensaje: la sesión o, sin ella, el invitado */
   | { t: 'hello'; token: string }
   | { t: 'hello'; guest: { id: string; name: string } }
   | { t: 'coins'; coins: number }
-  /** Envío ya aplicado */
+  /** Envío de oro ya aplicado */
   | { t: 'ack'; id: number; coins: number }
-  /** Solo el desarrollador; negativo quita */
+  /** Cambio de cuenta ya aplicado */
+  | { t: 'done'; id: number }
+  /** Cómo está su cuenta y su partida */
+  | { t: 'state'; state: UserState }
+  // Solo el desarrollador:
+  /** Negativo quita */
   | { t: 'give'; to: string; amount: number }
+  | { t: 'op'; to: string; op: AdminOp }
+  | { t: 'run'; to: string; op: RunOp }
+  | { t: 'ban'; to: string; on: boolean }
+  /** Ver el estado de un usuario (y seguir recibiéndolo mientras cambia); null deja de mirar */
+  | { t: 'watch'; id: string | null }
 
 export type GoldServerMessage =
   | { t: 'ready' }
   | { t: 'denied' }
+  | { t: 'banned' }
   | { t: 'grant'; id: number; amount: number }
+  | { t: 'op'; id: number; op: AdminOp }
+  | { t: 'run'; op: RunOp }
   /** Solo al desarrollador, cada vez que algo cambia */
   | { t: 'users'; users: GoldUser[] }
+  /** Solo al desarrollador: el usuario que mira; state null si nunca informó */
+  | { t: 'watched'; id: string; state: UserState | null; online: boolean; at: number | null }

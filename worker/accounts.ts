@@ -99,6 +99,7 @@ export class Accounts extends DurableObject<AccountsEnv> {
       return { ok: false, error: count >= MAX_FAILS ? 'locked' : 'wrong' }
     }
     this.ctx.storage.sql.exec('DELETE FROM fails WHERE key = ?', key)
+    if (await this.env.GOLD.get(this.env.GOLD.idFromName('global')).isBanned(row.id)) return { ok: false, error: 'banned' }
     return { ok: true, value: { token: await this.newSession(row.id), account: this.info({ id: row.id, name: row.name, own: true }) } }
   }
 

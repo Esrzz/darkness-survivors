@@ -5,6 +5,10 @@
  */
 import { SAVE_MAX, type SaveData } from '../../shared/account'
 
+/** Se resuelve cuando lo del servidor ya se bajó (lo que manda el desarrollador espera a eso: si no, se pisaría) */
+let settled: Promise<void> = Promise.resolve()
+export const cloudSettled = () => settled
+
 /** Cada cuánto se mira si cambió algo para subirlo */
 const CHECK_EVERY = 4000
 const ID = '{id}'
@@ -89,6 +93,9 @@ export function startCloud(id: string, token: string, busy: () => boolean, onLos
     }
   }
 
+  let settle = () => {}
+  settled = new Promise((resolve) => (settle = resolve))
+
   const start = async () => {
     try {
       const res = await fetch('/api/save', { headers: auth })
@@ -103,7 +110,9 @@ export function startCloud(id: string, token: string, busy: () => boolean, onLos
         if (now !== sync.last) await push(now, server.version)
       } else if (server.data !== now) return adopt(server.data, server.version)
       else writeSync(id, { version: server.version, last: now })
+      settle()
     } catch {
+      settle()
       /* sin conexión: se vuelve a probar al rato */
       if (!stopped) timer = window.setTimeout(start, CHECK_EVERY * 4)
       return
@@ -114,6 +123,7 @@ export function startCloud(id: string, token: string, busy: () => boolean, onLos
 
   return () => {
     stopped = true
+    settle()
     window.clearTimeout(timer)
   }
 }

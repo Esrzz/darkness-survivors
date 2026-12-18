@@ -1,21 +1,36 @@
 /**
- * Oro en vivo: conexión con el Worker mientras el juego está abierto. Aplica en el momento lo que el desarrollador da o
- * quita, le informa cuánto hay y, al desarrollador, le trae la lista de usuarios (ver worker/gold.ts).
+ * Oro en vivo y control de usuarios: conexión con el Worker mientras el juego está abierto. Aplica en el momento lo que el
+ * desarrollador da, quita o cambia, le informa cómo está la cuenta y la partida y, al desarrollador, le trae la lista de
+ * usuarios y el estado del que mira (ver worker/gold.ts).
  */
 import { useSyncExternalStore } from 'react'
-import type { GoldClientMessage, GoldServerMessage, GoldUser } from '../../shared/gold'
+import type { AdminOp, GoldClientMessage, GoldServerMessage, GoldUser, RunOp, UserState } from '../../shared/gold'
+import { applyAdminOp, applyRunOp, currentRun } from './admin'
+import { cloudSettled } from './cloud'
 import { applyGrant, onProgress, readProgress } from './progress'
 
 const RETRY = [1000, 2000, 5000, 15000, 30000]
 const PING_EVERY = 30_000
 /** Las compras seguidas se informan juntas */
 const REPORT_AFTER = 400
+/** Mientras juega, cada cuánto se mira si cambió la partida */
+const RUN_EVERY = 3000
 
+export interface Watched {
+  id: string
+  state: UserState | null
+  online: boolean
+  at: number | null
+}
 interface GoldState {
   connected: boolean
   users: GoldUser[]
+  /** Su cuenta fue bloqueada */
+  banned: boolean
+  /** Solo el desarrollador: el usuario que mira */
+  watched: Watched | null
 }
-let state: GoldState = { connected: false, users: [] }
+let state: GoldState = { connected: false, users: [], banned: false, watched: null }
 let current: WebSocket | null = null
 const listeners = new Set<() => void>()
 const setState = (change: Partial<GoldState>) => {
@@ -28,31 +43,62 @@ const subscribe = (cb: () => void) => {
 }
 export const useGold = (): GoldState => useSyncExternalStore(subscribe, () => state)
 
-/** Da (o quita, en negativo) oro a un usuario; false si no hay conexión */
-export function giveGold(to: string, amount: number): boolean {
+function adminSend(msg: GoldClientMessage): boolean {
   if (!current || !state.connected) return false
-  current.send(JSON.stringify({ t: 'give', to, amount } satisfies GoldClientMessage))
+  current.send(JSON.stringify(msg))
   return true
+}
+/** Da (o quita, en negativo) oro a un usuario; false si no hay conexión */
+export const giveGold = (to: string, amount: number) => adminSend({ t: 'give', to, amount })
+/** Cambia algo de la cuenta de un usuario */
+export const sendAdminOp = (to: string, op: AdminOp) => adminSend({ t: 'op', to, op })
+/** Cambia algo de la partida que está jugando */
+export const sendRunOp = (to: string, op: RunOp) => adminSend({ t: 'run', to, op })
+export const banUser = (to: string, on: boolean) => adminSend({ t: 'ban', to, on })
+/** Empieza a mirar a un usuario (null deja de mirar) */
+export function watchUser(id: string | null): void {
+  if (state.watched?.id !== id) setState({ watched: null })
+  adminSend({ t: 'watch', id })
+}
+
+/** Cómo está la cuenta (y la partida) para el panel del desarrollador */
+function userState(accountId: string): UserState {
+  const p = readProgress(accountId)
+  return {
+    coins: p.coins,
+    rerolls: p.rerolls,
+    achievements: Object.keys(p.achievements),
+    shop: Object.fromEntries(Object.entries(p.shop).filter(([, level]) => level)) as Record<string, number>,
+    characters: p.characters,
+    colors: p.colors,
+    run: currentRun(),
+  }
 }
 
 /** Abre la conexión de la cuenta y la mantiene; devuelve cómo cerrarla */
 export function connectGold(account: { id: string; name: string }, token: string | null): () => void {
   let stopped = false
+  setState({ banned: false })
   let tries = 0
   let retry = 0
   let report = 0
   let ping = 0
   let alive = true
   let reported = -1
+  let lastState = ''
+  let runTimer = 0
   let ws: WebSocket | null = null
   const send = (msg: GoldClientMessage) => {
     if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg))
   }
-  const tellCoins = () => {
-    const { coins } = readProgress(account.id)
-    if (coins === reported || current !== ws || !state.connected) return
-    reported = coins
-    send({ t: 'coins', coins })
+  const tellState = () => {
+    if (current !== ws || !state.connected) return
+    const now = userState(account.id)
+    const json = JSON.stringify(now)
+    if (json === lastState) return
+    lastState = json
+    reported = now.coins
+    send({ t: 'state', state: now })
   }
 
   const open = () => {
@@ -77,14 +123,33 @@ export function connectGold(account: { id: string; name: string }, token: string
       if (msg.t === 'ready') {
         tries = 0
         reported = -1
+        lastState = ''
         current = socket
         setState({ connected: true })
-        tellCoins()
+        tellState()
       } else if (msg.t === 'grant') {
-        reported = applyGrant(account.id, msg.id, msg.amount)
-        send({ t: 'ack', id: msg.id, coins: reported })
+        // Primero se baja lo guardado en el servidor: si no, lo pisaría
+        void cloudSettled().then(() => {
+          if (stopped) return
+          reported = applyGrant(account.id, msg.id, msg.amount)
+          send({ t: 'ack', id: msg.id, coins: reported })
+        })
+      } else if (msg.t === 'op') {
+        void cloudSettled().then(() => {
+          if (stopped) return
+          const reload = applyAdminOp(account.id, msg.id, msg.op)
+          send({ t: 'done', id: msg.id })
+          if (reload) window.setTimeout(() => location.reload(), 300)
+        })
+      } else if (msg.t === 'run') {
+        applyRunOp(msg.op)
+        window.setTimeout(tellState, 300)
       } else if (msg.t === 'users') setState({ users: msg.users })
-      else if (msg.t === 'denied') stopped = true
+      else if (msg.t === 'watched') setState({ watched: { id: msg.id, state: msg.state, online: msg.online, at: msg.at } })
+      else if (msg.t === 'banned') {
+        stopped = true
+        setState({ banned: true })
+      } else if (msg.t === 'denied') stopped = true
     }
     socket.onclose = () => {
       window.clearInterval(ping)
@@ -98,8 +163,12 @@ export function connectGold(account: { id: string; name: string }, token: string
   open()
   const off = onProgress(() => {
     window.clearTimeout(report)
-    report = window.setTimeout(tellCoins, REPORT_AFTER)
+    report = window.setTimeout(tellState, REPORT_AFTER)
   })
+  // La partida cambia sola (nivel, armas, minuto): se mira cada tanto, solo si se está jugando
+  runTimer = window.setInterval(() => {
+    if (currentRun() || JSON.parse(lastState || '{}').run) tellState()
+  }, RUN_EVERY)
 
   return () => {
     stopped = true
@@ -107,8 +176,9 @@ export function connectGold(account: { id: string; name: string }, token: string
     window.clearTimeout(retry)
     window.clearTimeout(report)
     window.clearInterval(ping)
+    window.clearInterval(runTimer)
     ws?.close()
     if (current === ws) current = null
-    setState({ connected: false, users: [] })
+    setState({ connected: false, users: [], watched: null })
   }
 }

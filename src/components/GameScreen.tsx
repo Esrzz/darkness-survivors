@@ -15,6 +15,7 @@ import { applySnapshot, decodeSnapshot, encodeRaw, encodeSnapshot, makeSnapshot,
 import type { NetSession } from './RoomModal'
 import GameSlots, { slotsOf, type Slots } from './GameSlots'
 import DevMenu from './DevMenu'
+import { onRunOp, setRunSource } from '../lib/admin'
 import { playerStats } from '../game/stats'
 import PartyFrames, { partyKey, partyOf, type PartyMember } from './PartyFrames'
 import GameOver, { type PlayerSummary, type RecordInfo } from './GameOver'
@@ -830,6 +831,20 @@ export default function GameScreen({ accountId, character, color, name, net, sol
       else devApply(game, game.player, action)
       dirty = true
     }
+    // El desarrollador puede ver y tocar esta partida desde su panel de usuarios
+    setRunSource(() =>
+      game.over
+        ? null
+        : {
+            map: mapId,
+            clock: Math.floor(game.clock),
+            level: game.player.level,
+            weapons: game.player.weapons.map((w) => ({ id: w.id, level: w.level })),
+            passives: game.player.passives.map((x) => ({ id: x.id, level: x.level })),
+            net: !!net,
+          },
+    )
+    const offRunOp = onRunOp((op) => devRef.current(op as DevAction))
     rerollRef.current = () => {
       const key = choiceKey(game.player)
       if (!shownChoices || !key || key === rerolledKey || !spendReroll(accountId)) return
@@ -1233,6 +1248,8 @@ export default function GameScreen({ accountId, character, color, name, net, sol
       speedRef.current = () => undefined
       rerollRef.current = () => undefined
       devRef.current = () => undefined
+      setRunSource(null)
+      offRunOp()
       cancelAnimationFrame(frame)
       ticker?.terminate()
       packer?.terminate()

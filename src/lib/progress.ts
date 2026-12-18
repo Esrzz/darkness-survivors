@@ -162,7 +162,8 @@ export function readProgress(accountId: string): Progress {
         progress.characterStats[character] = stats
       }
     }
-    if (Number.isFinite(data.coins)) progress.coins = Math.max(0, Math.floor(Number(data.coins)))
+    // Puede quedar en negativo: el desarrollador puede quitar más de lo que hay (deuda)
+    if (Number.isFinite(data.coins)) progress.coins = Math.floor(Number(data.coins))
     if (Number.isFinite(data.rerolls)) progress.rerolls = Math.max(0, Math.floor(Number(data.rerolls)))
     if (data.shop && typeof data.shop === 'object') {
       for (const [id, level] of Object.entries(data.shop)) {
@@ -343,7 +344,7 @@ export function applyGrant(accountId: string, id: number, amount: number): numbe
   } catch {
     /* sin almacenamiento: dura hasta cerrar la pestaña */
   }
-  progress.coins = Math.max(0, progress.coins + Math.trunc(amount))
+  progress.coins += Math.trunc(amount)
   saveProgress(accountId, progress)
   return progress.coins
 }

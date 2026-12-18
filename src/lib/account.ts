@@ -69,6 +69,7 @@ export const ACCOUNT_ERRORS: Record<AccountError, string> = {
   session: 'Tu sesión venció. Iniciá sesión de nuevo.',
   down: 'No se pudo conectar. Probá de nuevo en un rato.',
   forbidden: 'Solo para los desarrolladores.',
+  banned: 'Esta cuenta está bloqueada.',
 }
 
 /**

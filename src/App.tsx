@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import AuroraBackground from './components/AuroraBackground'
 import CharacterSelectModal from './components/CharacterSelectModal'
 import CollectionModal, { type CollectionTab } from './components/CollectionModal'
-import GoldModal from './components/GoldModal'
+import UsersModal from './components/UsersModal'
 import ShopModal from './components/ShopModal'
 import Header from './components/Header'
 import GameScreen from './components/GameScreen'
@@ -35,10 +35,10 @@ import { lookText, readLook, storeLook } from './lib/look'
 import { useMembers } from './lib/members'
 import { pwHasPassword } from './lib/password'
 import { playMusic } from './lib/audio'
-import { connectGold } from './lib/gold'
 import { useSettings } from './lib/settingsStore'
 import { ACCOUNT_ERRORS, accountMe, logoutAccount, moveLocalData, readAccount, storeAccount, type StoredAccount } from './lib/account'
 import { startCloud } from './lib/cloud'
+import { connectGold, useGold } from './lib/gold'
 import { GOLD_ADMIN } from '../shared/gold'
 
 export default function App() {
@@ -52,6 +52,7 @@ export default function App() {
   /** Sesión con la que se habla con el servidor (Discord, perfil de Gaming Zone o cuenta del juego); los invitados no tienen */
   const authToken = token ?? account?.token ?? null
   const isDev = !!token && session?.id === GOLD_ADMIN
+  const { banned: goldBanned } = useGold()
   const { members } = useMembers()
   const [playing, setPlaying] = useState(false)
   const [characterSelectOpen, setCharacterSelectOpen] = useState(false)
@@ -216,7 +217,17 @@ export default function App() {
   return (
     <>
       <AuroraBackground />
-      {!session ? (
+      {session && goldBanned ? (
+        <main className="stage">
+          <div className="card">
+            <h2>Cuenta bloqueada</h2>
+            <p className="muted">Esta cuenta está bloqueada. Si creés que es un error, escribinos desde Soporte.</p>
+            <button className="btn" type="button" onClick={() => setSupportOpen(true)}>Soporte</button>
+            <button className="btn ghost" type="button" onClick={logout}>Cerrar sesión</button>
+          </div>
+          {supportOpen && <SupportModal token={authToken} name={session.name} onClose={() => setSupportOpen(false)} />}
+        </main>
+      ) : !session ? (
         <LoginScreen members={members} error={loginError} onToken={takeToken} onAccount={takeAccount} onGuest={enterAsGuest} />
       ) : (
         <>
@@ -300,7 +311,7 @@ export default function App() {
           )}
           {rankingOpen && !playing && <RankingModal onClose={() => setRankingOpen(false)} />}
           {patchNotesOpen && !playing && token && <PatchNotesModal onClose={() => setPatchNotesOpen(false)} />}
-          {goldOpen && !playing && <GoldModal members={members} onClose={() => setGoldOpen(false)} />}
+          {goldOpen && !playing && <UsersModal members={members} onClose={() => setGoldOpen(false)} />}
           {supportOpen && !playing && <SupportModal token={authToken} name={session.name} onClose={() => setSupportOpen(false)} />}
           {ticketsOpen && !playing && token && <TicketsModal token={token} onClose={() => setTicketsOpen(false)} />}
           {shopOpen && !playing && <ShopModal accountId={session.id} onClose={() => setShopOpen(false)} />}
