@@ -1,18 +1,20 @@
 import { useEffect, useMemo, useState } from 'react'
-import { GOLD_MAX, type GoldUser, type RunOp, type UserState } from '../../shared/gold'
+import { GOLD_ADMIN, GOLD_MAX, isDiscordId, ROLE_LABEL, type GoldUser, type Role, type RunOp, type UserState } from '../../shared/gold'
 import { ROOM_MAPS } from '../../shared/room'
 import { CHARACTERS, defaultColorOf } from '../game/sprite'
 import { EVOLUTIONS, MAX_PASSIVES, MAX_WEAPONS, PASSIVES, WEAPONS, type PassiveId } from '../game/upgrades'
 import type { WeaponId } from '../game/weapons'
 import { ACHIEVEMENTS } from '../lib/achievements'
 import { COLORS } from '../lib/color'
-import { banUser, giveGold, sendAdminOp, sendRunOp, useGold, watchUser } from '../lib/gold'
+import { banUser, giveGold, sendAdminOp, sendRunOp, setDevRole, useGold, watchUser } from '../lib/gold'
 import { normalizeName, type DiscordAvatar } from '../lib/profile'
 import { shopMax } from '../lib/progress'
 import Avatar from './Avatar'
 
 interface Props {
   members: DiscordAvatar[]
+  /** Rango de quien lo usa: un Developer no puede cambiar al Owner ni a otros Developer */
+  viewer: Role
   /** Abre con este usuario elegido (por ejemplo, desde un ticket de soporte) */
   initial?: { id: string; name: string }
   onClose: () => void
@@ -60,7 +62,7 @@ function Toggle({ on, disabled, onSet }: { on: boolean | null; disabled?: boolea
 }
 
 /** Solo el desarrollador: control de cada usuario. Lo de la cuenta le llega en el momento (o al entrar); lo de la partida, si está jugando. */
-export default function UsersModal({ members, initial, onClose }: Props) {
+export default function UsersModal({ members, viewer, initial, onClose }: Props) {
   const { connected, users, watched } = useGold()
   const [search, setSearch] = useState('')
   const [chosen, setChosen] = useState<string | null>(initial?.id ?? null)
@@ -89,14 +91,14 @@ export default function UsersModal({ members, initial, onClose }: Props) {
 
   const list = useMemo(() => {
     const rows = new Map<string, GoldUser & { avatar: DiscordAvatar['avatar'] | null }>(
-      members.map((m) => [m.id, { id: m.id, name: m.name, avatar: m.avatar, coins: null, online: false, pending: 0, banned: false }]),
+      members.map((m) => [m.id, { id: m.id, name: m.name, avatar: m.avatar, coins: null, online: false, pending: 0, banned: false, role: null }]),
     )
     for (const u of users) {
       const member = rows.get(u.id)
       rows.set(u.id, { ...u, name: member?.name ?? (u.name || u.id), avatar: member?.avatar ?? null })
     }
     // El que se abrió desde afuera, aunque nunca se haya conectado
-    if (initial && !rows.has(initial.id)) rows.set(initial.id, { id: initial.id, name: initial.name, avatar: null, coins: null, online: false, pending: 0, banned: false })
+    if (initial && !rows.has(initial.id)) rows.set(initial.id, { id: initial.id, name: initial.name, avatar: null, coins: null, online: false, pending: 0, banned: false, role: null })
     return [...rows.values()].sort((a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name, 'es'))
   }, [members, users, initial])
   const wanted = normalizeName(search)
@@ -132,6 +134,7 @@ export default function UsersModal({ members, initial, onClose }: Props) {
                   <Avatar name={u.name} src={u.avatar} size={28} />
                   <span className="gold-name">
                     {u.name}
+                    {u.role && <span className={`role-badge ${u.role}`}>{ROLE_LABEL[u.role]}</span>}
                     {u.banned ? <small className="users-banned">Bloqueado</small> : u.online && <small>Conectado</small>}
                   </span>
                   <span className={`shop-price${u.coins !== null && u.coins < 0 ? ' coins-debt' : ''}`}>
@@ -154,13 +157,20 @@ export default function UsersModal({ members, initial, onClose }: Props) {
                 <div className="users-head">
                   <Avatar name={user.name} src={user.avatar} size={40} />
                   <div>
-                    <strong>{user.name}</strong>
+                    <strong>
+                      {user.name}
+                      {user.role && <span className={`role-badge ${user.role}`}>{ROLE_LABEL[user.role]}</span>}
+                    </strong>
                     <small className="muted">
                       {user.banned ? 'Bloqueado' : user.online ? (st?.run ? `Jugando en ${mapName(st.run.map)} · ${clock(st.run.clock)}` : 'Conectado, en el menú') : 'Desconectado'}
                       {user.pending !== 0 && ` · Oro pendiente ${user.pending > 0 ? '+' : '−'}${number(Math.abs(user.pending))}`}
                     </small>
                   </div>
                 </div>
+                {viewer === 'dev' && user.role ? (
+                  <p className="st-hint">Es {user.role === 'owner' ? 'el Owner' : 'Developer'}: solo el Owner puede cambiarle algo.</p>
+                ) : (
+                <>
                 <div className="users-tabs" role="tablist">
                   {TABS.map((t) => (
                     <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className={`st-tab${tab === t.id ? ' on' : ''}`} onClick={() => (setTab(t.id), setNote(null))}>
@@ -175,8 +185,10 @@ export default function UsersModal({ members, initial, onClose }: Props) {
                   {tab === 'logros' && <AchievementsPane id={user.id} st={st} onNote={(n) => setNote(n + later)} />}
                   {tab === 'pasivas' && <PassivesPane id={user.id} st={st} onNote={(n) => setNote(n + later)} />}
                   {tab === 'partida' && <RunPane id={user.id} online={user.online} st={st} />}
-                  {tab === 'moderacion' && <ModerationPane user={user} onNote={setNote} />}
+                  {tab === 'moderacion' && <ModerationPane user={user} owner={viewer === 'owner'} onNote={setNote} />}
                 </div>
+                </>
+                )}
               </>
             )}
             <p className="st-hint gold-note" role="status">{note ?? ''}</p>
@@ -395,10 +407,24 @@ function RunPane({ id, online, st }: { id: string; online: boolean; st: UserStat
   )
 }
 
-function ModerationPane({ user, onNote }: { user: GoldUser; onNote: (n: string) => void }) {
-  const self = user.id === '955813065255972864'
+function ModerationPane({ user, owner, onNote }: { user: GoldUser; owner: boolean; onNote: (n: string) => void }) {
+  const self = user.id === GOLD_ADMIN
   return (
     <div className="users-rows">
+      {owner && !self && (
+        <div className="users-item">
+          <span>
+            Rango Developer
+            <small className="muted">{isDiscordId(user.id) ? 'Teclas 0 y 9, tickets y este panel (no puede cambiar al Owner ni a otros Developer).' : 'Solo las cuentas de Discord pueden ser Developer.'}</small>
+          </span>
+          {isDiscordId(user.id) &&
+            (user.role === 'dev' ? (
+              <Confirm label="Sacar" sure="Sí, sacar" onConfirm={() => setDevRole(user.id, false) && onNote(`${user.name} ya no es Developer.`)} />
+            ) : (
+              <Confirm label="Dar" sure="Sí, dar" onConfirm={() => setDevRole(user.id, true) && onNote(`${user.name} ahora es Developer.`)} />
+            ))}
+        </div>
+      )}
       <div className="users-item">
         <span>
           Borrar récords

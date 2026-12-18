@@ -4,7 +4,7 @@
  * usuarios y el estado del que mira (ver worker/gold.ts).
  */
 import { useSyncExternalStore } from 'react'
-import type { AdminOp, GoldClientMessage, GoldServerMessage, GoldUser, RunOp, UserState } from '../../shared/gold'
+import type { AdminOp, GoldClientMessage, GoldServerMessage, GoldUser, Role, RunOp, UserState } from '../../shared/gold'
 import { applyAdminOp, applyRunOp, currentRun } from './admin'
 import { cloudSettled } from './cloud'
 import { applyGrant, onProgress, readProgress } from './progress'
@@ -27,10 +27,12 @@ interface GoldState {
   users: GoldUser[]
   /** Su cuenta fue bloqueada */
   banned: boolean
+  /** Su rango, según el Worker */
+  role: Role | null
   /** Solo el desarrollador: el usuario que mira */
   watched: Watched | null
 }
-let state: GoldState = { connected: false, users: [], banned: false, watched: null }
+let state: GoldState = { connected: false, users: [], banned: false, role: null, watched: null }
 let current: WebSocket | null = null
 const listeners = new Set<() => void>()
 const setState = (change: Partial<GoldState>) => {
@@ -55,6 +57,8 @@ export const sendAdminOp = (to: string, op: AdminOp) => adminSend({ t: 'op', to,
 /** Cambia algo de la partida que está jugando */
 export const sendRunOp = (to: string, op: RunOp) => adminSend({ t: 'run', to, op })
 export const banUser = (to: string, on: boolean) => adminSend({ t: 'ban', to, on })
+/** Solo el Owner: da o saca el rango Developer */
+export const setDevRole = (to: string, dev: boolean) => adminSend({ t: 'role', to, dev })
 /** Empieza a mirar a un usuario (null deja de mirar) */
 export function watchUser(id: string | null): void {
   if (state.watched?.id !== id) setState({ watched: null })
@@ -127,7 +131,7 @@ export function connectGold(account: { id: string; name: string }, token: string
         reported = -1
         lastState = ''
         current = socket
-        setState({ connected: true })
+        setState({ connected: true, role: msg.role })
         tellState()
       } else if (msg.t === 'grant') {
         // Primero se baja lo guardado en el servidor: si no, lo pisaría
@@ -149,7 +153,8 @@ export function connectGold(account: { id: string; name: string }, token: string
       } else if (msg.t === 'watching') {
         watched = msg.on
         if (watched) tellState()
-      } else if (msg.t === 'users') setState({ users: msg.users })
+      } else if (msg.t === 'role') setState(msg.role ? { role: msg.role } : { role: null, users: [], watched: null })
+      else if (msg.t === 'users') setState({ users: msg.users })
       else if (msg.t === 'watched') setState({ watched: { id: msg.id, state: msg.state, online: msg.online, at: msg.at } })
       else if (msg.t === 'banned') {
         stopped = true
@@ -185,6 +190,6 @@ export function connectGold(account: { id: string; name: string }, token: string
     window.clearInterval(runTimer)
     ws?.close()
     if (current === ws) current = null
-    setState({ connected: false, users: [], watched: null })
+    setState({ connected: false, users: [], watched: null, role: null })
   }
 }

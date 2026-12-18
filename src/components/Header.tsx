@@ -1,3 +1,4 @@
+import { ROLE_LABEL, type Role } from '../../shared/gold'
 import { useEffect, useState } from 'react'
 import Avatar from './Avatar'
 import { onProgress, readProgress } from '../lib/progress'
@@ -8,8 +9,10 @@ interface Props {
   avatar: string | null
   onLogout: () => void
   onSettings: () => void
-  /** Solo el desarrollador: abre Dar o quitar oro */
+  /** Solo Owner y Developer: abre el panel de usuarios */
   onGold?: () => void
+  /** Rango, para la insignia al lado del nombre */
+  role?: Role | null
 }
 
 /** Tuerca de Configuración (contorno, hereda el color del texto). */
@@ -20,7 +23,7 @@ const Gear = () => (
   </svg>
 )
 
-export default function Header({ accountId, name, avatar, onLogout, onSettings, onGold }: Props) {
+export default function Header({ accountId, name, avatar, onLogout, onSettings, onGold, role }: Props) {
   const [coins, setCoins] = useState(() => readProgress(accountId).coins)
   useEffect(() => {
     setCoins(readProgress(accountId).coins)
@@ -41,6 +44,7 @@ export default function Header({ accountId, name, avatar, onLogout, onSettings, 
         </div>
         <Avatar name={name} src={avatar} size={34} />
         <span className="user-name">{name}</span>
+        {role && <span className={`role-badge ${role}`}>{ROLE_LABEL[role]}</span>}
         <button type="button" className="link with-icon" onClick={onSettings}>
           <Gear />
           Configuración

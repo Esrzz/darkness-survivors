@@ -209,7 +209,10 @@ export class Accounts extends DurableObject<AccountsEnv> {
   private async dev(token: unknown): Promise<Result<Who>> {
     const who = await this.whoami(token)
     if (!who.ok) return who
-    return !who.value.own && SUPPORT_DEVS.includes(who.value.id) ? who : { ok: false, error: 'forbidden' }
+    if (who.value.own) return { ok: false, error: 'forbidden' }
+    // El Owner y los Developer (los nombra el Owner; se guardan con el oro)
+    if (SUPPORT_DEVS.includes(who.value.id) || (await this.env.GOLD.get(this.env.GOLD.idFromName('global')).roleOf(who.value.id))) return who
+    return { ok: false, error: 'forbidden' }
   }
 
   private async newSession(id: string): Promise<string> {

@@ -1,8 +1,13 @@
 // Oro en vivo y control de usuarios: lo que se dicen el juego y el Worker. El progreso de cada cuenta vive en su navegador
 // (ver src/lib/progress.ts); el Worker guarda lo que manda el desarrollador hasta que el navegador del usuario lo aplica.
 
-/** Única cuenta que controla a los usuarios (Misunder). El Worker lo comprueba con la sesión; acá solo decide si se ve el botón */
+/** El Owner (Misunder): controla a todos y da o saca el rango Developer. El Worker lo comprueba con la sesión */
 export const GOLD_ADMIN = '955813065255972864'
+/** Rango de una cuenta: el Owner es uno solo; los Developer los nombra él (solo cuentas de Discord) */
+export type Role = 'owner' | 'dev'
+export const ROLE_LABEL: Record<Role, string> = { owner: 'Owner', dev: 'Developer' }
+/** Las cuentas de Discord (y perfiles de Gaming Zone): las únicas que pueden ser Developer */
+export const isDiscordId = (id: string) => /^\d{5,25}$/.test(id)
 /** Lo más que se puede dar o quitar de una vez */
 export const GOLD_MAX = 1_000_000
 /** El oro puede quedar en negativo (deuda), hasta acá */
@@ -17,6 +22,7 @@ export interface GoldUser {
   /** Suma de los envíos de oro que todavía no recibió */
   pending: number
   banned: boolean
+  role: Role | null
 }
 
 /** Un arma o pasiva de la partida, con su nivel */
@@ -85,11 +91,16 @@ export type GoldClientMessage =
   | { t: 'op'; to: string; op: AdminOp }
   | { t: 'run'; to: string; op: RunOp }
   | { t: 'ban'; to: string; on: boolean }
+  /** Solo el Owner: da o saca el rango Developer */
+  | { t: 'role'; to: string; dev: boolean }
   /** Ver el estado de un usuario (y seguir recibiéndolo mientras cambia); null deja de mirar */
   | { t: 'watch'; id: string | null }
 
 export type GoldServerMessage =
-  | { t: 'ready' }
+  /** Con su rango (null si no tiene) */
+  | { t: 'ready'; role: Role | null }
+  /** Le cambiaron el rango */
+  | { t: 'role'; role: Role | null }
   | { t: 'denied' }
   | { t: 'banned' }
   | { t: 'grant'; id: number; amount: number }

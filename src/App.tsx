@@ -17,7 +17,6 @@ import type { MapId } from './game/maps'
 import StartScreen from './components/StartScreen'
 import SupportModal from './components/SupportModal'
 import TicketsModal from './components/TicketsModal'
-import { SUPPORT_DEVS } from '../shared/support'
 import {
   checkSession,
   consumeLoginFragment,
@@ -39,7 +38,7 @@ import { useSettings } from './lib/settingsStore'
 import { ACCOUNT_ERRORS, accountMe, listTickets, logoutAccount, moveLocalData, readAccount, storeAccount, type StoredAccount } from './lib/account'
 import { startCloud } from './lib/cloud'
 import { connectGold, useGold } from './lib/gold'
-import { GOLD_ADMIN } from '../shared/gold'
+import { GOLD_ADMIN, type Role } from '../shared/gold'
 
 export default function App() {
   const [token, setToken] = useState<string | null>(() => readToken())
@@ -51,9 +50,11 @@ export default function App() {
   const session = sessionFromToken(token) ?? account ?? guest
   /** Sesión con la que se habla con el servidor (Discord, perfil de Gaming Zone o cuenta del juego); los invitados no tienen */
   const authToken = token ?? account?.token ?? null
-  const isDev = !!token && session?.id === GOLD_ADMIN
-  const { banned: goldBanned } = useGold()
-  const ticketDev = !!token && !!session && SUPPORT_DEVS.includes(session.id)
+  const { banned: goldBanned, role: goldRole } = useGold()
+  // Rango: el Owner (Misunder) y los Developer que él nombra; solo con sesión de Discord o de Gaming Zone
+  const role: Role | null = !token ? null : session?.id === GOLD_ADMIN ? 'owner' : goldRole === 'dev' ? 'dev' : null
+  const isDev = role !== null
+  const ticketDev = isDev
   const { members } = useMembers()
   const [playing, setPlaying] = useState(false)
   const [characterSelectOpen, setCharacterSelectOpen] = useState(false)
@@ -245,7 +246,7 @@ export default function App() {
         <LoginScreen members={members} error={loginError} onToken={takeToken} onAccount={takeAccount} onGuest={enterAsGuest} />
       ) : (
         <>
-          {!playing && <Header accountId={session.id} name={name} avatar={member?.avatar ?? null} onLogout={logout} onSettings={() => setSettingsOpen(true)} onGold={isDev ? () => setGoldOpen(true) : undefined} />}
+          {!playing && <Header accountId={session.id} name={name} avatar={member?.avatar ?? null} onLogout={logout} onSettings={() => setSettingsOpen(true)} onGold={isDev ? () => setGoldOpen(true) : undefined} role={role} />}
           {!playing ? (
             <StartScreen onPlay={() => setMapSelectOpen(true)} onCollection={setCollection} onInvite={() => setRoomOpen(true)} onRanking={() => setRankingOpen(true)} onShop={() => setShopOpen(true)} onPatchNotes={token ? () => setPatchNotesOpen(true) : undefined} onSupport={() => setSupportOpen(true)} onTickets={ticketDev ? () => setTicketsOpen(true) : undefined} openTickets={openTickets} onDevMenu={isDev ? () => setGoldOpen(true) : undefined} />
           ) : (
@@ -325,7 +326,7 @@ export default function App() {
           )}
           {rankingOpen && !playing && <RankingModal onClose={() => setRankingOpen(false)} />}
           {patchNotesOpen && !playing && token && <PatchNotesModal onClose={() => setPatchNotesOpen(false)} />}
-          {goldOpen && !playing && <UsersModal members={members} initial={goldOpen === true ? undefined : goldOpen} onClose={() => setGoldOpen(false)} />}
+          {goldOpen && !playing && <UsersModal members={members} viewer={role ?? 'dev'} initial={goldOpen === true ? undefined : goldOpen} onClose={() => setGoldOpen(false)} />}
           {supportOpen && !playing && <SupportModal token={authToken} name={session.name} onClose={() => setSupportOpen(false)} />}
           {ticketsOpen && !playing && token && <TicketsModal
               token={token}
