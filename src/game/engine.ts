@@ -195,10 +195,10 @@ export const GEM_SPEED = 340
 const GEM_PULL_SPEED = 1300
 export const GEM_PICKUP = PLAYER_RADIUS
 /**
- * Experiencia que hace falta para pasar del nivel `level` al siguiente: cada nivel pide 3 más que el aumento anterior
- * (nivel 1: 3; nivel 2: 3 + 6 = 9; nivel 3: 9 + 9 = 18; nivel 4: 30; nivel 5: 45…).
+ * Experiencia que hace falta para pasar del nivel `level` al siguiente: cada nivel pide 6 más que el aumento anterior
+ * (nivel 1: 6; nivel 2: 6 + 12 = 18; nivel 3: 18 + 18 = 36; nivel 4: 60; nivel 5: 90…).
  */
-export const xpForNext = (level: number) => (3 * level * (level + 1)) / 2
+export const xpForNext = (level: number) => 3 * level * (level + 1)
 
 /** Empujón: la velocidad del retroceso se apaga a este ritmo (por segundo); el recorrido total es fuerza / ritmo */
 const KNOCK_DECAY = 12
@@ -358,7 +358,15 @@ export interface Enemy {
   /** Frenado (Juramento eterno, Senda del averno): camina a `slow` de su velocidad hasta `slowUntil` (no viaja en red) */
   slow?: number
   slowUntil?: number
+  /**
+   * Resistencia a empujones y frenados (0 a `RESIST.max`): sube mientras lo empujan o lo frenan y baja cuando lo dejan
+   * en paz, así nadie queda encerrado para siempre. Empujes y frenos rinden `1 - resist` (no viaja en red).
+   */
+  resist?: number
 }
+
+/** Resistencia a empujones y frenados: cuánto sube por segundo bajo control, cuánto baja por segundo libre, y su tope */
+const RESIST = { gain: 0.12, fade: 0.08, max: 0.8 }
 
 /** Frena al enemigo a `factor` de su velocidad por `time` segundos; si ya estaba frenado, queda el freno más fuerte. */
 function slowDown(game: Game, enemy: Enemy, factor: number, time: number): void {
@@ -776,7 +784,7 @@ function hurt(game: Game, p: Player, enemy: Enemy, damage: number, dirX: number,
   enemy.hurtAt = game.clock
   const length = Math.hypot(dirX, dirY)
   if (knock > 0 && length > 0) {
-    const push = (knock * KNOCK_DECAY) / length
+    const push = (knock * KNOCK_DECAY * (1 - (enemy.resist ?? 0))) / length
     enemy.kx += dirX * push
     enemy.ky += dirY * push
   }
@@ -1577,9 +1585,10 @@ function updateSigils(game: Game, p: Player): void {
       const uy = dy / length
       if (heavy(enemy.kind)) continue
       const outward = enemy.kx * ux + enemy.ky * uy
-      if (outward < repel) {
-        enemy.kx += (repel - outward) * ux
-        enemy.ky += (repel - outward) * uy
+      const wanted = repel * (1 - (enemy.resist ?? 0))
+      if (outward < wanted) {
+        enemy.kx += (wanted - outward) * ux
+        enemy.ky += (wanted - outward) * uy
       }
     }
     if (killed) reap(game, p)
@@ -2395,6 +2404,10 @@ export function step(game: Game, dt: number): void {
       e.y = p.y + (e.y - p.y) * reach
     }
     enemies[kept++] = e
+    // Resistencia: sube mientras lo empujan o lo frenan y baja cuando lo dejan en paz
+    const slowed = e.slowUntil !== undefined && e.slowUntil > game.clock
+    if (slowed || e.kx || e.ky) e.resist = Math.min(RESIST.max, (e.resist ?? 0) + RESIST.gain * dt)
+    else if (e.resist) e.resist = Math.max(0, e.resist - RESIST.fade * dt)
     // Empujón: se suma al avance y se va apagando
     if (e.kx || e.ky) {
       e.x += e.kx * dt
@@ -2407,7 +2420,7 @@ export function step(game: Game, dt: number): void {
     const ey = p.y - e.y
     // El cerco empuja al jugador justo hasta el borde: se le da un margen para que tocarlo duela
     if (distance > contactOf(e.kind) + (e.kind === 'cerco' ? 2 : 0)) {
-      const speed = speeds[e.kind] * (e.slowUntil !== undefined && e.slowUntil > game.clock ? e.slow! : 1)
+      const speed = speeds[e.kind] * (slowed ? 1 - (1 - e.slow!) * (1 - (e.resist ?? 0)) : 1)
       e.x += (ex / distance) * speed * dt
       e.y += (ey / distance) * speed * dt
     } else if (e.hitCooldown <= 0 && game.clock >= p.shieldUntil) {
