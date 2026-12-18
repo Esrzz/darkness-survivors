@@ -894,7 +894,11 @@ export default function GameScreen({ accountId, character, color, name, net, sol
     /** Daño hecho por cada jugador al empezar cada uno de los últimos segundos (para el DPS) */
     const dpsSamples = new Map<string, number[]>()
     /** `background`: lo llama el reloj aparte con la pestaña oculta (se simula y se manda, pero no se dibuja) */
+    // Medición de rendimiento, solo en desarrollo: milisegundos de simulación y de dibujo (ver window.__dsPerf)
+    const perf = import.meta.env.DEV ? { step: 0, draw: 0, frames: 0, worst: 0, game } : null
+    if (perf) (window as unknown as { __dsPerf: typeof perf }).__dsPerf = perf
     const tick = (now: number, background = false) => {
+      const frameStart = performance.now()
       const cap = getSettings().video.fpsCap
       if (cap && !background) {
         // El margen evita saltear un cuadro que llega apenas antes de tiempo
@@ -937,7 +941,9 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         const stopped = net ? pausedBy.length > 0 || waitingFor.size > 0 : localMenu
         if (!stopped && !game.over) {
           // Velocidad x2 o x3: más pasos por cuadro, cada uno igual de largo (si alguien tiene que elegir mejora, `step` no avanza)
+          const stepStart = performance.now()
           for (let i = 0; i < game.speed && !game.over; i++) step(game, dt)
+          if (perf) perf.step += performance.now() - stepStart
           dirty = true
           if (game.over) keys.clear()
         }
@@ -1143,7 +1149,13 @@ export default function GameScreen({ accountId, character, color, name, net, sol
       }
       if (dirty) {
         dirty = false
+        const drawStart = performance.now()
         draw(ctx, game, sprites, otherRef.current.damageNumbers, getSettings().video.lowQuality)
+        if (perf) {
+          perf.draw += performance.now() - drawStart
+          perf.frames++
+          perf.worst = Math.max(perf.worst, performance.now() - frameStart)
+        }
         const p = game.player
         // Aviso de poca vida: borde rojo que late con menos del 30 %
         const low = otherRef.current.lowHealth && !p.down && !game.over && p.health / maxHealth(p) <= LOW_HEALTH

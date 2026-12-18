@@ -1057,6 +1057,14 @@ const BURST_COLORS: Record<EnemyKind, string[]> = {
  * Enemigos que mueren: revientan en partículas que salen hacia afuera, caen un poco y se apagan. Salen siempre igual para
  * el mismo muerto (se calculan de su fase y de dónde murió), así no hace falta guardarlas ni mandarlas por la red.
  */
+/** Los colores de cada estallido ya armados (armar el texto rgba de cada partícula en cada cuadro pesaba con muchas muertes) */
+const burstFills = new Map<string, string[]>()
+const burstFill = (kind: EnemyKind) => {
+  let fills = burstFills.get(kind)
+  if (!fills) burstFills.set(kind, (fills = BURST_COLORS[kind].map((c) => `rgb(${c})`)))
+  return fills
+}
+
 function drawBursts(ctx: CanvasRenderingContext2D, game: Game, left: number, right: number, top: number, bottom: number) {
   ctx.save()
   for (const d of game.dying) {
@@ -1064,7 +1072,8 @@ function drawBursts(ctx: CanvasRenderingContext2D, game: Game, left: number, rig
     const age = game.clock - d.at
     if (age < 0 || age >= BURST_TIME) continue
     const k = age / BURST_TIME
-    const colors = BURST_COLORS[d.kind]
+    const colors = burstFill(d.kind)
+    ctx.globalAlpha = 1 - k
     const seed = d.phase * 977 + d.x * 0.13 + d.y * 0.29
     const cy = d.y - ENEMY_HEAD * 0.5
     const count = low ? BURST_COUNT_LOW : BURST_COUNT
@@ -1077,7 +1086,7 @@ function drawBursts(ctx: CanvasRenderingContext2D, game: Game, left: number, rig
       const x = d.x + Math.cos(angle) * out
       const y = cy + Math.sin(angle) * out * 0.75 + 120 * age * age
       const size = (2 + r1 * 2.5) * (1 - k * 0.6)
-      ctx.fillStyle = `rgba(${colors[i % colors.length]}, ${1 - k})`
+      ctx.fillStyle = colors[i % colors.length]
       ctx.fillRect(x - size / 2, y - size / 2, size, size)
     }
   }

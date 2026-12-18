@@ -1582,10 +1582,12 @@ function fireArco(game: Game, p: Player, weapon: Weapon, bonus: Bonus): boolean 
 const PREDICT_SLACK = 4
 
 /**
- * Cuánto daño ya viene en camino hacia cada enemigo: tajos y rayos por caer, y flechas y kunais en vuelo. La flecha gasta
- * su daño en los enemigos que cruza, en orden; el kunai le pega entero a cada uno, a la ida y a la vuelta.
+ * Cuánto daño ya viene en camino hacia cada enemigo de `pool` (los que se ven: son los únicos a los que se apunta): tajos
+ * y rayos por caer, y flechas y kunais en vuelo. La flecha gasta su daño en los enemigos que cruza, en orden; el kunai le
+ * pega entero a cada uno, a la ida y a la vuelta. Los de fuera de la pantalla no cambian la cuenta de los de adentro: una
+ * flecha que sale del jugador los cruza después.
  */
-function incomingDamage(game: Game, p: Player): Map<Enemy, number> {
+function incomingDamage(game: Game, p: Player, pool: Enemy[]): Map<Enemy, number> {
   const pending = new Map<Enemy, number>()
   const hpLeft = (enemy: Enemy) => enemy.hp - (pending.get(enemy) ?? 0)
   const add = (enemy: Enemy, damage: number) => pending.set(enemy, (pending.get(enemy) ?? 0) + damage)
@@ -1594,21 +1596,21 @@ function incomingDamage(game: Game, p: Player): Map<Enemy, number> {
     for (const swing of weapon.swings) {
       // La alabarda cambia de blanco hasta el golpe: no se cuenta como daño seguro
       if (swing.done || swing.angle !== undefined) continue
-      for (const enemy of game.enemies) if (swingHits(swing, p.x, p.y, enemy.x, enemy.y, radiusOf(enemy.kind) - PREDICT_SLACK)) add(enemy, swing.damage)
+      for (const enemy of pool) if (swingHits(swing, p.x, p.y, enemy.x, enemy.y, radiusOf(enemy.kind) - PREDICT_SLACK)) add(enemy, swing.damage)
     }
   }
   for (const { sigil } of p.weapons) {
     // Solo a quien lo toca y ya puede recibir otro golpe
     if (!sigil || game.clock - sigil.at >= SIGILO.duration) continue
     const hits = sigilHitAt.get(sigil)
-    for (const enemy of game.enemies) {
+    for (const enemy of pool) {
       const last = hits?.get(enemy)
       if ((last === undefined || game.clock - last >= SIGILO.tick - 0.25) && sigilHits(enemy.x - p.x, enemy.y - p.y, sigil.radius, radiusOf(enemy.kind) - PREDICT_SLACK)) add(enemy, sigil.damage)
     }
   }
   for (const s of p.strikes) {
     if (s.hit) continue
-    for (const enemy of game.enemies) if (Math.hypot(enemy.x - s.x, enemy.y - s.y) <= s.radius + radiusOf(enemy.kind) - PREDICT_SLACK) add(enemy, s.damage)
+    for (const enemy of pool) if (Math.hypot(enemy.x - s.x, enemy.y - s.y) <= s.radius + radiusOf(enemy.kind) - PREDICT_SLACK) add(enemy, s.damage)
   }
 
   /** Enemigos que cruza un tramo recto, del más cercano al más lejano */
@@ -1616,7 +1618,7 @@ function incomingDamage(game: Game, p: Player): Map<Enemy, number> {
     const cos = Math.cos(angle)
     const sin = Math.sin(angle)
     const found: { enemy: Enemy; at: number }[] = []
-    for (const enemy of game.enemies) {
+    for (const enemy of pool) {
       if (hpLeft(enemy) <= 0 || hit.includes(enemy)) continue
       const dx = enemy.x - x
       const dy = enemy.y - y
@@ -1662,15 +1664,16 @@ function incomingDamage(game: Game, p: Player): Map<Enemy, number> {
  * Blanco de las armas que apuntan: el enemigo más cercano que cumpla `valid`, saltando a los que ya van a morir por lo que
  * hay en camino (así el siguiente proyectil va al segundo más cercano). Si todos están condenados, va al más cercano.
  */
-function pickTarget(game: Game, p: Player, valid: (enemy: Enemy) => boolean): Enemy | null {
-  const pending = incomingDamage(game, p)
+function pickTarget(game: Game, p: Player, pool: Enemy[]): Enemy | null {
+  if (!pool.length) return null
+  const pending = incomingDamage(game, p, pool)
   let best: Enemy | null = null
   let bestDistance = Infinity
   let nearest: Enemy | null = null
   let nearestDistance = Infinity
-  for (const enemy of game.enemies) {
+  for (const enemy of pool) {
     // Al cerco no le apuntan (si no, taparía a los demás); igual lo golpea lo que lo cruza
-    if (enemy.hp <= 0 || enemy.kind === 'cerco' || !valid(enemy)) continue
+    if (enemy.hp <= 0 || enemy.kind === 'cerco') continue
     const d = (enemy.x - p.x) ** 2 + (enemy.y - p.y) ** 2
     if (d < nearestDistance) {
       nearestDistance = d
@@ -1691,7 +1694,14 @@ const VISIBLE_MARGIN = 20
 function pickVisibleTarget(game: Game, p: Player): Enemy | null {
   const { x: left, y: top } = p.view
   const m = VISIBLE_MARGIN
-  return pickTarget(game, p, (enemy) => enemy.x >= left - m && enemy.x <= left + p.view.width + m && enemy.y >= top - m && enemy.y <= top + p.view.height + m)
+  const x0 = left - m
+  const y0 = top - m
+  const x1 = left + p.view.width + m
+  const y1 = top + p.view.height + m
+  // Solo los que se ven (con la grilla, sin recorrer todo el mapa): con mucha velocidad de ataque esto se calcula muchas
+  // veces por cuadro, y recorrer todos los enemigos por cada proyectil en vuelo hacía caer los cuadros por segundo
+  const pool = enemiesInRect(game, x0, y0, x1, y1).filter((enemy) => enemy.hp > 0 && enemy.x >= x0 && enemy.x <= x1 && enemy.y >= y0 && enemy.y <= y1)
+  return pickTarget(game, p, pool)
 }
 
 function fireKunai(game: Game, p: Player, weapon: Weapon, bonus: Bonus): boolean {
