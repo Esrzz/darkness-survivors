@@ -4,6 +4,7 @@ import { loginUrl } from '../lib/auth'
 import { pwLogin } from '../lib/password'
 import { ACCOUNT_ERRORS, loginAccount, type StoredAccount } from '../lib/account'
 import RegisterForm from './RegisterForm'
+import SupportModal from './SupportModal'
 import { findAvatar, NAME_MAX, suggest, validName } from '../lib/profile'
 import type { DiscordAvatar } from '../lib/profile'
 
@@ -25,6 +26,9 @@ export default function LoginScreen({ members, error, onToken, onAccount, onGues
   const [pw, setPw] = useState('')
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
+  // Cuenta bloqueada: puede escribirle a soporte sin entrar
+  const [banned, setBanned] = useState(false)
+  const [supportOpen, setSupportOpen] = useState(false)
 
   const match = findAvatar(name, members)
   const hints = match ? [] : suggest(name, members)
@@ -42,6 +46,7 @@ export default function LoginScreen({ members, error, onToken, onAccount, onGues
     }
     if (own.error !== 'no-account') {
       setBusy(false)
+      setBanned(own.error === 'banned')
       return setProblem(ACCOUNT_ERRORS[own.error])
     }
     const r = await pwLogin(name.trim(), pw)
@@ -120,6 +125,9 @@ export default function LoginScreen({ members, error, onToken, onAccount, onGues
           aria-label="Contraseña"
         />
         {problem && <p className="err" role="alert">{problem}</p>}
+        {problem && banned && (
+          <button className="btn" type="button" onClick={() => setSupportOpen(true)}>Soporte</button>
+        )}
         <button className="btn" type="submit" disabled={busy || !validName(name) || !pw}>
           {busy ? 'Comprobando…' : 'Entrar'}
         </button>
@@ -128,6 +136,7 @@ export default function LoginScreen({ members, error, onToken, onAccount, onGues
         <button className="btn" type="button" onClick={onGuest}>Entrar como invitado</button>
         <p className="muted login-guest-hint">Después podés crear tu cuenta sin perder lo que jugaste.</p>
       </form>
+      {supportOpen && <SupportModal token={null} name={name.trim()} onClose={() => setSupportOpen(false)} />}
     </main>
   )
 }
