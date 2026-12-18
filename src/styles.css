@@ -1085,3 +1085,6 @@ a[href], summary, select, input[type='checkbox'], input[type='radio'], input[typ
 .users-item > span.users-passive { flex-direction: row; align-items: center; gap: 8px; }
 .users-passive img { width: 28px; height: 28px; object-fit: contain; }
 .users-banned { color: #e0524a !important; }
+.start-tickets { position: relative; }
+.ticket-count { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; margin-left: 6px; padding: 0 5px; border-radius: 9px; background: #b3262d; color: #fff3dc; font: 700 11px var(--body); text-decoration: none; vertical-align: 1px; box-shadow: 0 0 8px #b3262d88; }
+.ticket-user { padding: 0; font: inherit; color: #d9b46a; }

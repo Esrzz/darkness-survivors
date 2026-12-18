@@ -4,13 +4,15 @@ import { ACCOUNT_ERRORS, listTickets, resolveTicket } from '../lib/account'
 
 interface Props {
   token: string
+  /** Abre el panel de usuarios con quien mandó el ticket */
+  onUser?: (user: { id: string; name: string }) => void
   onClose: () => void
 }
 
 const when = (at: number) => new Date(at).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' })
 
 /** Para los desarrolladores: los pedidos de soporte. Se responden por correo y se marcan como resueltos. */
-export default function TicketsModal({ token, onClose }: Props) {
+export default function TicketsModal({ token, onUser, onClose }: Props) {
   const [tickets, setTickets] = useState<Ticket[] | null>(null)
   const [showDone, setShowDone] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
@@ -70,7 +72,11 @@ export default function TicketsModal({ token, onClose }: Props) {
                 <small>#{t.id} · {when(t.at)}</small>
               </header>
               <p className="ticket-from">
-                {t.name}
+                {t.user && onUser ? (
+                  <button type="button" className="link ticket-user" title="Abrir en el panel de usuarios" onClick={() => onUser({ id: t.user, name: t.name })}>{t.name}</button>
+                ) : (
+                  t.name
+                )}
                 {!t.user && <small> (invitado)</small>} · <a href={`mailto:${t.email}?subject=${encodeURIComponent('Re: ' + t.subject)}`}>{t.email}</a>
               </p>
               <p className="ticket-message">{t.message}</p>

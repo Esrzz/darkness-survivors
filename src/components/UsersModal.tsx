@@ -13,6 +13,8 @@ import Avatar from './Avatar'
 
 interface Props {
   members: DiscordAvatar[]
+  /** Abre con este usuario elegido (por ejemplo, desde un ticket de soporte) */
+  initial?: { id: string; name: string }
   onClose: () => void
 }
 
@@ -58,10 +60,10 @@ function Toggle({ on, disabled, onSet }: { on: boolean | null; disabled?: boolea
 }
 
 /** Solo el desarrollador: control de cada usuario. Lo de la cuenta le llega en el momento (o al entrar); lo de la partida, si está jugando. */
-export default function UsersModal({ members, onClose }: Props) {
+export default function UsersModal({ members, initial, onClose }: Props) {
   const { connected, users, watched } = useGold()
   const [search, setSearch] = useState('')
-  const [chosen, setChosen] = useState<string | null>(null)
+  const [chosen, setChosen] = useState<string | null>(initial?.id ?? null)
   const [tab, setTab] = useState<Tab>('oro')
   const [note, setNote] = useState<string | null>(null)
 
@@ -93,8 +95,10 @@ export default function UsersModal({ members, onClose }: Props) {
       const member = rows.get(u.id)
       rows.set(u.id, { ...u, name: member?.name ?? (u.name || u.id), avatar: member?.avatar ?? null })
     }
+    // El que se abrió desde afuera, aunque nunca se haya conectado
+    if (initial && !rows.has(initial.id)) rows.set(initial.id, { id: initial.id, name: initial.name, avatar: null, coins: null, online: false, pending: 0, banned: false })
     return [...rows.values()].sort((a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name, 'es'))
-  }, [members, users])
+  }, [members, users, initial])
   const wanted = normalizeName(search)
   const shown = wanted ? list.filter((u) => normalizeName(u.name).includes(wanted)) : list
   const user = list.find((u) => u.id === chosen)
