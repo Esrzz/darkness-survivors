@@ -18,7 +18,7 @@ export function playerStats(p: Player, players: Player[]): [string, string][] {
     ['Regeneración', `${num(bonus.regen)} por segundo`],
     ['Velocidad', `${Math.round(PLAYER_SPEED * character.speed * bonus.speed * (1 + growth.speed))}`],
     ['Velocidad de ataque', pct(attackSpeedAt(p.character, p.level, bonus.haste))],
-    ['Daño', pct(bonus.damage)],
+    ['Daño', pct(bonus.damage + growth.damage)],
     ['Crítico', `${num((growth.crit + bonus.crit) * 100)} % (×${num(CRIT_MULTIPLIER + bonus.critDamage)})`],
     ['Área', pct(bonus.size * (1 + growth.area))],
     ['Velocidad de proyectil', pct(bonus.shot * (1 + growth.shot))],

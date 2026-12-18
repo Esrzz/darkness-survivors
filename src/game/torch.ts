@@ -25,7 +25,8 @@ const FIRE_ALPHA = 0.4
 /** Alto con que se dibuja la antorcha en vuelo */
 const TORCH_HEIGHT = 46
 
-const cache = new Map<number, { canvas: HTMLCanvasElement; cell: number }>()
+/** Por hoja (el fuego de siempre, el violeta de la Senda del averno), los tamaños ya escalados */
+const caches = new WeakMap<HTMLImageElement, Map<number, { canvas: HTMLCanvasElement; cell: number }>>()
 /**
  * Lado máximo de cada cuadro escalado (en píxeles reales): un fuego más grande se estira al dibujar. Sin tope, con mucha
  * área cada nivel armaba una hoja nueva enorme y la memoria y los cuadros se caían. Se guardan pocos tamaños a la vez.
@@ -40,6 +41,8 @@ const STUCK_FRAMES = 3
 function scaledSheet(sheet: HTMLImageElement, radius: number, dpr: number) {
   const cellWanted = Math.ceil((CELL * 2 * radius * dpr) / FIRE_WIDTH / CELL_STEP) * CELL_STEP
   const key = Math.min(MAX_CELL, cellWanted)
+  let cache = caches.get(sheet)
+  if (!cache) caches.set(sheet, (cache = new Map()))
   let entry = cache.get(key)
   if (entry) {
     cache.delete(key)

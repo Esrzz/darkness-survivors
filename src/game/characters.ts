@@ -27,6 +27,7 @@ export interface CharacterStats {
  * - `knock`: empuje de las armas (0.02 = 2 %).
  * - `haste`: velocidad de ataque que suma (0.01 = 1 %, ver `attackSpeedAt`).
  * - `speed`: velocidad de movimiento (0.005 = 0,5 %), sin tope.
+ * - `damage`: daño de todas las armas (0.01 = 1 %), sumado al del Guantelete.
  */
 export interface CharacterGrowth {
   health?: number
@@ -36,6 +37,7 @@ export interface CharacterGrowth {
   knock?: number
   haste?: number
   speed?: number
+  damage?: number
 }
 
 export const CHARACTER_STATS: Record<string, CharacterStats> = {
@@ -46,6 +48,7 @@ export const CHARACTER_STATS: Record<string, CharacterStats> = {
   olgrim: { weapon: 'hacha', health: 15, speed: 0.95, attackSpeed: 1, growth: { knock: 0.02 }, voice: 'hombre' },
   eldric: { weapon: 'rayo', health: 0, speed: 1, attackSpeed: 1.05, growth: { haste: 0.01 }, voice: 'hombre' },
   lilith: { weapon: 'camino', health: 0, speed: 1.05, attackSpeed: 1, growth: { speed: 0.005 }, voice: 'mujer' },
+  charlotte: { weapon: 'calavera', health: 0, speed: 1, attackSpeed: 1, growth: { damage: 0.01 }, voice: 'mujer' },
 }
 
 /** Estadísticas del personaje (las de Kirian si el id no existe). */
@@ -55,7 +58,7 @@ export const statsOf = (characterId: string): CharacterStats => CHARACTER_STATS[
 export function growthAt(characterId: string, level: number): Required<CharacterGrowth> {
   const g = statsOf(characterId).growth
   const n = Math.max(0, level - 1)
-  return { health: (g.health ?? 0) * n, crit: (g.crit ?? 0) * n, shot: (g.shot ?? 0) * n, area: (g.area ?? 0) * n, knock: (g.knock ?? 0) * n, haste: (g.haste ?? 0) * n, speed: (g.speed ?? 0) * n }
+  return { health: (g.health ?? 0) * n, crit: (g.crit ?? 0) * n, shot: (g.shot ?? 0) * n, area: (g.area ?? 0) * n, knock: (g.knock ?? 0) * n, haste: (g.haste ?? 0) * n, speed: (g.speed ?? 0) * n, damage: (g.damage ?? 0) * n }
 }
 
 /**
@@ -76,5 +79,6 @@ export function growthText(characterId: string): string {
   if (g.knock) parts.push(`+${pct(g.knock)} de empuje`)
   if (g.haste) parts.push(`+${pct(g.haste)} de velocidad de ataque`)
   if (g.speed) parts.push(`+${pct(g.speed)} de velocidad`)
+  if (g.damage) parts.push(`+${pct(g.damage)} de daño`)
   return parts.join(', ')
 }

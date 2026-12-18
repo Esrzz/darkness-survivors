@@ -43,6 +43,9 @@ export const WEAPONS: Record<WeaponId, { name: string; maxLevel: number; icon: s
   camino: { name: 'Camino infernal', maxLevel: 8, icon: '/game/icons/camino.png' },
   verdugo: { name: 'Hacha del verdugo', maxLevel: 1, icon: '/game/icons/verdugo.png' },
   rey: { name: 'Alabarda del rey', maxLevel: 1, icon: '/game/icons/rey.png' },
+  coro: { name: 'Coro de calaveras', maxLevel: 1, icon: '/game/icons/coro.png' },
+  juramento: { name: 'Juramento eterno', maxLevel: 1, icon: '/game/icons/juramento.png' },
+  averno: { name: 'Senda del averno', maxLevel: 1, icon: '/game/icons/averno.png' },
 }
 
 /**
@@ -57,6 +60,9 @@ export const EVOLUTIONS: Partial<Record<WeaponId, { from: WeaponId[]; passive: P
   vampirica: { from: ['tajo'], passive: 'colmillo' },
   tormenta: { from: ['rayo'], passive: 'iman' },
   verdugo: { from: ['hacha'], passive: 'ejecutor' },
+  coro: { from: ['calavera'], passive: 'pluma' },
+  juramento: { from: ['sigilo'], passive: 'corazon' },
+  averno: { from: ['camino'], passive: 'botas' },
   rey: { from: ['alabarda'], passive: 'biblia' },
 }
 
@@ -73,7 +79,7 @@ export const PASSIVES: Record<PassiveId, { name: string; maxLevel: number; icon:
   botas: { name: 'Botas', maxLevel: 5, icon: '/game/icons/botas.png' },
   iman: { name: 'Imán', maxLevel: 5, icon: '/game/icons/iman.png' },
   corazon: { name: 'Amuleto del enamorado', maxLevel: 5, icon: '/game/icons/corazon.png' },
-  lente: { name: 'Lente partido', maxLevel: 4, icon: '/game/icons/lente.png' },
+  lente: { name: 'Lente partido', maxLevel: 3, icon: '/game/icons/lente.png' },
   pluma: { name: 'Pluma mágica', maxLevel: 5, icon: '/game/icons/pluma.png' },
   biblia: { name: 'Biblia', maxLevel: 5, icon: '/game/icons/biblia.png' },
   sabiduria: { name: 'Sabiduría', maxLevel: 5, icon: '/game/icons/sabiduria.png' },
@@ -94,8 +100,8 @@ export const PASSIVES: Record<PassiveId, { name: string; maxLevel: number; icon:
 const ORBITING: WeaponId[] = ['sol', 'lunar', 'eclipse']
 /** Evoluciones que golpean (las afectan las mismas pasivas que a su arma) */
 const EVOLVED: WeaponId[] = ['compuesto', 'gemelos', 'vampirica', 'tormenta', 'verdugo', 'rey']
-const HITTING: WeaponId[] = ['tajo', 'arco', 'rayo', 'kunai', 'sigilo', 'antorcha', 'alabarda', 'hacha', 'calavera', 'espinas', 'camino', ...ORBITING, ...EVOLVED]
-const FIRING: WeaponId[] = ['tajo', 'arco', 'rayo', 'kunai', 'sigilo', 'antorcha', 'alabarda', 'hacha', 'calavera', 'camino', 'pentagrama', 'luna', ...ORBITING, ...EVOLVED]
+const HITTING: WeaponId[] = ['tajo', 'arco', 'rayo', 'kunai', 'sigilo', 'antorcha', 'alabarda', 'hacha', 'calavera', 'espinas', 'camino', ...ORBITING, ...EVOLVED, 'coro', 'juramento', 'averno']
+const FIRING: WeaponId[] = ['tajo', 'arco', 'rayo', 'kunai', 'sigilo', 'antorcha', 'alabarda', 'hacha', 'calavera', 'camino', 'pentagrama', 'luna', ...ORBITING, ...EVOLVED, 'coro', 'juramento', 'averno']
 export const PASSIVE_WEAPONS: Partial<Record<PassiveId, WeaponId[]>> = {
   reloj: FIRING,
   guantelete: HITTING,
@@ -104,11 +110,11 @@ export const PASSIVE_WEAPONS: Partial<Record<PassiveId, WeaponId[]>> = {
   rabia: HITTING,
   ejecutor: HITTING,
   colmillo: HITTING,
-  mancuernas: HITTING.filter((id) => id !== 'camino'),
-  botas: ['camino'],
-  lente: ['tajo', 'arco', 'rayo', 'kunai', 'antorcha', 'alabarda', 'hacha', 'calavera', ...ORBITING, ...EVOLVED],
-  pluma: ['arco', 'kunai', 'antorcha', 'alabarda', 'hacha', 'calavera', ...ORBITING, 'compuesto', 'gemelos', 'verdugo', 'rey'],
-  biblia: ['tajo', 'rayo', 'sigilo', 'antorcha', 'alabarda', 'hacha', 'calavera', 'camino', ...ORBITING, 'vampirica', 'tormenta', 'verdugo', 'rey'],
+  mancuernas: HITTING.filter((id) => id !== 'camino' && id !== 'averno'),
+  botas: ['camino', 'averno'],
+  lente: ['tajo', 'arco', 'rayo', 'kunai', 'antorcha', 'alabarda', 'hacha', 'calavera', ...ORBITING, ...EVOLVED, 'coro'],
+  pluma: ['arco', 'kunai', 'antorcha', 'alabarda', 'hacha', 'calavera', ...ORBITING, 'compuesto', 'gemelos', 'verdugo', 'rey', 'coro'],
+  biblia: ['tajo', 'rayo', 'sigilo', 'antorcha', 'alabarda', 'hacha', 'calavera', 'camino', ...ORBITING, 'vampirica', 'tormenta', 'verdugo', 'rey', 'coro', 'juramento', 'averno'],
   iman: ['eclipse', 'tormenta'],
   obsidiana: ['arco', 'kunai', 'alabarda', 'hacha', 'compuesto', 'gemelos'],
 }
@@ -222,6 +228,9 @@ const INTRO: Record<WeaponId | PassiveId, string> = {
   camino: 'Dejás un camino de fuego por donde corrés, que quema a los enemigos que lo pisan. Cuanto más rápido corrés, más largo es.',
   verdugo: 'Evolución del Hacha: arroja hachas en todas las direcciones que giran en espiral, atraviesan a todos y pegan el doble.',
   rey: 'Evolución de la Alabarda: barre media vuelta, pega mucho más fuerte y empuja más lejos. Sus ondas atraviesan a todos los enemigos y rebotan en los bordes de la pantalla.',
+  coro: 'Evolución de la Calavera: lanza tres calaveras grandes de fuego verde, más rápidas y que vuelan más tiempo. Cada vez que una rebota suelta una calavera chica que cruza la pantalla.',
+  juramento: 'Evolución del Sigilo sagrado: un círculo más grande que pega más fuerte, casi siempre está y hace que los enemigos que lo pisan caminen a la mitad de velocidad.',
+  averno: 'Evolución del Camino infernal: llamas violetas más anchas y largas que queman más y frenan un 40 % a quien las pisa. Cuanto más rápido corrés, más fuerte queman.',
   espinas: `Cuando un enemigo te golpea, recibe ${ESPINAS.damage} de daño y sale despedido.`,
   sabiduria: `Todo el grupo gana un ${XP_PERCENT} % más de experiencia.`,
   codicia: `Ganás un ${pc(GOLD_PER_LEVEL)} % más de monedas.`,

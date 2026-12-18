@@ -1,7 +1,7 @@
 // Armas del jugador. Cada una ataca sola cuando se cumple su tiempo de recarga; para agregar otra: su id acá, sus
 // datos, su golpe en `fire` y su dibujo en render.ts.
 
-export type WeaponId = 'tajo' | 'arco' | 'rayo' | 'kunai' | 'sigilo' | 'antorcha' | 'alabarda' | 'pentagrama' | 'luna' | 'espinas' | 'sol' | 'lunar' | 'eclipse' | 'compuesto' | 'gemelos' | 'vampirica' | 'tormenta' | 'hacha' | 'verdugo' | 'rey' | 'calavera' | 'camino'
+export type WeaponId = 'tajo' | 'arco' | 'rayo' | 'kunai' | 'sigilo' | 'antorcha' | 'alabarda' | 'pentagrama' | 'luna' | 'espinas' | 'sol' | 'lunar' | 'eclipse' | 'compuesto' | 'gemelos' | 'vampirica' | 'tormenta' | 'hacha' | 'verdugo' | 'rey' | 'calavera' | 'camino' | 'coro' | 'juramento' | 'averno'
 
 export interface Weapon {
   id: WeaponId
@@ -214,6 +214,19 @@ export interface Sigil {
   radius: number
   /** Pulsos ya dados (cada `SIGILO.tick`, el sonido; cada enemigo recibe daño al tocarlo y otra vez cada `tick`) */
   ticks: number
+  /** Es el del Juramento eterno (se dibuja rosa y frena a los enemigos) */
+  juramento?: boolean
+}
+
+/**
+ * Juramento eterno (evolución del Sigilo, con el Amuleto del enamorado): como el sigilo al máximo pero más grande, pega más
+ * y sale apenas se apaga el anterior, así casi siempre está. Los enemigos que lo pisan caminan a la mitad de velocidad
+ * (también los jefes) mientras estén adentro y un rato después.
+ */
+export const JURAMENTO = { interval: 4.2, damage: 7, growth: 1.35, slow: 0.5, slowFor: 0.4 }
+export function juramentoStats(): { interval: number; damage: number; radius: number } {
+  const max = sigiloStats(SIGILO.maxLevel)
+  return { interval: JURAMENTO.interval, damage: JURAMENTO.damage, radius: max.radius * JURAMENTO.growth }
 }
 
 /** De la posición de un enemigo (el centro de su cuerpo) a sus pies, en vertical */
@@ -489,7 +502,15 @@ export interface Flame {
   duration: number
   radius: number
   burn: number
+  /** Es de la Senda del averno (fuego violeta que frena) */
+  averno?: boolean
 }
+
+/**
+ * Senda del averno (evolución del Camino infernal, con las Botas): llamas más anchas y largas que queman más y frenan un 40 %
+ * a quien las pisa. Cuanto más rápido corrés (Botas, personaje), más fuerte queman.
+ */
+export const AVERNO = { burn: 8, duration: 6, radius: 46, slow: 0.6, slowFor: 0.4 }
 
 /** ¿El fuego de radio `radius` alcanza a un enemigo de radio `r`? `dx`/`dy` se miden desde el centro del fuego. */
 export function fireHits(dx: number, dy: number, radius: number, r: number): boolean {
@@ -525,8 +546,10 @@ export const ALABARDA = {
   /** Medio ancho de la onda y su grosor (para medir a quién alcanza) */
   echoWidth: 96,
   echoDepth: 20,
-  /** Separación entre ecos cuando salen varios (radianes) */
+  /** Separación entre ecos cuando salen varios (solo la Alabarda del rey; radianes) */
   echoSpread: 0.42,
+  /** La alabarda suelta una sola onda: cada proyectil extra (Lente) le suma este tanto de daño */
+  echoExtra: 0.5,
 }
 
 /** Lo que mejora la alabarda por nivel: ataca más seguido, pega 1 más cada 2 niveles y, cada 3, el eco llega un 15 % más lejos. */
@@ -684,13 +707,27 @@ export interface Skull {
   duration: number
   /** Reloj del último golpe a cada enemigo (no viaja en red) */
   hitAt: Map<object, number>
+  /** Coro de calaveras: 'coro' es una de las grandes (al rebotar suelta una chica), 'chica' cruza la pantalla sin rebotar */
+  coro?: 'coro' | 'chica'
 }
+
+/**
+ * Coro de calaveras (evolución de la Calavera, con la Pluma mágica): salen 3 calaveras grandes de fuego verde, más rápidas,
+ * que vuelan 6 s rebotando. Cada vez que una rebota suelta una calavera chica que cruza la pantalla una vez, sin rebotar.
+ * Todas atraviesan a todos. El Lente suma grandes y la Pluma las acelera (más rebotes, más chicas).
+ */
+export const CORO = { interval: 3, damage: 7, count: 3, speed: 1.3, size: 1.4, duration: 6, small: { damage: 4, size: 0.75, speed: 1.5, turn: 0.55 }, maxSmall: 40 }
 
 /**
  * Mueve la calavera `dt` segundos y la hace rebotar en los bordes de `view`. Los bordes se mueven con la cámara: si uno la
  * alcanza, la empuja hacia adentro. Lo usan el motor y, entre foto y foto, la pantalla del invitado.
  */
 export function moveSkull(s: Skull, view: { x: number; y: number; width: number; height: number }, dt: number): void {
+  if (s.coro === 'chica') {
+    s.x += s.vx * dt
+    s.y += s.vy * dt
+    return
+  }
   const bounce = (at: number, v: number, lo: number, hi: number): [number, number] => {
     if (at < lo) return [Math.min(hi, lo + Math.min(lo - at, Math.abs(v) * dt)), Math.abs(v)]
     if (at > hi) return [Math.max(lo, hi - Math.min(at - hi, Math.abs(v) * dt)), -Math.abs(v)]
@@ -763,12 +800,21 @@ export function reyEchoPoints(echo: Echo, back = 0): { x: number; y: number; sha
 }
 
 /** ¿El eco alcanza un círculo de radio `r`? `dx`/`dy` se miden desde el eco. */
+/** Radio de la media onda de la alabarda: crece desde donde sale mientras avanza */
+export const echoRadius = (echo: Echo): number => ALABARDA.echoStart * echo.size + (echo.range - echo.left)
+
+/**
+ * ¿La onda de la alabarda alcanza un círculo de radio `r`? La onda es media circunferencia (180°, hacia donde mira) que se
+ * agranda desde el jugador; `echo.x`/`echo.y` es su punto del frente y `dx`/`dy` se miden desde ahí.
+ */
 export function echoHits(echo: Echo, dx: number, dy: number, r: number): boolean {
   const c = Math.cos(echo.angle)
   const s = Math.sin(echo.angle)
-  const forward = dx * c + dy * s
+  const radius = echoRadius(echo)
+  const forward = dx * c + dy * s + radius
   const side = -dx * s + dy * c
-  return Math.abs(forward) <= ALABARDA.echoDepth + r && Math.abs(side) <= ALABARDA.echoWidth * echo.size + r
+  if (forward < -r) return false
+  return Math.abs(Math.hypot(forward, side) - radius) <= ALABARDA.echoDepth * echo.size + r
 }
 
 /**
@@ -850,6 +896,9 @@ export const KNOCKBACK: Record<WeaponId, number> = {
   verdugo: 30,
   /** La Alabarda del rey empuja mucho, con el barrido y con los ecos */
   rey: 70,
+  coro: 8,
+  juramento: 40,
+  averno: 0,
 }
 
 export const createWeapon = (id: WeaponId): Weapon => ({ id, level: 1, cooldown: 0, firedAt: -Infinity, swings: [], queue: [], sigil: null, erased: true })

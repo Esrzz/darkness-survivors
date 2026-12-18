@@ -6,7 +6,7 @@ import { MAP_RULES, type MapId } from './maps'
 import type { SoundId } from '../lib/audio'
 import { sound } from './sound'
 import { Grid } from './grid'
-import { ANTORCHA, antorchaStats, CAMINO, caminoStats, type Flame, espinasStats, fireHits, type Fire, type Torch, createWeapon, KNOCKBACK, ARCO, arcoStats, KUNAI, kunaiStats, LEVEL_FLASH_TIME, RAYO_DELAY, RAYO_TIME, rayoStats, sigilHits, SIGILO, sigiloStats, SLASH, slashStats, swingHits, ALABARDA, alabardaStats, HACHA, hachaStats, VERDUGO, verdugoStats, REY, reyStats, REY_ECHO, MAX_ECHOES, reyEchoPoints, type Axe, CALAVERA, calaveraStats, moveSkull, type Skull, echoHits, type Echo, eraseDelay, ERASER_RELOJ_PER_LEVEL, LUNA, pentagramaStats, SWING_DELAY, ECLIPSE_BURN, isOrbital, COMPUESTO, compuestoStats, gemelosStats, VAMPIRICA, TORMENTA, STORM_FIRST, STORM_SECOND, STORM_TIME, ORBIT_HIT_EVERY, ORBIT_OFFSET_Y, ENEMY_HEAD, ORBITALS, orbHits, orbitalStats, orbPosition, orbScale, type OrbitalId, type Kunai, type LevelFlash, type Sigil, type Strike, type Weapon, type WeaponId } from './weapons'
+import { ANTORCHA, antorchaStats, CAMINO, caminoStats, type Flame, espinasStats, fireHits, type Fire, type Torch, createWeapon, KNOCKBACK, ARCO, arcoStats, KUNAI, kunaiStats, LEVEL_FLASH_TIME, RAYO_DELAY, RAYO_TIME, rayoStats, sigilHits, SIGILO, sigiloStats, SLASH, slashStats, swingHits, ALABARDA, alabardaStats, HACHA, hachaStats, VERDUGO, verdugoStats, REY, reyStats, REY_ECHO, MAX_ECHOES, reyEchoPoints, echoRadius, type Axe, CALAVERA, calaveraStats, CORO, JURAMENTO, juramentoStats, AVERNO, moveSkull, type Skull, echoHits, type Echo, eraseDelay, ERASER_RELOJ_PER_LEVEL, LUNA, pentagramaStats, SWING_DELAY, ECLIPSE_BURN, isOrbital, COMPUESTO, compuestoStats, gemelosStats, VAMPIRICA, TORMENTA, STORM_FIRST, STORM_SECOND, STORM_TIME, ORBIT_HIT_EVERY, ORBIT_OFFSET_Y, ENEMY_HEAD, ORBITALS, orbHits, orbitalStats, orbPosition, orbScale, type OrbitalId, type Kunai, type LevelFlash, type Sigil, type Strike, type Weapon, type WeaponId } from './weapons'
 
 /** Velocidad base del jugador (la pasiva Botas la multiplica) */
 export const PLAYER_SPEED = 230
@@ -355,6 +355,16 @@ export interface Enemy {
   /** Quemadura del Eclipse: cuánto pega, cuándo pega la próxima, hasta cuándo dura y quién la dejó (no viaja en red) */
   /** Daño que sigue con el tiempo (quemadura del Eclipse, sangrado de la Espada vampírica): `damage` cada `every` segundos */
   dot?: { damage: number; next: number; every: number; until: number; by: Player; weapon: WeaponId }
+  /** Frenado (Juramento eterno, Senda del averno): camina a `slow` de su velocidad hasta `slowUntil` (no viaja en red) */
+  slow?: number
+  slowUntil?: number
+}
+
+/** Frena al enemigo a `factor` de su velocidad por `time` segundos; si ya estaba frenado, queda el freno más fuerte. */
+function slowDown(game: Game, enemy: Enemy, factor: number, time: number): void {
+  const active = enemy.slowUntil !== undefined && enemy.slowUntil > game.clock
+  enemy.slow = active ? Math.min(enemy.slow ?? 1, factor) : factor
+  enemy.slowUntil = Math.max(active ? enemy.slowUntil! : 0, game.clock + time)
 }
 
 /** Lo que ve un jugador: la esquina superior izquierda (en coordenadas del mapa) y el tamaño de su pantalla */
@@ -1079,11 +1089,11 @@ function fire(game: Game, p: Player, weapon: Weapon, bonus: Bonus): boolean {
   if (weapon.id === 'arco' || weapon.id === 'compuesto') return fireArco(game, p, weapon, bonus)
   if (weapon.id === 'rayo' || weapon.id === 'tormenta') return fireRayo(game, p, weapon, bonus)
   if (weapon.id === 'kunai' || weapon.id === 'gemelos') return fireKunai(game, p, weapon, bonus)
-  if (weapon.id === 'sigilo') return castSigil(game, p, weapon, bonus)
+  if (weapon.id === 'sigilo' || weapon.id === 'juramento') return castSigil(game, p, weapon, bonus)
   if (weapon.id === 'antorcha') return throwTorch(game, p, weapon, bonus)
   if (weapon.id === 'alabarda' || weapon.id === 'rey') return swingHalberd(game, p, weapon, bonus)
   if (weapon.id === 'hacha' || weapon.id === 'verdugo') return throwAxes(game, p, weapon, bonus)
-  if (weapon.id === 'calavera') return throwSkulls(game, p, weapon, bonus)
+  if (weapon.id === 'calavera' || weapon.id === 'coro') return throwSkulls(game, p, weapon, bonus)
   if (isOrbital(weapon.id)) return launchOrbit(game, p, weapon, weapon.id, bonus)
   if (weapon.id === 'pentagrama' || weapon.id === 'luna') {
     // Solo los afecta la espera entre ataques (ver `eraserWait`); el borrado se hace al llegar la animación a su cuadro más brillante
@@ -1201,15 +1211,18 @@ function updateAxes(game: Game, p: Player, dt: number): void {
 function throwSkulls(game: Game, p: Player, weapon: Weapon, bonus: Bonus): boolean {
   const target = pickVisibleTarget(game, p)
   if (!target) return false
-  const stats = calaveraStats(weapon.level)
+  const coro = weapon.id === 'coro'
+  const stats = coro ? { interval: CORO.interval, damage: CORO.damage, count: CORO.count } : calaveraStats(weapon.level)
   weapon.cooldown += stats.interval * bonus.cooldown
   weapon.firedAt = game.clock
   const y = p.y + SLASH.originY
   const aim = Math.atan2(target.y - y, target.x - p.x)
-  const speed = CALAVERA.speed * bonus.shot
+  const speed = CALAVERA.speed * bonus.shot * (coro ? CORO.speed : 1)
   for (let i = 0; i < stats.count + bonus.extra; i++) {
     const a = aim + Math.ceil(i / 2) * (i % 2 ? 1 : -1) * CALAVERA.spread
-    p.skulls.push({ x: p.x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, damage: stats.damage * bonus.damage, radius: CALAVERA.radius * bonus.size, age: 0, duration: CALAVERA.duration, hitAt: new Map() })
+    const skull: Skull = { x: p.x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, damage: stats.damage * bonus.damage, radius: CALAVERA.radius * bonus.size * (coro ? CORO.size : 1), age: 0, duration: coro ? CORO.duration : CALAVERA.duration, hitAt: new Map() }
+    if (coro) skull.coro = 'coro'
+    p.skulls.push(skull)
   }
   sound(p, 'calavera')
   return true
@@ -1219,20 +1232,36 @@ function throwSkulls(game: Game, p: Player, weapon: Weapon, bonus: Bonus): boole
 function updateSkulls(game: Game, p: Player, dt: number): void {
   if (!p.skulls.length) return
   let kept = 0
+  let small = 0
+  for (const s of p.skulls) if (s.coro === 'chica') small++
+  const born: Skull[] = []
+  const v = p.view
   for (const s of p.skulls) {
     s.age += dt
     if (s.age >= s.duration) continue
-    moveSkull(s, p.view, dt)
+    // La chica se va al salir de la pantalla
+    if (s.coro === 'chica' && (s.x < v.x - s.radius || s.x > v.x + v.width + s.radius || s.y < v.y - s.radius || s.y > v.y + v.height + s.radius)) continue
+    const { vx, vy } = s
+    moveSkull(s, v, dt)
+    // Coro: al rebotar, la grande suelta una chica que sale hacia un costado del rebote
+    if (s.coro === 'coro' && small + born.length < CORO.maxSmall && (Math.sign(vx) !== Math.sign(s.vx) || Math.sign(vy) !== Math.sign(s.vy))) {
+      const turn = (born.length + small) % 2 ? CORO.small.turn : -CORO.small.turn
+      const a = Math.atan2(s.vy, s.vx) + turn
+      const speed = (Math.hypot(s.vx, s.vy) * CORO.small.speed) / CORO.speed
+      born.push({ x: s.x, y: s.y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, damage: (s.damage * CORO.small.damage) / CORO.damage, radius: s.radius * CORO.small.size, age: 0, duration: CORO.duration, hitAt: new Map(), coro: 'chica' })
+    }
+    const id: WeaponId = s.coro ? 'coro' : 'calavera'
     for (const enemy of enemiesNear(game, s.x, s.y, s.radius + ENEMY_RADIUS)) {
       if (enemy.hp <= 0 || !orbHits(s.x, s.y, s.radius, enemy.x, enemy.y, radiusOf(enemy.kind))) continue
       const last = s.hitAt.get(enemy)
       if (last !== undefined && game.clock - last < CALAVERA.hitEvery) continue
       s.hitAt.set(enemy, game.clock)
-      hurt(game, p, enemy, s.damage, s.vx, s.vy, KNOCKBACK.calavera, 'calavera')
+      hurt(game, p, enemy, s.damage, s.vx, s.vy, KNOCKBACK[id], id)
     }
     p.skulls[kept++] = s
   }
   p.skulls.length = kept
+  for (const s of born) p.skulls.push(s)
   reap(game, p)
 }
 
@@ -1383,14 +1412,17 @@ function updateSwings(game: Game, p: Player): void {
         swing.echoed = true
         const { count, speed, range } = swing.echo
         const base = swing.angle ?? 0
-        for (let i = 0; i < count; i++) {
-          const angle = base + (i - (count - 1) / 2) * ALABARDA.echoSpread
+        // La alabarda suelta una sola media onda: los proyectiles extra le suman daño. La del rey, una por proyectil.
+        const waves = swing.echo.bounce ? count : 1
+        const damage = swing.damage * (swing.echo.bounce ? 1 : 1 + ALABARDA.echoExtra * (count - 1))
+        for (let i = 0; i < waves; i++) {
+          const angle = base + (i - (waves - 1) / 2) * ALABARDA.echoSpread
           const start = ALABARDA.echoStart * swing.size
           const sx = p.x + Math.cos(angle) * start
           const sy = p.y + ALABARDA.originY + Math.sin(angle) * start
           // El eco del rey rebota contra los bordes de la pantalla de cuando salió
           const rey = swing.echo.bounce ? { sx, sy, bx: p.view.x, by: p.view.y, bw: p.view.width, bh: p.view.height } : undefined
-          p.echoes.push({ rey, x: sx, y: sy, angle, speed, damage: swing.damage, size: swing.size, left: range, range, hit: [], pierce: p.mods.pierce })
+          p.echoes.push({ rey, x: sx, y: sy, angle, speed, damage, size: swing.size, left: range, range, hit: [], pierce: p.mods.pierce })
         }
         if (p.echoes.length > MAX_ECHOES) p.echoes.splice(0, p.echoes.length - MAX_ECHOES)
       }
@@ -1482,7 +1514,8 @@ function updateEchoes(game: Game, p: Player, dt: number): void {
       if (echo.left > 0) p.echoes[kept++] = echo
       continue
     }
-    for (const enemy of enemiesNear(game, echo.x, echo.y, ALABARDA.echoWidth * echo.size + ALABARDA.echoDepth + ENEMY_RADIUS)) {
+    const radius = echoRadius(echo)
+    for (const enemy of enemiesNear(game, echo.x - Math.cos(echo.angle) * radius, echo.y - Math.sin(echo.angle) * radius, radius + ALABARDA.echoDepth * echo.size + ENEMY_RADIUS)) {
       if (echo.damage <= 1e-9) break
       if (enemy.hp <= 0 || echo.hit.includes(enemy) || !echoHits(echo, enemy.x - echo.x, enemy.y - echo.y, radiusOf(enemy.kind))) continue
       echo.hit.push(enemy)
@@ -1501,10 +1534,12 @@ function updateEchoes(game: Game, p: Player, dt: number): void {
 
 /** El suelo se santifica bajo el jugador, haya o no enemigos. */
 function castSigil(game: Game, p: Player, weapon: Weapon, bonus: Bonus): boolean {
-  const stats = sigiloStats(weapon.level)
+  const juramento = weapon.id === 'juramento'
+  const stats = juramento ? juramentoStats() : sigiloStats(weapon.level)
   weapon.cooldown += stats.interval * bonus.cooldown
   weapon.firedAt = game.clock
   weapon.sigil = { at: game.clock, damage: stats.damage * bonus.damage, radius: stats.radius * bonus.size, ticks: 0 }
+  if (juramento) weapon.sigil.juramento = true
   sound(p, 'sigilo')
   return true
 }
@@ -1529,10 +1564,12 @@ function updateSigils(game: Game, p: Player): void {
       const dx = enemy.x - p.x
       const dy = enemy.y - p.y - SIGILO.offsetY
       if (!sigilHits(enemy.x - p.x, enemy.y - p.y, sigil.radius, radiusOf(enemy.kind))) continue
+      if (sigil.juramento) slowDown(game, enemy, JURAMENTO.slow, JURAMENTO.slowFor)
       const last = hits.get(enemy)
       if (last === undefined || game.clock - last >= SIGILO.tick) {
         hits.set(enemy, game.clock)
-        hurt(game, p, enemy, sigil.damage, dx, dy, KNOCKBACK.sigilo, 'sigilo')
+        const id: WeaponId = sigil.juramento ? 'juramento' : 'sigilo'
+        hurt(game, p, enemy, sigil.damage, dx, dy, KNOCKBACK[id], id)
         killed = true
       }
       const length = Math.hypot(dx, dy) || 1
@@ -1929,7 +1966,7 @@ const trails = new WeakMap<Player, { x: number; y: number; next: number; burnAt:
  * vez cada `CAMINO.tick`, pise las llamas que pise. El Reloj de arena y la velocidad de ataque hacen que queme más seguido.
  */
 function updateTrail(game: Game, p: Player, bonus: Bonus): void {
-  const weapon = p.down ? undefined : p.weapons.find((w) => w.id === 'camino')
+  const weapon = p.down ? undefined : p.weapons.find((w) => w.id === 'camino' || w.id === 'averno')
   if (!weapon && !p.trail.length) return
   let mark = trails.get(p)
   if (!mark) trails.set(p, (mark = { x: p.x, y: p.y, next: 0, burnAt: new WeakMap() }))
@@ -1939,14 +1976,19 @@ function updateTrail(game: Game, p: Player, bonus: Bonus): void {
     mark.x = p.x
     mark.y = p.y
   } else {
-    const stats = caminoStats(weapon.level)
+    const averno = weapon.id === 'averno'
+    const stats = averno ? AVERNO : caminoStats(weapon.level)
     const radius = stats.radius * bonus.size
     const gap = radius * CAMINO.gap
+    // Senda del averno: quema más cuanto más rápido corrés
+    const burn = stats.burn * bonus.damage * (averno ? speedOf(p) : 1)
     while (distance >= gap) {
       mark.x += ((p.x - mark.x) / distance) * gap
       mark.y += ((p.y - mark.y) / distance) * gap
       distance -= gap
-      p.trail.push({ x: mark.x, y: mark.y, at: game.clock, duration: stats.duration, radius, burn: stats.burn * bonus.damage })
+      const flame: Flame = { x: mark.x, y: mark.y, at: game.clock, duration: stats.duration, radius, burn }
+      if (averno) flame.averno = true
+      p.trail.push(flame)
     }
   }
   if (p.trail.some((f) => game.clock - f.at >= f.duration)) p.trail = p.trail.filter((f) => game.clock - f.at < f.duration)
@@ -1955,9 +1997,11 @@ function updateTrail(game: Game, p: Player, bonus: Bonus): void {
   mark.next = game.clock + CAMINO.check
   for (const f of p.trail) {
     for (const enemy of enemiesNear(game, f.x, f.y, f.radius + ENEMY_RADIUS)) {
-      if (enemy.hp <= 0 || game.clock < (mark.burnAt.get(enemy) ?? 0) || !fireHits(enemy.x - f.x, enemy.y - f.y, f.radius, radiusOf(enemy.kind))) continue
+      if (enemy.hp <= 0 || !fireHits(enemy.x - f.x, enemy.y - f.y, f.radius, radiusOf(enemy.kind))) continue
+      if (f.averno) slowDown(game, enemy, AVERNO.slow, AVERNO.slowFor)
+      if (game.clock < (mark.burnAt.get(enemy) ?? 0)) continue
       mark.burnAt.set(enemy, game.clock + CAMINO.tick * bonus.cooldown - CAMINO.check / 2)
-      hurt(game, p, enemy, f.burn, 0, 0, 0, 'camino')
+      hurt(game, p, enemy, f.burn, 0, 0, 0, f.averno ? 'averno' : 'camino')
     }
   }
   reap(game, p)
@@ -2279,6 +2323,7 @@ export function step(game: Game, dt: number): void {
     bonus.shot *= 1 + growth.shot
     bonus.size *= 1 + growth.area
     bonus.knock *= 1 + growth.knock
+    bonus.damage += growth.damage
     p.crit = growth.crit + bonus.crit
     p.mods = bonus
     if (bonus.steal > 0) {
@@ -2362,7 +2407,7 @@ export function step(game: Game, dt: number): void {
     const ey = p.y - e.y
     // El cerco empuja al jugador justo hasta el borde: se le da un margen para que tocarlo duela
     if (distance > contactOf(e.kind) + (e.kind === 'cerco' ? 2 : 0)) {
-      const speed = speeds[e.kind]
+      const speed = speeds[e.kind] * (e.slowUntil !== undefined && e.slowUntil > game.clock ? e.slow! : 1)
       e.x += (ex / distance) * speed * dt
       e.y += (ey / distance) * speed * dt
     } else if (e.hitCooldown <= 0 && game.clock >= p.shieldUntil) {
@@ -2395,7 +2440,7 @@ export function step(game: Game, dt: number): void {
     if (!p.down) {
       for (const weapon of p.weapons) {
         weapon.cooldown -= dt
-        if (weapon.id === 'camino') continue // no se dispara: sale al caminar (ver `updateTrail`)
+        if (weapon.id === 'camino' || weapon.id === 'averno') continue // no se dispara: sale al caminar (ver `updateTrail`)
         if (weapon.id === 'espinas') continue // no se dispara: responde a los golpes (ver el contacto con enemigos)
         if (weapon.id === 'pentagrama' || weapon.id === 'luna') {
           if (eraserWait(p, weapon, game.clock)!.left <= 0) fire(game, p, weapon, bonus)

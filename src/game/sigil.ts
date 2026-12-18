@@ -3,7 +3,8 @@ import { SIGILO, type Sigil } from './weapons'
 // Dibujo del Sigilo sagrado: el círculo en el suelo, algo transparente, que aparece creciendo, late, gira despacio y
 // suelta chispas. El círculo se escala una sola vez por tamaño (hacerlo en cada cuadro es caro).
 
-const cache = new Map<number, HTMLCanvasElement>()
+/** Por dibujo (el dorado del Sigilo, el rosa del Juramento eterno), los tamaños ya escalados */
+const caches = new WeakMap<HTMLImageElement, Map<number, HTMLCanvasElement>>()
 /**
  * Lado máximo del círculo escalado (en píxeles reales): más grande se estira al dibujar. Sin tope, con mucha área (Aaron
  * a nivel alto, la Biblia) cada nivel armaba un canvas nuevo de miles de píxeles y la memoria y los cuadros se caían.
@@ -14,6 +15,8 @@ const KEEP = 2
 
 function scaledCircle(image: HTMLImageElement, wanted: number): HTMLCanvasElement {
   const size = Math.max(8, Math.min(MAX_SIZE, wanted))
+  let cache = caches.get(image)
+  if (!cache) caches.set(image, (cache = new Map()))
   let canvas = cache.get(size)
   if (canvas) {
     // Al final de la lista: es el más reciente

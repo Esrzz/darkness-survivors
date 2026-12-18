@@ -6,7 +6,7 @@ import { drawSigil } from './sigil'
 import { drawFires, drawTorches, drawFlames } from './torch'
 import { isBoss, BURST_TIME, DEATH_TIME, HIT_TIME, MARK_TIME, ENEMY_HURT_TIME, maxHealth, PLAYER_HURT_TIME, type EnemyKind, type Game, type Player, ENEMY_SPEED, ENEMY_SPEED_PER_MINUTE } from './engine'
 import { FRAME_HEIGHT, FRAME_WIDTH, WALK_FRAMES } from './sprite'
-import { ENEMY_HEAD, ALABARDA, HACHA, VERDUGO, reyEchoPoints, type Axe, CALAVERA, type Skull, isOrbital, LEVEL_FLASH_TIME, LUNA, ORBIT_OFFSET_Y, ORBITALS, orbPosition, orbScale, PENTAGRAMA, RAYO, SLASH, GEMELOS, stormFrame, type Echo, type OrbitalId, type Strike, type Swing, type WeaponId } from './weapons'
+import { ENEMY_HEAD, ALABARDA, HACHA, VERDUGO, reyEchoPoints, echoRadius, type Axe, CALAVERA, type Skull, isOrbital, LEVEL_FLASH_TIME, LUNA, ORBIT_OFFSET_Y, ORBITALS, orbPosition, orbScale, PENTAGRAMA, RAYO, SLASH, GEMELOS, stormFrame, type Echo, type OrbitalId, type Strike, type Swing, type WeaponId } from './weapons'
 
 // Dibujo del juego en un <canvas>. Los sprites se preparan una sola vez (las gemas se pre-dibujan en un canvas
 // fuera de pantalla, los enemigos vienen de una hoja) y cada cuadro solo se copia con drawImage: es lo que permite
@@ -85,6 +85,15 @@ export interface Sprites {
   /** Calavera: hoja de 5 cuadros (mira a la izquierda) y su ícono */
   skull: HTMLImageElement
   skullIcon: HTMLImageElement
+  /** Coro de calaveras: la misma hoja con fuego verde, y su ícono */
+  skullCoro: HTMLImageElement
+  coroIcon: HTMLImageElement
+  /** Juramento eterno: el círculo rosa y su ícono */
+  sigilJuramento: HTMLImageElement
+  juramentoIcon: HTMLImageElement
+  /** Senda del averno: el fuego violeta y su ícono */
+  fireAverno: HTMLImageElement
+  avernoIcon: HTMLImageElement
   /** Hojas de la activación del Pentagrama y de la Profecía sangrienta (luz sobre negro) y sus íconos */
   pentagram: HTMLImageElement
   moon: HTMLImageElement
@@ -272,6 +281,12 @@ export function createSprites(dpr: number, map: MapId = 'pradera'): Sprites {
     skullIcon: image('/game/icons/calavera.png'),
     king: image('/game/rey-esqueleto.png'),
     trailIcon: image('/game/icons/camino.png'),
+    skullCoro: image('/game/calavera-coro.png'),
+    coroIcon: image('/game/icons/coro.png'),
+    sigilJuramento: image('/game/spells/juramento.webp'),
+    juramentoIcon: image('/game/icons/juramento.png'),
+    fireAverno: image('/game/antorcha/fuego-averno.png'),
+    avernoIcon: image('/game/icons/averno.png'),
   }
   return { ...evolved, dpr, zombie, ghost, raven, skeleton, boss, gem, redGem, arrow, kunai, rayo, rayoIcon, sigil, sigilIcon, thornsIcon, orbs, apple, magnet, coin, torch, fire, torchIcon, player: null, others: {}, sword, halberd, pentagram, moon, pentagramIcon, moonIcon, ground: createGround(MAPS[map], dpr), enemySheets: {}, playerHurt: new Map(), chest: makeChest(dpr) }
 }
@@ -560,9 +575,10 @@ const SKULL_SIZE = 74
 const SKULL_CENTER_Y = 0.58
 
 /** Calaveras: mastican mientras vuelan y miran hacia donde van (el fuego queda atrás); aparecen y se apagan de a poco */
-function drawSkulls(ctx: CanvasRenderingContext2D, skulls: Skull[], sheet: HTMLImageElement) {
-  if (!sheet.complete || !sheet.naturalWidth) return
+function drawSkulls(ctx: CanvasRenderingContext2D, skulls: Skull[], plain: HTMLImageElement, coro: HTMLImageElement) {
   for (const s of skulls) {
+    const sheet = s.coro ? coro : plain
+    if (!sheet.complete || !sheet.naturalWidth) continue
     const shown = Math.min(1, s.age / CALAVERA.fade, (s.duration - s.age) / CALAVERA.fade)
     if (shown <= 0) continue
     const size = SKULL_SIZE * (s.radius / CALAVERA.radius) * (0.6 + 0.4 * shown)
@@ -621,16 +637,16 @@ function drawEcho(ctx: CanvasRenderingContext2D, echo: Echo) {
     drawReyEcho(ctx, echo, alpha)
     return
   }
-  const w = ALABARDA.echoWidth * echo.size
-  const bend = w * 1.6
-  const span = Math.asin(w / bend)
+  // Media circunferencia (180°) centrada donde salió, que se agranda al avanzar
+  const bend = echoRadius(echo)
+  const span = Math.PI / 2
   const ring = (back: number, strength: number) => {
     const colors = ECHO_COLORS
     for (const [width, color, a] of colors) {
       ctx.strokeStyle = `rgba(${color}, ${a * alpha * strength})`
       ctx.lineWidth = width * echo.size
       ctx.beginPath()
-      ctx.arc(-bend - back, 0, bend, -span, span)
+      ctx.arc(-bend, 0, Math.max(1, bend - back), -span, span)
       ctx.stroke()
     }
   }
@@ -744,7 +760,7 @@ function drawLevelFlash(ctx: CanvasRenderingContext2D, x: number, y: number, wea
 
   // Arma que sube: aparece rápido, se queda y se apaga al final
   // El rayo y el sigilo no tienen un arma que dibujar: sube su ícono
-  const icon = weapon === 'camino' ? sprites.trailIcon : weapon === 'calavera' ? sprites.skullIcon : weapon === 'hacha' ? sprites.axe : weapon === 'verdugo' ? sprites.axeVerdugo : weapon === 'rayo' ? sprites.rayoIcon : weapon === 'sigilo' ? sprites.sigilIcon : weapon === 'antorcha' ? sprites.torchIcon : weapon === 'pentagrama' ? sprites.pentagramIcon : weapon === 'luna' ? sprites.moonIcon : weapon === 'espinas' ? sprites.thornsIcon : isOrbital(weapon) ? sprites.orbs[weapon] : null
+  const icon = weapon === 'coro' ? sprites.coroIcon : weapon === 'juramento' ? sprites.juramentoIcon : weapon === 'averno' ? sprites.avernoIcon : weapon === 'camino' ? sprites.trailIcon : weapon === 'calavera' ? sprites.skullIcon : weapon === 'hacha' ? sprites.axe : weapon === 'verdugo' ? sprites.axeVerdugo : weapon === 'rayo' ? sprites.rayoIcon : weapon === 'sigilo' ? sprites.sigilIcon : weapon === 'antorcha' ? sprites.torchIcon : weapon === 'pentagrama' ? sprites.pentagramIcon : weapon === 'luna' ? sprites.moonIcon : weapon === 'espinas' ? sprites.thornsIcon : isOrbital(weapon) ? sprites.orbs[weapon] : null
   const drawn: Partial<Record<WeaponId, HTMLImageElement>> = { arco: sprites.arrow, kunai: sprites.kunai, alabarda: sprites.halberd, rey: sprites.halberdRey, compuesto: sprites.arrowCompuesto, gemelos: sprites.kunaiGemelos, vampirica: sprites.swordVampirica, tormenta: sprites.tormentaIcon }
   const image = icon ?? drawn[weapon] ?? sprites.sword
   if (image.complete && image.naturalWidth) {
@@ -823,13 +839,13 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   const players = game.players
 
   // Camino infernal y fuego de las antorchas, en el suelo
-  for (const q of players) drawFlames(ctx, sprites.fire, q.trail, game.clock, dpr, effectAlpha(q, q !== game.player))
+  for (const q of players) drawFlames(ctx, q.trail[0]?.averno ? sprites.fireAverno : sprites.fire, q.trail, game.clock, dpr, effectAlpha(q, q !== game.player))
   for (const q of players) drawFires(ctx, sprites.fire, q.fires, game.clock, dpr, low, effectAlpha(q, q !== game.player))
 
   // Suelo santificado, debajo de todo lo que camina
   for (const q of players) {
     for (const weapon of q.weapons) {
-      if (weapon.sigil) drawSigil(ctx, sprites.sigil, weapon.sigil, q.x, q.y, game.clock, dpr, effectAlpha(q, q !== game.player))
+      if (weapon.sigil) drawSigil(ctx, weapon.sigil.juramento ? sprites.sigilJuramento : sprites.sigil, weapon.sigil, q.x, q.y, game.clock, dpr, effectAlpha(q, q !== game.player))
     }
   }
 
@@ -1013,7 +1029,7 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
     }
     for (const echo of q.echoes) drawEcho(ctx, echo)
     drawAxes(ctx, q.axes, sprites)
-    drawSkulls(ctx, q.skulls, sprites.skull)
+    drawSkulls(ctx, q.skulls, sprites.skull, sprites.skullCoro)
     // El Pentagrama y la Profecía no dependen del área: se ven igual siempre
     ctx.globalAlpha = 1
     for (const weapon of q.weapons) {
