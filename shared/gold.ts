@@ -95,6 +95,8 @@ export type GoldServerMessage =
   | { t: 'grant'; id: number; amount: number }
   | { t: 'op'; id: number; op: AdminOp }
   | { t: 'run'; op: RunOp }
+  /** El desarrollador lo está mirando: mientras tanto informa su partida seguido (si no, el Worker podría dormirse) */
+  | { t: 'watching'; on: boolean }
   /** Solo al desarrollador, cada vez que algo cambia */
   | { t: 'users'; users: GoldUser[] }
   /** Solo al desarrollador: el usuario que mira; state null si nunca informó */

@@ -13,7 +13,7 @@ const RETRY = [1000, 2000, 5000, 15000, 30000]
 const PING_EVERY = 30_000
 /** Las compras seguidas se informan juntas */
 const REPORT_AFTER = 400
-/** Mientras juega, cada cuánto se mira si cambió la partida */
+/** Mientras el desarrollador lo mira, cada cuánto se informa la partida */
 const RUN_EVERY = 3000
 
 export interface Watched {
@@ -87,6 +87,8 @@ export function connectGold(account: { id: string; name: string }, token: string
   let reported = -1
   let lastState = ''
   let runTimer = 0
+  /** Lo está mirando el desarrollador: solo entonces se informa la partida seguido */
+  let watched = false
   let ws: WebSocket | null = null
   const send = (msg: GoldClientMessage) => {
     if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg))
@@ -144,6 +146,9 @@ export function connectGold(account: { id: string; name: string }, token: string
       } else if (msg.t === 'run') {
         applyRunOp(msg.op)
         window.setTimeout(tellState, 300)
+      } else if (msg.t === 'watching') {
+        watched = msg.on
+        if (watched) tellState()
       } else if (msg.t === 'users') setState({ users: msg.users })
       else if (msg.t === 'watched') setState({ watched: { id: msg.id, state: msg.state, online: msg.online, at: msg.at } })
       else if (msg.t === 'banned') {
@@ -153,6 +158,7 @@ export function connectGold(account: { id: string; name: string }, token: string
     }
     socket.onclose = () => {
       window.clearInterval(ping)
+      watched = false
       if (current === socket) {
         current = null
         setState({ connected: false })
@@ -165,9 +171,9 @@ export function connectGold(account: { id: string; name: string }, token: string
     window.clearTimeout(report)
     report = window.setTimeout(tellState, REPORT_AFTER)
   })
-  // La partida cambia sola (nivel, armas, minuto): se mira cada tanto, solo si se está jugando
+  // La partida cambia sola (nivel, armas, minuto): se informa seguido solo mientras el desarrollador mira
   runTimer = window.setInterval(() => {
-    if (currentRun() || JSON.parse(lastState || '{}').run) tellState()
+    if (watched) tellState()
   }, RUN_EVERY)
 
   return () => {

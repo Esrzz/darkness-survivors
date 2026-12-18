@@ -192,10 +192,22 @@ export class Gold extends DurableObject<GoldEnv> {
       } else this.ctx.storage.sql.exec('DELETE FROM bans WHERE user = ?', msg.to)
       this.tellAdmin()
     } else if (msg.t === 'watch') {
+      const before = seat.watch
       seat.watch = typeof msg.id === 'string' ? msg.id : null
       ws.serializeAttachment(seat)
-      if (seat.watch) this.tellWatchers(seat.watch, ws)
+      if (before && before !== seat.watch) this.tellWatching(before)
+      if (seat.watch) {
+        this.tellWatchers(seat.watch, ws)
+        this.tellWatching(seat.watch)
+      }
     }
+  }
+
+  /** Le avisa al usuario si algún desarrollador lo está mirando */
+  private tellWatching(user: string, except?: WebSocket): void {
+    const seats = this.seats(except)
+    const on = seats.some((s) => this.isAdmin(s.seat) && s.seat.watch === user)
+    for (const s of seats) if (s.seat.id === user) this.send(s.ws, { t: 'watching', on })
   }
 
   /** Saca sus tiempos del ranking */
@@ -237,6 +249,7 @@ export class Gold extends DurableObject<GoldEnv> {
     this.deliver(seat.id)
     this.tellAdmin()
     this.tellWatchers(seat.id)
+    if (this.seats().some((s) => this.isAdmin(s.seat) && s.seat.watch === seat.id)) this.send(ws, { t: 'watching', on: true })
     // Regalo por entrar con Discord (también a los que ya jugaban): una sola vez
     if (/^\d{5,25}$/.test(seat.id)) await this.reward(seat.id, seat.name, 'discord', REWARD_DISCORD)
   }
@@ -253,6 +266,8 @@ export class Gold extends DurableObject<GoldEnv> {
     }
     this.tellAdmin(ws)
     this.tellWatchers(seat.id, undefined, ws)
+    // Se fue el desarrollador que miraba: el mirado vuelve a informar poco
+    if (seat.watch) this.tellWatching(seat.watch, ws)
   }
 
   private setCoins(ws: WebSocket, seat: Seat, coins: number): void {
