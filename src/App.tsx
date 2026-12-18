@@ -15,6 +15,9 @@ import PatchNotesModal from './components/PatchNotesModal'
 import MapSelectModal, { readLastMap, storeLastMap } from './components/MapSelectModal'
 import type { MapId } from './game/maps'
 import StartScreen from './components/StartScreen'
+import SupportModal from './components/SupportModal'
+import TicketsModal from './components/TicketsModal'
+import { SUPPORT_DEVS } from '../shared/support'
 import {
   checkSession,
   consumeLoginFragment,
@@ -65,6 +68,8 @@ export default function App() {
   const [collection, setCollection] = useState<CollectionTab | null>(null)
   const [shopOpen, setShopOpen] = useState(false)
   const [goldOpen, setGoldOpen] = useState(false)
+  const [supportOpen, setSupportOpen] = useState(false)
+  const [ticketsOpen, setTicketsOpen] = useState(false)
   // Jugar con amigos: la sala abierta y, al comenzar, la partida en red
   const [roomOpen, setRoomOpen] = useState(false)
   const [rankingOpen, setRankingOpen] = useState(false)
@@ -217,7 +222,7 @@ export default function App() {
         <>
           {!playing && <Header accountId={session.id} name={name} avatar={member?.avatar ?? null} onLogout={logout} onSettings={() => setSettingsOpen(true)} onGold={isDev ? () => setGoldOpen(true) : undefined} />}
           {!playing ? (
-            <StartScreen onPlay={() => setMapSelectOpen(true)} onCollection={setCollection} onInvite={() => setRoomOpen(true)} onRanking={() => setRankingOpen(true)} onShop={() => setShopOpen(true)} onPatchNotes={() => setPatchNotesOpen(true)} />
+            <StartScreen onPlay={() => setMapSelectOpen(true)} onCollection={setCollection} onInvite={() => setRoomOpen(true)} onRanking={() => setRankingOpen(true)} onShop={() => setShopOpen(true)} onPatchNotes={token ? () => setPatchNotesOpen(true) : undefined} onSupport={() => setSupportOpen(true)} onTickets={token && SUPPORT_DEVS.includes(session.id) ? () => setTicketsOpen(true) : undefined} />
           ) : (
             <GameScreen
               key={netRound}
@@ -294,8 +299,10 @@ export default function App() {
             />
           )}
           {rankingOpen && !playing && <RankingModal onClose={() => setRankingOpen(false)} />}
-          {patchNotesOpen && !playing && <PatchNotesModal onClose={() => setPatchNotesOpen(false)} />}
+          {patchNotesOpen && !playing && token && <PatchNotesModal onClose={() => setPatchNotesOpen(false)} />}
           {goldOpen && !playing && <GoldModal members={members} onClose={() => setGoldOpen(false)} />}
+          {supportOpen && !playing && <SupportModal token={authToken} name={session.name} onClose={() => setSupportOpen(false)} />}
+          {ticketsOpen && !playing && token && <TicketsModal token={token} onClose={() => setTicketsOpen(false)} />}
           {shopOpen && !playing && <ShopModal accountId={session.id} onClose={() => setShopOpen(false)} />}
           {collection && !playing && <CollectionModal accountId={session.id} tab={collection} onClose={() => setCollection(null)} />}
           {mapSelectOpen && !playing && (

@@ -4,6 +4,7 @@
  */
 import type { AccountError, AccountInfo } from '../../shared/account'
 import type { Session } from './auth'
+import type { Ticket } from '../../shared/support'
 
 const KEY = 'ds-account'
 
@@ -53,6 +54,11 @@ export const logoutAccount = (token: string) => call<null>('POST', '/api/account
 export const accountMe = (token: string) => call<AccountInfo>('GET', '/api/account/me', undefined, token)
 export const setAccountEmail = (token: string, email: string) => call<AccountInfo>('POST', '/api/account/email', { email }, token)
 
+export const sendTicket = (token: string | null, ticket: { name: string; email: string; subject: string; message: string }) =>
+  call<{ id: number }>('POST', '/api/support', ticket, token ?? undefined)
+export const listTickets = (token: string) => call<Ticket[]>('GET', '/api/support/tickets', undefined, token)
+export const resolveTicket = (token: string, id: number, done: boolean) => call<null>('POST', '/api/support/resolve', { id, done }, token)
+
 export const ACCOUNT_ERRORS: Record<AccountError, string> = {
   'name-taken': 'Ese nombre ya está en uso. Probá con otro.',
   'name-member': 'Ese nombre es de un perfil de Gaming Zone: entrá con Discord o con la contraseña de ese perfil.',
@@ -62,6 +68,7 @@ export const ACCOUNT_ERRORS: Record<AccountError, string> = {
   'no-account': 'No hay ninguna cuenta con ese nombre.',
   session: 'Tu sesión venció. Iniciá sesión de nuevo.',
   down: 'No se pudo conectar. Probá de nuevo en un rato.',
+  forbidden: 'Solo para los desarrolladores.',
 }
 
 /**

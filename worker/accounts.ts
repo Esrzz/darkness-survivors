@@ -12,6 +12,7 @@ import {
   type AccountError,
   type AccountInfo,
 } from '../shared/account'
+import { SUPPORT_DEVS, SUPPORT_MESSAGE_MAX, SUPPORT_PER_HOUR, SUPPORT_SUBJECT_MAX, type Ticket } from '../shared/support'
 import type { Gold } from './gold'
 import { clean, gzMember, gzWho, type GzEnv } from './gz'
 
@@ -62,6 +63,7 @@ export class Accounts extends DurableObject<AccountsEnv> {
     sql.exec('CREATE TABLE IF NOT EXISTS emails (id TEXT PRIMARY KEY, email TEXT NOT NULL, at INTEGER NOT NULL)')
     sql.exec('CREATE TABLE IF NOT EXISTS saves (id TEXT PRIMARY KEY, data TEXT NOT NULL, version INTEGER NOT NULL, at INTEGER NOT NULL)')
     sql.exec('CREATE TABLE IF NOT EXISTS fails (key TEXT PRIMARY KEY, count INTEGER NOT NULL, until INTEGER NOT NULL)')
+    sql.exec('CREATE TABLE IF NOT EXISTS tickets (id INTEGER PRIMARY KEY AUTOINCREMENT, user TEXT NOT NULL, name TEXT NOT NULL, email TEXT NOT NULL, subject TEXT NOT NULL, message TEXT NOT NULL, ip TEXT NOT NULL, at INTEGER NOT NULL, done INTEGER NOT NULL DEFAULT 0)')
   }
 
   async register(name: unknown, password: unknown, email: unknown): Promise<Result<{ token: string; account: AccountInfo }>> {
@@ -162,6 +164,51 @@ export class Accounts extends DurableObject<AccountsEnv> {
     if (Number(base) !== current) return { ok: true, value: { saved: false, data: row?.data ?? null, version: current } }
     this.ctx.storage.sql.exec('INSERT OR REPLACE INTO saves (id, data, version, at) VALUES (?, ?, ?, ?)', who.value.id, data, current + 1, Date.now())
     return { ok: true, value: { saved: true, data: null, version: current + 1 } }
+  }
+
+  /** Un pedido de soporte. Sin sesión, va como invitado con el nombre que mande. */
+  async sendTicket(token: unknown, guestName: unknown, email: unknown, subject: unknown, message: unknown, ip: string): Promise<Result<{ id: number }>> {
+    const who = token ? await this.whoami(token) : null
+    if (who && !who.ok) return who
+    const user = who?.value.id ?? ''
+    const name = who?.value.name ?? (clean(guestName, 40) || 'Invitado')
+    const mail = clean(email, 120)
+    const title = clean(subject, SUPPORT_SUBJECT_MAX)
+    const text = String(message ?? '').trim().slice(0, SUPPORT_MESSAGE_MAX)
+    if (!validEmail(mail) || !title || text.length < 5) return { ok: false, error: 'invalid' }
+    const hourAgo = Date.now() - 60 * 60 * 1000
+    const recent = this.ctx.storage.sql
+      .exec<{ n: number }>('SELECT COUNT(*) AS n FROM tickets WHERE at > ? AND ((user != \'\' AND user = ?) OR ip = ?)', hourAgo, user, ip)
+      .one().n
+    if (recent >= SUPPORT_PER_HOUR) return { ok: false, error: 'locked' }
+    const id = this.ctx.storage.sql
+      .exec<{ id: number }>('INSERT INTO tickets (user, name, email, subject, message, ip, at) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id', user, name, mail, title, text, ip, Date.now())
+      .one().id
+    return { ok: true, value: { id } }
+  }
+
+  /** Los tickets, para los desarrolladores: primero los abiertos, del más nuevo al más viejo */
+  async listTickets(token: unknown): Promise<Result<Ticket[]>> {
+    const dev = await this.dev(token)
+    if (!dev.ok) return dev
+    const rows = this.ctx.storage.sql
+      .exec<Omit<Ticket, 'done'> & { done: number }>('SELECT id, user, name, email, subject, message, at, done FROM tickets ORDER BY done ASC, id DESC LIMIT 300')
+      .toArray()
+    return { ok: true, value: rows.map((r) => ({ ...r, done: !!r.done })) }
+  }
+
+  async resolveTicket(token: unknown, id: unknown, done: unknown): Promise<Result<null>> {
+    const dev = await this.dev(token)
+    if (!dev.ok) return dev
+    this.ctx.storage.sql.exec('UPDATE tickets SET done = ? WHERE id = ?', done ? 1 : 0, Math.floor(Number(id)))
+    return { ok: true, value: null }
+  }
+
+  /** Solo los desarrolladores, con su sesión de Discord o de Gaming Zone (las cuentas propias nunca) */
+  private async dev(token: unknown): Promise<Result<Who>> {
+    const who = await this.whoami(token)
+    if (!who.ok) return who
+    return !who.value.own && SUPPORT_DEVS.includes(who.value.id) ? who : { ok: false, error: 'forbidden' }
   }
 
   private async newSession(id: string): Promise<string> {

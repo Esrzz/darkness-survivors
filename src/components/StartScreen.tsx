@@ -6,11 +6,15 @@ interface Props {
   onInvite: () => void
   onRanking: () => void
   onShop: () => void
-  onPatchNotes: () => void
+  /** Solo los miembros del Discord: si no se pasa, no aparece */
+  onPatchNotes?: () => void
+  onSupport: () => void
+  /** Solo los desarrolladores: los tickets de soporte */
+  onTickets?: () => void
 }
 
-/** Primera pantalla después del login: Jugar, Bestiario, Logros, Ranking, Desbloqueados, Personalizar, Tienda y Multijugador (la sala para jugar en red); abajo, las notas del parche. */
-export default function StartScreen({ onPlay, onCollection, onInvite, onRanking, onShop, onPatchNotes }: Props) {
+/** Primera pantalla después del login: Jugar, Bestiario, Logros, Ranking, Desbloqueados, Personalizar, Tienda y Multijugador (la sala para jugar en red); abajo, las notas del parche (miembros del Discord), Soporte y, para los desarrolladores, los tickets. */
+export default function StartScreen({ onPlay, onCollection, onInvite, onRanking, onShop, onPatchNotes, onSupport, onTickets }: Props) {
   return (
     <main className="stage mode-select">
       <div className="mode-cards">
@@ -28,7 +32,9 @@ export default function StartScreen({ onPlay, onCollection, onInvite, onRanking,
         </div>
       </div>
       <footer className="start-footer">
-        <button type="button" className="link start-patch" onClick={onPatchNotes}>Notas del parche</button>
+        {onPatchNotes && <button type="button" className="link start-patch" onClick={onPatchNotes}>Notas del parche</button>}
+        <button type="button" className="link" onClick={onSupport}>Soporte</button>
+        {onTickets && <button type="button" className="link" onClick={onTickets}>Tickets</button>}
       </footer>
     </main>
   )

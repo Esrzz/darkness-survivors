@@ -35,4 +35,4 @@ export interface SaveData {
 }
 
 /** Respuestas con error: el motivo, para mostrar el texto que corresponde */
-export type AccountError = 'name-taken' | 'name-member' | 'invalid' | 'wrong' | 'locked' | 'no-account' | 'session' | 'down'
+export type AccountError = 'name-taken' | 'name-member' | 'invalid' | 'wrong' | 'locked' | 'no-account' | 'session' | 'down' | 'forbidden'

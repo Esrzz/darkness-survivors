@@ -111,7 +111,7 @@ async function account(request: Request, url: URL, env: Env): Promise<Response> 
   const token = (request.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '')
   const body = request.method === 'POST' || request.method === 'PUT' ? ((await request.json().catch(() => ({}))) as Record<string, unknown>) : {}
   const answer = (r: { ok: true; value: unknown } | { ok: false; error: string }) =>
-    r.ok ? json(r.value) : json({ error: r.error }, r.error === 'session' ? 401 : r.error === 'locked' ? 429 : r.error === 'down' ? 503 : r.error === 'no-account' ? 404 : 400)
+    r.ok ? json(r.value) : json({ error: r.error }, r.error === 'session' ? 401 : r.error === 'locked' ? 429 : r.error === 'down' ? 503 : r.error === 'no-account' ? 404 : r.error === 'forbidden' ? 403 : 400)
   const path = url.pathname
   if (path === '/api/account/register' && request.method === 'POST') return answer(await accounts.register(body.name, body.password, body.email))
   if (path === '/api/account/login' && request.method === 'POST') return answer(await accounts.login(body.name, body.password))
@@ -120,6 +120,10 @@ async function account(request: Request, url: URL, env: Env): Promise<Response> 
   if (path === '/api/account/email' && request.method === 'POST') return answer(await accounts.setEmail(token, body.email))
   if (path === '/api/save' && request.method === 'GET') return answer(await accounts.getSave(token))
   if (path === '/api/save' && request.method === 'PUT') return answer(await accounts.putSave(token, body.data, body.version))
+  if (path === '/api/support' && request.method === 'POST')
+    return answer(await accounts.sendTicket(token, body.name, body.email, body.subject, body.message, request.headers.get('CF-Connecting-IP') ?? ''))
+  if (path === '/api/support/tickets' && request.method === 'GET') return answer(await accounts.listTickets(token))
+  if (path === '/api/support/resolve' && request.method === 'POST') return answer(await accounts.resolveTicket(token, body.id, body.done))
   return new Response('No existe', { status: 404 })
 }
 
@@ -141,7 +145,7 @@ export default {
       if (request.headers.get('Upgrade') !== 'websocket') return new Response('Se espera un WebSocket', { status: 426 })
       return env.ROOMS.get(env.ROOMS.idFromName(match[1])).fetch(request)
     }
-    if (url.pathname.startsWith('/api/account/') || url.pathname === '/api/save') return account(request, url, env)
+    if (url.pathname.startsWith('/api/account/') || url.pathname === '/api/save' || url.pathname.startsWith('/api/support')) return account(request, url, env)
     if (url.pathname === '/api/gold/ws') {
       if (request.headers.get('Upgrade') !== 'websocket') return new Response('Se espera un WebSocket', { status: 426 })
       return env.GOLD.get(env.GOLD.idFromName('global')).fetch(request)
