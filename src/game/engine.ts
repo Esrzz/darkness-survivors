@@ -596,7 +596,7 @@ function createPlayer(seed: PlayerSeed, x: number, y: number, width: number, hei
     dirY: 0,
     moving: false,
     weapons: [createWeapon(stats.weapon)],
-    passives: [],
+    passives: stats.passive ? [{ id: stats.passive, level: 1 }] : [],
     shop: seed.shop ?? [],
     coins: 0,
     stolen: 0,

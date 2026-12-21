@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { CHARACTERS, FRAME_HEIGHT, FRAME_WIDTH, PREVIEW_WIDTH, loadPlayerSheet } from '../game/sprite'
 import { MAX_HEALTH, PLAYER_SPEED } from '../game/engine'
 import { growthText, statsOf } from '../game/characters'
-import { WEAPONS } from '../game/upgrades'
+import { PASSIVES, WEAPONS } from '../game/upgrades'
 import LookEditor, { useLook } from './LookEditor'
 import UnlockCharacter, { useOwned } from './UnlockCharacter'
 
@@ -46,7 +46,8 @@ function StatsPanel({ characterId, name, locked }: { characterId: string; name: 
     ['Vida máxima', String(MAX_HEALTH + stats.health)],
     ['Velocidad', String(Math.round(PLAYER_SPEED * stats.speed))],
     ['Velocidad de ataque', `${Math.round(stats.attackSpeed * 100)} %`],
-    ['Por nivel', growthText(characterId)],
+    ...(stats.passive ? [['Pasiva inicial', PASSIVES[stats.passive].name] as [string, string]] : []),
+    ...(growthText(characterId) ? [['Por nivel', growthText(characterId)] as [string, string]] : []),
   ]
   return (
     <aside className="modal character-stats-panel" aria-label={`Estadísticas de ${name}`}>

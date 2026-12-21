@@ -74,6 +74,8 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'lilith-nivel-50', group: 'personajes', name: 'Reina del infierno', description: 'Llegá a nivel 50 con Lilith.', metric: 'levelByCharacter', goal: 50, character: 'lilith' },
   { id: 'charlotte-10', group: 'personajes', name: 'Susurro de huesos', description: 'Sobreviví 10 minutos con Charlotte.', metric: 'timeByCharacter', goal: 10 * 60, character: 'charlotte' },
   { id: 'charlotte-nivel-50', group: 'personajes', name: 'Reina de los cráneos', description: 'Llegá a nivel 50 con Charlotte.', metric: 'levelByCharacter', goal: 50, character: 'charlotte' },
+  { id: 'gareth-10', group: 'personajes', name: 'Guardia de turno', description: 'Sobreviví 10 minutos con Gareth.', metric: 'timeByCharacter', goal: 10 * 60, character: 'gareth' },
+  { id: 'gareth-nivel-50', group: 'personajes', name: 'Capitán de la guardia', description: 'Llegá a nivel 50 con Gareth.', metric: 'levelByCharacter', goal: 50, character: 'gareth' },
   { id: 'camino-danio', group: 'armas', name: 'Tierra quemada', description: 'Hacé 100.000 de daño con Camino infernal en una partida.', metric: 'damageByWeapon', goal: 100000, of: 'camino' },
   { id: 'evo-luna', group: 'evoluciones', name: 'Luna llena', description: 'Conseguí la Luna.', metric: 'evolutions', goal: 1, item: 'luna' },
   { id: 'evo-eclipse', group: 'evoluciones', name: 'Eclipse total', description: 'Conseguí el Eclipse.', metric: 'evolutions', goal: 1, item: 'eclipse' },

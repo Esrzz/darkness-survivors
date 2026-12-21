@@ -1,4 +1,5 @@
 import type { WeaponId } from './weapons'
+import type { PassiveId } from './upgrades'
 
 /**
  * Lo que distingue a cada personaje en la partida (el arte vive en `sprite.ts`): con qué arma empieza, sus
@@ -7,6 +8,7 @@ import type { WeaponId } from './weapons'
  * - `speed`: multiplica la velocidad de movimiento.
  * - `attackSpeed`: velocidad de ataque con la que empieza (ver `attackSpeedAt`).
  * - `growth`: lo que suma por cada nivel después del primero (ver `CharacterGrowth`).
+ * - `passive`: pasiva con la que empieza la partida, en nivel 1 (ocupa un casillero como cualquier otra).
  */
 export interface CharacterStats {
   weapon: WeaponId
@@ -14,6 +16,7 @@ export interface CharacterStats {
   speed: number
   attackSpeed: number
   growth: CharacterGrowth
+  passive?: PassiveId
   /** Voz al recibir daño */
   voice: 'hombre' | 'mujer'
 }
@@ -48,6 +51,7 @@ export const CHARACTER_STATS: Record<string, CharacterStats> = {
   olgrim: { weapon: 'hacha', health: 15, speed: 0.95, attackSpeed: 1, growth: { knock: 0.02 }, voice: 'hombre' },
   eldric: { weapon: 'rayo', health: 0, speed: 1, attackSpeed: 1.05, growth: { haste: 0.01 }, voice: 'hombre' },
   lilith: { weapon: 'camino', health: 0, speed: 1.05, attackSpeed: 1, growth: { speed: 0.005 }, voice: 'mujer' },
+  gareth: { weapon: 'alabarda', health: 10, speed: 1, attackSpeed: 1, growth: {}, passive: 'biblia', voice: 'hombre' },
   charlotte: { weapon: 'calavera', health: 0, speed: 1, attackSpeed: 1, growth: { damage: 0.01 }, voice: 'mujer' },
 }
 
