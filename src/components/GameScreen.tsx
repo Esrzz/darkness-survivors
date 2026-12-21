@@ -929,6 +929,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
     }
     let dpsSecond = -1
     let shownSpeed = 1
+    let partyAt = 0
     setSpeed(1)
     /** Daño hecho por cada jugador al empezar cada uno de los últimos segundos (para el DPS) */
     const dpsSamples = new Map<string, number[]>()
@@ -987,7 +988,8 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         if (sharedPause) pausedBy = game.players.filter((p) => menus.has(p.id)).map((p) => p.name)
         const stopped = net ? pausedBy.length > 0 || waitingFor.size > 0 : localMenu
         if (!stopped && !game.over) {
-          // Velocidad x2 o x3: más pasos por cuadro, cada uno igual de largo (si alguien tiene que elegir mejora, `step` no avanza)
+          // Velocidad x2 o x3: más pasos por cuadro, cada uno igual de largo (si alguien tiene que elegir mejora, `step` no
+          // avanza). Un solo paso más largo sería más barato, pero las armas pegarían un 7 % menos
           const stepStart = performance.now()
           for (let i = 0; i < game.speed && !game.over; i++) step(game, dt)
           if (perf) perf.step += performance.now() - stepStart
@@ -1149,7 +1151,9 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         setSlots(slotsOf(me))
       }
       // Marcos del grupo (también jugando solo, con el propio): vida, nivel, caídos y, en red, armas y pasivas de cada uno
-      {
+      // (hasta 10 veces por segundo: cada cambio vuelve a armar la pantalla y, peleando, la vida cambia en cada cuadro)
+      if (now - partyAt >= 100) {
+        partyAt = now
         const next = partyOf(game.players, me.id, game.clock)
         const key = partyKey(next)
         if (key !== shownParty) {
@@ -1283,7 +1287,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         const xp = `${Math.floor(p.xp)} / ${next}`
         if (xp !== shownXp) {
           shownXp = xp
-          xpFill.style.width = `${(p.xp / next) * 100}%`
+          xpFill.style.transform = `scaleX(${Math.min(1, p.xp / next)})`
           xpText.textContent = xp
         }
       }
@@ -1456,7 +1460,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
       <div ref={lowRef} className="game-low-health" aria-hidden="true" />
       <div className="game-xp" data-hud="experiencia" style={spot('experiencia')} aria-label="Experiencia del jugador">
         <div className="game-xp-track">
-          <div ref={xpRef} className="game-xp-fill" style={{ width: '0%' }} />
+          <div ref={xpRef} className="game-xp-fill" style={{ transform: 'scaleX(0)' }} />
         </div>
         <span ref={xpTextRef} className="game-xp-text" />
         <span ref={levelRef} className="game-level" aria-label="Nivel">Nv. 1</span>

@@ -80,7 +80,7 @@ export default function PartyFrames({ party, meId, style, showSlots = false, ins
             <div className="party-body">
               <span className="party-name">{m.name}<span className="party-level"> · Nv {m.level}</span></span>
               <div className="party-bar">
-                <i style={{ width: `${(m.down ? m.revive : ratio) * 100}%` }} />
+                <i style={{ transform: `scaleX(${m.down ? m.revive : ratio})` }} />
                 <span>{m.down ? `Caído · ${Math.round(m.revive * 100)} % · ${Math.floor(m.autoIn / 60)}:${String(m.autoIn % 60).padStart(2, '0')}` : `${m.health} / ${m.max}`}</span>
               </div>
               {showSlots && (

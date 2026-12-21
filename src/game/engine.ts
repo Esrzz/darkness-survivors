@@ -6,7 +6,7 @@ import { MAP_RULES, type MapId } from './maps'
 import type { SoundId } from '../lib/audio'
 import { sound } from './sound'
 import { createMerchant, leaveMerchant, shopperOf, updateMerchant, type Merchant } from './merchant'
-import { Grid } from './grid'
+import { Grid, hypot } from './grid'
 import { ANTORCHA, antorchaStats, CAMINO, caminoStats, type Flame, espinasStats, fireHits, type Fire, type Torch, createWeapon, KNOCKBACK, ARCO, arcoStats, KUNAI, kunaiStats, LEVEL_FLASH_TIME, RAYO_DELAY, RAYO_TIME, rayoStats, sigilHits, SIGILO, sigiloStats, SLASH, slashStats, swingHits, ALABARDA, alabardaStats, HACHA, hachaStats, VERDUGO, verdugoStats, REY, reyStats, REY_ECHO, MAX_ECHOES, reyEchoPoints, echoRadius, type Axe, CALAVERA, calaveraStats, CORO, JURAMENTO, juramentoStats, AVERNO, moveSkull, GUINDA, guindaStats, type Ball, type Skull, echoHits, type Echo, eraseDelay, ERASER_RELOJ_PER_LEVEL, LUNA, pentagramaStats, SWING_DELAY, ECLIPSE_BURN, isOrbital, COMPUESTO, compuestoStats, gemelosStats, VAMPIRICA, TORMENTA, STORM_FIRST, STORM_SECOND, STORM_TIME, ORBIT_HIT_EVERY, ORBIT_OFFSET_Y, ENEMY_HEAD, ORBITALS, orbHits, orbitalStats, orbPosition, orbScale, type OrbitalId, type Kunai, type LevelFlash, type Sigil, type Strike, type Weapon, type WeaponId } from './weapons'
 
 /** Velocidad base del jugador (la pasiva Botas la multiplica) */
@@ -804,7 +804,7 @@ function hurt(game: Game, p: Player, enemy: Enemy, damage: number, dirX: number,
   enemy.hp -= dealt
   sound(p, crit ? 'critico' : 'golpe')
   enemy.hurtAt = game.clock
-  const length = Math.hypot(dirX, dirY)
+  const length = hypot(dirX, dirY)
   if (knock > 0 && length > 0) {
     const push = (knock * KNOCK_DECAY * (1 - (enemy.resist ?? 0))) / length
     enemy.kx += dirX * push
@@ -906,7 +906,7 @@ function placeRing(game: Game, p: Player, boss: number, scale: number): Arena {
   let last = at(0)
   for (let i = 0; i < STEPS; i++) {
     const point = at((i / STEPS) * Math.PI * 2)
-    walked += Math.hypot(point.x - last.x, point.y - last.y)
+    walked += hypot(point.x - last.x, point.y - last.y)
     last = point
     if (walked < WALL_GAP) continue
     walked = 0
@@ -930,7 +930,7 @@ function closeRings(game: Game, alive: Player[]): void {
     if (fresh.some((a) => insideArena(a, p))) continue
     const mine = game.arenas.filter((a) => insideArena(a, p))
     if (mine.length >= RING.max) game.arenas = game.arenas.filter((a) => a !== mine[0])
-    const boss = bosses.reduce((a, b) => (Math.hypot(b.x - p.x, b.y - p.y) < Math.hypot(a.x - p.x, a.y - p.y) ? b : a))
+    const boss = bosses.reduce((a, b) => (hypot(b.x - p.x, b.y - p.y) < hypot(a.x - p.x, a.y - p.y) ? b : a))
     fresh.push(placeRing(game, p, boss.arena ?? 0, mine.length ? Math.max(RING.min, Math.min(...mine.map((a) => a.scale)) * RING.shrink) : 1))
   }
 }
@@ -1034,6 +1034,10 @@ function enemiesInRect(game: Game, x0: number, y0: number, x1: number, y1: numbe
 /** Saca de la partida a los enemigos sin vida y suelta sus gemas. */
 function reap(game: Game, p: Player): void {
   const enemies = game.enemies
+  // Se llama después de cada arma y casi siempre no murió nadie: ahí no hay nada que hacer
+  let dead = 0
+  while (dead < enemies.length && enemies[dead].hp > 0) dead++
+  if (dead === enemies.length) return
   // Muere un jefe: se abre su cerco y deja un signo de pregunta
   for (const enemy of enemies) {
     if (enemy.hp > 0 || !isBoss(enemy.kind)) continue
@@ -1289,7 +1293,7 @@ function updateBalls(game: Game, p: Player, dt: number): void {
     let best = Infinity
     for (const enemy of enemiesNear(game, b.x, b.y, b.radius + ENEMY_RADIUS)) {
       if (enemy.hp <= 0 || enemy === b.last || !orbHits(b.x, b.y, b.radius, enemy.x, enemy.y, radiusOf(enemy.kind))) continue
-      const d = Math.hypot(enemy.x - b.x, enemy.y - b.y)
+      const d = hypot(enemy.x - b.x, enemy.y - b.y)
       if (d < best) {
         best = d
         hit = enemy
@@ -1301,7 +1305,7 @@ function updateBalls(game: Game, p: Player, dt: number): void {
       b.left--
       b.last = hit
       const a = game.rng() * Math.PI * 2
-      const speed = Math.hypot(b.vx, b.vy)
+      const speed = hypot(b.vx, b.vy)
       b.vx = Math.cos(a) * speed
       b.vy = Math.sin(a) * speed
     }
@@ -1330,7 +1334,7 @@ function updateSkulls(game: Game, p: Player, dt: number): void {
     if (s.coro === 'coro' && small + born.length < CORO.maxSmall && (Math.sign(vx) !== Math.sign(s.vx) || Math.sign(vy) !== Math.sign(s.vy))) {
       const turn = (born.length + small) % 2 ? CORO.small.turn : -CORO.small.turn
       const a = Math.atan2(s.vy, s.vx) + turn
-      const speed = (Math.hypot(s.vx, s.vy) * CORO.small.speed) / CORO.speed
+      const speed = (hypot(s.vx, s.vy) * CORO.small.speed) / CORO.speed
       born.push({ x: s.x, y: s.y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, damage: (s.damage * CORO.small.damage) / CORO.damage, radius: s.radius * CORO.small.size, age: 0, duration: CORO.duration, hitAt: new Map(), coro: 'chica' })
     }
     const id: WeaponId = s.coro ? 'coro' : 'calavera'
@@ -1585,12 +1589,19 @@ function updateEchoes(game: Game, p: Player, dt: number): void {
         x1 = Math.max(x1, q.x)
         y1 = Math.max(y1, q.y)
       }
+      const near = reach * reach
       for (const enemy of enemiesInRect(game, x0 - reach, y0 - reach, x1 + reach, y1 + reach)) {
         if (enemy.hp <= 0) continue
         const last = hits.get(enemy)
         if (last !== undefined && game.clock - last < REY_HIT_EVERY) continue
-        const point = points.find((q) => (q.x - enemy.x) ** 2 + (q.y - enemy.y) ** 2 <= reach * reach)
-        if (!point) continue
+        // (un `for` a mano: son 40 puntos por cada enemigo cercano, en cada paso)
+        let touched = false
+        for (let i = 0; i < points.length && !touched; i++) {
+          const dx = points[i].x - enemy.x
+          const dy = points[i].y - enemy.y
+          touched = dx * dx + dy * dy <= near
+        }
+        if (!touched) continue
         hits.set(enemy, game.clock)
         hurt(game, p, enemy, echo.damage, enemy.x - p.x, enemy.y - p.y, KNOCKBACK.rey, 'rey')
       }
@@ -1655,7 +1666,7 @@ function updateSigils(game: Game, p: Player): void {
         hurt(game, p, enemy, sigil.damage, dx, dy, KNOCKBACK[id], id)
         killed = true
       }
-      const length = Math.hypot(dx, dy) || 1
+      const length = hypot(dx, dy) || 1
       const ux = dx / length
       const uy = dy / length
       if (heavy(enemy.kind)) continue
@@ -1731,7 +1742,7 @@ function incomingDamage(game: Game, p: Player, pool: Enemy[]): Map<Enemy, number
   }
   for (const s of p.strikes) {
     if (s.hit) continue
-    for (const enemy of pool) if (Math.hypot(enemy.x - s.x, enemy.y - s.y) <= s.radius + radiusOf(enemy.kind) - PREDICT_SLACK) add(enemy, s.damage)
+    for (const enemy of pool) if (hypot(enemy.x - s.x, enemy.y - s.y) <= s.radius + radiusOf(enemy.kind) - PREDICT_SLACK) add(enemy, s.damage)
   }
 
   /** Enemigos que cruza un tramo recto, del más cercano al más lejano */
@@ -1752,7 +1763,7 @@ function incomingDamage(game: Game, p: Player, pool: Enemy[]): Map<Enemy, number
 
   for (const d of p.projectiles) {
     let budget = d.damage
-    for (const enemy of along(d.x, d.y, d.angle, Math.hypot(p.view.width, p.view.height), ARCO.radius, d.hit)) {
+    for (const enemy of along(d.x, d.y, d.angle, hypot(p.view.width, p.view.height), ARCO.radius, d.hit)) {
       if (budget <= 1e-9) break
       const dealt = Math.min(budget, hpLeft(enemy))
       add(enemy, dealt)
@@ -1769,14 +1780,14 @@ function incomingDamage(game: Game, p: Player, pool: Enemy[]): Map<Enemy, number
         if (enemy.hp > 0 && ahead >= 0 && aside <= radiusOf(enemy.kind) + KUNAI.radius - PREDICT_SLACK) range = Math.min(range, ahead + KUNAI.overshoot)
       }
     }
-    for (const enemy of along(k.x, k.y, k.angle, k.phase === 'out' ? range : Math.max(k.left, Math.hypot(p.view.width, p.view.height)), KUNAI.radius, k.hit)) add(enemy, k.damage)
+    for (const enemy of along(k.x, k.y, k.angle, k.phase === 'out' ? range : Math.max(k.left, hypot(p.view.width, p.view.height)), KUNAI.radius, k.hit)) add(enemy, k.damage)
     if (k.phase !== 'out') continue
     // La vuelta: desde donde va a girar, hacia donde está el jugador
     const x = k.x + Math.cos(k.angle) * range
     const y = k.y + Math.sin(k.angle) * range
     const dx = p.x - x
     const dy = p.y + SLASH.originY - y
-    for (const enemy of along(x, y, Math.atan2(dy, dx), Math.hypot(dx, dy) + Math.hypot(p.view.width, p.view.height), KUNAI.radius, [])) add(enemy, k.damage)
+    for (const enemy of along(x, y, Math.atan2(dy, dx), hypot(dx, dy) + hypot(p.view.width, p.view.height), KUNAI.radius, [])) add(enemy, k.damage)
   }
   return pending
 }
@@ -1857,7 +1868,7 @@ function launchKunais(game: Game, p: Player): void {
       const dx = target.x - x
       const dy = target.y - y
       sound(p, 'kunai')
-      p.kunais.push({ weapon: id, x, y, angle: Math.atan2(dy, dx), speed: q.speed, damage: q.damage, phase: 'out', left: Math.hypot(dx, dy) + KUNAI.overshoot, hit: [], pierce: p.mods.pierce })
+      p.kunais.push({ weapon: id, x, y, angle: Math.atan2(dy, dx), speed: q.speed, damage: q.damage, phase: 'out', left: hypot(dx, dy) + KUNAI.overshoot, hit: [], pierce: p.mods.pierce })
     }
     weapon.queue = waiting
   }
@@ -1878,7 +1889,7 @@ function updateKunais(game: Game, p: Player, dt: number): void {
     for (const enemy of enemiesNear(game, k.x, k.y, ENEMY_RADIUS + KUNAI.radius)) {
       if (k.damage <= 1e-9) break
       if (enemy.hp <= 0 || k.hit.includes(enemy)) continue
-      if (Math.hypot(enemy.x - k.x, enemy.y - k.y) <= radiusOf(enemy.kind) + KUNAI.radius) {
+      if (hypot(enemy.x - k.x, enemy.y - k.y) <= radiusOf(enemy.kind) + KUNAI.radius) {
         // A la ida atraviesa todo sin gastar daño; al volver (y las mitades de los gemelos), con la Punta de obsidiana
         // atraviesa los primeros gratis y después gasta lo que le saca a cada uno
         const spends = k.phase !== 'out' && k.pierce <= 0
@@ -1905,7 +1916,7 @@ function updateKunais(game: Game, p: Player, dt: number): void {
       k.phase = 'back'
       sound(p, 'kunai-vuelta')
       k.angle = Math.atan2(dy, dx)
-      k.left = Math.hypot(dx, dy)
+      k.left = hypot(dx, dy)
       k.hit = []
     }
     // Al gastar todo su daño, desaparece
@@ -1976,16 +1987,16 @@ function throwTorch(game: Game, p: Player, weapon: Weapon, bonus: Bonus): boolea
     let tx = target.x
     let ty = target.y
     for (let i = 0; i < 2; i++) {
-      const t = Math.hypot(tx - p.x, ty - p.y) / speed
+      const t = hypot(tx - p.x, ty - p.y) / speed
       const ex = p.x - target.x
       const ey = p.y - target.y
-      const d = Math.hypot(ex, ey) || 1
+      const d = hypot(ex, ey) || 1
       const walk = Math.min(d - contactOf(target.kind), walkSpeed * t)
       tx = target.x + (ex / d) * Math.max(0, walk)
       ty = target.y + (ey / d) * Math.max(0, walk)
     }
     angle = Math.atan2(ty - p.y, tx - p.x)
-    distance = Math.min(ANTORCHA.range, Math.hypot(tx - p.x, ty - p.y))
+    distance = Math.min(ANTORCHA.range, hypot(tx - p.x, ty - p.y))
   }
   const count = 1 + bonus.extra
   for (let i = 0; i < count; i++) {
@@ -1998,7 +2009,7 @@ function throwTorch(game: Game, p: Player, weapon: Weapon, bonus: Bonus): boolea
       toX,
       toY,
       at: game.clock,
-      time: Math.max(0.2, Math.hypot(toX - p.x, toY - p.y) / speed),
+      time: Math.max(0.2, hypot(toX - p.x, toY - p.y) / speed),
       damage: stats.damage * bonus.damage,
       burn: stats.burn * bonus.damage,
       duration: stats.duration,
@@ -2054,7 +2065,7 @@ function updateTrail(game: Game, p: Player, bonus: Bonus): void {
   if (!weapon && !p.trail.length) return
   let mark = trails.get(p)
   if (!mark) trails.set(p, (mark = { x: p.x, y: p.y, next: 0, burnAt: new WeakMap() }))
-  let distance = Math.hypot(p.x - mark.x, p.y - mark.y)
+  let distance = hypot(p.x - mark.x, p.y - mark.y)
   // Un salto (se levantó, se reconectó) no deja camino
   if (!weapon || distance > CAMINO.jump) {
     mark.x = p.x
@@ -2102,7 +2113,7 @@ function updateStrikes(game: Game, p: Player, dt: number): void {
     const blast = () => {
       sound(p, 'rayo')
       for (const enemy of enemiesNear(game, s.x, s.y, s.radius + ENEMY_RADIUS)) {
-        if (Math.hypot(enemy.x - s.x, enemy.y - s.y) <= s.radius + radiusOf(enemy.kind)) hurt(game, p, enemy, s.damage, enemy.x - s.x, enemy.y - s.y, KNOCKBACK[id], id)
+        if (hypot(enemy.x - s.x, enemy.y - s.y) <= s.radius + radiusOf(enemy.kind)) hurt(game, p, enemy, s.damage, enemy.x - s.x, enemy.y - s.y, KNOCKBACK[id], id)
       }
       reap(game, p)
     }
@@ -2117,7 +2128,7 @@ function updateStrikes(game: Game, p: Player, dt: number): void {
         if (enemy.hp <= 0 || heavy(enemy.kind)) continue
         const dx = s.x - enemy.x
         const dy = s.y - enemy.y
-        const d = Math.hypot(dx, dy)
+        const d = hypot(dx, dy)
         if (d > storm.pull + radiusOf(enemy.kind) || d < 1) continue
         const move = Math.min(pull, d * 0.5)
         enemy.x += (dx / d) * move
@@ -2145,14 +2156,14 @@ function moveProjectiles(game: Game, p: Player, dt: number): void {
     const d = list[i]
     const sx = d.vx * dt
     const sy = d.vy * dt
-    const length = Math.hypot(sx, sy)
+    const length = hypot(sx, sy)
     const crossed: { enemy: Enemy; along: number }[] = []
     for (const enemy of enemiesInRect(game, Math.min(d.x, d.x + sx) - reach, Math.min(d.y, d.y + sy) - reach, Math.max(d.x, d.x + sx) + reach, Math.max(d.y, d.y + sy) + reach)) {
       if (enemy.hp <= 0 || d.hit.includes(enemy)) continue
       const ex = enemy.x - d.x
       const ey = enemy.y - d.y
       const t = length ? Math.max(0, Math.min(1, (ex * sx + ey * sy) / (length * length))) : 0
-      if (Math.hypot(ex - sx * t, ey - sy * t) <= reach) crossed.push({ enemy, along: t })
+      if (hypot(ex - sx * t, ey - sy * t) <= reach) crossed.push({ enemy, along: t })
     }
     crossed.sort((a, b) => a.along - b.along)
     for (const { enemy } of crossed) {
@@ -2308,7 +2319,7 @@ function nearestAlive(game: Game, x: number, y: number): { player: Player; dista
   let bestDistance = Infinity
   for (const p of game.players) {
     if (p.down) continue
-    const d = Math.hypot(p.x - x, p.y - y)
+    const d = hypot(p.x - x, p.y - y)
     if (d < bestDistance) {
       bestDistance = d
       best = p
@@ -2337,7 +2348,7 @@ function movePlayer(game: Game, p: Player, speed: number, dt: number, local = fa
   if (!dx && !dy && p.target) {
     dx = p.target.x - p.x
     dy = p.target.y - p.y
-    if (Math.hypot(dx, dy) < 8) {
+    if (hypot(dx, dy) < 8) {
       p.target = null
       dx = 0
       dy = 0
@@ -2345,7 +2356,7 @@ function movePlayer(game: Game, p: Player, speed: number, dt: number, local = fa
   }
   p.moving = !p.down && (dx !== 0 || dy !== 0)
   if (p.moving) {
-    const length = Math.hypot(dx, dy)
+    const length = hypot(dx, dy)
     p.x += (dx / length) * PLAYER_SPEED * speed * dt
     p.y += (dy / length) * PLAYER_SPEED * speed * dt
     if (Math.abs(dx) > 0.1) p.facing = dx > 0 ? 1 : -1
@@ -2356,7 +2367,7 @@ function movePlayer(game: Game, p: Player, speed: number, dt: number, local = fa
       if (e.kind !== 'cerco') continue
       const wx = p.x - e.x
       const wy = p.y - e.y
-      const d = Math.hypot(wx, wy)
+      const d = hypot(wx, wy)
       if (d >= ENEMY_CONTACT || d < 0.01) continue
       p.x = e.x + (wx / d) * ENEMY_CONTACT
       p.y = e.y + (wy / d) * ENEMY_CONTACT
@@ -2472,10 +2483,10 @@ export function step(game: Game, dt: number): void {
     }
     const p = near.player
     const distance = near.distance || 1
-    if (distance > Math.hypot(p.view.width, p.view.height) + DESPAWN_EXTRA) {
+    if (distance > hypot(p.view.width, p.view.height) + DESPAWN_EXTRA) {
       // El jefe no se pierde: vuelve a aparecer al borde de la pantalla
       if (!isBoss(e.kind)) continue
-      const reach = (Math.hypot(p.view.width, p.view.height) / 2 + SPAWN_MARGIN) / distance
+      const reach = (hypot(p.view.width, p.view.height) / 2 + SPAWN_MARGIN) / distance
       e.x = p.x + (e.x - p.x) * reach
       e.y = p.y + (e.y - p.y) * reach
     }
@@ -2635,7 +2646,7 @@ export function step(game: Game, dt: number): void {
       if (game.players.some((q) => !q.down && q.health > 0)) sound(p, 'derrota')
     }
     if (!p.down) continue
-    const helpers = game.players.filter((q) => q !== p && !q.down && !q.moving && Math.hypot(q.x - p.x, q.y - p.y) <= REVIVE_RADIUS)
+    const helpers = game.players.filter((q) => q !== p && !q.down && !q.moving && hypot(q.x - p.x, q.y - p.y) <= REVIVE_RADIUS)
     // Lo avanzado no se pierde si el compañero se va; y a los AUTO_REVIVE segundos se levanta solo
     if (helpers.length) p.revive = Math.min(1, p.revive + dt / REVIVE_TIME)
     if (p.revive >= 1 || game.clock - p.downAt >= AUTO_REVIVE) {

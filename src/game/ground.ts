@@ -16,6 +16,8 @@ export interface Ground {
   scaledDecorations: { normal: HTMLCanvasElement; mirrored: HTMLCanvasElement | null }[] | null
   /** Con `noRepeat`: el orden mezclado de los adornos en la grilla (ver `drawGround`) */
   order: number[] | null
+  /** Pedazo del suelo ya armado, y dónde empieza (ver `drawGround`) */
+  cache?: { canvas: HTMLCanvasElement; x: number; y: number }
   /** Alfombra del mapa (si tiene): la hoja y sus tres piezas ya escaladas (tramo vertical, acostado y cruce) */
   carpet: HTMLImageElement | null
   scaledCarpet: HTMLCanvasElement[] | null
@@ -95,8 +97,43 @@ function onCarpet(look: MapLook, left: number, top: number, w: number, h: number
   return hits(left, w, c.everyX) || hits(top, h, c.everyY)
 }
 
-/** `x`, `y` son la esquina de la cámara; el contexto ya está en coordenadas del mapa. */
+/** Cuánto más grande que la pantalla es el suelo guardado, de cada lado */
+const CACHE_MARGIN = 256
+
+/**
+ * Suelo ya armado de un pedazo del mapa (la pantalla y un margen): en cada cuadro se copia una sola vez y se vuelve a armar
+ * recién cuando la cámara se sale. `x`, `y` son la esquina de la cámara; el contexto ya está en coordenadas del mapa.
+ */
 export function drawGround(ctx: CanvasRenderingContext2D, ground: Ground, x: number, y: number, width: number, height: number): void {
+  const { dpr } = ground
+  // Mientras no cargaron los dibujos se arma en cada cuadro
+  if (!ground.scaledTile || !ground.scaledDecorations || (ground.carpet && !ground.scaledCarpet)) {
+    paintGround(ctx, ground, x, y, width, height)
+    return
+  }
+  const w = Math.ceil((width + CACHE_MARGIN * 2) * dpr)
+  const h = Math.ceil((height + CACHE_MARGIN * 2) * dpr)
+  let cache = ground.cache
+  if (!cache || cache.canvas.width !== w || cache.canvas.height !== h) {
+    const canvas = document.createElement('canvas')
+    canvas.width = w
+    canvas.height = h
+    cache = ground.cache = { canvas, x: Infinity, y: Infinity }
+  }
+  if (Math.abs(x - CACHE_MARGIN - cache.x) > CACHE_MARGIN || Math.abs(y - CACHE_MARGIN - cache.y) > CACHE_MARGIN) {
+    // En píxeles de pantalla enteros, así se copia sin suavizar
+    cache.x = Math.round((x - CACHE_MARGIN) * dpr) / dpr
+    cache.y = Math.round((y - CACHE_MARGIN) * dpr) / dpr
+    const own = cache.canvas.getContext('2d', { alpha: false })!
+    own.setTransform(dpr, 0, 0, dpr, -cache.x * dpr, -cache.y * dpr)
+    paintGround(own, ground, cache.x, cache.y, w / dpr, h / dpr)
+  }
+  ctx.imageSmoothingEnabled = false
+  ctx.drawImage(cache.canvas, cache.x, cache.y, w / dpr, h / dpr)
+  ctx.imageSmoothingEnabled = true
+}
+
+function paintGround(ctx: CanvasRenderingContext2D, ground: Ground, x: number, y: number, width: number, height: number): void {
   const { look, tile, atlas, dpr } = ground
   if (!ground.scaledTile && tile.complete && tile.naturalWidth) {
     ground.scaledTile = scaled(tile, 0, 0, tile.naturalWidth, tile.naturalHeight, look.tile * dpr, look.tile * dpr)

@@ -1,3 +1,4 @@
+import { hypot } from './grid'
 // Armas del jugador. Cada una ataca sola cuando se cumple su tiempo de recarga; para agregar otra: su id acá, sus
 // datos, su golpe en `fire` y su dibujo en render.ts.
 
@@ -514,7 +515,7 @@ export const AVERNO = { burn: 8, duration: 6, radius: 46, slow: 0.6, slowFor: 0.
 
 /** ¿El fuego de radio `radius` alcanza a un enemigo de radio `r`? `dx`/`dy` se miden desde el centro del fuego. */
 export function fireHits(dx: number, dy: number, radius: number, r: number): boolean {
-  return Math.hypot(dx / (radius + r), dy / (radius * ANTORCHA.squash + r)) <= 1
+  return hypot(dx / (radius + r), dy / (radius * ANTORCHA.squash + r)) <= 1
 }
 
 /**
@@ -860,7 +861,7 @@ export function echoHits(echo: Echo, dx: number, dy: number, r: number): boolean
   const forward = dx * c + dy * s + radius
   const side = -dx * s + dy * c
   if (forward < -r) return false
-  return Math.abs(Math.hypot(forward, side) - radius) <= ALABARDA.echoDepth * echo.size + r
+  return Math.abs(hypot(forward, side) - radius) <= ALABARDA.echoDepth * echo.size + r
 }
 
 /**
@@ -952,7 +953,7 @@ export const createWeapon = (id: WeaponId): Weapon => ({ id, level: 1, cooldown:
 
 /** ¿Un abanico de radio `radius`, de `from` a `to` grados, alcanza un círculo de radio `r`? `forward` y `down` se miden desde su centro. */
 function fanHits(forward: number, down: number, r: number, radius: number, from: number, to: number): boolean {
-  const distance = Math.hypot(forward, down)
+  const distance = hypot(forward, down)
   if (distance <= r) return true
   if (distance > radius + r) return false
   const angle = (Math.atan2(down, forward) * 180) / Math.PI
@@ -967,7 +968,7 @@ export function slashHits(forward: number, down: number, r: number, size = 1): b
 
 /** ¿El golpe (tajo o alabarda) de un jugador en (`px`, `py`) alcanza un círculo de radio `r` en (`x`, `y`)? */
 export function swingHits(swing: Swing, px: number, py: number, x: number, y: number, r: number): boolean {
-  if (swing.full) return Math.hypot(x - px, y - (py + SLASH.originY)) <= SLASH.radius * swing.size + r
+  if (swing.full) return hypot(x - px, y - (py + SLASH.originY)) <= SLASH.radius * swing.size + r
   if (swing.angle === undefined) {
     return slashHits((x - (px + SLASH.originX * swing.facing)) * swing.facing, y - (py + SLASH.originY), r, swing.size)
   }

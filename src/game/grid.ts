@@ -1,3 +1,6 @@
+/** Distancia: `Math.hypot` cuida casos extremos que acá no pasan y es varias veces más lento */
+export const hypot = (x: number, y: number): number => Math.sqrt(x * x + y * y)
+
 /**
  * Grilla de enemigos: los reparte en celdas cuadradas una vez por paso de la simulación, así cada arma revisa solo los que
  * tiene cerca en vez de los mil. Las celdas se reciclan entre pasos (no se crea basura en cada cuadro).

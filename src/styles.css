@@ -284,7 +284,7 @@ img { -webkit-user-drag: none; }
 .game-xp-track { height: 8px; overflow: hidden; border-bottom: 1px solid #2d3a6b; background: #c9c1b4; }
 .game-xp-text { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); padding: 1px 8px; border: 1px solid #2d3a6b; background: #f4f1e9; color: #241c18; font: 13px var(--serif); white-space: nowrap; font-variant-numeric: tabular-nums; visibility: hidden; pointer-events: none; }
 .game-xp:hover .game-xp-text { visibility: visible; }
-.game-xp-fill { display: block; height: 100%; background: linear-gradient(90deg, #3d4a8a, #8fa0e0); transition: width 120ms linear; }
+.game-xp-fill { display: block; height: 100%; background: linear-gradient(90deg, #3d4a8a, #8fa0e0); transform-origin: left; will-change: transform; transition: transform 120ms linear; }
 .game-fps { position: absolute; z-index: 3; top: 18px; right: 12px; color: #f6ead0; font: 700 14px var(--serif); text-shadow: 0 1px 2px #000, 0 0 6px #000000b3; pointer-events: none; font-variant-numeric: tabular-nums; }
 .game-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
 .game-identity { position: absolute; z-index: 2; top: 0; left: 0; width: 0; height: 0; pointer-events: none; will-change: transform; }
@@ -723,7 +723,7 @@ img { -webkit-user-drag: none; }
 .party-level { color: #ffe7a8; font-weight: 700; }
 .party-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 13px var(--serif); letter-spacing: 0.04em; color: #f6ead0; text-shadow: 0 1px 2px #000; }
 .party-bar { position: relative; height: 16px; background: #1a0d0d; border: 1px solid #000; box-shadow: inset 0 0 4px #000; overflow: hidden; }
-.party-bar i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(180deg, #5fd45f, #2f9a2f 55%, #1f6e1f); transition: width 0.2s ease-out; }
+.party-bar i { position: absolute; inset: 0; transform-origin: left; will-change: transform; background: linear-gradient(180deg, #5fd45f, #2f9a2f 55%, #1f6e1f); transition: transform 0.2s ease-out; }
 .party-bar span { position: relative; display: block; text-align: center; font: 700 11px/16px var(--serif); color: #fff; text-shadow: 0 1px 1px #000, 0 0 3px #000; font-variant-numeric: tabular-nums; }
 .party-frame.low .party-bar i { background: linear-gradient(180deg, #e0a040, #b8661f 55%, #8a3d12); }
 .party-frame.low .party-portrait { animation: party-low 0.9s ease-in-out infinite; }
