@@ -331,8 +331,6 @@ export interface Arena {
 export interface Enemy {
   /** Único en la partida (en red, para seguir a cada enemigo entre una foto y la siguiente) */
   id: number
-  /** Lo borró el Pentagrama: al sacarlo no suelta gema */
-  erased?: boolean
   /** Monedas que suelta al morir (los jefes) */
   coins?: number
   kind: EnemyKind
@@ -1037,19 +1035,17 @@ function reap(game: Game, p: Player): void {
       // Los del cerco cuentan como esqueletos
       const kind = enemy.kind === 'cerco' ? 'esqueleto' : enemy.kind
       p.killsByKind[kind] = (p.killsByKind[kind] ?? 0) + 1
-      if (!enemy.erased) {
-        dropGem(game, enemy.x, enemy.y, (GEM_VALUE * (isBoss(enemy.kind) ? enemyHp(game.clock) * BOSS.xp * (enemy.kind === 'rey' ? KING.xp : 1) : enemy.kind === 'cerco' ? enemyHp(game.clock) : enemy.maxHp / factorOf(game))) / game.players.length)
-        if (game.rng() < APPLE_CHANCE) {
-          if (game.clock - game.appleAt >= APPLE_EVERY) {
-            dropPickup(game.apples, enemy.x, enemy.y, MAX_APPLES)
-            game.appleAt = game.clock
-          }
-        } else if (game.rng() < MAGNET_CHANCE && game.clock - game.magnetAt >= MAGNET_EVERY) {
-          dropPickup(game.magnets, enemy.x, enemy.y, MAX_MAGNETS)
-          game.magnetAt = game.clock
+      dropGem(game, enemy.x, enemy.y, (GEM_VALUE * (isBoss(enemy.kind) ? enemyHp(game.clock) * BOSS.xp * (enemy.kind === 'rey' ? KING.xp : 1) : enemy.kind === 'cerco' ? enemyHp(game.clock) : enemy.maxHp / factorOf(game))) / game.players.length)
+      if (game.rng() < APPLE_CHANCE) {
+        if (game.clock - game.appleAt >= APPLE_EVERY) {
+          dropPickup(game.apples, enemy.x, enemy.y, MAX_APPLES)
+          game.appleAt = game.clock
         }
-        if (game.rng() < COIN_CHANCE) game.coins.push({ x: enemy.x + 8, y: enemy.y + 4 })
+      } else if (game.rng() < MAGNET_CHANCE && game.clock - game.magnetAt >= MAGNET_EVERY) {
+        dropPickup(game.magnets, enemy.x, enemy.y, MAX_MAGNETS)
+        game.magnetAt = game.clock
       }
+      if (game.rng() < COIN_CHANCE) game.coins.push({ x: enemy.x + 8, y: enemy.y + 4 })
       game.dying.push({ kind: enemy.kind, x: enemy.x, y: enemy.y, phase: enemy.phase, at: game.clock })
     }
   }
@@ -1444,9 +1440,9 @@ function updateSwings(game: Game, p: Player): void {
 const inView = (p: Player, x: number, y: number) => x >= p.view.x && x <= p.view.x + p.view.width && y >= p.view.y && y <= p.view.y + p.view.height
 
 /**
- * Pentagrama y Profecía sangrienta, al llegar al cuadro más brillante: el Pentagrama borra a los enemigos de la pantalla (sin
- * gemas) y a las gemas y signos de pregunta que no se salven por azar; la Luna los mata (sueltan sus gemas) y atrae toda la
- * experiencia del mapa.
+ * Pentagrama y Profecía sangrienta, al llegar al cuadro más brillante: los dos matan a los enemigos de la
+ * pantalla, que sueltan sus gemas. Antes de eso, el Pentagrama puede borrar lo que ya estaba en el suelo: las gemas, con una
+ * sola tirada para todas, y cada signo de pregunta con la suya. La Luna, en cambio, atrae toda la experiencia del mapa.
  */
 function updateErasers(game: Game, p: Player): void {
   for (const weapon of p.weapons) {
@@ -1460,22 +1456,17 @@ function updateErasers(game: Game, p: Player): void {
       p.weaponDamage[weapon.id] = (p.weaponDamage[weapon.id] ?? 0) + enemy.hp
       p.damageDone += enemy.hp
       enemy.hp = 0
-      // Borrado: no suelta gema (se cuenta igual como muerto)
-      if (!moon) enemy.erased = true
     }
-    reap(game, p)
     if (moon) {
+      reap(game, p)
       for (const gem of game.gems) gem.pull = true
       continue
     }
     const { spare } = pentagramaStats(weapon.level)
-    const keep = <T extends { x: number; y: number }>(list: T[]) => {
-      let kept = 0
-      for (const item of list) if (!inView(p, item.x, item.y) || game.rng() < spare) list[kept++] = item
-      list.length = kept
-    }
-    keep(game.gems)
-    keep(game.chests)
+    if (game.rng() >= spare) game.gems = game.gems.filter((gem) => !inView(p, gem.x, gem.y))
+    game.chests = game.chests.filter((chest) => !inView(p, chest.x, chest.y) || game.rng() < spare)
+    // Recién ahora caen las gemas de los muertos, así no las borra
+    reap(game, p)
   }
 }
 

@@ -818,8 +818,8 @@ export function echoHits(echo: Echo, dx: number, dy: number, r: number): boolean
 }
 
 /**
- * Pentagrama: cada tanto borra a todos los enemigos que se ven en pantalla (no sueltan gemas), y también las gemas y los
- * signos de pregunta que se ven, salvo los que se salven por azar. Solo lo afecta la espera entre ataques (como en el juego
+ * Pentagrama: cada tanto borra a todos los enemigos que se ven en pantalla (sueltan sus gemas), y también las gemas y los
+ * signos de pregunta que ya estaban en el suelo, salvo que se salven por azar (las gemas, todas juntas). Solo lo afecta la espera entre ataques (como en el juego
  * en que se inspira): espera 90 s, que bajan a 60 s al nivel 8; los objetos se salvan un 10 %, 25 %, 45 % o 65 % de las veces.
  * La animación ocupa la pantalla: `frames` cuadros a `fps`, y borra en el cuadro `hitFrame` (el más brillante).
  */
