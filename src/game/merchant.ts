@@ -1,6 +1,8 @@
 // La Criatura: un comerciante que deambula por los bordes de algunos mapas (`merchant` en MAP_RULES). Quien le habla abre su
 // tienda, con la partida quieta para todos; al cerrarla se va y no vuelve en esa partida.
+// Jugando con el personaje Criatura, la tienda es propia (`stall`): se abre cuando quiera y sin límite de pasivas por visita.
 import type { Game, Player } from './engine'
+import { statsOf } from './characters'
 import { sound } from './sound'
 import { addPassive, MAX_PASSIVES, PASSIVES, type PassiveId } from './upgrades'
 
@@ -72,7 +74,9 @@ export function updateMerchant(game: Game, dt: number): void {
   let best = TALK_RADIUS
   for (const p of game.players) {
     const d = Math.hypot(p.x - m.x, p.y - m.y)
-    if (!p.down && d <= best) {
+    if (p.down || d > TALK_RADIUS) continue
+    p.met = true
+    if (d <= best) {
       best = d
       near = p
     }
@@ -104,16 +108,31 @@ export function updateMerchant(game: Game, dt: number): void {
   m.y = y
 }
 
+/** Quién tiene una tienda abierta (la de la Criatura o la propia) */
+export const shopperOf = (game: Game): string | null => game.stall ?? game.merchant?.shopper ?? null
+
+/** ¿`p` lleva su propia tienda? */
+export const hasStall = (p: Player): boolean => !!statsOf(p.character).stall
+
+/** Abre la tienda propia (personaje Criatura) */
+export function openStall(game: Game, p: Player): void {
+  if (game.over || !hasStall(p) || p.down || p.choices || shopperOf(game)) return
+  game.stall = p.id
+  p.visit = 0
+  sound(p, 'criatura')
+}
+
 /** ¿`p` está a tiro para hablarle? */
 export const canTalk = (game: Game, p: Player, slack = 0): boolean => {
   const m = game.merchant
-  return !!m && m.gone < 0 && !m.shopper && !p.down && !p.choices && Math.hypot(p.x - m.x, p.y - m.y) <= TALK_RADIUS + slack
+  return !!m && m.gone < 0 && !shopperOf(game) && !p.down && !p.choices && Math.hypot(p.x - m.x, p.y - m.y) <= TALK_RADIUS + slack
 }
 
 export function talkMerchant(game: Game, p: Player): void {
   if (game.over || !canTalk(game, p, p.remote ? TALK_SLACK : 0)) return
   const m = game.merchant!
   m.shopper = p.id
+  p.visit = 0
   m.moving = false
   sound(p, 'criatura')
 }
@@ -126,7 +145,7 @@ export function merchantBlock(game: Game, p: Player, id: PassiveId): 'maximo' | 
   const level = p.passives.find((x) => x.id === id)?.level ?? 0
   if (level >= PASSIVES[id].maxLevel) return 'maximo'
   const bought = game.merchant?.bought ?? []
-  if (!bought.includes(id) && bought.length >= MERCHANT_LIMIT) return 'limite'
+  if (!game.stall && !bought.includes(id) && bought.length >= MERCHANT_LIMIT) return 'limite'
   // Con los casilleros llenos vende una más (la novena)
   if (!level && p.passives.length > MAX_PASSIVES) return 'casilleros'
   if (groupCoins(game) < merchantPrice(level + 1)) return 'oro'
@@ -134,17 +153,25 @@ export function merchantBlock(game: Game, p: Player, id: PassiveId): 'maximo' | 
 }
 
 export function buyFromMerchant(game: Game, p: Player, id: PassiveId): void {
+  if (shopperOf(game) !== p.id || !(id in PASSIVES) || merchantBlock(game, p, id)) return
+  const price = merchantPrice((p.passives.find((x) => x.id === id)?.level ?? 0) + 1)
+  game.spent += price
+  p.bought++
+  p.visit += price
+  p.bestVisit = Math.max(p.bestVisit, p.visit)
   const m = game.merchant
-  if (!m || m.shopper !== p.id || !(id in PASSIVES) || merchantBlock(game, p, id)) return
-  game.spent += merchantPrice((p.passives.find((x) => x.id === id)?.level ?? 0) + 1)
-  if (!m.bought.includes(id)) m.bought.push(id)
+  if (!game.stall && m && !m.bought.includes(id)) m.bought.push(id)
   addPassive(p, id)
   game.revision++
   sound(p, 'mejora')
 }
 
-/** Cierra la tienda: la Criatura se va */
+/** Cierra la tienda: la propia queda para otra vez; si era la de la Criatura, se va */
 export function leaveMerchant(game: Game, id: string): void {
+  if (game.stall === id) {
+    game.stall = null
+    return
+  }
   const m = game.merchant
   if (!m || m.shopper !== id) return
   m.shopper = null

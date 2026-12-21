@@ -113,9 +113,15 @@ export interface AchievementStats {
   timeByMap: Record<string, number>
   /** Más daño hecho con cada arma en una partida */
   damageByWeapon: Record<string, number>
+  /** Con la Criatura: 1 si la encontró, niveles de pasivas comprados en total y más monedas gastadas en una visita */
+  merchantMet: number
+  merchantBought: number
+  bestVisit: number
+  /** Más pasivas tenidas a la vez */
+  bestPassives: number
 }
 
-const emptyStats = (): AchievementStats => ({ bestTime: 0, killsTotal: 0, bestKills: 0, bestLevel: 0, weaponMax: 0, bestWeapons: 0, characters: [], groupGames: 0, revives: 0, bestGroupTime: 0, colorsUnlocked: 0, bestCharacterColors: 0, evolutions: [], bestEvolutions: 0, bestStolen: 0, stolenTotal: 0, bestHealed: 0, bestCalm: 0, bestCoins: 0, coinsTotal: 0, bestDamage: 0, timeByCharacter: {}, levelByCharacter: {}, evolutionsByCharacter: {}, killsByKind: {}, timeByMap: {}, damageByWeapon: {} })
+const emptyStats = (): AchievementStats => ({ bestTime: 0, killsTotal: 0, bestKills: 0, bestLevel: 0, weaponMax: 0, bestWeapons: 0, characters: [], groupGames: 0, revives: 0, bestGroupTime: 0, colorsUnlocked: 0, bestCharacterColors: 0, evolutions: [], bestEvolutions: 0, bestStolen: 0, stolenTotal: 0, bestHealed: 0, bestCalm: 0, bestCoins: 0, coinsTotal: 0, bestDamage: 0, timeByCharacter: {}, levelByCharacter: {}, evolutionsByCharacter: {}, killsByKind: {}, timeByMap: {}, damageByWeapon: {}, merchantMet: 0, merchantBought: 0, bestVisit: 0, bestPassives: 0 })
 
 const KINDS: EnemyKind[] = ['cuervo', 'zombie', 'ghost', 'esqueleto', 'sepulturero', 'rey']
 const key = (accountId: string) => `ds-progress:${accountId}`
@@ -295,6 +301,8 @@ export const REROLL_PRICE = 100
 export const SHOP_FIRST_PRICE = 200
 /** Precio de cada personaje */
 export const CHARACTER_PRICE = 100
+/** Personajes que no se venden: solo se consiguen con un logro (o los da un administrador) */
+export const CHARACTER_ACHIEVEMENT: Record<string, string> = { criatura: 'criatura-1000' }
 /** Tope de nivel de las pasivas en la tienda que no llegan al de la partida */
 const SHOP_MAX: Partial<Record<PassiveId, number>> = { lente: 2, tumba: 1 }
 
@@ -371,10 +379,15 @@ export function spendReroll(accountId: string): boolean {
 /** ¿La cuenta tiene al personaje? El primero de la lista viene con la cuenta; los demás se compran */
 export const ownsCharacter = (accountId: string, id: string): boolean => id === CHARACTERS[0].id || readProgress(accountId).characters.includes(id)
 
+/** Da los personajes que se desbloquean con el logro `achievement`. No guarda: lo hace quien llama. */
+export function unlockByAchievement(progress: Progress, achievement: string): void {
+  for (const [id, wanted] of Object.entries(CHARACTER_ACHIEVEMENT)) if (wanted === achievement && !progress.characters.includes(id)) progress.characters.push(id)
+}
+
 /** Compra el personaje; false si no alcanzan las monedas o ya lo tiene */
 export function buyCharacter(accountId: string, id: string): boolean {
   const progress = readProgress(accountId)
-  if (progress.coins < CHARACTER_PRICE || ownsCharacter(accountId, id)) return false
+  if (id in CHARACTER_ACHIEVEMENT || progress.coins < CHARACTER_PRICE || ownsCharacter(accountId, id)) return false
   progress.coins -= CHARACTER_PRICE
   progress.characters.push(id)
   saveProgress(accountId, progress)

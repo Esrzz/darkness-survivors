@@ -294,7 +294,7 @@ function AchievementsPane({ id, st, onNote }: { id: string; st: UserState | null
           </div>
         ))}
       </div>
-      <p className="st-hint">Solo el logro, sin aviso ni recompensa. Si le sacás uno que ya cumple, lo vuelve a ganar al terminar una partida.</p>
+      <p className="st-hint">Solo el logro, sin aviso ni recompensa (salvo «Socio de la Criatura», que también da el personaje). Si le sacás uno que ya cumple, lo vuelve a ganar al terminar una partida.</p>
     </>
   )
 }

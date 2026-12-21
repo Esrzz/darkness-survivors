@@ -42,11 +42,12 @@ function CardPortrait({ accountId, character, locked }: { accountId: string; cha
 function StatsPanel({ characterId, name, locked }: { characterId: string; name: string; locked: boolean }) {
   const stats = statsOf(characterId)
   const rows: [string, string][] = [
-    ['Arma inicial', WEAPONS[stats.weapon].name],
+    ['Arma inicial', stats.weapon ? WEAPONS[stats.weapon].name : 'Ninguna'],
     ['Vida máxima', String(MAX_HEALTH + stats.health)],
     ['Velocidad', String(Math.round(PLAYER_SPEED * stats.speed))],
     ['Velocidad de ataque', `${Math.round(stats.attackSpeed * 100)} %`],
     ...(stats.passive ? [['Pasiva inicial', PASSIVES[stats.passive].name] as [string, string]] : []),
+    ...(stats.stall ? [['Habilidad', 'Abre su propia tienda de pasivas cuando quiera'] as [string, string]] : []),
     ...(growthText(characterId) ? [['Por nivel', growthText(characterId)] as [string, string]] : []),
   ]
   return (

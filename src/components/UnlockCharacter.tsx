@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { playSound } from '../lib/audio'
-import { buyCharacter, CHARACTER_PRICE, onProgress, ownsCharacter, readProgress } from '../lib/progress'
+import { ACHIEVEMENTS, metricValue } from '../lib/achievements'
+import { buyCharacter, CHARACTER_ACHIEVEMENT, CHARACTER_PRICE, onProgress, ownsCharacter, readProgress } from '../lib/progress'
 
 /** ¿La cuenta tiene al personaje? (se actualiza al comprarlo) */
 export function useOwned(accountId: string): (id: string) => boolean {
@@ -9,9 +10,22 @@ export function useOwned(accountId: string): (id: string) => boolean {
   return (id) => ownsCharacter(accountId, id)
 }
 
-/** Botón para comprar un personaje: su precio en monedas, apagado si no alcanzan */
+/** Botón para comprar un personaje: su precio en monedas, apagado si no alcanzan. Los que no se venden muestran su logro. */
 export default function UnlockCharacter({ accountId, characterId, onUnlock }: { accountId: string; characterId: string; onUnlock?: () => void }) {
-  const coins = readProgress(accountId).coins
+  const { coins, stats } = readProgress(accountId)
+  const task = ACHIEVEMENTS.find((a) => a.id === CHARACTER_ACHIEVEMENT[characterId])
+  if (task) {
+    const value = Math.min(task.goal, metricValue(stats, task))
+    return (
+      <div className="unlock-character">
+        <small>Se desbloquea solo con el logro «{task.name}»: {task.description}</small>
+        <span className="achievement-progress">
+          <i style={{ width: `${(value / task.goal) * 100}%` }} />
+          <em>{value.toLocaleString('es-AR')} / {task.goal.toLocaleString('es-AR')}</em>
+        </span>
+      </div>
+    )
+  }
   const short = CHARACTER_PRICE - coins
   return (
     <div className="unlock-character">

@@ -5,7 +5,7 @@ import { attackSpeedAt, growthAt, statsOf } from './characters'
 import { MAP_RULES, type MapId } from './maps'
 import type { SoundId } from '../lib/audio'
 import { sound } from './sound'
-import { createMerchant, leaveMerchant, updateMerchant, type Merchant } from './merchant'
+import { createMerchant, leaveMerchant, shopperOf, updateMerchant, type Merchant } from './merchant'
 import { Grid } from './grid'
 import { ANTORCHA, antorchaStats, CAMINO, caminoStats, type Flame, espinasStats, fireHits, type Fire, type Torch, createWeapon, KNOCKBACK, ARCO, arcoStats, KUNAI, kunaiStats, LEVEL_FLASH_TIME, RAYO_DELAY, RAYO_TIME, rayoStats, sigilHits, SIGILO, sigiloStats, SLASH, slashStats, swingHits, ALABARDA, alabardaStats, HACHA, hachaStats, VERDUGO, verdugoStats, REY, reyStats, REY_ECHO, MAX_ECHOES, reyEchoPoints, echoRadius, type Axe, CALAVERA, calaveraStats, CORO, JURAMENTO, juramentoStats, AVERNO, moveSkull, type Skull, echoHits, type Echo, eraseDelay, ERASER_RELOJ_PER_LEVEL, LUNA, pentagramaStats, SWING_DELAY, ECLIPSE_BURN, isOrbital, COMPUESTO, compuestoStats, gemelosStats, VAMPIRICA, TORMENTA, STORM_FIRST, STORM_SECOND, STORM_TIME, ORBIT_HIT_EVERY, ORBIT_OFFSET_Y, ENEMY_HEAD, ORBITALS, orbHits, orbitalStats, orbPosition, orbScale, type OrbitalId, type Kunai, type LevelFlash, type Sigil, type Strike, type Weapon, type WeaponId } from './weapons'
 
@@ -467,6 +467,11 @@ export interface Player {
   critDamage: number
   apples: number
   chests: number
+  /** Con la Criatura: si la encontró, niveles comprados en la partida, y monedas gastadas en esta visita y en la mejor */
+  met: boolean
+  bought: number
+  visit: number
+  bestVisit: number
   /** Monedas que juntó en esta partida */
   coins: number
   /** Vida curada con robo de vida (Colmillo, Espada vampírica), para los logros */
@@ -552,6 +557,8 @@ export interface Game {
   spent: number
   /** La Criatura, el comerciante; null si el mapa no la tiene o ya se fue */
   merchant: Merchant | null
+  /** Quién tiene abierta su propia tienda (el personaje Criatura) */
+  stall: string | null
   spawnTimer: number
   /** Reloj en que cae la próxima oleada de cuervos */
   nextWave: number
@@ -598,7 +605,7 @@ function createPlayer(seed: PlayerSeed, x: number, y: number, width: number, hei
     dirX: 1,
     dirY: 0,
     moving: false,
-    weapons: [createWeapon(stats.weapon)],
+    weapons: stats.weapon ? [createWeapon(stats.weapon)] : [],
     passives: stats.passive ? [{ id: stats.passive, level: 1 }] : [],
     shop: seed.shop ?? [],
     coins: 0,
@@ -636,6 +643,10 @@ function createPlayer(seed: PlayerSeed, x: number, y: number, width: number, hei
     critDamage: 0,
     apples: 0,
     chests: 0,
+    met: false,
+    bought: 0,
+    visit: 0,
+    bestVisit: 0,
     down: false,
     revive: 0,
     downAt: 0,
@@ -670,6 +681,7 @@ export function createGame(seeds: PlayerSeed[], width: number, height: number, r
     coins: [],
     spent: 0,
     merchant: null,
+    stall: null,
     spawnTimer: SPAWN_INTERVAL,
     nextWave: WAVE_INTERVAL,
     nextBoss: BOSS.every,
@@ -2230,7 +2242,7 @@ export function devApply(game: Game, p: Player, action: DevAction): void {
 }
 
 /** ¿Alguien está eligiendo mejora o comprándole a la Criatura? Mientras tanto la partida queda quieta para todos. */
-export const choosing = (game: Game): boolean => !!game.merchant?.shopper || game.players.some((p) => p.choices)
+export const choosing = (game: Game): boolean => !!shopperOf(game) || game.players.some((p) => p.choices)
 
 /** El jugador en pie más cercano al punto, o null si están todos caídos. */
 function nearestAlive(game: Game, x: number, y: number): { player: Player; distance: number } | null {

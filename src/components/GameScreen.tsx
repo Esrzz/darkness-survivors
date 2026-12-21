@@ -16,8 +16,9 @@ import type { NetSession } from './RoomModal'
 import GameSlots, { slotsOf, type Slots } from './GameSlots'
 import DevMenu from './DevMenu'
 import MerchantModal from './MerchantModal'
-import { buyFromMerchant, canTalk, groupCoins, leaveMerchant, talkMerchant } from '../game/merchant'
+import { buyFromMerchant, canTalk, groupCoins, hasStall, leaveMerchant, openStall, shopperOf, talkMerchant } from '../game/merchant'
 import { onRunOp, setRunSource } from '../lib/admin'
+import { statsOf } from '../game/characters'
 import { playerStats } from '../game/stats'
 import PartyFrames, { partyKey, partyOf, type PartyMember } from './PartyFrames'
 import GameOver, { type PlayerSummary, type RecordInfo } from './GameOver'
@@ -251,7 +252,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
   const [choices, setChoices] = useState<Choice[] | null>(null)
   /** Tienda de la Criatura abierta en esta pantalla: cambia con cada compra (null: cerrada) */
   const [merchantKey, setMerchantKey] = useState<string | null>(null)
-  const merchantRef = useRef<(k: 'hablar' | 'comprar' | 'cerrar', id?: PassiveId) => void>(() => undefined)
+  const merchantRef = useRef<(k: 'hablar' | 'tienda' | 'comprar' | 'cerrar', id?: PassiveId) => void>(() => undefined)
   /** Se hizo clic en la Criatura: se camina hasta ella y, al llegar, se le habla */
   const talkRef = useRef(false)
   /** Opción marcada al elegir mejora (W/S o flechas la mueven; espacio o Enter la eligen) */
@@ -551,6 +552,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
             rerollChoices(game, p)
           } else if (msg.t === 'criatura') {
             if (msg.k === 'hablar') talkMerchant(game, p)
+            else if (msg.k === 'tienda') openStall(game, p)
             else if (msg.k === 'cerrar') leaveMerchant(game, from)
             else if (msg.id) buyFromMerchant(game, p, msg.id)
           } else if (msg.t === 'dev') {
@@ -672,7 +674,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         }
       }
       // Comprándole a la Criatura: Esc se despide; las demás teclas no mueven al personaje
-      if (game.merchant?.shopper === accountId && !menuRef.current && !pausedRef.current && event.code !== getSettings().keys.players) {
+      if (shopperOf(game) === accountId && !menuRef.current && !pausedRef.current && event.code !== getSettings().keys.players) {
         if (event.code === 'Escape' && !event.repeat) {
           event.preventDefault()
           merchantRef.current('cerrar')
@@ -693,10 +695,10 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         game.player.target = null
         return
       }
-      // E: hablarle a la Criatura, si está cerca
-      if (event.code === 'KeyE' && !event.repeat && canTalk(game, game.player)) {
+      // E: hablarle a la Criatura, si está cerca; jugando con ella, abrir la tienda propia
+      if (event.code === 'KeyE' && !event.repeat && (canTalk(game, game.player) || hasStall(game.player))) {
         event.preventDefault()
-        merchantRef.current('hablar')
+        merchantRef.current(canTalk(game, game.player) ? 'hablar' : 'tienda')
         return
       }
       // V muestra u oculta el minimapa
@@ -854,6 +856,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
       if (game.over) return
       if (isGuest) net!.mesh.broadcast({ t: 'criatura', k, ...(id ? { id } : {}) } satisfies GuestMessage)
       else if (k === 'hablar') talkMerchant(game, game.player)
+      else if (k === 'tienda') openStall(game, game.player)
       else if (k === 'cerrar') leaveMerchant(game, accountId)
       else if (id) buyFromMerchant(game, game.player, id)
       dirty = true
@@ -1116,7 +1119,8 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         setSelected(0)
       } else if (shownChoices !== me.choices) shownChoices = me.choices
       // Tienda de la Criatura
-      const buying = game.merchant?.shopper === me.id && !game.over
+      const shopper = shopperOf(game)
+      const buying = shopper === me.id && !game.over
       const shopKey = buying ? `${me.passives.map((x) => `${x.id}${x.level}`).join()}|${groupCoins(game)}` : null
       if (shopKey !== shownMerchant) {
         if (!shopKey || !shownMerchant) {
@@ -1126,14 +1130,14 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         shownMerchant = shopKey
         setMerchantKey(shopKey)
       }
-      const buyerName = !buying && game.merchant?.shopper ? game.players.find((p) => p.id === game.merchant?.shopper)?.name : undefined
+      const buyerName = !buying && shopper ? game.players.find((p) => p.id === shopper)?.name : undefined
       const choosingNames = game.players.filter((p) => p.choices && p !== me).map((p) => p.name)
       const waitingNames = isHost ? [...waitingFor.values()] : netWaiting
       const note = waitingNames.length
         ? `Esperando a ${waitingNames.join(', ')}, que se ${waitingNames.length > 1 ? 'desconectaron' : 'desconectó'}…`
         : pausedBy.length
           ? `Pausa: ${pausedBy.join(', ')}`
-          : buyerName ? `Comprándole a la Criatura: ${buyerName}` : !me.choices && choosingNames.length ? `Eligiendo mejora: ${choosingNames.join(', ')}` : null
+          : buyerName ? `${game.stall ? 'En su tienda' : 'Comprándole a la Criatura'}: ${buyerName}` : !me.choices && choosingNames.length ? `Eligiendo mejora: ${choosingNames.join(', ')}` : null
       if (note !== shownNote) {
         shownNote = note
         setNetNote(note)
@@ -1472,6 +1476,11 @@ export default function GameScreen({ accountId, character, color, name, net, sol
           <img src="/game/icons/moneda.png" alt="" draggable={false} />
           <b>0</b>
         </span>
+        {statsOf(net?.state.players.find((p) => p.id === accountId)?.character ?? character).stall && (
+          <button type="button" tabIndex={-1} className="game-stall" onMouseDown={(e) => e.preventDefault()} onClick={() => merchantRef.current('tienda')}>
+            Tienda · E
+          </button>
+        )}
         <span className="game-speed" role="group" aria-label="Velocidad de la partida">
           {[2, 3].map((n) => (
             <button

@@ -4,6 +4,7 @@ import type { PassiveId } from './upgrades'
 /**
  * Lo que distingue a cada personaje en la partida (el arte vive en `sprite.ts`): con qué arma empieza, sus
  * estadísticas base y lo que gana cada vez que sube de nivel. Más adelante se le sumarán pasivas propias.
+ *   (`null`: sin arma; la primera la da un signo de pregunta del mapa).
  * - `health`: vida máxima que suma a la base.
  * - `speed`: multiplica la velocidad de movimiento.
  * - `attackSpeed`: velocidad de ataque con la que empieza (ver `attackSpeedAt`).
@@ -11,12 +12,14 @@ import type { PassiveId } from './upgrades'
  * - `passive`: pasiva con la que empieza la partida, en nivel 1 (ocupa un casillero como cualquier otra).
  */
 export interface CharacterStats {
-  weapon: WeaponId
+  weapon: WeaponId | null
   health: number
   speed: number
   attackSpeed: number
   growth: CharacterGrowth
   passive?: PassiveId
+  /** Lleva su propia tienda de pasivas: la abre cuando quiera y sin el límite de la Criatura del castillo (ver merchant.ts) */
+  stall?: boolean
   /** Voz al recibir daño */
   voice: 'hombre' | 'mujer'
 }
@@ -72,6 +75,8 @@ export const CHARACTER_STATS: Record<string, CharacterStats> = {
   solanne: { weapon: 'sol', health: 10, speed: 1, attackSpeed: 1, growth: { burn: 0.2 }, voice: 'mujer' },
   selene: { weapon: 'lunar', health: 0, speed: 1.05, attackSpeed: 1, growth: { moons: 3 }, voice: 'mujer' },
   gareth: { weapon: 'alabarda', health: 10, speed: 1, attackSpeed: 1, growth: {}, passive: 'biblia', voice: 'hombre' },
+  // Su arma va a ser una moneda de oro que arroja; todavía no existe
+  criatura: { weapon: null, health: 0, speed: 1, attackSpeed: 1, growth: {}, passive: 'codicia', stall: true, voice: 'hombre' },
   charlotte: { weapon: 'calavera', health: 0, speed: 1, attackSpeed: 1, growth: { damage: 0.01 }, voice: 'mujer' },
 }
 

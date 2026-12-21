@@ -1,6 +1,6 @@
 import { groupCoins, MERCHANT_LIMIT, merchantBlock, merchantPrice } from '../game/merchant'
 import type { Game } from '../game/engine'
-import { describeUpgrade, PASSIVES, type PassiveId } from '../game/upgrades'
+import { describeUpgrade, MAX_PASSIVES, PASSIVES, type PassiveId } from '../game/upgrades'
 
 interface Props {
   game: Game
@@ -17,26 +17,29 @@ const Price = ({ amount }: { amount: number }) => (
   </span>
 )
 
-/** Tienda de la Criatura: pasivas de esta partida, con el oro juntado en ella. GameScreen la vuelve a dibujar con cada compra. */
+/** Tienda de la Criatura (o la propia, jugando con ella): pasivas de esta partida, con el oro juntado en ella. GameScreen la vuelve a dibujar con cada compra. */
 export default function MerchantModal({ game, onBuy, onClose }: Props) {
   const p = game.player
-  const bought = game.merchant?.bought ?? []
+  const own = game.stall === p.id
+  const bought = own ? [] : (game.merchant?.bought ?? [])
   return (
     <div className="modal-backdrop" role="presentation">
       <section className="modal shop-modal merchant-modal" role="dialog" aria-modal="true" aria-labelledby="merchant-title">
         <div className="st-header">
-          <h2 id="merchant-title">Criatura</h2>
+          <h2 id="merchant-title">{own ? 'Tu tienda' : 'Criatura'}</h2>
           <button type="button" className="st-close" aria-label="Cerrar" onClick={onClose}>×</button>
         </div>
         <div className="merchant-hello">
           <span className="merchant-portrait" aria-hidden="true" />
-          <p>«Toma lo que quieras, a un precio. Asegurate de matar a estos palmereros, por favor.»</p>
+          {!own && <p>«Toma lo que quieras, a un precio. Asegurate de matar a estos palmereros, por favor.»</p>}
         </div>
         <p className="shop-wallet">
           Tenés <Price amount={groupCoins(game)} />
         </p>
         <p className="st-hint shop-hint">
-          Hasta {MERCHANT_LIMIT} pasivas distintas, con los niveles que quieras ({bought.length}/{MERCHANT_LIMIT}). Cuando cierres, se va.
+          {own
+            ? `Comprá las que quieras: podés llevar hasta ${MAX_PASSIVES + 1} pasivas (${p.passives.length}/${MAX_PASSIVES + 1}).`
+            : `Hasta ${MERCHANT_LIMIT} pasivas distintas, con los niveles que quieras (${bought.length}/${MERCHANT_LIMIT}). Cuando cierres, se va.`}
         </p>
         <div className="shop-grid">
           {(Object.keys(PASSIVES) as PassiveId[]).map((id) => {

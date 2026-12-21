@@ -6,7 +6,7 @@ import type { AdminOp, RunOp, RunState } from '../../shared/gold'
 import { CHARACTERS } from '../game/sprite'
 import { PASSIVES, type PassiveId } from '../game/upgrades'
 import { COLORS } from './color'
-import { readProgress, saveProgress, shopMax } from './progress'
+import { readProgress, saveProgress, shopMax, unlockByAchievement } from './progress'
 
 // ---------- La partida en curso ----------
 
@@ -60,7 +60,10 @@ export function applyAdminOp(accountId: string, id: number, op: AdminOp): boolea
 
   const p = readProgress(accountId)
   if (op.k === 'achievement') {
-    if (op.on) p.achievements[op.id] ??= Date.now()
+    if (op.on) {
+      p.achievements[op.id] ??= Date.now()
+      unlockByAchievement(p, op.id)
+    }
     else delete p.achievements[op.id]
   } else if (op.k === 'passive' && op.id in PASSIVES) {
     const pid = op.id as PassiveId

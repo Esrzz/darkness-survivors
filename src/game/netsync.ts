@@ -76,6 +76,7 @@ export interface Snapshot {
   /** La Criatura y las monedas que ya se gastaron con ella */
   merchant?: Game['merchant']
   spent?: number
+  stall?: string
   /** De a 2: x, y */
   chests: number[]
   /** De a 5: tipo, x, y, fase, cuándo murió */
@@ -122,6 +123,10 @@ function snapPlayer(p: Player, near: (x: number, y: number) => boolean): PlayerS
     critDamage: Math.round(p.critDamage),
     apples: p.apples,
     chests: p.chests,
+    met: p.met,
+    bought: p.bought,
+    visit: p.visit,
+    bestVisit: p.bestVisit,
     coins: r2(p.coins),
     shop: p.shop,
     stolen: Math.round(p.stolen),
@@ -196,6 +201,7 @@ export function makeSnapshot(game: Game, to: Player, n: number, sounds: SoundId[
     coins: game.coins.filter((a) => near(a.x, a.y)).flatMap((a) => [r1(a.x), r1(a.y)]),
     ...(game.merchant ? { merchant: { ...game.merchant, x: r1(game.merchant.x), y: r1(game.merchant.y), along: 0, rest: 0, walk: 0, greet: r2(game.merchant.greet), gone: r2(game.merchant.gone) } } : {}),
     ...(game.spent ? { spent: game.spent } : {}),
+    ...(game.stall ? { stall: game.stall } : {}),
     dying,
     hits,
     ...(game.marks.length ? { marks: game.marks.map((m) => ({ ...m, x: r1(m.x), y: r1(m.y), at: r2(m.at) })) } : {}),
@@ -269,6 +275,7 @@ export function applySnapshot(game: Game, snap: Snapshot, myId: string): { x: nu
   for (let i = 0; i < coins.length; i += 2) game.coins.push({ x: coins[i], y: coins[i + 1] })
   game.merchant = snap.merchant ?? null
   game.spent = snap.spent ?? 0
+  game.stall = snap.stall ?? null
   game.chests = []
   for (let i = 0; i < snap.chests.length; i += 2) game.chests.push({ x: snap.chests[i], y: snap.chests[i + 1] })
   game.dying = []
@@ -501,8 +508,8 @@ export type GuestMessage =
   | { t: 'pick'; i: number }
   /** Gastó un reroll: vuelve a sortear sus mejoras */
   | { t: 'reroll' }
-  /** Con la Criatura: hablarle, comprarle un nivel de una pasiva o despedirse */
-  | { t: 'criatura'; k: 'hablar' | 'comprar' | 'cerrar'; id?: PassiveId }
+  /** Con la Criatura: hablarle, abrir la tienda propia (su personaje), comprar un nivel de una pasiva o cerrar */
+  | { t: 'criatura'; k: 'hablar' | 'tienda' | 'comprar' | 'cerrar'; id?: PassiveId }
   /** Menú de desarrollo: el anfitrión aplica el cambio a quien lo pidió */
   | { t: 'dev'; a: DevAction }
   /** Las pasivas que compró en la tienda (las manda al empezar) */

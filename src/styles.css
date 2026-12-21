@@ -440,6 +440,8 @@ img { -webkit-user-drag: none; }
 .game-timer-coins { display: flex; align-items: center; justify-content: center; gap: 4px; margin-top: 2px; font-size: 14px; color: #f3d98a; }
 /* Velocidad de la partida (×2 y ×3), debajo del reloj */
 .game-speed { display: flex; justify-content: center; gap: 6px; margin-top: 5px; }
+.game-stall { margin-top: 5px; padding: 3px 12px; border: 1px solid #7a4bb0; border-radius: 3px; background: #1c1412cc; color: #dcc2f5; font: 600 13px var(--serif); pointer-events: auto; cursor: var(--cursor-hover); }
+.game-stall:hover { border-color: #c06bff; color: #fff; }
 .game-speed button { min-width: 36px; padding: 2px 7px; border: 1px solid #6b5636; border-radius: 3px; background: #1c1412cc; color: #cdbf9d; font: 600 13px var(--serif); pointer-events: auto; cursor: var(--cursor-hover); }
 .game-speed button:hover:not(:disabled) { border-color: #e8c76a; color: #f6ead0; }
 .game-speed button.on { border-color: #f2b84b; background: #8f1d22; color: #fff2cf; }
@@ -1020,6 +1022,7 @@ a[href], summary, select, input[type='checkbox'], input[type='radio'], input[typ
 .unlock-character { display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .customize-card .unlock-character { align-items: flex-start; }
 .unlock-character .btn { display: inline-flex; align-items: center; gap: 10px; }
+.unlock-character .achievement-progress { width: 220px; }
 .unlock-character small { color: var(--muted); font-size: 14px; }
 .customize { grid-template-columns: repeat(auto-fill, minmax(min(400px, 100%), 1fr)); }
 .customize-card > div { flex: 1; min-width: 0; }
