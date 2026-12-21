@@ -1312,7 +1312,8 @@ function launchOrbit(game: Game, p: Player, weapon: Weapon, id: OrbitalId, bonus
   const keep = id === 'eclipse' && !!weapon.orbit
   if (!keep) weapon.firedAt = game.clock
   weapon.orbit = {
-    count: stats.count + bonus.extra,
+    // Selene: más orbes de Luna y de Eclipse según su nivel
+    count: stats.count + bonus.extra + (id === 'sol' ? 0 : growthAt(p.character, p.level).moons),
     radius: Math.max(base.orbit, Math.min(orbitRadius(id, bonus.size), limit)),
     size,
     speed: base.speed * bonus.shot,
@@ -1329,6 +1330,7 @@ function launchOrbit(game: Game, p: Player, weapon: Weapon, id: OrbitalId, bonus
  * Eclipse además deja una quemadura y hace que la experiencia y las manzanas que toca vayan hacia el jugador.
  */
 function updateOrbits(game: Game, p: Player): void {
+  const burner = !!statsOf(p.character).growth.burn
   for (const weapon of p.weapons) {
     const orbit = weapon.orbit
     if (!orbit || !isOrbital(weapon.id)) continue
@@ -1349,10 +1351,13 @@ function updateOrbits(game: Game, p: Player): void {
         if (last !== undefined && game.clock - last < ORBIT_HIT_EVERY) continue
         hits.set(enemy, game.clock)
         hurt(game, p, enemy, orbit.damage, enemy.x - p.x, enemy.y - cy, KNOCKBACK[id], id)
-        if (id === 'eclipse' && enemy.hp > 0) {
-          // Quemadura: 1/4 del daño base, una vez por segundo durante 2 s (se renueva si lo vuelve a tocar)
-          const damage = ORBITALS.eclipse.damage * ECLIPSE_BURN.part * p.mods.damage
-          enemy.dot = { damage, next: game.clock + ECLIPSE_BURN.every, every: ECLIPSE_BURN.every, until: game.clock + ECLIPSE_BURN.time, by: p, weapon: 'eclipse' }
+        // El Sol solo quema con Solanne, y no pisa el sangrado de otra arma
+        if (enemy.hp > 0 && (id === 'eclipse' || (id === 'sol' && burner && (!enemy.dot || enemy.dot.weapon === 'sol')))) {
+          // Quemadura: 1/4 del daño base, una vez por segundo durante 2 s (se renueva si lo vuelve a tocar). Con Solanne dura
+          // más, y renovarla no atrasa el próximo golpe
+          const damage = (id === 'eclipse' ? ORBITALS.eclipse.damage * p.mods.damage : orbit.damage) * ECLIPSE_BURN.part
+          const next = burner && enemy.dot?.weapon === id ? enemy.dot.next : game.clock + ECLIPSE_BURN.every
+          enemy.dot = { damage, next, every: ECLIPSE_BURN.every, until: game.clock + ECLIPSE_BURN.time + growthAt(p.character, p.level).burn, by: p, weapon: id }
         }
         killed = true
       }
@@ -1368,7 +1373,7 @@ function updateOrbits(game: Game, p: Player): void {
   }
 }
 
-/** Quemaduras del Eclipse: pegan cada segundo mientras duran */
+/** Quemaduras del Eclipse y del Sol de Solanne: pegan cada segundo mientras duran */
 function updateDots(game: Game): void {
   const killers = new Set<Player>()
   for (const enemy of game.enemies) {

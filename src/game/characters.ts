@@ -32,6 +32,8 @@ export interface CharacterStats {
  * - `speed`: velocidad de movimiento (0.005 = 0,5 %), sin tope.
  * - `damage`: daño de todas las armas (0.01 = 1 %), sumado al del Guantelete.
  * - `ritual`: cuánto se acorta la espera del Pentagrama y la Profecía sangrienta (0.01 = 1 %), con tope `RITUAL_CAP`.
+ * - `burn`: segundos que suma a las quemaduras del Sol y del Eclipse (que duran 2), hasta `BURN_CAP`. Tenerlo hace que el Sol queme.
+ * - `moons`: orbes que suma a la Luna y al Eclipse, uno cada `MOON_LEVELS` niveles, hasta `moons` en total.
  */
 export interface CharacterGrowth {
   health?: number
@@ -43,7 +45,14 @@ export interface CharacterGrowth {
   speed?: number
   damage?: number
   ritual?: number
+  burn?: number
+  moons?: number
 }
+
+/** Tope de `burn`: con los 2 s de la quemadura, 10 s en total */
+export const BURN_CAP = 8
+/** Cada cuántos niveles sale un orbe más por `moons` (niveles 20, 40 y 60) */
+export const MOON_LEVELS = 20
 
 /**
  * Tope de `ritual`: un tercio menos de espera. Con el Reloj de arena al máximo la Profecía sangrienta espera 12 s, que con el
@@ -60,6 +69,8 @@ export const CHARACTER_STATS: Record<string, CharacterStats> = {
   eldric: { weapon: 'rayo', health: 0, speed: 1, attackSpeed: 1.05, growth: { haste: 0.01 }, voice: 'hombre' },
   lilith: { weapon: 'camino', health: 0, speed: 1.05, attackSpeed: 1, growth: { speed: 0.005 }, voice: 'mujer' },
   vorgath: { weapon: 'pentagrama', health: 0, speed: 1, attackSpeed: 1, growth: { ritual: 0.01 }, voice: 'hombre' },
+  solanne: { weapon: 'sol', health: 10, speed: 1, attackSpeed: 1, growth: { burn: 0.2 }, voice: 'mujer' },
+  selene: { weapon: 'lunar', health: 0, speed: 1.05, attackSpeed: 1, growth: { moons: 3 }, voice: 'mujer' },
   gareth: { weapon: 'alabarda', health: 10, speed: 1, attackSpeed: 1, growth: {}, passive: 'biblia', voice: 'hombre' },
   charlotte: { weapon: 'calavera', health: 0, speed: 1, attackSpeed: 1, growth: { damage: 0.01 }, voice: 'mujer' },
 }
@@ -71,7 +82,7 @@ export const statsOf = (characterId: string): CharacterStats => CHARACTER_STATS[
 export function growthAt(characterId: string, level: number): Required<CharacterGrowth> {
   const g = statsOf(characterId).growth
   const n = Math.max(0, level - 1)
-  return { health: (g.health ?? 0) * n, crit: (g.crit ?? 0) * n, shot: (g.shot ?? 0) * n, area: (g.area ?? 0) * n, knock: (g.knock ?? 0) * n, haste: (g.haste ?? 0) * n, speed: (g.speed ?? 0) * n, damage: (g.damage ?? 0) * n, ritual: Math.min(RITUAL_CAP, (g.ritual ?? 0) * n) }
+  return { health: (g.health ?? 0) * n, crit: (g.crit ?? 0) * n, shot: (g.shot ?? 0) * n, area: (g.area ?? 0) * n, knock: (g.knock ?? 0) * n, haste: (g.haste ?? 0) * n, speed: (g.speed ?? 0) * n, damage: (g.damage ?? 0) * n, ritual: Math.min(RITUAL_CAP, (g.ritual ?? 0) * n), burn: Math.min(BURN_CAP, (g.burn ?? 0) * n), moons: Math.min(g.moons ?? 0, Math.floor(level / MOON_LEVELS)) }
 }
 
 /**
@@ -94,5 +105,7 @@ export function growthText(characterId: string): string {
   if (g.speed) parts.push(`+${pct(g.speed)} de velocidad`)
   if (g.damage) parts.push(`+${pct(g.damage)} de daño`)
   if (g.ritual) parts.push(`-${pct(g.ritual)} de espera del Pentagrama (hasta -${Math.round(RITUAL_CAP * 100)} %)`)
+  if (g.burn) parts.push(`+${g.burn.toLocaleString('es-AR')} s de quemadura del Sol (hasta 10 s)`)
+  if (g.moons) parts.push(`+1 orbe de Luna cada ${MOON_LEVELS} niveles (hasta +${g.moons})`)
   return parts.join(', ')
 }
