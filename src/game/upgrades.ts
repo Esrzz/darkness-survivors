@@ -544,6 +544,18 @@ export function rerollChoices(game: Game, player: Player): void {
   offerChoices(game, player)
 }
 
+/** Suma un nivel de la pasiva `id` (o la agrega en nivel 1) */
+export function addPassive(p: Player, id: PassiveId): void {
+  const owned = p.passives.find((x) => x.id === id)
+  if (owned) owned.level++
+  else p.passives.push({ id, level: 1 })
+  // Amuleto del enamorado: además de subir el máximo, cura lo que sumó (si no, la barra quedaría más vacía que antes)
+  if (id === 'corazon') {
+    p.health += HEALTH_PER_LEVEL
+    p.healed += HEALTH_PER_LEVEL
+  }
+}
+
 /** Aplica la opción elegida (`index` dentro de `player.choices`) y ofrece la siguiente si se subieron varios niveles juntos. */
 export function applyChoice(game: Game, player: Player, index: number): void {
   const choice = player.choices?.[index]
@@ -567,14 +579,7 @@ export function applyChoice(game: Game, player: Player, index: number): void {
     p.flashes.push({ weapon: choice.id as WeaponId, at: game.clock })
     sound(p, 'mejora')
   } else {
-    const owned = p.passives.find((x) => x.id === choice.id)
-    if (owned) owned.level = choice.level
-    else p.passives.push({ id: choice.id as PassiveId, level: 1 })
-    // Amuleto del enamorado: además de subir el máximo, cura lo que sumó (si no, la barra quedaría más vacía que antes)
-    if (choice.id === 'corazon') {
-      p.health += HEALTH_PER_LEVEL
-      p.healed += HEALTH_PER_LEVEL
-    }
+    addPassive(p, choice.id as PassiveId)
   }
   sound(p, 'elegir')
   p.choices = null

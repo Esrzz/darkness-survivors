@@ -3,7 +3,7 @@
 // la vuelca en su propia copia de `Game` y la dibuja igual que si la corriera él.
 import type { SoundId } from '../lib/audio'
 import { contactOf, followCamera, pruneHits, walkSpeedOf, type DevAction, type EnemyKind, type Game, type Player } from './engine'
-import { passiveBonus, withShop } from './upgrades'
+import { passiveBonus, withShop, type PassiveId } from './upgrades'
 import { moveSkull, type Echo, type Kunai } from './weapons'
 import { deflateSync, inflateSync } from 'fflate'
 
@@ -73,6 +73,9 @@ export interface Snapshot {
   magnets?: number[]
   /** Monedas del suelo cerca de su pantalla: x, y de cada una */
   coins?: number[]
+  /** La Criatura y las monedas que ya se gastaron con ella */
+  merchant?: Game['merchant']
+  spent?: number
   /** De a 2: x, y */
   chests: number[]
   /** De a 5: tipo, x, y, fase, cuándo murió */
@@ -191,6 +194,8 @@ export function makeSnapshot(game: Game, to: Player, n: number, sounds: SoundId[
     apples: game.apples.flatMap((a) => [r1(a.x), r1(a.y)]),
     magnets: game.magnets.flatMap((a) => [r1(a.x), r1(a.y)]),
     coins: game.coins.filter((a) => near(a.x, a.y)).flatMap((a) => [r1(a.x), r1(a.y)]),
+    ...(game.merchant ? { merchant: { ...game.merchant, x: r1(game.merchant.x), y: r1(game.merchant.y), along: 0, rest: 0, walk: 0, greet: r2(game.merchant.greet), gone: r2(game.merchant.gone) } } : {}),
+    ...(game.spent ? { spent: game.spent } : {}),
     dying,
     hits,
     ...(game.marks.length ? { marks: game.marks.map((m) => ({ ...m, x: r1(m.x), y: r1(m.y), at: r2(m.at) })) } : {}),
@@ -262,6 +267,8 @@ export function applySnapshot(game: Game, snap: Snapshot, myId: string): { x: nu
   game.coins = []
   const coins = snap.coins ?? []
   for (let i = 0; i < coins.length; i += 2) game.coins.push({ x: coins[i], y: coins[i + 1] })
+  game.merchant = snap.merchant ?? null
+  game.spent = snap.spent ?? 0
   game.chests = []
   for (let i = 0; i < snap.chests.length; i += 2) game.chests.push({ x: snap.chests[i], y: snap.chests[i + 1] })
   game.dying = []
@@ -494,6 +501,8 @@ export type GuestMessage =
   | { t: 'pick'; i: number }
   /** Gastó un reroll: vuelve a sortear sus mejoras */
   | { t: 'reroll' }
+  /** Con la Criatura: hablarle, comprarle un nivel de una pasiva o despedirse */
+  | { t: 'criatura'; k: 'hablar' | 'comprar' | 'cerrar'; id?: PassiveId }
   /** Menú de desarrollo: el anfitrión aplica el cambio a quien lo pidió */
   | { t: 'dev'; a: DevAction }
   /** Las pasivas que compró en la tienda (las manda al empezar) */

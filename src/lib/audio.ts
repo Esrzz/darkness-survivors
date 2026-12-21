@@ -39,6 +39,7 @@ export type SoundId =
   | 'elegir'
   | 'mejora'
   | 'cofre'
+  | 'criatura'
   | 'logro'
   // Interfaz
   | 'boton-hover'
@@ -101,6 +102,7 @@ export const SOUNDS: Record<SoundId, SoundDef> = {
   nivel: { files: sfx('nivel'), volume: 0.7 },
   elegir: { files: sfx('elegir'), volume: 0.6 },
   mejora: { files: sfx('mejora'), volume: 0.5 },
+  criatura: { files: sfx('criatura', 3), volume: 0.8, voices: 1 },
   cofre: { files: sfx('cofre'), volume: 0.7 },
   logro: { files: sfx('logro'), volume: 0.8 },
   'boton-hover': { files: sfx('boton-hover'), volume: 0.25, gap: 0.04 },

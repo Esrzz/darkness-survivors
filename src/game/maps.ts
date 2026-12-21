@@ -149,6 +149,8 @@ interface MapRules {
    * Mapa con mayoría de esqueletos: `others`, qué parte de los enemigos no son cuervos; `share`, cuántos de esos son
    * esqueletos (llega a eso en `ramp` segundos desde `start`). Sin esto, las reglas de siempre (ver `SKELETON`).
    */
+  /** Por sus bordes deambula la Criatura, el comerciante (ver merchant.ts) */
+  merchant?: boolean
   skeletons?: { others: number; share: number; start: number; ramp: number }
 }
 
@@ -170,6 +172,7 @@ export const MAP_RULES: Record<MapId, MapRules> = {
     floorWeapons: ['kunai', 'sigilo'],
     difficulty: { label: 'Media', factor: 2 },
     song: 'tomb-of-mist',
+    merchant: true,
     skeletons: { others: 0.85, share: 0.75, start: 60, ramp: 240 },
   },
 }

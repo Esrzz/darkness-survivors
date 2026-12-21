@@ -5,6 +5,7 @@ import { attackSpeedAt, growthAt, statsOf } from './characters'
 import { MAP_RULES, type MapId } from './maps'
 import type { SoundId } from '../lib/audio'
 import { sound } from './sound'
+import { createMerchant, leaveMerchant, updateMerchant, type Merchant } from './merchant'
 import { Grid } from './grid'
 import { ANTORCHA, antorchaStats, CAMINO, caminoStats, type Flame, espinasStats, fireHits, type Fire, type Torch, createWeapon, KNOCKBACK, ARCO, arcoStats, KUNAI, kunaiStats, LEVEL_FLASH_TIME, RAYO_DELAY, RAYO_TIME, rayoStats, sigilHits, SIGILO, sigiloStats, SLASH, slashStats, swingHits, ALABARDA, alabardaStats, HACHA, hachaStats, VERDUGO, verdugoStats, REY, reyStats, REY_ECHO, MAX_ECHOES, reyEchoPoints, echoRadius, type Axe, CALAVERA, calaveraStats, CORO, JURAMENTO, juramentoStats, AVERNO, moveSkull, type Skull, echoHits, type Echo, eraseDelay, ERASER_RELOJ_PER_LEVEL, LUNA, pentagramaStats, SWING_DELAY, ECLIPSE_BURN, isOrbital, COMPUESTO, compuestoStats, gemelosStats, VAMPIRICA, TORMENTA, STORM_FIRST, STORM_SECOND, STORM_TIME, ORBIT_HIT_EVERY, ORBIT_OFFSET_Y, ENEMY_HEAD, ORBITALS, orbHits, orbitalStats, orbPosition, orbScale, type OrbitalId, type Kunai, type LevelFlash, type Sigil, type Strike, type Weapon, type WeaponId } from './weapons'
 
@@ -547,6 +548,10 @@ export interface Game {
   magnets: Apple[]
   /** Monedas del suelo (mismo formato que las manzanas) */
   coins: Apple[]
+  /** Monedas del grupo gastadas con la Criatura */
+  spent: number
+  /** La Criatura, el comerciante; null si el mapa no la tiene o ya se fue */
+  merchant: Merchant | null
   spawnTimer: number
   /** Reloj en que cae la próxima oleada de cuervos */
   nextWave: number
@@ -663,6 +668,8 @@ export function createGame(seeds: PlayerSeed[], width: number, height: number, r
     magnetAt: -Infinity,
     magnets: [],
     coins: [],
+    spent: 0,
+    merchant: null,
     spawnTimer: SPAWN_INTERVAL,
     nextWave: WAVE_INTERVAL,
     nextBoss: BOSS.every,
@@ -683,6 +690,7 @@ export function createGame(seeds: PlayerSeed[], width: number, height: number, r
     rng,
   }
   placeChests(game)
+  if (MAP_RULES[map].merchant) game.merchant = createMerchant(game)
   for (const p of players) {
     // Con la vida comprada en la tienda, la barra arranca llena
     p.health = maxHealth(p)
@@ -696,6 +704,7 @@ export function removePlayer(game: Game, id: string): void {
   const index = game.players.findIndex((p) => p.id === id)
   if (index < 0 || game.players[index] === game.player) return
   game.players.splice(index, 1)
+  leaveMerchant(game, id)
   if (game.players.every((p) => p.down)) game.over = true
 }
 
@@ -2220,8 +2229,8 @@ export function devApply(game: Game, p: Player, action: DevAction): void {
   game.dev = true
 }
 
-/** ¿Alguien está eligiendo mejora? Mientras tanto la partida queda quieta para todos. */
-export const choosing = (game: Game): boolean => game.players.some((p) => p.choices)
+/** ¿Alguien está eligiendo mejora o comprándole a la Criatura? Mientras tanto la partida queda quieta para todos. */
+export const choosing = (game: Game): boolean => !!game.merchant?.shopper || game.players.some((p) => p.choices)
 
 /** El jugador en pie más cercano al punto, o null si están todos caídos. */
 function nearestAlive(game: Game, x: number, y: number): { player: Player; distance: number } | null {
@@ -2475,6 +2484,7 @@ export function step(game: Game, dt: number): void {
   }
 
   updateDots(game)
+  updateMerchant(game, dt)
 
   // Manzanas: curan al primero que las toca. Imanes: toda la experiencia del mapa va hacia los jugadores.
   // No los atrae el Imán; sí el Eclipse

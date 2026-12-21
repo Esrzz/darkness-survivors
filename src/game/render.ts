@@ -5,6 +5,7 @@ import { passiveBonus, withShop } from './upgrades'
 import { drawSigil } from './sigil'
 import { drawFires, drawTorches, drawFlames } from './torch'
 import { isBoss, BURST_TIME, DEATH_TIME, HIT_TIME, MARK_TIME, ENEMY_HURT_TIME, maxHealth, PLAYER_HURT_TIME, type EnemyKind, type Game, type Player, ENEMY_SPEED, ENEMY_SPEED_PER_MINUTE } from './engine'
+import { TALK_RADIUS } from './merchant'
 import { FRAME_HEIGHT, FRAME_WIDTH, WALK_FRAMES } from './sprite'
 import { ENEMY_HEAD, ALABARDA, HACHA, VERDUGO, reyEchoPoints, echoRadius, type Axe, CALAVERA, type Skull, isOrbital, LEVEL_FLASH_TIME, LUNA, ORBIT_OFFSET_Y, ORBITALS, orbPosition, orbScale, PENTAGRAMA, RAYO, SLASH, GEMELOS, stormFrame, type Echo, type OrbitalId, type Strike, type Swing, type WeaponId } from './weapons'
 
@@ -20,6 +21,8 @@ const PLAYER_WIDTH = 52
 const PLAYER_HEIGHT = 72
 const PLAYER_AXIS = 34
 const PLAYER_FEET = 28
+/** Eje de la Criatura dentro de su cuadro (es más ancha y va centrada) */
+const MERCHANT_AXIS = 26
 export const WALK_FPS = 12
 
 // Las hojas de los enemigos son una fila de 11 cuadros mirando a la derecha. Cada tipo tiene el tamaño de su cuadro en
@@ -111,6 +114,7 @@ export interface Sprites {
   /** Imán del suelo (el ícono de la pasiva) */
   magnet: HTMLImageElement
   coin: HTMLImageElement
+  merchant: HTMLImageElement
   /** Antorcha: en vuelo, la hoja del fuego del suelo y su ícono */
   torch: HTMLImageElement
   fire: HTMLImageElement
@@ -279,6 +283,7 @@ export function createSprites(dpr: number, map: MapId = 'pradera'): Sprites {
     axeVerdugo: image('/game/verdugo.png'),
     skull: image('/game/calavera.png'),
     skullIcon: image('/game/icons/calavera.png'),
+    merchant: image('/game/criatura.png'),
     king: image('/game/rey-esqueleto.png'),
     trailIcon: image('/game/icons/camino.png'),
     skullCoro: image('/game/calavera-coro.png'),
@@ -1049,11 +1054,66 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   }
   // Jugadores por encima de las armas, así siempre se ven; el de esta pantalla al final
   ctx.globalAlpha = 1
+  drawMerchant(ctx, game, sprites, camX, camY)
   for (const q of players) if (q !== game.player) drawPlayer(ctx, game, sprites, q, sprites.others[q.id] ?? null, camX, camY, true)
   drawPlayer(ctx, game, sprites, game.player, sprites.player, camX, camY, false)
   drawHits(ctx, game, camX, camY, view.width, view.height, numbers, dpr)
   // Marcas de los jugadores en el campo, un poco más arriba del lugar marcado
   for (const m of game.marks) drawMarkSign(ctx, m.x, m.y - 14, game.clock - m.at, 1.3)
+}
+
+/** La Criatura: camina por los bordes, saluda con un globo y, de cerca, muestra con qué tecla hablarle. Al irse se desvanece. */
+function drawMerchant(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites, camX: number, camY: number): void {
+  const m = game.merchant
+  const sheet = sprites.merchant
+  const view = game.player.view
+  if (!m || !sheet.complete || !sheet.naturalWidth) return
+  if (m.x < camX - 200 || m.x > camX + view.width + 200 || m.y < camY - 120 || m.y > camY + view.height + 120) return
+  const { dpr } = sprites
+  const x = camX + Math.round((m.x - view.x) * dpr) / dpr
+  const y = camY + Math.round((m.y - view.y) * dpr) / dpr
+  const gone = Math.max(0, m.gone)
+  ctx.save()
+  ctx.globalAlpha = 1 - gone
+  drawShadow(ctx, x, y + PLAYER_FEET - 2)
+  ctx.save()
+  ctx.translate(x, y + PLAYER_FEET - gone * 14)
+  ctx.scale(m.facing, 1)
+  ctx.imageSmoothingQuality = 'high'
+  const frame = m.moving ? 1 + (Math.floor(game.clock * WALK_FPS * 0.7) % WALK_FRAMES) : 0
+  ctx.drawImage(sheet, frame * FRAME_WIDTH, 0, FRAME_WIDTH, FRAME_HEIGHT, -MERCHANT_AXIS, -PLAYER_HEIGHT, PLAYER_WIDTH, PLAYER_HEIGHT)
+  ctx.restore()
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  if (m.greet > 0 && m.gone < 0) {
+    // Globo: aparece y se va de a poco
+    ctx.globalAlpha = Math.min(1, m.greet / 0.4)
+    ctx.font = `16px 'Crimson Pro', Georgia, serif`
+    const text = 'Otro padre ausente.'
+    const w = ctx.measureText(text).width + 22
+    const top = y + PLAYER_FEET - PLAYER_HEIGHT - 40
+    ctx.beginPath()
+    ctx.roundRect(x - w / 2, top, w, 26, 7)
+    ctx.moveTo(x - 6, top + 26)
+    ctx.lineTo(x, top + 34)
+    ctx.lineTo(x + 6, top + 26)
+    ctx.fillStyle = 'rgba(246, 234, 208, 0.96)'
+    ctx.fill()
+    ctx.fillStyle = '#241c18'
+    ctx.fillText(text, x, top + 14)
+  }
+  const p = game.player
+  if (m.gone < 0 && !m.shopper && !p.down && Math.hypot(p.x - m.x, p.y - m.y) <= TALK_RADIUS) {
+    ctx.globalAlpha = 1
+    ctx.font = `13px Cinzel, 'Times New Roman', serif`
+    ctx.lineWidth = 4
+    ctx.lineJoin = 'round'
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)'
+    ctx.fillStyle = '#ffd36a'
+    ctx.strokeText('E · Hablar', x, y + PLAYER_FEET + 16)
+    ctx.fillText('E · Hablar', x, y + PLAYER_FEET + 16)
+  }
+  ctx.restore()
 }
 
 /** Partículas de cada muerte: cuántas, y su color según el enemigo (sangre, ectoplasma, plumas) */
@@ -1369,6 +1429,8 @@ function drawPlayer(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites,
 
 /** Color de los compañeros en el minimapa y el mapa grande */
 const TEAMMATE_COLOR = '#6ab8ff'
+/** Color de la Criatura en el minimapa */
+const MERCHANT_COLOR = '#c06bff'
 
 /** El minimapa redondo muestra alrededor del jugador hasta esta cantidad de anchos de pantalla hacia cada lado */
 const MINIMAP_REACH = 2.6
@@ -1447,6 +1509,20 @@ export function drawMinimap(ctx: CanvasRenderingContext2D, game: Game, size: num
     ctx.arc(r + dx, r + dy, inside ? 4 : 3, 0, Math.PI * 2)
     ctx.fill()
     ctx.stroke()
+  }
+  // La Criatura, en violeta: solo si está dentro de lo que muestra el minimapa (hay que encontrarla)
+  const m = game.merchant
+  if (m && m.gone < 0) {
+    const dx = (m.x - p.x) * scale
+    const dy = (m.y - p.y) * scale
+    if (Math.hypot(dx, dy) <= r - 6) {
+      ctx.fillStyle = MERCHANT_COLOR
+      ctx.strokeStyle = '#000000'
+      ctx.beginPath()
+      ctx.arc(r + dx, r + dy, 4, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.stroke()
+    }
   }
   // Compañeros, en celeste (pegados al borde si quedan lejos)
   ctx.fillStyle = TEAMMATE_COLOR

@@ -15,6 +15,8 @@ import { applySnapshot, decodeSnapshot, encodeRaw, encodeSnapshot, makeSnapshot,
 import type { NetSession } from './RoomModal'
 import GameSlots, { slotsOf, type Slots } from './GameSlots'
 import DevMenu from './DevMenu'
+import MerchantModal from './MerchantModal'
+import { buyFromMerchant, canTalk, groupCoins, leaveMerchant, talkMerchant } from '../game/merchant'
 import { onRunOp, setRunSource } from '../lib/admin'
 import { playerStats } from '../game/stats'
 import PartyFrames, { partyKey, partyOf, type PartyMember } from './PartyFrames'
@@ -25,11 +27,11 @@ import { fetchRanking, readBest, storeBest, submitRun } from '../lib/ranking'
 import { ROOM_MAPS, startProblem, type RoomState } from '../../shared/room'
 import { MAP_RULES, MAPS, type MapId } from '../game/maps'
 
+/** A cuánto del clic tiene que estar la Criatura para que sea un clic en ella */
+const MERCHANT_CLICK = 48
+
 /** Última partida de la que cada invitado recibió fotos, por conexión (ver `run` en `Snapshot`) */
 const lastRuns = new WeakMap<object, string>()
-
-/** Monedas de la partida entre todos (con Codicia cada una vale más de 1: se cuentan las enteras) */
-const groupCoins = (game: Game): number => Math.floor(game.players.reduce((sum, p) => sum + (p.coins ?? 0), 0) + 1e-6)
 
 const isMapId = (id: string | undefined): id is MapId => !!id && id in MAPS
 import type { RankingMode, RankingSubmit } from '../../shared/ranking'
@@ -247,6 +249,11 @@ export default function GameScreen({ accountId, character, color, name, net, sol
   const mapId: MapId = isMapId(net?.map) ? net.map : soloMap
   const mode: RankingMode = net ? 'grupo' : 'solo'
   const [choices, setChoices] = useState<Choice[] | null>(null)
+  /** Tienda de la Criatura abierta en esta pantalla: cambia con cada compra (null: cerrada) */
+  const [merchantKey, setMerchantKey] = useState<string | null>(null)
+  const merchantRef = useRef<(k: 'hablar' | 'comprar' | 'cerrar', id?: PassiveId) => void>(() => undefined)
+  /** Se hizo clic en la Criatura: se camina hasta ella y, al llegar, se le habla */
+  const talkRef = useRef(false)
   /** Opción marcada al elegir mejora (W/S o flechas la mueven; espacio o Enter la eligen) */
   const [selected, setSelected] = useState(0)
   const selectedRef = useRef(0)
@@ -361,6 +368,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
     const choiceKey = (p: Player): string | null =>
       p.choices && `${p.choices.map((c) => `${c.id}:${c.level}`).join()}|${p.weapons.map((w) => `${w.id}:${w.level}`).join()}|${p.passives.map((x) => `${x.id}:${x.level}`).join()}`
     let shownKey: string | null = null
+    let shownMerchant: string | null = null
     /** Invitado: lo que acaba de elegir. Hasta que el anfitrión lo aplique, las fotos que llegan todavía traen esas opciones y no se vuelven a mostrar */
     let pickedKey: string | null = null
     /** Avisa los colores que se acaban de desbloquear con sus tareas */
@@ -541,6 +549,10 @@ export default function GameScreen({ accountId, character, color, name, net, sol
             applyChoice(game, p, msg.i)
           } else if (msg.t === 'reroll') {
             rerollChoices(game, p)
+          } else if (msg.t === 'criatura') {
+            if (msg.k === 'hablar') talkMerchant(game, p)
+            else if (msg.k === 'cerrar') leaveMerchant(game, from)
+            else if (msg.id) buyFromMerchant(game, p, msg.id)
           } else if (msg.t === 'dev') {
             devApply(game, p, msg.a)
           } else if (msg.t === 'shop') {
@@ -659,6 +671,14 @@ export default function GameScreen({ accountId, character, color, name, net, sol
           return
         }
       }
+      // Comprándole a la Criatura: Esc se despide; las demás teclas no mueven al personaje
+      if (game.merchant?.shopper === accountId && !menuRef.current && !pausedRef.current && event.code !== getSettings().keys.players) {
+        if (event.code === 'Escape' && !event.repeat) {
+          event.preventDefault()
+          merchantRef.current('cerrar')
+        }
+        return
+      }
       if (event.code === 'Escape') {
         event.preventDefault()
         // Con el mapa abierto, Esc solo lo cierra
@@ -671,6 +691,12 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         event.preventDefault()
         keys.add(event.code)
         game.player.target = null
+        return
+      }
+      // E: hablarle a la Criatura, si está cerca
+      if (event.code === 'KeyE' && !event.repeat && canTalk(game, game.player)) {
+        event.preventDefault()
+        merchantRef.current('hablar')
         return
       }
       // V muestra u oculta el minimapa
@@ -823,6 +849,16 @@ export default function GameScreen({ accountId, character, color, name, net, sol
     }
     pickRef.current = pickChoice
 
+    /** Hablar, comprar o cerrar con la Criatura: el anfitrión (o solo) lo aplica; el invitado se lo pide al anfitrión */
+    merchantRef.current = (k, id) => {
+      if (game.over) return
+      if (isGuest) net!.mesh.broadcast({ t: 'criatura', k, ...(id ? { id } : {}) } satisfies GuestMessage)
+      else if (k === 'hablar') talkMerchant(game, game.player)
+      else if (k === 'cerrar') leaveMerchant(game, accountId)
+      else if (id) buyFromMerchant(game, game.player, id)
+      dirty = true
+    }
+
     /** Reroll: gasta uno de la cuenta y vuelve a sortear (el invitado se lo pide al anfitrión) */
     let rerolledKey: string | null = null
     devRef.current = (action) => {
@@ -930,6 +966,14 @@ export default function GameScreen({ accountId, character, color, name, net, sol
       me.input.dx = held('right') - held('left')
       me.input.dy = held('down') - held('up')
       if (blocked) me.target = null
+      if (talkRef.current) {
+        if (blocked || !game.merchant || !me.target) talkRef.current = false
+        else if (canTalk(game, me)) {
+          talkRef.current = false
+          me.target = null
+          merchantRef.current('hablar')
+        } else me.target = { x: game.merchant.x, y: game.merchant.y }
+      }
 
       // Quién frena la partida: solo, cualquier menú; en red, con pausa compartida, el de cualquiera
       const localMenu = menuRef.current || pausedRef.current || devOpenRef.current
@@ -951,7 +995,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         // Invitado: se mueve acá mismo (sin esperar al anfitrión) y le avisa dónde está en cada cuadro; lo demás se
         // suaviza entre las fotos que llegan
         const running = !netPaused && !game.over && !hostLost
-        if (running && !me.down && !me.choices && lastSnap >= 0) for (let i = 0; i < game.speed; i++) walk(game, me, dt)
+        if (running && !me.down && !choosing(game) && lastSnap >= 0) for (let i = 0; i < game.speed; i++) walk(game, me, dt)
         else me.moving = false
         // Gemas: se juntan en el acto en esta pantalla (la experiencia la suma el anfitrión al enterarse)
         if (running && !me.down) {
@@ -1071,13 +1115,25 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         setChoices(shownChoices)
         setSelected(0)
       } else if (shownChoices !== me.choices) shownChoices = me.choices
+      // Tienda de la Criatura
+      const buying = game.merchant?.shopper === me.id && !game.over
+      const shopKey = buying ? `${me.passives.map((x) => `${x.id}${x.level}`).join()}|${groupCoins(game)}` : null
+      if (shopKey !== shownMerchant) {
+        if (!shopKey || !shownMerchant) {
+          keys.clear()
+          me.target = null
+        }
+        shownMerchant = shopKey
+        setMerchantKey(shopKey)
+      }
+      const buyerName = !buying && game.merchant?.shopper ? game.players.find((p) => p.id === game.merchant?.shopper)?.name : undefined
       const choosingNames = game.players.filter((p) => p.choices && p !== me).map((p) => p.name)
       const waitingNames = isHost ? [...waitingFor.values()] : netWaiting
       const note = waitingNames.length
         ? `Esperando a ${waitingNames.join(', ')}, que se ${waitingNames.length > 1 ? 'desconectaron' : 'desconectó'}…`
         : pausedBy.length
           ? `Pausa: ${pausedBy.join(', ')}`
-          : !me.choices && choosingNames.length ? `Eligiendo mejora: ${choosingNames.join(', ')}` : null
+          : buyerName ? `Comprándole a la Criatura: ${buyerName}` : !me.choices && choosingNames.length ? `Eligiendo mejora: ${choosingNames.join(', ')}` : null
       if (note !== shownNote) {
         shownNote = note
         setNetNote(note)
@@ -1383,7 +1439,11 @@ export default function GameScreen({ accountId, character, color, name, net, sol
     const rect = event.currentTarget.getBoundingClientRect()
     const view = game.player.view
     const zoom = zoomRef.current
-    game.player.target = { x: (event.clientX - rect.left) / zoom + view.x, y: (event.clientY - rect.top) / zoom + view.y }
+    const x = (event.clientX - rect.left) / zoom + view.x
+    const y = (event.clientY - rect.top) / zoom + view.y
+    const m = game.merchant
+    talkRef.current = !!m && m.gone < 0 && !m.shopper && Math.hypot(m.x - x, m.y - y) <= MERCHANT_CLICK
+    game.player.target = { x, y }
   }
 
   return (
@@ -1586,6 +1646,9 @@ export default function GameScreen({ accountId, character, color, name, net, sol
             </button>
           </div>
         </div>
+      )}
+      {merchantKey && !over && gameRef.current && (
+        <MerchantModal game={gameRef.current} onBuy={(id) => merchantRef.current('comprar', id)} onClose={() => merchantRef.current('cerrar')} />
       )}
       {choices && (
         <div className="modal-backdrop game-pause-backdrop" role="presentation">

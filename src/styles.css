@@ -886,6 +886,10 @@ img { -webkit-user-drag: none; }
 .shop-actions { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .shop-refund { padding: 2px; font-size: 13px; }
 .shop-buy { min-width: 86px; padding: 6px 10px; display: inline-flex; justify-content: center; }
+.shop-item.bought { border-color: #7a4bb0; }
+.merchant-hello { display: flex; justify-content: center; align-items: center; gap: 16px; margin: 6px 0; }
+.merchant-hello p { max-width: 420px; margin: 0; font-size: 18px; font-style: italic; }
+.merchant-portrait { flex: none; width: 91px; height: 124px; background: url('/game/criatura.png') 0 0 / 1000px 124px no-repeat; }
 @media (max-width: 700px) { .shop-grid { grid-template-columns: 1fr; } }
 
 /* Menú de desarrollo (tecla 0) */
