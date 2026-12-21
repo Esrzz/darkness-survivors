@@ -2,7 +2,7 @@
 // Para agregar otra arma o pasiva: su entrada en WEAPONS / PASSIVES y el efecto donde se usa.
 import type { Game, Player } from './engine'
 import { sound } from './sound'
-import { createWeapon, ESPINAS, espinasStats, orbitalStats, alabardaStats, hachaStats, calaveraStats, caminoStats, antorchaStats, pentagramaStats, arcoStats, kunaiStats, rayoStats, sigiloStats, slashStats, type WeaponId } from './weapons'
+import { createWeapon, ESPINAS, espinasStats, orbitalStats, alabardaStats, hachaStats, calaveraStats, guindaStats, caminoStats, antorchaStats, pentagramaStats, arcoStats, kunaiStats, rayoStats, sigiloStats, slashStats, type WeaponId } from './weapons'
 
 export type PassiveId =
   | 'reloj' | 'guantelete' | 'botas' | 'iman' | 'corazon' | 'lente' | 'pluma' | 'biblia' | 'sabiduria'
@@ -39,6 +39,7 @@ export const WEAPONS: Record<WeaponId, { name: string; maxLevel: number; icon: s
   vampirica: { name: 'Espada vampírica', maxLevel: 1, icon: '/game/icons/vampirica.png' },
   tormenta: { name: 'Tormenta magnética', maxLevel: 1, icon: '/game/icons/tormenta.png' },
   hacha: { name: 'Hacha', maxLevel: 8, icon: '/game/icons/hacha.png' },
+  guinda: { name: 'Guinda', maxLevel: 8, icon: '/game/icons/guinda.png' },
   calavera: { name: 'Calavera', maxLevel: 8, icon: '/game/icons/calavera.png' },
   camino: { name: 'Camino infernal', maxLevel: 8, icon: '/game/icons/camino.png' },
   verdugo: { name: 'Hacha del verdugo', maxLevel: 1, icon: '/game/icons/verdugo.png' },
@@ -100,8 +101,8 @@ export const PASSIVES: Record<PassiveId, { name: string; maxLevel: number; icon:
 const ORBITING: WeaponId[] = ['sol', 'lunar', 'eclipse']
 /** Evoluciones que golpean (las afectan las mismas pasivas que a su arma) */
 const EVOLVED: WeaponId[] = ['compuesto', 'gemelos', 'vampirica', 'tormenta', 'verdugo', 'rey']
-const HITTING: WeaponId[] = ['tajo', 'arco', 'rayo', 'kunai', 'sigilo', 'antorcha', 'alabarda', 'hacha', 'calavera', 'espinas', 'camino', ...ORBITING, ...EVOLVED, 'coro', 'juramento', 'averno']
-const FIRING: WeaponId[] = ['tajo', 'arco', 'rayo', 'kunai', 'sigilo', 'antorcha', 'alabarda', 'hacha', 'calavera', 'camino', 'pentagrama', 'luna', ...ORBITING, ...EVOLVED, 'coro', 'juramento', 'averno']
+const HITTING: WeaponId[] = ['guinda', 'tajo', 'arco', 'rayo', 'kunai', 'sigilo', 'antorcha', 'alabarda', 'hacha', 'calavera', 'espinas', 'camino', ...ORBITING, ...EVOLVED, 'coro', 'juramento', 'averno']
+const FIRING: WeaponId[] = ['guinda', 'tajo', 'arco', 'rayo', 'kunai', 'sigilo', 'antorcha', 'alabarda', 'hacha', 'calavera', 'camino', 'pentagrama', 'luna', ...ORBITING, ...EVOLVED, 'coro', 'juramento', 'averno']
 export const PASSIVE_WEAPONS: Partial<Record<PassiveId, WeaponId[]>> = {
   reloj: FIRING,
   guantelete: HITTING,
@@ -112,11 +113,11 @@ export const PASSIVE_WEAPONS: Partial<Record<PassiveId, WeaponId[]>> = {
   colmillo: HITTING,
   mancuernas: HITTING.filter((id) => id !== 'camino' && id !== 'averno'),
   botas: ['camino', 'averno'],
-  lente: ['tajo', 'arco', 'rayo', 'kunai', 'antorcha', 'alabarda', 'hacha', 'calavera', ...ORBITING, ...EVOLVED, 'coro'],
-  pluma: ['arco', 'kunai', 'antorcha', 'alabarda', 'hacha', 'calavera', ...ORBITING, 'compuesto', 'gemelos', 'verdugo', 'rey', 'coro'],
-  biblia: ['tajo', 'rayo', 'sigilo', 'antorcha', 'alabarda', 'hacha', 'calavera', 'camino', ...ORBITING, 'vampirica', 'tormenta', 'verdugo', 'rey', 'coro', 'juramento', 'averno'],
+  lente: ['guinda', 'tajo', 'arco', 'rayo', 'kunai', 'antorcha', 'alabarda', 'hacha', 'calavera', ...ORBITING, ...EVOLVED, 'coro'],
+  pluma: ['guinda', 'arco', 'kunai', 'antorcha', 'alabarda', 'hacha', 'calavera', ...ORBITING, 'compuesto', 'gemelos', 'verdugo', 'rey', 'coro'],
+  biblia: ['guinda', 'tajo', 'rayo', 'sigilo', 'antorcha', 'alabarda', 'hacha', 'calavera', 'camino', ...ORBITING, 'vampirica', 'tormenta', 'verdugo', 'rey', 'coro', 'juramento', 'averno'],
   iman: ['eclipse', 'tormenta'],
-  obsidiana: ['arco', 'kunai', 'alabarda', 'hacha', 'compuesto', 'gemelos'],
+  obsidiana: ['guinda', 'arco', 'kunai', 'alabarda', 'hacha', 'compuesto', 'gemelos'],
 }
 
 /** Las armas del jugador que mejora la pasiva («Afecta a»); para un arma, nada. */
@@ -224,6 +225,7 @@ const INTRO: Record<WeaponId | PassiveId, string> = {
   vampirica: 'Evolución de la Espada de combate: su tajo da una vuelta entera a tu alrededor, hace sangrar a los que corta, deja un halo de sangre y duplica la curación del Colmillo.',
   tormenta: 'Evolución del Rayo: cada rayo atrae hacia el centro a los enemigos de donde cae y, un segundo después, vuelve a caer en el mismo lugar. El Imán aumenta la fuerza con que los atrae.',
   hacha: 'Arroja un hacha hacia arriba que cae girando y pega fuerte a cada enemigo que cruza.',
+  guinda: 'Patea una pelota de rugby al enemigo más cercano que, cada vez que le pega a uno, rebota para cualquier lado.',
   calavera: 'Lanza una calavera en llamas que atraviesa a todos los enemigos y rebota en los bordes de la pantalla.',
   camino: 'Dejás un camino de fuego por donde corrés, que quema a los enemigos que lo pisan. Cuanto más rápido corrés, más largo es.',
   verdugo: 'Evolución del Hacha: arroja hachas en todas las direcciones que giran en espiral, atraviesan a todos y pegan el doble.',
@@ -237,13 +239,13 @@ const INTRO: Record<WeaponId | PassiveId, string> = {
   armadura: `Recibís un ${pc(ARMOR_PER_LEVEL)} % menos de daño.`,
   colmillo: `Te curás el ${pc(STEAL_PER_LEVEL)} % del daño que hacés.`,
   ojo: `Un ${pc(CRIT_PER_LEVEL)} % más de probabilidad de crítico.`,
-  garra: `Tus críticos pegan ×${(2 + CRIT_DAMAGE_PER_LEVEL).toLocaleString('es-AR')} en vez de ×2.`,
+  garra: `Suma ${CRIT_DAMAGE_PER_LEVEL.toLocaleString('es-AR')} al multiplicador de tus críticos (de fábrica, ×2).`,
   trebol: 'Más suerte: a veces hay más opciones al subir de nivel, y los signos de pregunta pueden dar más de una mejora.',
   rabia: 'Más daño cuanto menos vida te queda (desde la mitad).',
   ejecutor: `Un ${pc(EXECUTE_PER_LEVEL)} % más de daño a enemigos con la mitad de vida o menos.`,
   mancuernas: `Tus armas empujan un ${pc(KNOCK_PER_LEVEL)} % más.`,
   tumba: 'Si caés, te levantás una vez con la mitad de la vida.',
-  obsidiana: 'Tus flechas, kunais y ecos atraviesan 1 enemigo más antes de empezar a gastar su daño (4 con el Arco compuesto).',
+  obsidiana: 'Tus flechas, kunais y ecos atraviesan 1 enemigo más antes de empezar a gastar su daño (4 con el Arco compuesto). La Guinda rebota 1 vez más.',
   biblia: 'Agranda tus hechizos y los orbes que giran a tu alrededor.',
   reloj: `Tus armas atacan un ${HASTE_PERCENT} % más seguido.`,
   guantelete: 'Tus armas y hechizos pegan más fuerte.',
@@ -343,6 +345,14 @@ function upgradeText(id: WeaponId | PassiveId, level: number): string {
     if (after.pierce > before.pierce) parts.push(`Atraviesa ${plural(after.pierce - before.pierce, 'enemigo', 'enemigos')} más.`)
     return parts.join(' ')
   }
+  if (id === 'guinda') {
+    const before = guindaStats(level - 1)
+    const after = guindaStats(level)
+    const parts = [`Pega ${plural(after.damage - before.damage, 'punto', 'puntos')} más fuerte.`]
+    if (after.bounces > before.bounces) parts.push(`Rebota ${plural(after.bounces - before.bounces, 'vez', 'veces')} más.`)
+    if (after.count > before.count) parts.push(`Sale ${plural(after.count - before.count, 'pelota', 'pelotas')} más.`)
+    return parts.join(' ')
+  }
   if (id === 'calavera') {
     const before = calaveraStats(level - 1)
     const after = calaveraStats(level)
@@ -371,8 +381,8 @@ function upgradeText(id: WeaponId | PassiveId, level: number): string {
   if (id === 'armadura') return `Un ${pc(ARMOR_PER_LEVEL)} % menos de daño recibido (en total, ${pc(ARMOR_PER_LEVEL * level)} %).`
   if (id === 'colmillo') return `Te curás un ${pc(STEAL_PER_LEVEL)} % más del daño que hacés (en total, ${pc(STEAL_PER_LEVEL * level)} %).`
   if (id === 'ojo') return `Un ${pc(CRIT_PER_LEVEL)} % más de probabilidad de crítico (en total, ${pc(CRIT_PER_LEVEL * level)} %).`
-  if (id === 'obsidiana') return `Atraviesan 1 enemigo más antes de gastar su daño (en total, ${level}).`
-  if (id === 'garra') return `Tus críticos pegan ×${(2 + CRIT_DAMAGE_PER_LEVEL * level).toLocaleString('es-AR')}.`
+  if (id === 'obsidiana') return `Atraviesan 1 enemigo más antes de gastar su daño (en total, ${level}). La Guinda rebota 1 vez más.`
+  if (id === 'garra') return `Suma ${CRIT_DAMAGE_PER_LEVEL.toLocaleString('es-AR')} más al multiplicador de tus críticos (en total, +${(CRIT_DAMAGE_PER_LEVEL * level).toLocaleString('es-AR')}).`
   if (id === 'trebol') return `Más suerte (en total, ${pc(LUCK_PER_LEVEL * level)} %).`
   if (id === 'rabia') return `Hasta un ${pc(RAGE_PER_LEVEL * level)} % más de daño con poca vida.`
   if (id === 'ejecutor') return `Un ${pc(EXECUTE_PER_LEVEL)} % más de daño a enemigos con poca vida (en total, ${pc(EXECUTE_PER_LEVEL * level)} %).`

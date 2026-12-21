@@ -107,6 +107,8 @@ export interface AchievementStats {
   timeByCharacter: Record<string, number>
   levelByCharacter: Record<string, number>
   evolutionsByCharacter: Record<string, string[]>
+  /** Daño crítico hecho con cada personaje, en total */
+  critByCharacter: Record<string, number>
   /** Eliminados de cada tipo en total (los jefes cuentan para todo el grupo) */
   killsByKind: Record<string, number>
   /** Segundos de la partida más larga en cada mapa */
@@ -121,7 +123,7 @@ export interface AchievementStats {
   bestPassives: number
 }
 
-const emptyStats = (): AchievementStats => ({ bestTime: 0, killsTotal: 0, bestKills: 0, bestLevel: 0, weaponMax: 0, bestWeapons: 0, characters: [], groupGames: 0, revives: 0, bestGroupTime: 0, colorsUnlocked: 0, bestCharacterColors: 0, evolutions: [], bestEvolutions: 0, bestStolen: 0, stolenTotal: 0, bestHealed: 0, bestCalm: 0, bestCoins: 0, coinsTotal: 0, bestDamage: 0, timeByCharacter: {}, levelByCharacter: {}, evolutionsByCharacter: {}, killsByKind: {}, timeByMap: {}, damageByWeapon: {}, merchantMet: 0, merchantBought: 0, bestVisit: 0, bestPassives: 0 })
+const emptyStats = (): AchievementStats => ({ bestTime: 0, killsTotal: 0, bestKills: 0, bestLevel: 0, weaponMax: 0, bestWeapons: 0, characters: [], groupGames: 0, revives: 0, bestGroupTime: 0, colorsUnlocked: 0, bestCharacterColors: 0, evolutions: [], bestEvolutions: 0, bestStolen: 0, stolenTotal: 0, bestHealed: 0, bestCalm: 0, bestCoins: 0, coinsTotal: 0, bestDamage: 0, timeByCharacter: {}, levelByCharacter: {}, evolutionsByCharacter: {}, critByCharacter: {}, killsByKind: {}, timeByMap: {}, damageByWeapon: {}, merchantMet: 0, merchantBought: 0, bestVisit: 0, bestPassives: 0 })
 
 const KINDS: EnemyKind[] = ['cuervo', 'zombie', 'ghost', 'esqueleto', 'sepulturero', 'rey']
 const key = (accountId: string) => `ds-progress:${accountId}`
@@ -193,7 +195,7 @@ export function readProgress(accountId: string): Progress {
         else if (k === 'evolutions') progress.stats.evolutions = Array.isArray(st.evolutions) ? st.evolutions.filter((id) => id in WEAPONS) : []
         else if (k === 'timeByCharacter' || k === 'levelByCharacter') {
           for (const [c, v] of Object.entries(st[k] ?? {})) if (CHARACTERS.some((x) => x.id === c) && Number.isFinite(v)) progress.stats[k][c] = Math.max(0, Number(v))
-        } else if (k === 'killsByKind' || k === 'timeByMap' || k === 'damageByWeapon') {
+        } else if (k === 'critByCharacter' || k === 'killsByKind' || k === 'timeByMap' || k === 'damageByWeapon') {
           for (const [c, v] of Object.entries(st[k] ?? {})) if (Number.isFinite(v)) progress.stats[k][c] = Math.max(0, Number(v))
         } else if (k === 'evolutionsByCharacter') {
           for (const [c, v] of Object.entries(st[k] ?? {})) if (CHARACTERS.some((x) => x.id === c) && Array.isArray(v)) progress.stats[k][c] = v.filter((id) => id in WEAPONS)
@@ -300,7 +302,10 @@ export const REROLL_PRICE = 100
 /** Precio del primer nivel de cada pasiva en la tienda; cada compra duplica el de la siguiente (200, 400, 800…) */
 export const SHOP_FIRST_PRICE = 200
 /** Precio de cada personaje */
-export const CHARACTER_PRICE = 100
+const CHARACTER_PRICE = 100
+/** Los que cuestan otra cosa */
+const CHARACTER_PRICES: Record<string, number> = { cuervo: 1000 }
+export const characterPrice = (id: string): number => CHARACTER_PRICES[id] ?? CHARACTER_PRICE
 /** Personajes que no se venden: solo se consiguen con un logro (o los da un administrador) */
 export const CHARACTER_ACHIEVEMENT: Record<string, string> = { criatura: 'criatura-1000' }
 /** Tope de nivel de las pasivas en la tienda que no llegan al de la partida */
@@ -387,8 +392,8 @@ export function unlockByAchievement(progress: Progress, achievement: string): vo
 /** Compra el personaje; false si no alcanzan las monedas o ya lo tiene */
 export function buyCharacter(accountId: string, id: string): boolean {
   const progress = readProgress(accountId)
-  if (id in CHARACTER_ACHIEVEMENT || progress.coins < CHARACTER_PRICE || ownsCharacter(accountId, id)) return false
-  progress.coins -= CHARACTER_PRICE
+  if (id in CHARACTER_ACHIEVEMENT || progress.coins < characterPrice(id) || ownsCharacter(accountId, id)) return false
+  progress.coins -= characterPrice(id)
   progress.characters.push(id)
   saveProgress(accountId, progress)
   return true

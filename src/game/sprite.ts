@@ -25,6 +25,7 @@ export const CHARACTERS = [
   { id: 'solanne', name: 'Solanne', atlas: '/game/solanne-cartoon.png', defaultColor: 'naranja', hair: 'dorado', hairLabel: 'Pelo' },
   { id: 'selene', name: 'Selene', atlas: '/game/selene-cartoon.png', defaultColor: 'negro', hair: 'plateado', hairLabel: 'Máscara' },
   { id: 'gareth', name: 'Gareth', atlas: '/game/gareth-cartoon.png', defaultColor: 'rojo', hair: 'marron', hairLabel: 'Pelo' },
+  { id: 'cuervo', name: 'Cuervo', atlas: '/game/cuervo-cartoon.png', defaultColor: 'negro', hair: 'plateado', hairLabel: 'Vincha' },
   { id: 'criatura', name: 'Criatura', atlas: '/game/criatura-cartoon.png', defaultColor: 'verde', hair: 'rojo', hairLabel: 'Detalles' },
 ] as const
 

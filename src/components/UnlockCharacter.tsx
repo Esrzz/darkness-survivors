@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { playSound } from '../lib/audio'
 import { ACHIEVEMENTS, metricValue } from '../lib/achievements'
-import { buyCharacter, CHARACTER_ACHIEVEMENT, CHARACTER_PRICE, onProgress, ownsCharacter, readProgress } from '../lib/progress'
+import { buyCharacter, CHARACTER_ACHIEVEMENT, characterPrice, onProgress, ownsCharacter, readProgress } from '../lib/progress'
 
 /** ¿La cuenta tiene al personaje? (se actualiza al comprarlo) */
 export function useOwned(accountId: string): (id: string) => boolean {
@@ -26,7 +26,8 @@ export default function UnlockCharacter({ accountId, characterId, onUnlock }: { 
       </div>
     )
   }
-  const short = CHARACTER_PRICE - coins
+  const price = characterPrice(characterId)
+  const short = price - coins
   return (
     <div className="unlock-character">
       <button
@@ -42,10 +43,10 @@ export default function UnlockCharacter({ accountId, characterId, onUnlock }: { 
         Desbloquear
         <span className="shop-price">
           <img src="/game/icons/moneda.png" alt="monedas" draggable={false} />
-          {CHARACTER_PRICE}
+          {price.toLocaleString('es-AR')}
         </span>
       </button>
-      {short > 0 && <small>{short === 1 ? 'Te falta 1 moneda.' : `Te faltan ${short} monedas.`}</small>}
+      {short > 0 && <small>{short === 1 ? 'Te falta 1 moneda.' : `Te faltan ${short.toLocaleString('es-AR')} monedas.`}</small>}
     </div>
   )
 }

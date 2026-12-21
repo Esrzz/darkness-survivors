@@ -7,7 +7,7 @@ import type { SoundId } from '../lib/audio'
 import { sound } from './sound'
 import { createMerchant, leaveMerchant, shopperOf, updateMerchant, type Merchant } from './merchant'
 import { Grid } from './grid'
-import { ANTORCHA, antorchaStats, CAMINO, caminoStats, type Flame, espinasStats, fireHits, type Fire, type Torch, createWeapon, KNOCKBACK, ARCO, arcoStats, KUNAI, kunaiStats, LEVEL_FLASH_TIME, RAYO_DELAY, RAYO_TIME, rayoStats, sigilHits, SIGILO, sigiloStats, SLASH, slashStats, swingHits, ALABARDA, alabardaStats, HACHA, hachaStats, VERDUGO, verdugoStats, REY, reyStats, REY_ECHO, MAX_ECHOES, reyEchoPoints, echoRadius, type Axe, CALAVERA, calaveraStats, CORO, JURAMENTO, juramentoStats, AVERNO, moveSkull, type Skull, echoHits, type Echo, eraseDelay, ERASER_RELOJ_PER_LEVEL, LUNA, pentagramaStats, SWING_DELAY, ECLIPSE_BURN, isOrbital, COMPUESTO, compuestoStats, gemelosStats, VAMPIRICA, TORMENTA, STORM_FIRST, STORM_SECOND, STORM_TIME, ORBIT_HIT_EVERY, ORBIT_OFFSET_Y, ENEMY_HEAD, ORBITALS, orbHits, orbitalStats, orbPosition, orbScale, type OrbitalId, type Kunai, type LevelFlash, type Sigil, type Strike, type Weapon, type WeaponId } from './weapons'
+import { ANTORCHA, antorchaStats, CAMINO, caminoStats, type Flame, espinasStats, fireHits, type Fire, type Torch, createWeapon, KNOCKBACK, ARCO, arcoStats, KUNAI, kunaiStats, LEVEL_FLASH_TIME, RAYO_DELAY, RAYO_TIME, rayoStats, sigilHits, SIGILO, sigiloStats, SLASH, slashStats, swingHits, ALABARDA, alabardaStats, HACHA, hachaStats, VERDUGO, verdugoStats, REY, reyStats, REY_ECHO, MAX_ECHOES, reyEchoPoints, echoRadius, type Axe, CALAVERA, calaveraStats, CORO, JURAMENTO, juramentoStats, AVERNO, moveSkull, GUINDA, guindaStats, type Ball, type Skull, echoHits, type Echo, eraseDelay, ERASER_RELOJ_PER_LEVEL, LUNA, pentagramaStats, SWING_DELAY, ECLIPSE_BURN, isOrbital, COMPUESTO, compuestoStats, gemelosStats, VAMPIRICA, TORMENTA, STORM_FIRST, STORM_SECOND, STORM_TIME, ORBIT_HIT_EVERY, ORBIT_OFFSET_Y, ENEMY_HEAD, ORBITALS, orbHits, orbitalStats, orbPosition, orbScale, type OrbitalId, type Kunai, type LevelFlash, type Sigil, type Strike, type Weapon, type WeaponId } from './weapons'
 
 /** Velocidad base del jugador (la pasiva Botas la multiplica) */
 export const PLAYER_SPEED = 230
@@ -432,6 +432,8 @@ export interface Player {
   axes: Axe[]
   /** Calaveras rebotando */
   skulls: Skull[]
+  /** Pelotas de la Guinda en el aire */
+  balls: Ball[]
   strikes: Strike[]
   torches: Torch[]
   fires: Fire[]
@@ -622,6 +624,7 @@ function createPlayer(seed: PlayerSeed, x: number, y: number, width: number, hei
     echoes: [],
     axes: [],
     skulls: [],
+    balls: [],
     strikes: [],
     torches: [],
     fires: [],
@@ -1118,6 +1121,7 @@ function fire(game: Game, p: Player, weapon: Weapon, bonus: Bonus): boolean {
   if (weapon.id === 'antorcha') return throwTorch(game, p, weapon, bonus)
   if (weapon.id === 'alabarda' || weapon.id === 'rey') return swingHalberd(game, p, weapon, bonus)
   if (weapon.id === 'hacha' || weapon.id === 'verdugo') return throwAxes(game, p, weapon, bonus)
+  if (weapon.id === 'guinda') return kickBalls(game, p, weapon, bonus)
   if (weapon.id === 'calavera' || weapon.id === 'coro') return throwSkulls(game, p, weapon, bonus)
   if (isOrbital(weapon.id)) return launchOrbit(game, p, weapon, weapon.id, bonus)
   if (weapon.id === 'pentagrama' || weapon.id === 'luna') {
@@ -1251,6 +1255,60 @@ function throwSkulls(game: Game, p: Player, weapon: Weapon, bonus: Bonus): boole
   }
   sound(p, 'calavera')
   return true
+}
+
+/** Guinda: la primera va al enemigo más cercano que se ve; las demás se abren a los costados. */
+function kickBalls(game: Game, p: Player, weapon: Weapon, bonus: Bonus): boolean {
+  const target = pickVisibleTarget(game, p)
+  if (!target) return false
+  const stats = guindaStats(weapon.level)
+  weapon.cooldown += stats.interval * bonus.cooldown
+  weapon.firedAt = game.clock
+  const y = p.y + SLASH.originY
+  const aim = Math.atan2(target.y - y, target.x - p.x)
+  const speed = GUINDA.speed * bonus.shot
+  for (let i = 0; i < stats.count + bonus.extra; i++) {
+    const a = aim + Math.ceil(i / 2) * (i % 2 ? 1 : -1) * GUINDA.spread
+    p.balls.push({ x: p.x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, damage: stats.damage * bonus.damage, radius: GUINDA.radius * bonus.size, age: 0, left: stats.bounces + p.mods.pierce, last: null })
+  }
+  sound(p, 'guinda')
+  return true
+}
+
+/** Mueve las pelotas: a cada enemigo que tocan le pegan y rebotan para cualquier lado, hasta gastar los rebotes o salir de la pantalla. */
+function updateBalls(game: Game, p: Player, dt: number): void {
+  if (!p.balls.length) return
+  let kept = 0
+  for (const b of p.balls) {
+    b.age += dt
+    b.x += b.vx * dt
+    b.y += b.vy * dt
+    if (b.age >= GUINDA.duration || outOfView(p, b.x, b.y)) continue
+    // El más cercano de los que toca, menos el que acaba de golpear
+    let hit: Enemy | null = null
+    let best = Infinity
+    for (const enemy of enemiesNear(game, b.x, b.y, b.radius + ENEMY_RADIUS)) {
+      if (enemy.hp <= 0 || enemy === b.last || !orbHits(b.x, b.y, b.radius, enemy.x, enemy.y, radiusOf(enemy.kind))) continue
+      const d = Math.hypot(enemy.x - b.x, enemy.y - b.y)
+      if (d < best) {
+        best = d
+        hit = enemy
+      }
+    }
+    if (hit) {
+      hurt(game, p, hit, b.damage, b.vx, b.vy, KNOCKBACK.guinda, 'guinda')
+      if (b.left <= 0) continue
+      b.left--
+      b.last = hit
+      const a = game.rng() * Math.PI * 2
+      const speed = Math.hypot(b.vx, b.vy)
+      b.vx = Math.cos(a) * speed
+      b.vy = Math.sin(a) * speed
+    }
+    p.balls[kept++] = b
+  }
+  p.balls.length = kept
+  reap(game, p)
 }
 
 /** Mueve las calaveras: rebotan en los bordes de la pantalla y pegan a todo lo que cruzan, una vez por pasada, hasta apagarse. */
@@ -2350,6 +2408,7 @@ export function step(game: Game, dt: number): void {
     bonus.size *= 1 + growth.area
     bonus.knock *= 1 + growth.knock
     bonus.damage += growth.damage
+    bonus.critDamage += growth.critDamage
     p.crit = growth.crit + bonus.crit
     p.mods = bonus
     if (bonus.steal > 0) {
@@ -2486,6 +2545,7 @@ export function step(game: Game, dt: number): void {
     updateEchoes(game, p, dt)
     updateAxes(game, p, dt)
     updateSkulls(game, p, dt)
+    updateBalls(game, p, dt)
     updateErasers(game, p)
     moveProjectiles(game, p, dt)
     updateStrikes(game, p, dt)

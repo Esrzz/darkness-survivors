@@ -1,7 +1,7 @@
 // Armas del jugador. Cada una ataca sola cuando se cumple su tiempo de recarga; para agregar otra: su id acá, sus
 // datos, su golpe en `fire` y su dibujo en render.ts.
 
-export type WeaponId = 'tajo' | 'arco' | 'rayo' | 'kunai' | 'sigilo' | 'antorcha' | 'alabarda' | 'pentagrama' | 'luna' | 'espinas' | 'sol' | 'lunar' | 'eclipse' | 'compuesto' | 'gemelos' | 'vampirica' | 'tormenta' | 'hacha' | 'verdugo' | 'rey' | 'calavera' | 'camino' | 'coro' | 'juramento' | 'averno'
+export type WeaponId = 'guinda' | 'tajo' | 'arco' | 'rayo' | 'kunai' | 'sigilo' | 'antorcha' | 'alabarda' | 'pentagrama' | 'luna' | 'espinas' | 'sol' | 'lunar' | 'eclipse' | 'compuesto' | 'gemelos' | 'vampirica' | 'tormenta' | 'hacha' | 'verdugo' | 'rey' | 'calavera' | 'camino' | 'coro' | 'juramento' | 'averno'
 
 export interface Weapon {
   id: WeaponId
@@ -694,6 +694,52 @@ export function calaveraStats(level: number): { interval: number; damage: number
   }
 }
 
+/**
+ * Guinda (una pelota de rugby): sale hacia el enemigo más cercano de los que se ven y, cada vez que le pega a uno, rebota para
+ * cualquier lado. Se pierde al quedarse sin rebotes o al salir de la pantalla. Con el Lente salen más, la Pluma las hace más
+ * rápidas, la Biblia las agranda y la Punta de obsidiana les suma rebotes.
+ */
+export const GUINDA = {
+  interval: 1.75,
+  damage: 4,
+  speed: 460,
+  /** Radio de golpe (lo agranda el área) */
+  radius: 16,
+  /** Segundos que vuela como mucho */
+  duration: 6,
+  /** Separación entre pelotas cuando salen varias (radianes) */
+  spread: 0.35,
+  /** Vueltas por segundo que da en el aire */
+  spin: 1.6,
+}
+
+/** Lo que mejora la Guinda por nivel: pega 1 más (2 desde el nivel 6), rebota 1 vez más y cada 3 niveles sale una más. */
+export function guindaStats(level: number): { interval: number; damage: number; count: number; bounces: number } {
+  const n = Math.max(0, level - 1)
+  return {
+    interval: GUINDA.interval,
+    damage: GUINDA.damage + n + Math.max(0, n - 4),
+    count: 1 + Math.floor(n / 3),
+    bounces: 3 + n,
+  }
+}
+
+/** Una pelota en vuelo */
+export interface Ball {
+  x: number
+  y: number
+  vx: number
+  vy: number
+  damage: number
+  radius: number
+  /** Segundos que lleva volando */
+  age: number
+  /** Rebotes que le quedan */
+  left: number
+  /** Al último que le pegó: no le vuelve a pegar hasta tocar a otro (no viaja en red) */
+  last: object | null
+}
+
 /** Una calavera en vuelo */
 export interface Skull {
   x: number
@@ -891,6 +937,7 @@ export const KNOCKBACK: Record<WeaponId, number> = {
   hacha: 24,
   /** Pasa por encima de todos: apenas los mueve */
   calavera: 6,
+  guinda: 16,
   /** Solo quema */
   camino: 0,
   verdugo: 30,

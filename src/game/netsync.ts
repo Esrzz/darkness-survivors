@@ -30,7 +30,8 @@ function rounded<T>(value: T): T {
   return value
 }
 
-type PlayerSnap = Omit<Player, 'input' | 'remote' | 'target' | 'sounds' | 'crit' | 'mods' | 'weapons' | 'projectiles' | 'kunais' | 'echoes' | 'axes' | 'skulls'> & {
+type PlayerSnap = Omit<Player, 'input' | 'remote' | 'target' | 'sounds' | 'crit' | 'mods' | 'weapons' | 'projectiles' | 'kunais' | 'echoes' | 'axes' | 'skulls' | 'balls'> & {
+  balls: Omit<Player['balls'][number], 'last'>[]
   skulls: Omit<Player['skulls'][number], 'hitAt'>[]
   axes: Omit<Player['axes'][number], 'hit'>[]
   weapons: { id: Player['weapons'][number]['id']; level: number; firedAt: number; swings: Player['weapons'][number]['swings']; sigil: Player['weapons'][number]['sigil'] }[]
@@ -141,6 +142,7 @@ function snapPlayer(p: Player, near: (x: number, y: number) => boolean): PlayerS
     projectiles: p.projectiles.filter((d) => near(d.x, d.y)).map((d) => ({ x: r1(d.x), y: r1(d.y), vx: r1(d.vx), vy: r1(d.vy), angle: r2(d.angle), damage: r1(d.damage), ...(d.compuesto ? { compuesto: true } : {}) })),
     kunais: p.kunais.filter((k) => near(k.x, k.y)).map((k) => ({ weapon: k.weapon, x: r1(k.x), y: r1(k.y), angle: r2(k.angle), speed: r1(k.speed), damage: r1(k.damage), phase: k.phase, left: r1(k.left) })),
     skulls: p.skulls.map(({ hitAt: _hitAt, ...k }) => rounded(k)),
+    balls: p.balls.filter((b) => near(b.x, b.y)).map(({ last: _last, ...b }) => rounded(b)),
     axes: p.axes.filter((a) => near(a.x, a.y)).map(({ hit: _hit, ...a }) => rounded(a)),
     echoes: p.echoes.filter((e) => near(e.x, e.y) || !!e.rey).map((e) => ({ ...(e.rey ? { rey: rounded(e.rey) } : {}), x: r1(e.x), y: r1(e.y), angle: r2(e.angle), speed: r1(e.speed), damage: r1(e.damage), size: r2(e.size), left: r1(e.left), range: r1(e.range) })),
     strikes: rounded(p.strikes.filter((s) => near(s.x, s.y))),
@@ -238,6 +240,7 @@ export function applySnapshot(game: Game, snap: Snapshot, myId: string): { x: nu
       kunais: s.kunais.map((k) => ({ ...k, hit: [], pierce: 0 })),
       echoes: s.echoes.map((e) => ({ ...e, hit: [], pierce: 0 })),
       axes: s.axes.map((a) => ({ ...a, hit: [] })),
+      balls: (s.balls ?? []).map((b) => ({ ...b, last: null })),
       skulls: s.skulls.map((k) => ({ ...k, hitAt: new Map() })),
     }
     if (s.id === myId && mine) {
@@ -369,6 +372,7 @@ export class Smoother {
       for (const d of p.projectiles) this.base.set(d, own ? { x: d.x + shiftX, y: d.y + shiftY } : { x: d.x, y: d.y })
       for (const k of p.kunais) this.base.set(k, own ? { x: k.x + shiftX, y: k.y + shiftY } : { x: k.x, y: k.y })
       for (const e of p.echoes) this.base.set(e, own && !e.rey ? { x: e.x + shiftX, y: e.y + shiftY, left: e.left } : { x: e.x, y: e.y, left: e.left })
+      for (const b of p.balls) this.base.set(b, own ? { x: b.x + shiftX, y: b.y + shiftY, age: b.age } : { x: b.x, y: b.y, age: b.age })
       for (const a of p.axes) this.base.set(a, own ? { x: a.x + shiftX, y: a.y + shiftY } : { x: a.x, y: a.y })
       for (const k of p.skulls) this.base.set(k, { x: k.x + (own ? shiftX : 0), y: k.y + (own ? shiftY : 0), vx: k.vx, vy: k.vy, age: k.age })
       if (own) {
@@ -488,6 +492,13 @@ export class Smoother {
         if (!o) continue
         Object.assign(k, { x: o.x, y: o.y, vx: o.vx, vy: o.vy, age: (o.age ?? 0) + t })
         moveSkull(k, p.view, t)
+      }
+      for (const b of p.balls) {
+        const o = this.base.get(b)
+        if (!o) continue
+        b.x = o.x + b.vx * t
+        b.y = o.y + b.vy * t
+        b.age = (o.age ?? 0) + t
       }
       for (const a of p.axes) {
         const o = this.base.get(a)
