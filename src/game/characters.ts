@@ -31,6 +31,7 @@ export interface CharacterStats {
  * - `haste`: velocidad de ataque que suma (0.01 = 1 %, ver `attackSpeedAt`).
  * - `speed`: velocidad de movimiento (0.005 = 0,5 %), sin tope.
  * - `damage`: daño de todas las armas (0.01 = 1 %), sumado al del Guantelete.
+ * - `ritual`: cuánto se acorta la espera del Pentagrama y la Profecía sangrienta (0.01 = 1 %), con tope `RITUAL_CAP`.
  */
 export interface CharacterGrowth {
   health?: number
@@ -41,7 +42,14 @@ export interface CharacterGrowth {
   haste?: number
   speed?: number
   damage?: number
+  ritual?: number
 }
+
+/**
+ * Tope de `ritual`: un tercio menos de espera. Con el Reloj de arena al máximo la Profecía sangrienta espera 12 s, que con el
+ * tope (nivel 35) quedan en 8 s.
+ */
+export const RITUAL_CAP = 1 / 3
 
 export const CHARACTER_STATS: Record<string, CharacterStats> = {
   kirian: { weapon: 'tajo', health: 20, speed: 1, attackSpeed: 1, growth: { health: 2 }, voice: 'hombre' },
@@ -51,6 +59,7 @@ export const CHARACTER_STATS: Record<string, CharacterStats> = {
   olgrim: { weapon: 'hacha', health: 15, speed: 0.95, attackSpeed: 1, growth: { knock: 0.02 }, voice: 'hombre' },
   eldric: { weapon: 'rayo', health: 0, speed: 1, attackSpeed: 1.05, growth: { haste: 0.01 }, voice: 'hombre' },
   lilith: { weapon: 'camino', health: 0, speed: 1.05, attackSpeed: 1, growth: { speed: 0.005 }, voice: 'mujer' },
+  vorgath: { weapon: 'pentagrama', health: 0, speed: 1, attackSpeed: 1, growth: { ritual: 0.01 }, voice: 'hombre' },
   gareth: { weapon: 'alabarda', health: 10, speed: 1, attackSpeed: 1, growth: {}, passive: 'biblia', voice: 'hombre' },
   charlotte: { weapon: 'calavera', health: 0, speed: 1, attackSpeed: 1, growth: { damage: 0.01 }, voice: 'mujer' },
 }
@@ -62,7 +71,7 @@ export const statsOf = (characterId: string): CharacterStats => CHARACTER_STATS[
 export function growthAt(characterId: string, level: number): Required<CharacterGrowth> {
   const g = statsOf(characterId).growth
   const n = Math.max(0, level - 1)
-  return { health: (g.health ?? 0) * n, crit: (g.crit ?? 0) * n, shot: (g.shot ?? 0) * n, area: (g.area ?? 0) * n, knock: (g.knock ?? 0) * n, haste: (g.haste ?? 0) * n, speed: (g.speed ?? 0) * n, damage: (g.damage ?? 0) * n }
+  return { health: (g.health ?? 0) * n, crit: (g.crit ?? 0) * n, shot: (g.shot ?? 0) * n, area: (g.area ?? 0) * n, knock: (g.knock ?? 0) * n, haste: (g.haste ?? 0) * n, speed: (g.speed ?? 0) * n, damage: (g.damage ?? 0) * n, ritual: Math.min(RITUAL_CAP, (g.ritual ?? 0) * n) }
 }
 
 /**
@@ -84,5 +93,6 @@ export function growthText(characterId: string): string {
   if (g.haste) parts.push(`+${pct(g.haste)} de velocidad de ataque`)
   if (g.speed) parts.push(`+${pct(g.speed)} de velocidad`)
   if (g.damage) parts.push(`+${pct(g.damage)} de daño`)
+  if (g.ritual) parts.push(`-${pct(g.ritual)} de espera del Pentagrama (hasta -${Math.round(RITUAL_CAP * 100)} %)`)
   return parts.join(', ')
 }
