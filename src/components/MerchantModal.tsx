@@ -1,6 +1,7 @@
 import { groupCoins, MERCHANT_LIMIT, merchantBlock, merchantPrice } from '../game/merchant'
 import type { Game } from '../game/engine'
-import { describeUpgrade, MAX_PASSIVES, PASSIVES, type PassiveId } from '../game/upgrades'
+import { purchaseFx } from '../lib/fx'
+import { describeUpgrade, MAX_PASSIVES, passiveTotal, PASSIVES, type PassiveId } from '../game/upgrades'
 import { useDialog } from '../lib/dialog'
 
 interface Props {
@@ -49,7 +50,7 @@ export default function MerchantModal({ game, onBuy, onClose }: Props) {
             const max = PASSIVES[id].maxLevel
             const block = merchantBlock(game, p, id)
             return (
-              <div key={id} className={`shop-item${level >= max ? ' full' : ''}${bought.includes(id) ? ' bought' : ''}`}>
+              <div key={id} className={`shop-item${level >= max ? ' full' : block ? '' : ' afford'}${bought.includes(id) ? ' bought' : ''}`}>
                 <img className="shop-icon" src={PASSIVES[id].icon} alt="" draggable={false} />
                 <div className="shop-body">
                   <strong>{PASSIVES[id].name}</strong>
@@ -57,8 +58,11 @@ export default function MerchantModal({ game, onBuy, onClose }: Props) {
                   <span className="shop-level">
                     Nivel {level}/{max}
                   </span>
+                  <span className="shop-steps">
+                    {level >= max ? <b>{passiveTotal(id, level)}</b> : <>{passiveTotal(id, level)} → <b>{passiveTotal(id, level + 1)}</b></>}
+                  </span>
                 </div>
-                <button type="button" className="btn shop-buy" disabled={!!block} onClick={() => onBuy(id)}>
+                <button type="button" className="btn shop-buy" disabled={!!block} onClick={(e) => (purchaseFx(e.currentTarget), onBuy(id))}>
                   {block === 'maximo' ? 'Máximo' : block === 'casilleros' ? 'Sin lugar' : <Price amount={merchantPrice(level + 1)} />}
                 </button>
               </div>

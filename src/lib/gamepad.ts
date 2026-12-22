@@ -104,6 +104,7 @@ export function installGamepad(): void {
     const binds = getSettings().keys
     if (playing) {
       if (hit(BTN.start) || hit(BTN.b)) press('Escape')
+      if (hit(BTN.a)) press('Enter')
       if (hit(BTN.y)) press(binds.board)
       if (hit(BTN.x)) press(binds.talk)
       if (hit(BTN.back)) press(binds.minimap)

@@ -27,6 +27,8 @@ interface RowItem {
   maxLevel: number
   /** Muestra el reloj de espera (lo llena GameScreen en cada cuadro, ver `data-cd`) */
   cd?: boolean
+  /** Muestra la sombra de lo que falta para el próximo ataque (la mueve GameScreen, ver `data-wait`) */
+  wait?: boolean
   /** Es una evolución: su casillero va en violeta */
   evolved?: boolean
 }
@@ -40,6 +42,7 @@ function Row({ label, kind, total, items }: { label: string; kind: 'weapon' | 'p
         return (
           <div key={index} className={`game-slot${item.level >= item.maxLevel ? ' maxed' : ''}${item.evolved ? ' evolved' : ''}`} role="listitem">
             <img src={item.icon} alt={item.name} draggable={false} />
+            {item.wait && <i className="game-slot-wait" data-wait={index} />}
             {item.cd && <span className="game-slot-cd" data-cd={index} hidden />}
             <span className="game-slot-level">{item.level}</span>
             <span className="game-slot-pips" aria-hidden="true">
@@ -67,7 +70,7 @@ function Row({ label, kind, total, items }: { label: string; kind: 'weapon' | 'p
 export function SlotRows({ weapons, passives, compact = false, cd = true }: Slots & { compact?: boolean; cd?: boolean }) {
   return (
     <>
-      <Row label="Armas" kind="weapon" total={compact ? 0 : MAX_WEAPONS} items={weapons.map((w) => ({ ...WEAPONS[w.id as WeaponId], id: w.id, level: w.level, cd: cd && (w.id === 'pentagrama' || w.id === 'luna'), evolved: !!EVOLUTIONS[w.id as WeaponId] }))} />
+      <Row label="Armas" kind="weapon" total={compact ? 0 : MAX_WEAPONS} items={weapons.map((w) => ({ ...WEAPONS[w.id as WeaponId], id: w.id, level: w.level, wait: cd && w.id !== 'pentagrama' && w.id !== 'luna', cd: cd && (w.id === 'pentagrama' || w.id === 'luna'), evolved: !!EVOLUTIONS[w.id as WeaponId] }))} />
       <Row label="Pasivas" kind="passive" total={compact ? 0 : MAX_PASSIVES} items={passives.map((x) => ({ ...PASSIVES[x.id as PassiveId], id: x.id, level: x.level }))} />
     </>
   )

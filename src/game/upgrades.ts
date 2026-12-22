@@ -500,6 +500,35 @@ export function passiveBonus(passives: Passive[]): PassiveBonus {
   }
 }
 
+/** Lo que suma una pasiva en total a ese nivel, en corto («+10 %»), para comparar niveles en las tiendas. `shop`: la comprada en el menú */
+export function passiveTotal(id: PassiveId, level: number, shop = false): string {
+  if (!level) return 'nada'
+  const b = passiveBonus([{ id, level }])
+  const more = (share: number) => `+${pc(share)} %`
+  switch (id) {
+    case 'sabiduria': return more(shop ? XP_SHOP_PER_LEVEL * level : (XP_PERCENT * level) / 100)
+    case 'codicia': return more(b.gold - 1)
+    case 'armadura': return `−${pc(1 - b.armor)} %`
+    case 'colmillo': return `${pc(b.steal)} %`
+    case 'ojo': return more(b.crit)
+    case 'garra': return `+${(Math.round(b.critDamage * 100) / 100).toLocaleString('es-AR')}`
+    case 'trebol': return more(b.luck)
+    case 'rabia': return more(b.rage)
+    case 'ejecutor': return more(b.execute)
+    case 'mancuernas': return more(b.knock - 1)
+    case 'reloj': return `+${HASTE_PERCENT * level} %`
+    case 'guantelete': return more(b.damage - 1)
+    case 'biblia': return more(b.size - 1)
+    case 'botas': return more(b.speed - 1)
+    case 'iman': return more(b.magnet - 1)
+    case 'pluma': return more(b.shot - 1)
+    case 'corazon': return `+${b.health} de vida`
+    case 'obsidiana':
+    case 'tumba':
+    case 'lente': return `+${level}`
+  }
+}
+
 /** Arma o pasiva que se puede ofrecer ahora, mezcladas y recortadas a CHOICES_PER_LEVEL. */
 export function buildChoices(game: Game, player: Player): Choice[] {
   const { weapons, passives } = player

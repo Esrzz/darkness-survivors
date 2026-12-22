@@ -5,7 +5,7 @@ import { growthAt } from './characters'
 import { passiveBonus, withShop } from './upgrades'
 import { drawSigil } from './sigil'
 import { drawFires, drawTorches, drawFlames } from './torch'
-import { isBoss, BURST_TIME, DEATH_TIME, HIT_TIME, MARK_TIME, ENEMY_HURT_TIME, maxHealth, PLAYER_HURT_TIME, type EnemyKind, type Game, type Player, ENEMY_SPEED, ENEMY_SPEED_PER_MINUTE } from './engine'
+import { CHEST_PICKUP, isBoss, BURST_TIME, DEATH_TIME, HIT_TIME, MARK_TIME, ENEMY_HURT_TIME, maxHealth, PLAYER_HURT_TIME, type EnemyKind, type Game, type Player, ENEMY_SPEED, ENEMY_SPEED_PER_MINUTE } from './engine'
 import { TALK_RADIUS } from './merchant'
 import { FRAME_HEIGHT, FRAME_WIDTH, WALK_FRAMES } from './sprite'
 import { ENEMY_HEAD, ALABARDA, HACHA, VERDUGO, reyEchoPoints, echoRadius, type Axe, CALAVERA, GUINDA, type Ball, type Skull, isOrbital, LEVEL_FLASH_TIME, LUNA, ORBIT_OFFSET_Y, ORBITALS, orbPosition, orbScale, PENTAGRAMA, RAYO, SLASH, GEMELOS, stormFrame, type Echo, type OrbitalId, type Strike, type Swing, type WeaponId } from './weapons'
@@ -902,6 +902,11 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   const { batch } = sprites
   batch.begin(camX, camY, dpr)
 
+  if (!low) {
+    drawLights(batch, sprites.ground.lights, game.clock, camX, camY, view.width, view.height)
+    drawDust(batch, game)
+  }
+
   // Gemas de experiencia, por debajo de los enemigos
   const gems = game.gems
   const gw = sprites.gem.width / dpr
@@ -915,8 +920,22 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   for (let i = 0; i < gems.length; i++) {
     const gem = gems[i]
     if (gem.x < gemLeft || gem.x > gemRight || gem.y < gemTop || gem.y > gemBottom) continue
+    // Destello: cada una brilla un instante cada tanto, según dónde está
+    if (!low) {
+      const shine = fract(game.clock * 0.3 + gem.x * 0.137 + gem.y * 0.071) / 0.1
+      if (shine < 1) {
+        const s = 15 * Math.sin(shine * Math.PI)
+        sparks.push(gem.x + gw * 0.16, gem.y - gw * 0.2, s)
+      }
+    }
     if (gem.red) batch.rect(redCell, gem.x - rw / 2, gem.y - rw / 2, rw, rw)
     else batch.rect(gemCell, gem.x - gw / 2, gem.y - gw / 2, gw, gw)
+  }
+
+  if (sparks.length) {
+    const spark = batch.cell('destello', 24, 24, paintSpark)
+    for (let i = 0; i < sparks.length; i += 3) batch.rect(spark, sparks[i] - sparks[i + 2] / 2, sparks[i + 1] - sparks[i + 2] / 2, sparks[i + 2], sparks[i + 2], 1, 1)
+    sparks.length = 0
   }
 
   // Manzanas, imanes y monedas: flotando apenas (las monedas, más chicas)
@@ -989,6 +1008,7 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
     batch.sprite(cells[frame], d.x, d.y + look.feet, 1, 0, mirror, -look.width / 2 - g, -look.height - g, look.width + g * 2, look.height + g * 2, Math.max(0, 1 - (game.clock - d.at) / DEATH_TIME), 1)
   }
   drawBursts(batch, game, left, right, top, bottom)
+  drawOpenings(batch, game)
   // Barras de vida (los cuervos, de un solo golpe, no llevan)
   const barEdge = batch.solid('#1c1412')
   const barBack = batch.solid('#c9c1b4')
@@ -1180,6 +1200,110 @@ function drawBursts(batch: Batch, game: Game, left: number, right: number, top: 
 }
 
 const fract = (v: number) => v - Math.floor(v)
+
+/** Destellos de gemas de este cuadro: x, y y tamaño de cada uno */
+const sparks: number[] = []
+/** Estrella de cuatro puntas */
+function paintSpark(c: CanvasRenderingContext2D): void {
+  c.fillStyle = '#fff'
+  c.beginPath()
+  for (let i = 0; i < 8; i++) {
+    const r = i % 2 ? 2 : 11
+    c.lineTo(12 + Math.cos((i * Math.PI) / 4) * r, 12 + Math.sin((i * Math.PI) / 4) * r)
+  }
+  c.fill()
+}
+
+/** Mancha de luz redonda, que se apaga hacia los bordes */
+const glowCell = (batch: Batch, key: string, color: string) =>
+  batch.cell(key, 96, 96, (c) => {
+    const g = c.createRadialGradient(48, 48, 0, 48, 48, 48)
+    g.addColorStop(0, `rgba(${color}, 0.55)`)
+    g.addColorStop(0.4, `rgba(${color}, 0.22)`)
+    g.addColorStop(1, `rgba(${color}, 0)`)
+    c.fillStyle = g
+    c.fillRect(0, 0, 96, 96)
+  })
+
+/** Candelabros y braseros del castillo: su luz tiembla sobre el piso. No en calidad baja. */
+function drawLights(batch: Batch, lights: { x: number; y: number; size: number; seed: number }[], clock: number, camX: number, camY: number, width: number, height: number): void {
+  if (!lights.length) return
+  const cell = glowCell(batch, 'luz', '255, 150, 60')
+  for (const l of lights) {
+    const r = l.size / 2
+    if (l.x < camX - r || l.x > camX + width + r || l.y < camY - r || l.y > camY + height + r) continue
+    const flicker = Math.sin(clock * 9 + l.seed) * 0.5 + Math.sin(clock * 23 + l.seed * 3) * 0.3 + Math.sin(clock * 3.1 + l.seed) * 0.2
+    const size = l.size * (1 + flicker * 0.05)
+    batch.rect(cell, l.x - size / 2, l.y - size / 2, size, size, 0.72 + flicker * 0.16, 1)
+  }
+}
+
+/** Polvo que levantan los que corren: dónde y cuándo salió cada nube (solo se ve, no es parte de la partida) */
+const DUST = { every: 0.13, time: 0.5, max: 60 }
+let dust: { x: number; y: number; at: number; side: number }[] = []
+const lastDust = new WeakMap<Player, number>()
+function drawDust(batch: Batch, game: Game): void {
+  // Otra partida: el reloj volvió a empezar
+  if (dust.length && dust[dust.length - 1].at > game.clock) dust = []
+  for (const p of game.players) {
+    if (!p.moving || p.down || Math.abs(game.clock - (lastDust.get(p) ?? -1)) < DUST.every) continue
+    lastDust.set(p, game.clock)
+    if (dust.length < DUST.max) dust.push({ x: p.x - p.dirX * 8, y: p.y + PLAYER_FEET - 3, at: game.clock, side: dust.length % 2 ? 1 : -1 })
+  }
+  if (!dust.length) return
+  dust = dust.filter((d) => game.clock - d.at < DUST.time)
+  const cell = glowCell(batch, 'polvo', '214, 200, 172')
+  for (const d of dust) {
+    const k = (game.clock - d.at) / DUST.time
+    const size = 12 + 20 * k
+    batch.rect(cell, d.x + d.side * 5 - size / 2, d.y - 7 * k - size * 0.35, size, size * 0.7, 0.75 * (1 - k))
+  }
+}
+
+/** Signos de pregunta recién abiertos: se nota porque desapareció uno que estaba al lado de un jugador */
+const OPENING_TIME = 0.8
+let openings: { x: number; y: number; at: number }[] = []
+let shownChests: { x: number; y: number }[] = []
+function drawOpenings(batch: Batch, game: Game): void {
+  const { chests, clock } = game
+  if (openings.length && openings[openings.length - 1].at > clock) openings = []
+  if (chests.length < shownChests.length) {
+    for (const old of shownChests) {
+      if (chests.some((c) => c.x === old.x && c.y === old.y)) continue
+      if (game.players.some((p) => Math.abs(p.x - old.x) < CHEST_PICKUP + 50 && Math.abs(p.y - old.y) < CHEST_PICKUP + 50)) openings.push({ x: old.x, y: old.y, at: clock })
+    }
+  }
+  if (chests.length !== shownChests.length || chests[0]?.x !== shownChests[0]?.x) shownChests = chests.map((c) => ({ x: c.x, y: c.y }))
+  if (!openings.length) return
+  openings = openings.filter((o) => clock - o.at < OPENING_TIME)
+  const beam = batch.cell('rayo-cofre', 48, 160, (c) => {
+    // Angosto y fuerte en el medio; se pierde hacia arriba
+    for (let x = 0; x < 48; x++) {
+      const side = 1 - Math.abs(x - 23.5) / 24
+      const g = c.createLinearGradient(0, 0, 0, 160)
+      g.addColorStop(0, 'rgba(255, 222, 140, 0)')
+      g.addColorStop(1, `rgba(255, 222, 140, ${(0.75 * side * side).toFixed(3)})`)
+      c.fillStyle = g
+      c.fillRect(x, 0, 1, 160)
+    }
+  })
+  const glow = glowCell(batch, 'brillo-cofre', '255, 214, 120')
+  const spark = batch.cell('destello', 24, 24, paintSpark)
+  for (const o of openings) {
+    const k = (clock - o.at) / OPENING_TIME
+    const alpha = Math.min(1, k / 0.12) * (1 - k)
+    const tall = 190 * ease(Math.min(1, k / 0.35))
+    batch.rect(beam, o.x - 30, o.y + 14 - tall, 60, tall, alpha, 1)
+    const size = 60 + 110 * ease(k)
+    batch.rect(glow, o.x - size / 2, o.y + 8 - size * 0.25, size, size * 0.5, alpha, 1)
+    if (low) continue
+    for (let i = 0; i < 9; i++) {
+      const r = fract(Math.sin(o.x + i * 12.9898) * 43758.5453)
+      const s = (6 + r * 9) * (1 - k)
+      batch.rect(spark, o.x + (r - 0.5) * 70 - s / 2, o.y - ease(k) * (50 + ((i * 37) % 90)) - s / 2, s, s, alpha, 1)
+    }
+  }
+}
 /** Cuántos números de daño se dibujan como mucho (los más nuevos) */
 const MAX_NUMBERS = 100
 const MAX_NUMBERS_LOW = 40

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { CHARACTERS, FRAME_HEIGHT, FRAME_WIDTH, PREVIEW_WIDTH, loadPlayerSheet } from '../game/sprite'
+import { CHARACTERS, FRAME_HEIGHT, FRAME_WIDTH, PREVIEW_WIDTH, WALK_FRAMES, loadPlayerSheet } from '../game/sprite'
 import { MAX_HEALTH, PLAYER_SPEED } from '../game/engine'
 import { growthText, statsOf } from '../game/characters'
 import { PASSIVES, WEAPONS } from '../game/upgrades'
@@ -14,29 +14,43 @@ interface Props {
   onCancel: () => void
 }
 
-/** Dibujo del personaje quieto; `locked`: todavía no lo tiene, se ve solo la silueta */
-export function Portrait({ character, color, size, locked = false }: { character: string; color: string; size: 'card' | 'focus' | 'mini'; locked?: boolean }) {
+/** Cuadros por segundo al caminar en el selector (un poco más lento que en la partida) */
+const WALK_PREVIEW = 10
+
+/** Dibujo del personaje quieto, o caminando (`walking`); `locked`: todavía no lo tiene, se ve solo la silueta */
+export function Portrait({ character, color, size, locked = false, walking = false }: { character: string; color: string; size: 'card' | 'focus' | 'mini'; locked?: boolean; walking?: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => {
     let cancelled = false
+    let timer = 0
     loadPlayerSheet(character, color).then((sheet) => {
       const ctx = canvas.current?.getContext('2d')
       if (!ctx || cancelled) return
-      ctx.clearRect(0, 0, PREVIEW_WIDTH, FRAME_HEIGHT)
       ctx.imageSmoothingEnabled = true
       ctx.imageSmoothingQuality = 'high'
-      ctx.drawImage(sheet, 0, 0, FRAME_WIDTH, FRAME_HEIGHT, 0, 0, PREVIEW_WIDTH, FRAME_HEIGHT)
+      let step = 0
+      const paint = () => {
+        // El cuadro 0 es parado; los demás, la caminata
+        const frame = walking ? 1 + (step++ % WALK_FRAMES) : 0
+        ctx.clearRect(0, 0, PREVIEW_WIDTH, FRAME_HEIGHT)
+        ctx.drawImage(sheet, frame * FRAME_WIDTH, 0, FRAME_WIDTH, FRAME_HEIGHT, 0, 0, PREVIEW_WIDTH, FRAME_HEIGHT)
+      }
+      paint()
+      if (walking && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) timer = window.setInterval(paint, 1000 / WALK_PREVIEW)
     }).catch(() => undefined)
-    return () => { cancelled = true }
-  }, [character, color])
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+    }
+  }, [character, color, walking])
 
   return <canvas ref={canvas} className={`character-portrait character-portrait-${size}${locked ? ' locked' : ''}`} width={PREVIEW_WIDTH} height={FRAME_HEIGHT} aria-hidden="true" />
 }
 
 /** Retrato de la tarjeta, con el aspecto que tiene guardado */
-function CardPortrait({ accountId, character, locked }: { accountId: string; character: string; locked: boolean }) {
-  return <Portrait character={character} color={useLook(accountId, character)} size="card" locked={locked} />
+function CardPortrait({ accountId, character, locked, walking }: { accountId: string; character: string; locked: boolean; walking: boolean }) {
+  return <Portrait walking={walking} character={character} color={useLook(accountId, character)} size="card" locked={locked} />
 }
 
 /** Panel de estadísticas del personaje elegido (solo texto, a la izquierda del selector). */
@@ -74,6 +88,8 @@ export default function CharacterSelectModal({ accountId, currentCharacter, onCo
   const owns = useOwned(accountId)
   const locked = !owns(selected.id)
   const dialog = useDialog()
+  /** Tarjeta con el mouse encima: su personaje camina */
+  const [hover, setHover] = useState<string | null>(null)
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -101,12 +117,14 @@ export default function CharacterSelectModal({ accountId, currentCharacter, onCo
             <button
               key={character.id}
               type="button"
+              onMouseEnter={() => setHover(character.id)}
+              onMouseLeave={() => setHover(null)}
               className={`character-card${character.id === characterId ? ' selected' : ''}${owns(character.id) ? '' : ' locked'}`}
               aria-pressed={character.id === characterId}
               autoFocus={character.id === characterId}
               onClick={() => setCharacterId(character.id)}
             >
-              <CardPortrait accountId={accountId} character={character.id} locked={!owns(character.id)} />
+              <CardPortrait accountId={accountId} character={character.id} locked={!owns(character.id)} walking={hover === character.id} />
               <span className="character-card-name">{character.name}</span>
               {!owns(character.id) && <CharacterPrice characterId={character.id} />}
               {character.id === characterId && <span className="character-card-check" aria-hidden="true">✓</span>}
@@ -117,7 +135,7 @@ export default function CharacterSelectModal({ accountId, currentCharacter, onCo
         <div className="character-focus">
           {/* Vista previa: el personaje con el color elegido */}
           <div className="character-focus-stage">
-            <Portrait character={selected.id} color={look} size="focus" locked={locked} />
+            <Portrait character={selected.id} color={look} size="focus" locked={locked} walking />
           </div>
           <h3>{selected.name}</h3>
           {locked ? (

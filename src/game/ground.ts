@@ -20,12 +20,14 @@ export interface Ground {
   cache?: { canvas: HTMLCanvasElement; x: number; y: number }
   /** Alfombra del mapa (si tiene): la hoja y sus tres piezas ya escaladas (tramo vertical, acostado y cruce) */
   carpet: HTMLImageElement | null
+  /** Llamas de los adornos del pedazo armado (candelabros y braseros del castillo): su resplandor lo dibuja render.ts */
+  lights: { x: number; y: number; size: number; seed: number }[]
   scaledCarpet: HTMLCanvasElement[] | null
 }
 
 export function createGround(look: MapLook, dpr: number): Ground {
   const image = (src: string) => Object.assign(new Image(), { src })
-  return { look, tile: image(look.ground), atlas: image(look.atlas), dpr, scaledTile: null, scaledDecorations: null, order: null, carpet: look.carpet ? image(look.carpet.src) : null, scaledCarpet: null }
+  return { look, tile: image(look.ground), atlas: image(look.atlas), dpr, scaledTile: null, scaledDecorations: null, order: null, lights: [], carpet: look.carpet ? image(look.carpet.src) : null, scaledCarpet: null }
 }
 
 function scaled(source: CanvasImageSource, sx: number, sy: number, sw: number, sh: number, width: number, height: number): HTMLCanvasElement {
@@ -164,6 +166,7 @@ function paintGround(ctx: CanvasRenderingContext2D, ground: Ground, x: number, y
   }
 
   const { cell, density, decorations } = look
+  ground.lights = []
   const total = decorations.reduce((sum, item) => sum + item.weight, 0)
   /** Adorno de la celda según el azar `salt` (por peso); -1 si la celda queda vacía */
   const pickWith = (i: number, j: number, salt: number) => {
@@ -197,6 +200,8 @@ function paintGround(ctx: CanvasRenderingContext2D, ground: Ground, x: number, y
       const top = Math.round((j * cell + hash(i, j, 4) * (cell - h)) * dpr) / dpr
       if (onCarpet(look, left, top, w, h)) continue
       ctx.drawImage(sprite, left, top, w, h)
+      const light = decorations[index].light
+      if (light) ground.lights.push({ x: left + w / 2, y: top + h * light.y, size: light.size, seed: hash(i, j, 12) * 100 })
     }
   }
   ctx.imageSmoothingEnabled = true

@@ -18,7 +18,7 @@ import {
 } from '../shared/room'
 import { Accounts } from './accounts'
 import { Gold } from './gold'
-import { isRankingMap, RANKING_MAX_TIME, RANKING_SIZE, type RankingBoard, type RankingEntry, type RankingMode, type RankingResult, type RankingSubmit } from '../shared/ranking'
+import { isRankingMap, RANKING_MAX_TIME, RANKING_SIZE, type RankingBoard, type RankingEntry, type RankingMode, type RankingResult, type RankingStanding, type RankingSubmit } from '../shared/ranking'
 
 export { Accounts, Gold }
 
@@ -156,7 +156,8 @@ export default {
       if (!isRankingMap(ranking[1])) return json({ error: 'Ese mapa no existe.' }, 404)
       if (request.method === 'GET') return json(await board.top(ranking[1]))
       if (request.method === 'POST') {
-        const body = (await request.json().catch(() => null)) as Partial<RankingSubmit> | null
+        const body = (await request.json().catch(() => null)) as (Partial<RankingSubmit> & { mine?: unknown }) | null
+        if (typeof body?.mine === 'string') return json(await board.standing(ranking[1], body.mine.slice(0, 64)))
         const result = body ? await board.submit({ ...body, map: ranking[1] } as RankingSubmit) : null
         return result ? json(result) : json({ error: 'Tiempo inválido.' }, 400)
       }
@@ -441,6 +442,16 @@ export class Ranking extends DurableObject<Env> {
 
   async top(map: string): Promise<RankingBoard> {
     return { solo: this.list(map, 'solo'), grupo: this.list(map, 'grupo') }
+  }
+
+  /** El mejor tiempo de esa cuenta y su puesto (los tiempos viejos, que no guardaban ids, no se encuentran) */
+  async standing(map: string, id: string): Promise<RankingStanding> {
+    const find = (mode: RankingMode) => {
+      const rows = this.ctx.storage.sql.exec<{ time: number; ids: string }>('SELECT time, ids FROM runs WHERE map = ? AND mode = ? ORDER BY time DESC, at ASC LIMIT ?', map, mode, RANKING_KEEP).toArray()
+      const index = rows.findIndex((row) => (JSON.parse(row.ids) as string[]).includes(id))
+      return index < 0 ? null : { position: index + 1, time: rows[index].time }
+    }
+    return { solo: find('solo'), grupo: find('grupo') }
   }
 
   async submit(run: RankingSubmit): Promise<RankingResult | null> {

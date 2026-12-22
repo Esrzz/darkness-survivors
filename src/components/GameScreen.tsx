@@ -9,7 +9,8 @@ import { addCoins, discoverEnemies, discoverWeapons, onProgress, readProgress, s
 import { COLORS } from '../lib/color'
 import { playMusic, playSound, preloadSounds, type SoundId } from '../lib/audio'
 import { CHARACTERS, FRAME_HEIGHT, FRAME_WIDTH, loadPlayerSheet, PREVIEW_WIDTH, WALK_FRAMES } from '../game/sprite'
-import { applyChoice, evolvesWith, PASSIVES, relatedTo, rerollChoices, type Choice, type PassiveId } from '../game/upgrades'
+import type { WeaponId } from '../game/weapons'
+import { applyChoice, EVOLUTIONS, evolvesWith, PASSIVES, relatedTo, rerollChoices, type Choice, type PassiveId } from '../game/upgrades'
 import type { SnapshotDone, SnapshotJob } from '../game/snapshotWorker'
 import { applySnapshot, decodeSnapshot, encodeRaw, encodeSnapshot, makeSnapshot, Smoother, type GuestMessage, type HostMessage, type Snapshot } from '../game/netsync'
 import type { NetSession } from './RoomModal'
@@ -17,6 +18,8 @@ import GameSlots, { slotsOf, type Slots } from './GameSlots'
 import DevMenu from './DevMenu'
 import MerchantModal from './MerchantModal'
 import PauseModal from './PauseModal'
+import AchievementToasts from './AchievementToasts'
+import EvolutionCeremony from './EvolutionCeremony'
 import BossBar, { type BossState } from './BossBar'
 import { pad } from '../lib/gamepad'
 import GuideModal from './GuideModal'
@@ -147,6 +150,12 @@ function readMinimap(): boolean {
   }
 }
 
+/** Al perder: cuánto tarda en salir el resumen (ms) y a qué velocidad se mueve lo que queda en pantalla */
+const REVEAL_TIME = 1400
+const SLOW_MOTION = 0.2
+/** Freno por un golpe fuerte al jefe: qué parte de su vida tiene que sacar de una vez, cuánto dura y cada cuánto puede pasar (ms) */
+const HIT_STOP = { share: 0.025, time: 45, every: 1200 }
+
 const GUIDE_KEY = 'ds-guide'
 /** ¿Es la primera partida de la cuenta en la que nunca vio cómo se juega? */
 function firstRun(accountId: string): boolean {
@@ -233,6 +242,13 @@ export default function GameScreen({ accountId, character, color, name, net, sol
   const lowRef = useRef<HTMLDivElement>(null)
   /** Jefe a la vista (barra de arriba); su vida se mueve por fuera de React */
   const [boss, setBoss] = useState<BossState | null>(null)
+  /** Arma que acaba de evolucionar (presentación) y logros recién ganados */
+  const [evo, setEvo] = useState<WeaponId | null>(null)
+  const evoRef = useRef<WeaponId | null>(null)
+  const [toasts, setToasts] = useState<Achievement[]>([])
+  /** Al terminar: la pantalla se apaga (dying) y un momento después sale el resumen (reveal) */
+  const [dying, setDying] = useState(false)
+  const [reveal, setReveal] = useState(false)
   const bossFillRef = useRef<HTMLSpanElement>(null)
   /** Anuncio grande: llegó un jefe u otra oleada */
   const [banner, setBanner] = useState<{ id: number; title: string; kind: 'boss' | 'wave' } | null>(null)
@@ -697,6 +713,14 @@ export default function GameScreen({ accountId, character, color, name, net, sol
     }
 
     const onKeyDown = (event: KeyboardEvent) => {
+      // Presentación de una evolución (jugando solo): cualquier tecla la saltea
+      if (!net && evoRef.current && !pausedRef.current && !menuRef.current) {
+        event.preventDefault()
+        if (event.repeat) return
+        evoRef.current = null
+        setEvo(null)
+        return
+      }
       // Eligiendo mejora: el juego está quieto; las teclas 1, 2 y 3 eligen la opción de esa posición, arriba/abajo (W/S o
       // flechas) mueven la marca (en dos columnas, izquierda/derecha también) y espacio o Enter eligen la marcada
       if (shownChoices) {
@@ -983,6 +1007,16 @@ export default function GameScreen({ accountId, character, color, name, net, sol
     let shownBoss = ''
     let shownWave = 0
     let bannerId = 0
+    // Golpe fuerte al jefe: el juego se frena un instante (solo, y no en calidad baja)
+    let bosses: Game['enemies'] = []
+    let bossHp = 0
+    let freezeUntil = 0
+    let nextFreeze = 0
+    /** Al morir jugando solo, lo que queda en pantalla se mueve en cámara lenta hasta esta hora */
+    let slowUntil = 0
+    let revealTimer = 0
+    /** Espera completa de cada arma (la de su último ataque), para el reloj de su casillero */
+    const waits = new Map<string, { last: number; total: number }>()
     setSpeed(1)
     /** Daño hecho por cada jugador al empezar cada uno de los últimos segundos (para el DPS) */
     const dpsSamples = new Map<string, number[]>()
@@ -1017,7 +1051,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
 
       const me = game.player
       // Lo que pide este jugador: teclado (si no hay un menú encima) o el último clic
-      const blocked = menuRef.current || pausedRef.current || devOpenRef.current || !!guideRef.current
+      const blocked = (!net && !!evoRef.current) || menuRef.current || pausedRef.current || devOpenRef.current || !!guideRef.current
       const move = moveKeys(getSettings().keys)
       const held = (a: MoveId) => (blocked ? 0 : Number(move[a].some((code) => keys.has(code))))
       me.input.dx = held('right') - held('left') || (blocked ? 0 : pad.dx)
@@ -1034,14 +1068,18 @@ export default function GameScreen({ accountId, character, color, name, net, sol
       }
 
       // Quién frena la partida: solo, cualquier menú; en red, con pausa compartida, el de cualquiera
-      const localMenu = menuRef.current || pausedRef.current || devOpenRef.current || !!guideRef.current
+      const localMenu = (!net && !!evoRef.current) || menuRef.current || pausedRef.current || devOpenRef.current || !!guideRef.current
       let pausedBy: string[] = []
       if (isHost) {
         if (localMenu && net) menus.add(accountId)
         else menus.delete(accountId)
         if (sharedPause) pausedBy = game.players.filter((p) => menus.has(p.id)).map((p) => p.name)
         const stopped = net ? pausedBy.length > 0 || waitingFor.size > 0 : localMenu
-        if (!stopped && !game.over) {
+        if (now < slowUntil) {
+          game.clock += dt * SLOW_MOTION
+          dirty = true
+        }
+        if (!stopped && !game.over && now >= freezeUntil) {
           // Velocidad x2 o x3: más pasos por cuadro, cada uno igual de largo (si alguien tiene que elegir mejora, `step` no
           // avanza). Un solo paso más largo sería más barato, pero las armas pegarían un 7 % menos
           const stepStart = performance.now()
@@ -1049,6 +1087,19 @@ export default function GameScreen({ accountId, character, color, name, net, sol
           if (perf) perf.step += performance.now() - stepStart
           dirty = true
           if (game.over) keys.clear()
+          if (bosses.length && !net) {
+            let hp = 0
+            let full = 0
+            for (const b of bosses) {
+              hp += Math.max(0, b.hp)
+              full += b.maxHp
+            }
+            if (bossHp - hp >= full * HIT_STOP.share && now >= nextFreeze && !getSettings().video.lowQuality) {
+              freezeUntil = now + HIT_STOP.time
+              nextFreeze = now + HIT_STOP.every
+            }
+            bossHp = hp
+          }
         }
       } else {
         // Invitado: se mueve acá mismo (sin esperar al anfitrión) y le avisa dónde está en cada cuadro; lo demás se
@@ -1154,6 +1205,11 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         setFinish({ time: game.clock, me: summaryOf(me), players, history, achievements: [...runAchievements], coins: saveCoins() })
         finishRun(game.clock, game.dev, interrupted, game.players, quitting)
         setOver((current) => current || '')
+        // Se terminó peleando: la pantalla se apaga de a poco antes del resumen; si se cortó, sale enseguida
+        const natural = !interrupted && !background
+        if (natural) setDying(true)
+        if (natural && !net) slowUntil = now + REVEAL_TIME
+        revealTimer = window.setTimeout(() => setReveal(true), natural ? REVEAL_TIME : 0)
       }
 
       // Mejoras: las de este jugador en pantalla; si las tiene otro, un aviso
@@ -1211,11 +1267,13 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         let full = 0
         let count = 0
         let kind: 'sepulturero' | 'rey' | null = null
+        const alive: Game['enemies'] = []
         for (const e of game.enemies) {
           if (!isBoss(e.kind) || e.hp <= 0) continue
           hp += e.hp
           full += e.maxHp
           count++
+          alive.push(e)
           if (kind !== 'rey') kind = e.kind as 'sepulturero' | 'rey'
         }
         const key = kind && !game.over ? `${kind}${count}` : ''
@@ -1225,6 +1283,19 @@ export default function GameScreen({ accountId, character, color, name, net, sol
           setBoss(key ? { name: ENEMY_INFO[kind!].name, count } : null)
         }
         if (key && bossFillRef.current) bossFillRef.current.style.transform = `scaleX(${(hp / full).toFixed(4)})`
+        if (alive.length !== bosses.length) bossHp = hp
+        bosses = alive
+        // Casilleros: la sombra es lo que falta para el próximo ataque (las armas muy rápidas no la muestran: titilaría)
+        for (const el of field.querySelectorAll<HTMLElement>('[data-wait]')) {
+          const weapon = me.weapons[Number(el.dataset.wait)]
+          if (!weapon) continue
+          const wait = waits.get(weapon.id) ?? { last: 0, total: 0 }
+          if (weapon.cooldown > wait.last + 0.01) wait.total = weapon.cooldown
+          wait.last = weapon.cooldown
+          waits.set(weapon.id, wait)
+          const left = wait.total >= 0.9 && !getSettings().video.lowQuality ? Math.min(1, Math.max(0, weapon.cooldown / wait.total)) : 0
+          el.style.transform = `scaleY(${left.toFixed(3)})`
+        }
         const wave = Math.floor(game.clock / WAVE_INTERVAL)
         if (wave !== shownWave) {
           if (wave === shownWave + 1 && !key && !game.over) setBanner({ id: ++bannerId, title: `Oleada ${wave}`, kind: 'wave' })
@@ -1246,6 +1317,13 @@ export default function GameScreen({ accountId, character, color, name, net, sol
       // Desbloqueados: las armas que va teniendo (las evoluciones, al conseguirlas)
       const weaponIds = me.weapons.map((w) => w.id).join()
       if (weaponIds !== shownWeaponIds) {
+        const before = shownWeaponIds.split(',')
+        const evolved = shownWeaponIds && !game.over ? me.weapons.find((w) => EVOLUTIONS[w.id] && !before.includes(w.id)) : undefined
+        if (evolved) {
+          evoRef.current = evolved.id
+          setEvo(evolved.id)
+          playSound('nivel')
+        }
         shownWeaponIds = weaponIds
         discoverWeapons(accountId, me.weapons.map((w) => w.id))
       }
@@ -1263,7 +1341,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
           const gained = checkAchievements(accountId, runOf(me, game.clock, !!net, mapId), false)
           if (gained.achievements.length) {
             runAchievements.push(...gained.achievements)
-            setNotice(`Logro: ${gained.achievements.map((a) => a.name).join(', ')}`)
+            setToasts((list) => [...list, ...gained.achievements].slice(-4))
             playSound('logro')
           }
           announceColors(gained.colors)
@@ -1317,7 +1395,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
           setSpeed(game.speed)
         }
         const seconds = Math.floor(game.clock)
-        if (seconds !== shownSeconds) {
+        if (seconds !== shownSeconds && !game.over) {
           shownSeconds = seconds
           timerLabel.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
         }
@@ -1402,6 +1480,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
       if (!game.over && !game.dev && game.clock > 0) checkAchievements(accountId, runOf(game.player, game.clock, !!net, mapId), true)
       saveCoins()
       shopTimers.forEach((t) => window.clearTimeout(t))
+      window.clearTimeout(revealTimer)
       speedRef.current = () => undefined
       rerollRef.current = () => undefined
       devRef.current = () => undefined
@@ -1805,7 +1884,21 @@ export default function GameScreen({ accountId, character, color, name, net, sol
           </div>
         </div>
       )}
-      {over !== false && finish && (
+      {dying && <div className="game-dying" aria-hidden="true" />}
+      {evo && (
+        <EvolutionCeremony
+          key={evo}
+          id={evo}
+          quick={!!net}
+          low={settings.video.lowQuality}
+          onDone={() => {
+            evoRef.current = null
+            setEvo(null)
+          }}
+        />
+      )}
+      {toasts.length > 0 && <AchievementToasts list={toasts} onDone={(id) => setToasts((list) => list.filter((a) => a.id !== id))} />}
+      {over !== false && finish && reveal && (
         <GameOver
           note={over}
           time={finish.time}
@@ -1839,7 +1932,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
           </div>
         </div>
       )}
-      {rankingOpen && <RankingModal map={mapId} mode={mode} highlight={record.position} onClose={() => setRankingOpen(false)} />}
+      {rankingOpen && <RankingModal map={mapId} mode={mode} accountId={accountId} highlight={record.position} onClose={() => setRankingOpen(false)} />}
     </main>
   )
 }

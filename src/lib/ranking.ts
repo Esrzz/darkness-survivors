@@ -1,5 +1,5 @@
 // Récord propio (en este navegador) y ranking de tiempos de todo el juego (el Worker, ver shared/ranking.ts).
-import type { RankingBoard, RankingMode, RankingResult, RankingSubmit } from '../../shared/ranking'
+import type { RankingBoard, RankingMode, RankingResult, RankingStanding, RankingSubmit } from '../../shared/ranking'
 
 /** 754 segundos → «12:34» (y con horas, «1:02:03») */
 export function formatTime(seconds: number): string {
@@ -34,6 +34,17 @@ export async function fetchRanking(map: string): Promise<RankingBoard | null> {
   try {
     const res = await fetch(`/api/ranking/${map}`, { cache: 'no-store' })
     return res.ok ? ((await res.json()) as RankingBoard) : null
+  } catch {
+    return null
+  }
+}
+
+/** El mejor tiempo y el puesto de una cuenta en el ranking */
+export async function fetchStanding(map: string, accountId: string): Promise<RankingStanding | null> {
+  if (accountId.startsWith('guest-')) return null
+  try {
+    const res = await fetch(`/api/ranking/${map}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mine: accountId }) })
+    return res.ok ? ((await res.json()) as RankingStanding) : null
   } catch {
     return null
   }

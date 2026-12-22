@@ -361,8 +361,8 @@ img { -webkit-user-drag: none; }
 .color-current-swatch { width: 18px; height: 18px; border: 1px solid #e4d4b488; box-shadow: 0 0 8px #0009; }
 .character-select-backdrop { z-index: 11; gap: 16px; flex-wrap: wrap; overflow: auto; }
 /* Panel de estadísticas: a la izquierda del selector (en pantallas angostas queda arriba) */
-.character-stats-panel { width: 230px; align-self: center; padding: 22px 20px; display: flex; flex-direction: column; gap: 6px; }
-.character-stats-panel h3 { margin: 0; color: var(--ember); font: calc(14px * var(--fs, 1)) var(--serif); letter-spacing: 0.2em; text-transform: uppercase; }
+.character-stats-panel { width: 230px; overflow-x: hidden; align-self: center; padding: 22px 20px; display: flex; flex-direction: column; gap: 6px; }
+.character-stats-panel h3 { margin: 0; color: var(--ember); font: calc(14px * var(--fs, 1)) var(--serif); letter-spacing: 0.12em; text-transform: uppercase; }
 .character-stats-name { margin: 0 0 8px; color: var(--text); font: calc(19px * var(--fs, 1)) var(--serif); letter-spacing: 0.12em; text-transform: uppercase; }
 .character-stats-panel dl { margin: 0; display: flex; flex-direction: column; gap: 10px; }
 .character-stats-panel dl div { display: flex; flex-direction: column; gap: 1px; padding-top: 8px; border-top: 1px solid var(--line-soft); }
@@ -773,7 +773,7 @@ img { -webkit-user-drag: none; }
 
 /* ---------- Final de partida ---------- */
 .over-backdrop { z-index: 13; background: #000c; }
-.over-modal { width: min(640px, 100%); gap: 12px; }
+.over-modal { width: min(640px, 100%); gap: 12px; overflow-x: hidden; }
 .over-hero { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 0 12px; border-bottom: 1px solid var(--line-soft); }
 .over-kicker { color: var(--muted); font: calc(14px * var(--fs, 1)) var(--serif); letter-spacing: 0.18em; text-transform: uppercase; }
 .over-time { font: 700 calc(54px * var(--fs, 1))/1.05 var(--serif); letter-spacing: 0.06em; color: #f6ead0; text-shadow: 0 0 24px #b3262d66; font-variant-numeric: tabular-nums; }
@@ -811,8 +811,13 @@ img { -webkit-user-drag: none; }
 .over-team-portrait .character-portrait-mini { position: absolute; left: 50%; top: 0; transform: translateX(-50%); width: 38px; height: 52px; }
 .over-team-name { display: flex; align-items: center; gap: 6px; font-family: var(--serif); overflow: hidden; white-space: nowrap; }
 .over-team-name i { flex: none; width: 12px; height: 3px; }
-.over-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; padding-top: 4px; }
+/* Siempre a la vista: así el foco en el botón no baja el resumen y el tiempo queda arriba */
+.over-actions { position: sticky; bottom: -24px; z-index: 2; display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; padding: 12px 0; background: var(--stone); }
 .over-actions .btn { min-width: 120px; padding-inline: 16px; }
+/* En red son cuatro botones: la ventana se ensancha para que entren en un renglón */
+.over-modal:has(.over-actions > :nth-child(4)) { width: min(780px, 100%); }
+.over-actions:has(> :nth-child(4)) { gap: 8px; }
+.over-actions:has(> :nth-child(4)) .btn { min-width: 0; padding-inline: 14px; }
 .over-net-note { text-align: center; margin: 0 0 8px; }
 @media (max-width: 600px) {
   .over-grid { grid-template-columns: 1fr; }
@@ -1178,3 +1183,68 @@ a[href], summary, select, input[type='checkbox'], input[type='radio'], input[typ
 @keyframes banner { 0%, 100% { opacity: 0; } 14%, 72% { opacity: 1; } }
 @keyframes banner-text { from { transform: scale(1.35); } 30% { transform: scale(1); } to { transform: scale(0.97); } }
 @media (prefers-reduced-motion: reduce) { .game-banner strong, .boss-bar { animation: none; } }
+
+/* ---------- Pantallas: la nueva sale de la oscuridad ---------- */
+.screen-fade { position: fixed; inset: 0; z-index: 60; pointer-events: none; background: radial-gradient(ellipse at 50% 60%, #1a0d0f, #050304 75%); animation: screen-fade 0.55s ease-out both; }
+@keyframes screen-fade { to { opacity: 0; visibility: hidden; } }
+/* ---------- Casilleros: lo que falta para el próximo ataque ---------- */
+.game-slot-wait { position: absolute; inset: 0; background: rgba(6, 4, 4, 0.62); transform: scaleY(0); transform-origin: bottom; transition: transform 0.09s linear; pointer-events: none; }
+/* ---------- Logro ganado en la partida ---------- */
+.toasts { position: absolute; z-index: 31; bottom: 64px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column-reverse; gap: 8px; pointer-events: none; }
+.toast { position: relative; display: flex; align-items: center; gap: 14px; min-width: 300px; padding: 10px 22px 12px 14px; background: linear-gradient(90deg, #3a2a12f2, #14100df2); border: 1px solid #d8a94a; box-shadow: 0 0 22px #d8a94a55; animation: toast 4.4s ease-out both; }
+.toast img { width: 44px; height: 44px; object-fit: contain; filter: drop-shadow(0 0 8px #ffd77a); }
+.toast span { display: flex; flex-direction: column; }
+.toast small { font: 600 calc(14px * var(--fs, 1)) var(--serif); letter-spacing: 0.16em; text-transform: uppercase; color: #d8a94a; }
+.toast strong { font: 700 calc(19px * var(--fs, 1)) var(--serif); letter-spacing: 0.05em; color: #ffe7a8; }
+.toast i { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: #ffd77a; transform-origin: left; animation: toast-bar 4.4s linear both; }
+@keyframes toast { 0% { opacity: 0; transform: translateY(26px) scale(0.92); } 7%, 92% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(10px); } }
+@keyframes toast-bar { to { transform: scaleX(0); } }
+/* ---------- Evolución ---------- */
+.evo { position: absolute; inset: 0; z-index: 30; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; background: radial-gradient(ellipse at center, #1c0e2acc, #050308ee 75%); animation: evo-in 2.5s ease-out both; }
+.evo.quick { pointer-events: none; background: none; animation-duration: 1.9s; }
+.evo-stage { position: relative; width: 260px; height: 230px; display: grid; place-items: center; }
+.evo-stage > * { grid-area: 1 / 1; }
+.evo-part { width: 84px; height: 84px; object-fit: contain; animation: evo-part 1s cubic-bezier(0.6, 0, 0.9, 0.5) both; }
+.evo-new { width: 150px; height: 150px; object-fit: contain; animation: evo-new 0.6s 0.9s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+.evo-rays { width: 520px; height: 520px; margin: -145px; border-radius: 50%; background: repeating-conic-gradient(#c9a0ff55 0 8deg, transparent 8deg 24deg); mask: radial-gradient(circle, #000 12%, transparent 66%); animation: evo-rays 2.5s 0.85s linear both; }
+.evo small { font: 600 calc(16px * var(--fs, 1)) var(--serif); letter-spacing: 0.3em; text-transform: uppercase; color: #c9a0ff; animation: evo-text 0.4s 1.05s ease-out both; }
+.evo strong { font: 700 clamp(28px, 4vw, 50px)/1.1 var(--serif); letter-spacing: 0.1em; text-transform: uppercase; color: #f6e9ff; text-shadow: 0 2px 4px #000, 0 0 24px #8a5ac0; animation: evo-text 0.45s 1.15s ease-out both; }
+@keyframes evo-in { 0%, 100% { opacity: 0; } 8%, 90% { opacity: 1; } }
+@keyframes evo-part { 0% { transform: translate(var(--x), var(--y)) scale(0.6); opacity: 0; } 35% { transform: translate(var(--x), var(--y)); opacity: 1; } 95% { transform: none; opacity: 1; } 100% { transform: scale(0.4); opacity: 0; } }
+@keyframes evo-new { from { transform: scale(0.2); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes evo-rays { 0% { opacity: 0; transform: scale(0.3); } 20% { opacity: 1; transform: scale(1) rotate(10deg); } 100% { opacity: 0.7; transform: scale(1.05) rotate(50deg); } }
+@keyframes evo-text { from { opacity: 0; transform: translateY(14px); } }
+/* ---------- Fin de la partida: la pantalla se apaga y después sale el resumen ---------- */
+.game-dying { position: absolute; inset: 0; z-index: 6; pointer-events: none; background: radial-gradient(ellipse at center, #3a060a66, #0a0203 80%); animation: dying 1.4s ease-in both; }
+@keyframes dying { from { opacity: 0; } to { opacity: 0.9; } }
+.over-badge.stamp { display: inline-block; animation: stamp 0.45s 0.95s cubic-bezier(0.3, 1.5, 0.5, 1) both; font-size: calc(20px * var(--fs, 1)); }
+@keyframes stamp { from { opacity: 0; transform: scale(2.6) rotate(-14deg); } to { transform: rotate(-3deg); } }
+/* ---------- Personaje desbloqueado ---------- */
+.unlock-ceremony { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; background: radial-gradient(ellipse at center, #2a1c0ee6, #050304f2 72%); animation: evo-in 2.8s ease-out both; }
+.unlock-ceremony-stage { position: relative; display: grid; place-items: center; }
+.unlock-ceremony-stage::before { content: ''; position: absolute; width: 420px; height: 420px; border-radius: 50%; background: radial-gradient(circle, #ffd77a55, transparent 65%); animation: unlock-glow 1.2s 0.6s ease-out both; }
+.unlock-ceremony .character-portrait { position: relative; width: 190px; height: 260px; animation: unlock-light 1.1s 0.45s ease-out both; }
+.unlock-ceremony small { font: 600 calc(16px * var(--fs, 1)) var(--serif); letter-spacing: 0.24em; text-transform: uppercase; color: #d8a94a; animation: evo-text 0.4s 1.1s ease-out both; }
+.unlock-ceremony strong { font: 700 clamp(30px, 4.4vw, 54px)/1.1 var(--serif); letter-spacing: 0.12em; text-transform: uppercase; color: #ffe7a8; text-shadow: 0 2px 4px #000, 0 0 22px #d8a94a; animation: evo-text 0.45s 1.2s ease-out both; }
+@keyframes unlock-light { 0% { filter: brightness(0); } 45% { filter: brightness(2.6); } 100% { filter: brightness(1); } }
+@keyframes unlock-glow { from { opacity: 0; transform: scale(0.4); } }
+/* ---------- Tiendas ---------- */
+.fx-coin { position: fixed; z-index: 70; width: 24px; height: 24px; pointer-events: none; }
+.shop-wallet { position: sticky; top: 36px; z-index: 3; margin-inline: -10px; padding: 6px 10px; background: var(--stone-2); border-bottom: 1px solid var(--line-soft); }
+.shop-modal > .st-header { z-index: 5; }
+.shop-item.afford { border-color: #8a6a2a; background: linear-gradient(90deg, #1f170c, #0b090a 70%); }
+.shop-item:not(.afford):not(.full) .shop-price { color: #b9a878; }
+.shop-steps { font: 600 calc(14px * var(--fs, 1)) var(--serif); color: var(--muted); font-variant-numeric: tabular-nums; }
+.shop-steps b { color: #f3d98a; }
+.shop-level { transform-origin: left; }
+/* ---------- Ranking: lo propio ---------- */
+.ranking-own { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin: 0; padding: 10px 14px; background: #1f170c; border: 1px solid #8a6a2a; }
+.ranking-own strong { font: 700 calc(20px * var(--fs, 1)) var(--serif); color: #f3d98a; font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) {
+  .evo-part, .evo-new, .evo-rays, .evo small, .evo strong, .over-badge.stamp, .unlock-ceremony *, .unlock-ceremony-stage::before { animation: none; }
+}
+/* Las dos flechas de ropa y pelo van en el mismo renglón que el color; los círculos de colores, abajo */
+.character-focus .color-stepper { display: grid; grid-template-columns: 40px minmax(0, 150px) 40px; gap: 8px; }
+.character-focus .color-stepper .color-current { min-width: 0; }
+.character-focus .color-stepper > :nth-child(n + 4) { grid-column: 1 / -1; justify-self: center; }
+.character-select-body .character-focus { overflow-x: hidden; }

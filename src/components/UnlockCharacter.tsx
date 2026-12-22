@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { playSound } from '../lib/audio'
+import { presentCharacter } from './UnlockCeremony'
 import { ACHIEVEMENTS, metricValue } from '../lib/achievements'
 import { buyCharacter, CHARACTER_ACHIEVEMENT, characterPrice, onProgress, ownsCharacter, readProgress } from '../lib/progress'
 
@@ -48,6 +49,7 @@ export default function UnlockCharacter({ accountId, characterId, onUnlock }: { 
         onClick={() => {
           if (!buyCharacter(accountId, characterId)) return
           playSound('mejora')
+          presentCharacter(characterId)
           onUnlock?.()
         }}
       >

@@ -10,6 +10,8 @@ export interface Decoration {
   weight: number
   /** Tamaño respecto del resto de los adornos del mapa (1 si no se pone) */
   size?: number
+  /** Tiene fuego: a qué altura del dibujo (0 arriba, 1 abajo) y qué tan ancho es su resplandor en el mapa */
+  light?: { y: number; size: number }
 }
 
 export interface MapLook {
@@ -108,7 +110,7 @@ export const MAPS = {
     mirror: true,
     carpet: { src: '/game/maps/3/alfombra.webp', side: 512, width: 190, everyX: 1500, everyY: 1250 },
     decorations: [
-      { source: [0, 0, 107, 215], weight: 1.5 }, // Candelabro
+      { source: [0, 0, 107, 215], weight: 1.5, light: { y: 0.17, size: 170 } }, // Candelabro
       { source: [109, 0, 208, 167], weight: 1 }, // Armadura caída
       { source: [319, 0, 151, 220], weight: 0.6 }, // Trono roto
       { source: [472, 0, 124, 230], weight: 1.2 }, // Estandarte rasgado
@@ -117,7 +119,7 @@ export const MAPS = {
       { source: [976, 0, 171, 125], weight: 1, size: 0.45 }, // Copa volcada
       { source: [0, 232, 191, 183], weight: 0.8, size: 0.75 }, // Cofre roto
       { source: [193, 232, 182, 202], weight: 0.6 }, // Gárgola
-      { source: [377, 232, 163, 176], weight: 1.2, size: 0.8 }, // Brasero
+      { source: [377, 232, 163, 176], weight: 1.2, size: 0.8, light: { y: 0.3, size: 210 } }, // Brasero
       { source: [542, 232, 178, 171], weight: 1, size: 0.6 }, // Libros
       { source: [722, 232, 198, 144], weight: 1.2, size: 0.7 }, // Cadenas
       { source: [922, 232, 212, 168], weight: 2, size: 0.9 }, // Escombros

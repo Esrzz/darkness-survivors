@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { shopIntroOf, PASSIVES, type PassiveId } from '../game/upgrades'
+import { passiveTotal, shopIntroOf, PASSIVES, type PassiveId } from '../game/upgrades'
 import { playSound } from '../lib/audio'
+import { purchaseFx } from '../lib/fx'
 import { buyPassive, buyReroll, onProgress, readProgress, refundOf, refundPassive, REROLL_PRICE, shopMax, shopPrice } from '../lib/progress'
 import { useDialog } from '../lib/dialog'
 
@@ -39,7 +40,10 @@ export default function ShopModal({ accountId, onClose }: Props) {
     return () => window.removeEventListener('keydown', onKey, true)
   }, [onClose])
 
-  const buy = (done: boolean) => playSound(done ? 'mejora' : 'boton-clic')
+  const buy = (button: HTMLElement, done: boolean) => {
+    playSound(done ? 'mejora' : 'boton-clic')
+    if (done) purchaseFx(button)
+  }
 
   return (
     <div ref={dialog} className="modal-backdrop" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -60,7 +64,7 @@ export default function ShopModal({ accountId, onClose }: Props) {
             <small>Al subir de nivel, vuelve a sortear las mejoras. Se gasta al usarlo, en cualquier partida.</small>
             <span className="shop-level">Tenés {progress.rerolls}</span>
           </div>
-          <button type="button" className="btn shop-buy" disabled={progress.coins < REROLL_PRICE} onClick={() => buy(buyReroll(accountId))}>
+          <button type="button" className="btn shop-buy" disabled={progress.coins < REROLL_PRICE} onClick={(e) => buy(e.currentTarget, buyReroll(accountId))}>
             <Price amount={REROLL_PRICE} />
           </button>
         </div>
@@ -74,7 +78,7 @@ export default function ShopModal({ accountId, onClose }: Props) {
             const full = level >= max
             const price = shopPrice(id, level + 1)
             return (
-              <div key={id} className={`shop-item${full ? ' full' : ''}`}>
+              <div key={id} className={`shop-item${full ? ' full' : progress.coins >= price ? ' afford' : ''}`}>
                 <img className="shop-icon" src={PASSIVES[id].icon} alt="" draggable={false} />
                 <div className="shop-body">
                   <strong>{PASSIVES[id].name}</strong>
@@ -82,9 +86,12 @@ export default function ShopModal({ accountId, onClose }: Props) {
                   <span className="shop-level">
                     Nivel {level}/{max}
                   </span>
+                  <span className="shop-steps">
+                    {full ? <b>{passiveTotal(id, level, true)}</b> : <>{passiveTotal(id, level, true)} → <b>{passiveTotal(id, level + 1, true)}</b></>}
+                  </span>
                 </div>
                 <div className="shop-actions">
-                  <button type="button" className="btn shop-buy" disabled={full || progress.coins < price} onClick={() => buy(buyPassive(accountId, id))}>
+                  <button type="button" className="btn shop-buy" disabled={full || progress.coins < price} onClick={(e) => buy(e.currentTarget, buyPassive(accountId, id))}>
                     {full ? 'Máximo' : <Price amount={price} />}
                   </button>
                   {level > 0 && (

@@ -25,6 +25,9 @@ export interface RankingEntry {
 
 export type RankingBoard = Record<RankingMode, RankingEntry[]>
 
+/** El mejor tiempo de una cuenta en un mapa y su puesto entre los guardados (null: no tiene, o quedó afuera) */
+export type RankingStanding = Record<RankingMode, { position: number; time: number } | null>
+
 /** Lo que manda el juego al terminar una partida que cuenta */
 export interface RankingSubmit {
   map: RoomMapId

@@ -6,6 +6,7 @@ import { formatTime } from '../lib/ranking'
 import { Portrait } from './CharacterSelectModal'
 import { ACHIEVEMENT_GROUPS, type Achievement } from '../lib/achievements'
 import { useDialog } from '../lib/dialog'
+import Count from './Count'
 
 /** Cómo le fue a un jugador (se arma al terminar, con lo que llevó el motor) */
 export interface PlayerSummary {
@@ -108,11 +109,11 @@ export default function GameOver({ note, time, mapName, me, players, history, re
 
         <div className="over-hero">
           <span className="over-kicker">{mapName} · tiempo sobrevivido</span>
-          <strong className="over-time">{formatTime(time)}</strong>
+          <strong className="over-time"><Count to={time} format={formatTime} /></strong>
           <div className="over-record">
             {record.status === 'dev' && <span className="over-badge muted">Partida de prueba: no cuenta para el récord</span>}
             {record.status === 'quit' && <span className="over-badge muted">Saliste antes de terminar: el tiempo no cuenta para el récord</span>}
-            {(record.status === 'ok' || record.status === 'guest' || record.status === 'offline') && record.newBest && <span className="over-badge gold">¡Nuevo récord!</span>}
+            {(record.status === 'ok' || record.status === 'guest' || record.status === 'offline') && record.newBest && <span className="over-badge gold stamp">¡Nuevo récord!</span>}
             {record.status !== 'dev' && record.status !== 'none' && !record.newBest && record.previousBest !== null && (
               <span>Tu récord: <b>{formatTime(record.previousBest)}</b> <small hidden={record.previousBest <= time}>(te faltaron {formatTime(Math.max(1, Math.ceil(record.previousBest - time)))})</small></span>
             )}
@@ -143,15 +144,15 @@ export default function GameOver({ note, time, mapName, me, players, history, re
         <div className="over-grid">
           <div className="over-box">
             <h3>Nivel alcanzado</h3>
-            <strong className="over-big">{me.level}</strong>
+            <strong className="over-big"><Count to={me.level} format={number} /></strong>
           </div>
           <div className="over-box">
             <h3>Monedas{group ? ' (grupo)' : ''}</h3>
-            <strong className="over-big over-coins"><img src="/game/icons/moneda.png" alt="" draggable={false} />{number(coins)}</strong>
+            <strong className="over-big over-coins"><img src="/game/icons/moneda.png" alt="" draggable={false} /><Count to={coins} format={number} /></strong>
           </div>
           <div className="over-box">
             <h3>Enemigos eliminados{group ? ' (grupo)' : ''}</h3>
-            <strong className="over-big">{number(killsTotal)}</strong>
+            <strong className="over-big"><Count to={killsTotal} format={number} /></strong>
             <ul className="over-kinds">
               {KINDS.map((kind) => (
                 <li key={kind}><span>{ENEMY_INFO[kind].name}</span><b>{number(byKind(kind))}</b></li>

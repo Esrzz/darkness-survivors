@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import { ROOM_MAPS } from '../../shared/room'
-import { RANKING_SIZE, type RankingBoard, type RankingMode } from '../../shared/ranking'
+import { RANKING_SIZE, type RankingBoard, type RankingMode, type RankingStanding } from '../../shared/ranking'
 import { defaultColorOf } from '../game/sprite'
-import { fetchRanking, formatTime } from '../lib/ranking'
+import { fetchRanking, fetchStanding, formatTime, readBest } from '../lib/ranking'
 import { Portrait } from './CharacterSelectModal'
 import { useDialog } from '../lib/dialog'
 
 interface Props {
+  accountId: string
   /** Mapa y modo con que se abre (desde el final de partida, el de esa partida) */
   map?: string
   mode?: RankingMode
@@ -23,23 +24,30 @@ const MODES: { id: RankingMode; label: string }[] = [
 const date = (at: number) => new Date(at).toLocaleDateString('es-AR', { day: 'numeric', month: 'short', year: 'numeric' })
 
 /** Los 10 tiempos más largos de cada mapa, jugando solo y en grupo (los guarda el Worker para todos). */
-export default function RankingModal({ map: initialMap, mode: initialMode, highlight, onClose }: Props) {
+export default function RankingModal({ accountId, map: initialMap, mode: initialMode, highlight, onClose }: Props) {
   const dialog = useDialog()
   const [map, setMap] = useState(initialMap ?? ROOM_MAPS[0].id)
   const [mode, setMode] = useState<RankingMode>(initialMode ?? 'solo')
   const [board, setBoard] = useState<RankingBoard | null | undefined>(undefined)
+  const [standing, setStanding] = useState<RankingStanding | null>(null)
+  const mine = standing?.[mode] ?? null
+  const own = Math.max(mine?.time ?? 0, readBest(accountId, map, mode) ?? 0)
   const showHighlight = highlight && map === initialMap && mode === initialMode
 
   useEffect(() => {
     let off = false
     setBoard(undefined)
+    setStanding(null)
+    fetchStanding(map, accountId).then((s) => {
+      if (!off) setStanding(s)
+    })
     fetchRanking(map).then((b) => {
       if (!off) setBoard(b)
     })
     return () => {
       off = true
     }
-  }, [map])
+  }, [map, accountId])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -68,7 +76,6 @@ export default function RankingModal({ map: initialMap, mode: initialMode, highl
             ))}
           </div>
         )}
-        <p className="ranking-map-name">{ROOM_MAPS.find((m) => m.id === map)?.name}</p>
         <div className="st-tabs" role="tablist">
           {MODES.map((m) => (
             <button key={m.id} type="button" role="tab" aria-selected={mode === m.id} className={`st-tab${mode === m.id ? ' on' : ''}`} onClick={() => setMode(m.id)}>
@@ -82,7 +89,7 @@ export default function RankingModal({ map: initialMap, mode: initialMode, highl
         {board && rows.length > 0 && (
           <ol className="ranking-list">
             {rows.map((entry, i) => (
-              <li key={`${entry.at}-${i}`} className={`${i < 3 ? `top${i + 1}` : ''}${showHighlight && highlight === i + 1 ? ' mine' : ''}`}>
+              <li key={`${entry.at}-${i}`} className={`${i < 3 ? `top${i + 1}` : ''}${(showHighlight ? highlight : mine?.position) === i + 1 ? ' mine' : ''}`}>
                 <span className="ranking-pos">{i + 1}</span>
                 <span className="ranking-who">
                   {entry.players.map((p, j) => (
@@ -100,6 +107,11 @@ export default function RankingModal({ map: initialMap, mode: initialMode, highl
             ))}
           </ol>
         )}
+        <p className="ranking-own">
+          <span>Tu mejor tiempo</span>
+          <strong>{own ? formatTime(own) : '—'}</strong>
+          <span>{mine ? `Puesto ${mine.position}` : accountId.startsWith('guest-') ? 'Los invitados no entran al ranking' : 'Sin puesto'}</span>
+        </p>
         <p className="st-hint ranking-note">Los {RANKING_SIZE} tiempos más largos. No cuentan las partidas con teclas de desarrollo ni las de invitados.</p>
       </section>
     </div>

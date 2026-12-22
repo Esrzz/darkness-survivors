@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import AuroraBackground from './components/AuroraBackground'
 import CharacterSelectModal from './components/CharacterSelectModal'
+import UnlockCeremony from './components/UnlockCeremony'
 import ConfirmModal from './components/ConfirmModal'
 import CollectionModal, { type CollectionTab } from './components/CollectionModal'
 import UsersModal from './components/UsersModal'
@@ -239,6 +240,9 @@ export default function App() {
   return (
     <>
       <AuroraBackground />
+      {/* Al pasar del menú a la partida (y al revés), la pantalla nueva sale de la oscuridad */}
+      <div key={playing ? `partida-${netRound}` : 'menu'} className="screen-fade" aria-hidden="true" />
+      <UnlockCeremony />
       {session && goldBanned ? (
         <main className="stage">
           <div className="card">
@@ -343,7 +347,7 @@ export default function App() {
               }}
             />
           )}
-          {rankingOpen && !playing && <RankingModal onClose={() => setRankingOpen(false)} />}
+          {rankingOpen && !playing && <RankingModal accountId={session.id} onClose={() => setRankingOpen(false)} />}
           {patchNotesOpen && !playing && token && <PatchNotesModal onClose={() => setPatchNotesOpen(false)} />}
           {goldOpen && !playing && <UsersModal members={members} viewer={role ?? 'dev'} initial={goldOpen === true ? undefined : goldOpen} onClose={() => setGoldOpen(false)} />}
           {supportOpen && !playing && <SupportModal token={authToken} name={session.name} onClose={() => setSupportOpen(false)} />}
