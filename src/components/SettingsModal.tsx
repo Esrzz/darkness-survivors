@@ -3,8 +3,9 @@ import { SONG_IDS, SONGS } from '../lib/songs'
 import type { StoredAccount } from '../lib/account'
 import EmailPanel from './EmailPanel'
 import RegisterForm from './RegisterForm'
-import { ACTIONS, ATTACK_ALPHAS, NUMBER_SIZES, QUALITIES, bindKey, CURSORS, DEFAULT_KEYS, DEFAULT_SETTINGS, FIXED_KEYS, PAD_KEYS, TEXT_SIZES, VOLUME_STEP, FPS_CAPS, keyLabel, MOUSE_BUTTONS, mouseCode, RESERVED_KEYS } from '../lib/settings'
-import type { ActionId, ActionInfo } from '../lib/settings'
+import { ACTIONS, ATTACK_ALPHAS, NUMBER_SIZES, QUALITIES, bindKey, CURSORS, DEFAULT_KEYS, DEFAULT_SETTINGS, FIXED_KEYS, bindPad, DEFAULT_PAD, PAD_ACTIONS, PAD_STYLES, padLabel, TEXT_SIZES, VOLUME_STEP, FPS_CAPS, keyLabel, MOUSE_BUTTONS, mouseCode, RESERVED_KEYS } from '../lib/settings'
+import type { ActionId, ActionInfo, PadActionId } from '../lib/settings'
+import { capturePad } from '../lib/gamepad'
 import { resetSettings, updateSettings, useSettings } from '../lib/settingsStore'
 import { useFullscreen } from '../lib/useFullscreen'
 import { useDialog } from '../lib/dialog'
@@ -68,6 +69,7 @@ export default function SettingsModal({ initialTab = 'video', onClose, onPasswor
   const settings = useSettings()
   const fs = useFullscreen()
   const [capturing, setCapturing] = useState<ActionId | null>(null)
+  const [padCapturing, setPadCapturing] = useState<PadActionId | null>(null)
   const [note, setNote] = useState<string | null>(null)
 
   // Esc cierra (o cancela la tecla que se está eligiendo). Se escucha antes que el juego para que no le llegue nada.
@@ -91,6 +93,11 @@ export default function SettingsModal({ initialTab = 'video', onClose, onPasswor
     }
     const onKey = (e: KeyboardEvent) => {
       e.stopPropagation()
+      if (padCapturing && e.code === 'Escape') {
+        e.preventDefault()
+        setPadCapturing(null)
+        return
+      }
       if (capturing) {
         e.preventDefault()
         if (e.code === 'Escape') {
@@ -119,13 +126,26 @@ export default function SettingsModal({ initialTab = 'video', onClose, onPasswor
       window.removeEventListener('keyup', onKeyUp, true)
       window.removeEventListener('mousedown', onMouse, true)
     }
-  }, [capturing, onClose, settings.keys])
+  }, [capturing, padCapturing, onClose, settings.keys])
+
+  // Eligiendo un botón del joystick: el próximo que se apriete
+  useEffect(() => {
+    if (!padCapturing) return
+    return capturePad((button) => {
+      const before = settings.pad
+      const next = bindPad(before, padCapturing, button)
+      const moved = PAD_ACTIONS.filter((a) => a.id !== padCapturing && next[a.id] !== before[a.id])
+      updateSettings((s) => void (s.pad = next))
+      setNote(moved.length ? moved.map((a) => `«${a.label}» pasó a ${padLabel(settings.other.padStyle, next[a.id])}.`).join(' ') : null)
+      setPadCapturing(null)
+    })
+  }, [padCapturing, settings.pad, settings.other.padStyle])
 
   const groups = ACTIONS.reduce<Record<string, ActionInfo[]>>((acc, a) => {
     ;(acc[a.group] ??= []).push(a)
     return acc
   }, {})
-  const keysAreDefault = ACTIONS.every((a) => settings.keys[a.id] === DEFAULT_KEYS[a.id])
+  const keysAreDefault = ACTIONS.every((a) => settings.keys[a.id] === DEFAULT_KEYS[a.id]) && PAD_ACTIONS.every((a) => settings.pad[a.id] === DEFAULT_PAD[a.id])
 
   return (
     <div ref={dialog} className="modal-backdrop" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -145,6 +165,7 @@ export default function SettingsModal({ initialTab = 'video', onClose, onPasswor
               className={`st-tab${tab === t.id ? ' on' : ''}`}
               onClick={() => {
                 setTab(t.id)
+                setPadCapturing(null)
                 setCapturing(null)
                 setNote(null)
               }}
@@ -331,6 +352,11 @@ export default function SettingsModal({ initialTab = 'video', onClose, onPasswor
           {tab === 'jugabilidad' && (
             <div className="st-row">
               <div className="st-label">
+                <span>Contorno de tu personaje</span>
+                <Toggle on={settings.other.outline} label="Contorno de tu personaje" onChange={() => updateSettings((s) => void (s.other.outline = !s.other.outline))} />
+              </div>
+              <p className="st-hint">Un borde claro alrededor de tu personaje, para no perderlo de vista entre los enemigos.</p>
+              <div className="st-label">
                 <span>Tus ataques</span>
               </div>
               <Choices label="Opacidad de tus ataques" list={ATTACK_ALPHAS.map((id) => ({ id, label: `${id} %` }))} value={settings.other.attackAlpha} onPick={(v) => updateSettings((s) => void (s.other.attackAlpha = v))} />
@@ -385,6 +411,7 @@ export default function SettingsModal({ initialTab = 'video', onClose, onPasswor
                           className={`st-keycap${capturing === a.id ? ' capturing' : ''}`}
                           onClick={() => {
                             setNote(null)
+                            setPadCapturing(null)
                             setCapturing(capturing === a.id ? null : a.id)
                           }}
                         >
@@ -408,11 +435,33 @@ export default function SettingsModal({ initialTab = 'video', onClose, onPasswor
               </div>
               <div className="st-keygroup">
                 <h3>Joystick</h3>
+                <div className="st-choices" role="radiogroup" aria-label="Botones que se muestran">
+                  {PAD_STYLES.map((p) => (
+                    <button key={p.id} type="button" role="radio" aria-checked={settings.other.padStyle === p.id} className={`st-choice${settings.other.padStyle === p.id ? ' on' : ''}`} onClick={() => updateSettings((s) => void (s.other.padStyle = p.id))}>
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+                <p className="st-hint">Con el joystick conectado, hacé clic en un botón y apretá el nuevo. Un mismo botón puede servir para una cosa en la partida y otra en los menús.</p>
                 <ul className="st-keys">
-                  {PAD_KEYS.map((k) => (
-                    <li key={k.label}>
-                      <span>{k.label}</span>
-                      <kbd className="st-fixed">{k.keys}</kbd>
+                  <li>
+                    <span>Moverse</span>
+                    <kbd className="st-fixed">Palanca o cruceta</kbd>
+                  </li>
+                  {PAD_ACTIONS.map((a) => (
+                    <li key={a.id}>
+                      <span>{a.label}</span>
+                      <button
+                        type="button"
+                        className={`st-keycap${padCapturing === a.id ? ' capturing' : ''}`}
+                        onClick={() => {
+                          setNote(null)
+                          setCapturing(null)
+                          setPadCapturing(padCapturing === a.id ? null : a.id)
+                        }}
+                      >
+                        {padCapturing === a.id ? 'Apretá un botón…' : padLabel(settings.other.padStyle, settings.pad[a.id])}
+                      </button>
                     </li>
                   ))}
                 </ul>
@@ -425,8 +474,10 @@ export default function SettingsModal({ initialTab = 'video', onClose, onPasswor
                   disabled={keysAreDefault}
                   onClick={() => {
                     setCapturing(null)
+                    setPadCapturing(null)
                     setNote(null)
                     resetSettings('keys')
+                    resetSettings('pad')
                   }}
                 >
                   Restablecer atajos

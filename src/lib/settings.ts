@@ -46,17 +46,52 @@ export const FIXED_KEYS: { label: string; keys: string }[] = [
   { label: 'Marcar en el mapa (multijugador)', keys: 'Alt + clic' },
 ]
 
-/** Botones del joystick (ver lib/gamepad.ts) */
-export const PAD_KEYS: { label: string; keys: string }[] = [
-  { label: 'Moverse', keys: 'Palanca o cruceta' },
-  { label: 'Elegir', keys: 'A' },
-  { label: 'Volver', keys: 'B' },
-  { label: 'Criatura o volver a sortear', keys: 'X' },
-  { label: 'Mapa, o descartar una mejora', keys: 'Y' },
-  { label: 'Cambiar de pestaña', keys: 'LB y RB' },
-  { label: 'Minimapa', keys: 'Select' },
-  { label: 'Pausa', keys: 'Start' },
+// Joystick (ver lib/gamepad.ts). Los botones son los números del mapeo estándar de los navegadores.
+export type PadActionId = 'pick' | 'back' | 'pause' | 'talk' | 'board' | 'minimap' | 'reroll' | 'banish' | 'tabPrev' | 'tabNext'
+/** `where`: dónde se usa. Dos acciones pueden compartir botón si nunca se usan a la vez (una en la partida y otra en los menús) */
+export const PAD_ACTIONS: { id: PadActionId; label: string; where: 'siempre' | 'partida' | 'menus' }[] = [
+  { id: 'pick', label: 'Elegir', where: 'siempre' },
+  { id: 'back', label: 'Volver', where: 'siempre' },
+  { id: 'pause', label: 'Pausa', where: 'siempre' },
+  { id: 'talk', label: 'Hablar con la Criatura', where: 'partida' },
+  { id: 'board', label: 'Mapa y estadísticas', where: 'partida' },
+  { id: 'minimap', label: 'Mostrar u ocultar el minimapa', where: 'partida' },
+  { id: 'reroll', label: 'Volver a sortear las mejoras', where: 'menus' },
+  { id: 'banish', label: 'Descartar la mejora seleccionada', where: 'menus' },
+  { id: 'tabPrev', label: 'Pestaña anterior', where: 'menus' },
+  { id: 'tabNext', label: 'Pestaña siguiente', where: 'menus' },
 ]
+export type PadBinds = Record<PadActionId, number>
+export const DEFAULT_PAD: PadBinds = { pick: 0, back: 1, pause: 9, talk: 2, board: 3, minimap: 8, reroll: 2, banish: 3, tabPrev: 4, tabNext: 5 }
+
+export type PadStyle = 'ps' | 'xbox'
+export const PAD_STYLES: { id: PadStyle; label: string }[] = [
+  { id: 'ps', label: 'PlayStation' },
+  { id: 'xbox', label: 'Xbox' },
+]
+const PAD_NAMES: Record<PadStyle, string[]> = {
+  ps: ['✕', '◯', '▢', '△', 'L1', 'R1', 'L2', 'R2', 'Share', 'Options', 'L3', 'R3'],
+  xbox: ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'LS', 'RS'],
+}
+/** Los que se pueden asignar: todos menos la cruceta (mueve) y el botón central (es de la consola) */
+export const isPadButton = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) < PAD_NAMES.ps.length
+export const padLabel = (style: PadStyle, button: number): string => PAD_NAMES[style][button] ?? String(button)
+
+const padWhere = (id: PadActionId) => PAD_ACTIONS.find((a) => a.id === id)!.where
+const padClash = (a: PadActionId, b: PadActionId): boolean => a !== b && (padWhere(a) === 'siempre' || padWhere(b) === 'siempre' || padWhere(a) === padWhere(b))
+const padValid = (pad: PadBinds): boolean => PAD_ACTIONS.every((a) => PAD_ACTIONS.every((b) => !padClash(a.id, b.id) || pad[a.id] !== pad[b.id]))
+
+/** Asigna el botón a la acción; las que lo usaban al mismo tiempo se quedan con el que ella tenía, así nunca se pisan. */
+export function bindPad(pad: PadBinds, action: PadActionId, button: number): PadBinds {
+  const old = pad[action]
+  if (!isPadButton(button) || old === button) return pad
+  const next = { ...pad, [action]: button }
+  const moved = PAD_ACTIONS.filter((a) => padClash(a.id, action) && pad[a.id] === button).map((a) => a.id)
+  for (const id of moved) next[id] = old
+  // Una que se usa siempre pudo caer sobre otra que ya tenía ese botón: esa toma el que quedó libre
+  for (const id of moved) for (const a of PAD_ACTIONS) if (padClash(a.id, id) && !moved.includes(a.id) && a.id !== action && next[a.id] === old) next[a.id] = button
+  return padValid(next) ? next : pad
+}
 
 /** Si la tecla de fábrica de una acción nueva ya la usa otra (con los atajos guardados de antes), toma la primera libre de acá */
 const SPARE_KEYS = ['KeyV', 'KeyE', 'KeyR', 'KeyF', 'KeyT', 'KeyG', 'KeyB', 'KeyN', 'KeyC', 'KeyX', 'KeyZ', 'KeyQ']
@@ -79,6 +114,8 @@ export const FPS_CAPS = [0, 30, 60, 90, 120, 144, 165, 240] as const
 
 export interface Settings {
   keys: KeyBinds
+  /** Botones del joystick */
+  pad: PadBinds
   /** `quality`: ver QUALITIES; `autoQuality`: bajarla sola si el juego va lento */
   video: { fpsCap: number; showFps: boolean; quality: Quality; autoQuality: boolean }
   /** Volumen de la música y de los efectos, en % (de a VOLUME_STEP) */
@@ -93,7 +130,10 @@ export interface Settings {
   /** `textSize`: tamaño de los textos de los menús, en % (ver TEXT_SIZES) */
   /** `autoPause`: pausar al salir de la ventana (jugando solo); `attackAlpha`: opacidad de los ataques propios, en %; `numberSize`: tamaño de los números de daño, en % */
   /** `calm`: sin destellos ni movimiento de más; `colorblind`: colores para daltonismo; `shake`: la cámara tiembla con los golpes fuertes */
+  /** `outline`: borde claro alrededor del personaje propio; `padStyle`: con qué nombres se muestran los botones del joystick */
   other: {
+    outline: boolean
+    padStyle: PadStyle
     textSize: number
     partyCharacters: boolean
     damageNumbers: boolean
@@ -183,14 +223,15 @@ export const NUMBER_SIZES: { id: number; label: string }[] = [
 
 export const DEFAULT_SETTINGS: Settings = {
   keys: { ...DEFAULT_KEYS },
+  pad: { ...DEFAULT_PAD },
   video: { fpsCap: 0, showFps: false, quality: 'alta', autoQuality: false },
   audio: { master: 100, music: 60, effects: 80, mute: false },
   hud: {},
   hudLook: {},
-  other: { textSize: 100, partyCharacters: false, damageNumbers: true, numberSize: 100, lowHealth: true, autoPause: true, attackAlpha: 100, calm: false, colorblind: false, shake: true, cursor: 'ds', menuMusic: 'main-menu' },
+  other: { outline: true, padStyle: 'ps', textSize: 100, partyCharacters: false, damageNumbers: true, numberSize: 100, lowHealth: true, autoPause: true, attackAlpha: 100, calm: false, colorblind: false, shake: true, cursor: 'ds', menuMusic: 'main-menu' },
 }
 
-export const cloneSettings = (s: Settings): Settings => ({ keys: { ...s.keys }, video: { ...s.video }, audio: { ...s.audio }, hud: cloneHud(s.hud), hudLook: cloneHud(s.hudLook as HudLayout) as HudLooks, other: { ...s.other } })
+export const cloneSettings = (s: Settings): Settings => ({ keys: { ...s.keys }, pad: { ...s.pad }, video: { ...s.video }, audio: { ...s.audio }, hud: cloneHud(s.hud), hudLook: cloneHud(s.hudLook as HudLayout) as HudLooks, other: { ...s.other } })
 
 const cloneHud = (hud: HudLayout): HudLayout =>
   Object.fromEntries(Object.entries(hud).map(([k, v]) => [k, { ...v }])) as HudLayout
@@ -216,6 +257,10 @@ export function sanitizeSettings(data: unknown): Settings {
   }
   // si aun así quedó alguna repetida, se vuelve a los atajos de fábrica
   if (new Set(Object.values(s.keys)).size !== ACTIONS.length) s.keys = { ...DEFAULT_KEYS }
+  const pad = { ...s.pad }
+  for (const a of PAD_ACTIONS) if (isPadButton(d.pad?.[a.id])) pad[a.id] = d.pad![a.id] as number
+  if (padValid(pad)) s.pad = pad
+  if (PAD_STYLES.some((p) => p.id === d.other?.padStyle)) s.other.padStyle = d.other!.padStyle as PadStyle
   const fps = Number(d.video?.fpsCap)
   if ((FPS_CAPS as readonly number[]).includes(fps)) s.video.fpsCap = fps
   if (typeof d.video?.showFps === 'boolean') s.video.showFps = d.video.showFps
@@ -228,7 +273,7 @@ export function sanitizeSettings(data: unknown): Settings {
     const v = Number(d.audio?.[k])
     if (Number.isInteger(v) && v >= 0 && v <= 100 && v % VOLUME_STEP === 0) s.audio[k] = v
   }
-  for (const k of ['partyCharacters', 'damageNumbers', 'lowHealth', 'autoPause', 'calm', 'colorblind', 'shake'] as const) if (typeof d.other?.[k] === 'boolean') s.other[k] = d.other[k] as boolean
+  for (const k of ['partyCharacters', 'damageNumbers', 'lowHealth', 'autoPause', 'calm', 'colorblind', 'shake', 'outline'] as const) if (typeof d.other?.[k] === 'boolean') s.other[k] = d.other[k] as boolean
   if (TEXT_SIZES.some((t) => t.id === d.other?.textSize)) s.other.textSize = d.other!.textSize as number
   if (ATTACK_ALPHAS.includes(d.other?.attackAlpha as number)) s.other.attackAlpha = d.other!.attackAlpha as number
   if (NUMBER_SIZES.some((n) => n.id === d.other?.numberSize)) s.other.numberSize = d.other!.numberSize as number

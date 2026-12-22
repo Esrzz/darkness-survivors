@@ -859,6 +859,7 @@ let decor = true
 /** Sin destellos ni temblores, y colores para daltonismo (Configuración) */
 let calm = false
 let safeColors = false
+let outline = true
 let numberScale = 1
 /** Opacidad que eligió el jugador para sus ataques */
 let ownAttacks = 1
@@ -873,6 +874,8 @@ export interface DrawOptions {
   attacks: number
   calm: boolean
   colorblind: boolean
+  /** Borde claro alrededor del personaje propio */
+  outline: boolean
   /** Temblor de la cámara, en píxeles del mapa */
   shakeX: number
   shakeY: number
@@ -896,6 +899,7 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   decor = options.quality === 'alta'
   calm = options.calm
   safeColors = options.colorblind
+  outline = options.outline
   numberScale = options.numberScale
   ownAttacks = options.attacks
   const { dpr } = sprites
@@ -1716,7 +1720,7 @@ function drawPlayer(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites,
   // Recién resucitado (Tumba bendita): parpadea mientras no recibe daño
   else if (game.clock < p.shieldUntil) ctx.globalAlpha = 0.55 + 0.45 * Math.abs(Math.sin(game.clock * 14))
   // El de esta pantalla lleva un borde claro, para no perderlo de vista entre los enemigos
-  const image = p === game.player ? outlinedPlayer(sheet) : sheet
+  const image = outline && p === game.player ? outlinedPlayer(sheet) : sheet
   ctx.drawImage(image, frame * FRAME_WIDTH, 0, FRAME_WIDTH, FRAME_HEIGHT, -PLAYER_AXIS, -PLAYER_HEIGHT, PLAYER_WIDTH, PLAYER_HEIGHT)
   // Golpe recibido: el personaje entero se pone rojo y se va aclarando
   const hurt = (game.clock - p.hurtAt) / PLAYER_HURT_TIME

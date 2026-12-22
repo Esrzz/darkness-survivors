@@ -2236,7 +2236,11 @@ function gainXp(game: Game, amount: number): void {
 export function eraserWait(p: Player, weapon: Weapon, clock: number): { left: number; total: number } | null {
   if (weapon.id !== 'pentagrama' && weapon.id !== 'luna') return null
   const base = weapon.id === 'luna' ? LUNA.interval : pentagramaStats(weapon.level).interval
-  const reloj = p.passives.find((passive) => passive.id === 'reloj')?.level ?? 0
+  // El Reloj de la partida más el de la Tienda, hasta el máximo de uno (con más, la espera llegaría a cero)
+  let reloj = 0
+  for (const passive of p.passives) if (passive.id === 'reloj') reloj += passive.level
+  for (const passive of p.shop) if (passive.id === 'reloj') reloj += passive.level
+  reloj = Math.min(reloj, PASSIVES.reloj.maxLevel)
   // Tiempos fijos por balance: la velocidad de ataque del personaje no los cambia, solo el Reloj de arena y el `ritual` de Vorgath
   const total = base * (1 - ERASER_RELOJ_PER_LEVEL[weapon.id] * reloj) * (1 - growthAt(p.character, p.level).ritual)
   if (!Number.isFinite(weapon.firedAt)) return { left: 0, total }

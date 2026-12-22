@@ -1486,6 +1486,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
           attacks: other.attackAlpha / 100,
           calm: isCalmNow,
           colorblind: other.colorblind,
+          outline: other.outline,
           shakeX: left * Math.sin(now * 0.09),
           shakeY: left * Math.cos(now * 0.077),
         })

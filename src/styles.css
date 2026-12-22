@@ -1461,3 +1461,4 @@ a[href], summary, select, input[type='checkbox'], input[type='radio'], input[typ
 .game-choice-modal .game-banish { font-size: calc(14px * var(--fs, 1)); }
 .game-choice-modal:not(.wide) { width: min(540px, 100%); }
 .game-reroll, .game-reroll small { white-space: nowrap; }
+.st-keygroup .st-choices { margin-bottom: 8px; }

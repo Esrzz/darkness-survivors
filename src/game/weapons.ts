@@ -882,7 +882,7 @@ export const PENTAGRAMA = { interval: 90, frames: 9, fps: 20, hitFrame: 4 }
 
 /**
  * Reloj de arena en el Pentagrama y la Profecía sangrienta: cada nivel les acorta la espera más que a las otras armas. Con el
- * Reloj al máximo (5): el Pentagrama a nivel 8 (60 s) queda en 15 s y la Luna (60 s), en 12 s.
+ * Reloj al máximo (5, entre el de la partida y el de la Tienda): el Pentagrama a nivel 8 (60 s) queda en 15 s y la Luna (60 s), en 12 s.
  */
 export const ERASER_RELOJ_PER_LEVEL = { pentagrama: 0.15, luna: 0.16 }
 

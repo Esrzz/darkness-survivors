@@ -62,10 +62,10 @@ export const BURN_CAP = 8
 export const MOON_LEVELS = 20
 
 /**
- * Tope de `ritual`: un tercio menos de espera. Con el Reloj de arena al máximo la Profecía sangrienta espera 12 s, que con el
- * tope (nivel 35) quedan en 8 s.
+ * Tope de `ritual`: con el Reloj de arena al máximo la Profecía sangrienta espera 12 s, que van bajando con cada nivel de
+ * Vorgath hasta quedar en 7 s (nivel 43).
  */
-export const RITUAL_CAP = 1 / 3
+export const RITUAL_CAP = 5 / 12
 
 export const CHARACTER_STATS: Record<string, CharacterStats> = {
   kirian: { weapon: 'tajo', health: 20, speed: 1, attackSpeed: 1, growth: { health: 2 }, voice: 'hombre' },
