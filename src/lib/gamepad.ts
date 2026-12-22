@@ -93,7 +93,7 @@ const REPEAT_EVERY = 130
 /** La cruceta, en el mapeo estándar (los demás botones se eligen en Configuración) */
 const BTN = { up: 12, down: 13, left: 14, right: 15 }
 
-const press = (code: string, key = code) => {
+export const press = (code: string, key = code) => {
   const target = document.activeElement ?? document.body
   target.dispatchEvent(new KeyboardEvent('keydown', { code, key, bubbles: true, cancelable: true }))
   target.dispatchEvent(new KeyboardEvent('keyup', { code, key, bubbles: true, cancelable: true }))

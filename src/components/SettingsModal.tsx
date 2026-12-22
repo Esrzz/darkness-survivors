@@ -4,7 +4,8 @@ import type { StoredAccount } from '../lib/account'
 import EmailPanel from './EmailPanel'
 import SettingProfiles from './SettingProfiles'
 import RegisterForm from './RegisterForm'
-import { ACTIONS, ATTACK_ALPHAS, NUMBER_SIZES, QUALITIES, bindKey, CURSORS, DEFAULT_KEYS, DEFAULT_SETTINGS, FIXED_KEYS, bindPad, DEFAULT_PAD, PAD_ACTIONS, PAD_STYLES, padLabel, TEXT_SIZES, VOLUME_STEP, FPS_CAPS, keyLabel, MOUSE_BUTTONS, mouseCode, RESERVED_KEYS } from '../lib/settings'
+import { hasTouch } from '../lib/touch'
+import { ACTIONS, ATTACK_ALPHAS, NUMBER_SIZES, QUALITIES, bindKey, CURSORS, DEFAULT_KEYS, DEFAULT_SETTINGS, FIXED_KEYS, bindPad, DEFAULT_PAD, PAD_ACTIONS, PAD_STYLES, padLabel, TEXT_SIZES, TOUCH_MOVES, VOLUME_STEP, FPS_CAPS, keyLabel, MOUSE_BUTTONS, mouseCode, RESERVED_KEYS } from '../lib/settings'
 import type { ActionId, ActionInfo, PadActionId } from '../lib/settings'
 import { askDualSense, canReadDualSense, useDualSense } from '../lib/dualsense'
 import { capturePad, rumble } from '../lib/gamepad'
@@ -45,7 +46,7 @@ function Toggle({ on, label, disabled, onChange }: { on: boolean; label: string;
 }
 
 /** Opciones en botones (una sola elegida) */
-function Choices({ label, list, value, onPick }: { label: string; list: { id: number; label: string }[]; value: number; onPick: (id: number) => void }) {
+function Choices<T extends string | number>({ label, list, value, onPick }: { label: string; list: { id: T; label: string }[]; value: T; onPick: (id: T) => void }) {
   return (
     <div className="st-choices" role="radiogroup" aria-label={label}>
       {list.map((o) => (
@@ -332,6 +333,13 @@ export default function SettingsModal({ initialTab = 'video', onClose, onPasswor
             </div>
           )}
 
+          {tab === 'jugabilidad' && hasTouch() && (
+            <div className="st-row">
+              <div className="st-label"><span>Moverse con el dedo</span></div>
+              <Choices label="Moverse con el dedo" list={TOUCH_MOVES} value={settings.other.touchMove} onPick={(v) => updateSettings((s) => void (s.other.touchMove = v))} />
+              <p className="st-hint">Palanca: aparece donde apoyás el dedo, y arrastrás hacia donde querés ir. Seguir el dedo: el personaje va hacia donde tocás.</p>
+            </div>
+          )}
           {tab === 'jugabilidad' && (
             <div className="st-row">
               <div className="st-label">

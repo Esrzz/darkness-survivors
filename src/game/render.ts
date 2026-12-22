@@ -8,6 +8,7 @@ import { drawFires, drawTorches, drawFlames } from './torch'
 import { CHEST_PICKUP, isBoss, BURST_TIME, DEATH_TIME, HIT_TIME, MARK_TIME, SAY_TIME, SAYINGS, ENEMY_HURT_TIME, maxHealth, PLAYER_HURT_TIME, type EnemyKind, type Game, type Player, ENEMY_SPEED, ENEMY_SPEED_PER_MINUTE } from './engine'
 import { TALK_RADIUS } from './merchant'
 import { actionLabel } from '../lib/gamepad'
+import { touchInUse } from '../lib/touch'
 import { FRAME_HEIGHT, FRAME_WIDTH, WALK_FRAMES } from './sprite'
 import { ENEMY_HEAD, ALABARDA, HACHA, VERDUGO, reyEchoPoints, echoRadius, type Axe, CALAVERA, GUINDA, type Ball, type Skull, isOrbital, LEVEL_FLASH_TIME, LUNA, ORBIT_OFFSET_Y, ORBITALS, orbPosition, orbScale, PENTAGRAMA, RAYO, SLASH, GEMELOS, stormFrame, type Echo, type OrbitalId, type Strike, type Swing, type WeaponId } from './weapons'
 
@@ -1207,12 +1208,12 @@ function drawMerchant(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprite
   const p = game.player
   if (m.gone < 0 && !m.shopper && !p.down && Math.hypot(p.x - m.x, p.y - m.y) <= TALK_RADIUS) {
     ctx.globalAlpha = 1
-    ctx.font = `13px Cinzel, 'Times New Roman', serif`
+    ctx.font = `${touchInUse() ? 22 : 13}px Cinzel, 'Times New Roman', serif`
     ctx.lineWidth = 4
     ctx.lineJoin = 'round'
     ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)'
     ctx.fillStyle = '#ffd36a'
-    const text = `${actionLabel('talk')} · Hablar`
+    const text = touchInUse() ? 'Tocala para hablar' : `${actionLabel('talk')} · Hablar`
     ctx.strokeText(text, x, y + PLAYER_FEET + 16)
     ctx.fillText(text, x, y + PLAYER_FEET + 16)
   }

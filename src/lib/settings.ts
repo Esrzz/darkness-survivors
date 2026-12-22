@@ -72,6 +72,13 @@ export const PAD_ACTIONS: { id: PadActionId; label: string; where: 'siempre' | '
 export type PadBinds = Record<PadActionId, number>
 export const DEFAULT_PAD: PadBinds = { pick: 0, back: 1, pause: 9, talk: 2, board: 3, minimap: 8, reroll: 2, banish: 3, tabPrev: 4, tabNext: 5, mapZoom: 11, msgHelp: 4, msgCome: 5, msgCare: 6, mark: 7 }
 
+/** Celular: cómo se mueve el personaje con el dedo */
+export type TouchMove = 'palanca' | 'dedo'
+export const TOUCH_MOVES: { id: TouchMove; label: string }[] = [
+  { id: 'palanca', label: 'Palanca' },
+  { id: 'dedo', label: 'Seguir el dedo' },
+]
+
 export type PadStyle = 'ps' | 'xbox'
 export const PAD_STYLES: { id: PadStyle; label: string }[] = [
   { id: 'ps', label: 'PlayStation' },
@@ -145,6 +152,7 @@ export interface Settings {
     rumble: boolean
     mapZoom: number
     padStyle: PadStyle
+    touchMove: TouchMove
     textSize: number
     partyCharacters: boolean
     damageNumbers: boolean
@@ -282,7 +290,7 @@ export const DEFAULT_SETTINGS: Settings = {
   audio: { master: 100, music: 60, effects: 80, mute: false },
   hud: {},
   hudLook: {},
-  other: { outline: true, rumble: true, mapZoom: 100, padStyle: 'ps', textSize: 100, partyCharacters: false, damageNumbers: true, numberSize: 100, lowHealth: true, heartbeat: true, autoPause: true, attackAlpha: 100, calm: false, colorblind: false, shake: true, cursor: 'ds', menuMusic: 'main-menu' },
+  other: { outline: true, rumble: true, mapZoom: 100, padStyle: 'ps', touchMove: 'palanca', textSize: 100, partyCharacters: false, damageNumbers: true, numberSize: 100, lowHealth: true, heartbeat: true, autoPause: true, attackAlpha: 100, calm: false, colorblind: false, shake: true, cursor: 'ds', menuMusic: 'main-menu' },
 }
 
 export const cloneSettings = (s: Settings): Settings => ({ keys: { ...s.keys }, pad: { ...s.pad }, video: { ...s.video }, audio: { ...s.audio }, hud: cloneHud(s.hud), hudLook: cloneHud(s.hudLook as HudLayout) as HudLooks, other: { ...s.other } })
@@ -321,6 +329,7 @@ export function sanitizeSettings(data: unknown): Settings {
   }
   if (padValid(pad) && Object.values(pad).every(isPadButton)) s.pad = pad
   if (PAD_STYLES.some((p) => p.id === d.other?.padStyle)) s.other.padStyle = d.other!.padStyle as PadStyle
+  if (TOUCH_MOVES.some((t) => t.id === d.other?.touchMove)) s.other.touchMove = d.other!.touchMove as TouchMove
   const fps = Number(d.video?.fpsCap)
   if ((FPS_CAPS as readonly number[]).includes(fps)) s.video.fpsCap = fps
   if (typeof d.video?.showFps === 'boolean') s.video.showFps = d.video.showFps

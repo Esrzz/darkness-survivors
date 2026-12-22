@@ -1701,3 +1701,165 @@ a[href], summary, select, input[type='checkbox'], input[type='radio'], input[typ
 .room-picks .unlock-character { flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 6px 14px; padding: 4px 8px; }
 .unlocked-card.locked img.disc { filter: grayscale(1) contrast(1.4) brightness(0.7); }
 .gold-name .users-demo { color: var(--muted); }
+
+/* ---------- Celular ----------
+   Pantalla chica, parada o acostada: la misma medida que `isSmall` en lib/touch.ts. `.touch` en <html>: se juega con el dedo. */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+.touch-controls, .touch-stick { display: none; }
+.touch, .touch body { overscroll-behavior: none; }
+.touch button, .touch a, .touch label { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.touch .game-field { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.touch .game-choice-key { display: none; }
+/* Con menos de 16 px el iPhone acerca la página al escribir */
+.touch :is(input, textarea, select) { font-size: max(16px, 1em); }
+.touch .touch-stick.on { display: block; }
+.touch-stick { position: absolute; z-index: 3; width: 120px; height: 120px; margin: -60px 0 0 -60px; border: 2px solid #e8c76a88; border-radius: 50%; background: #0c090855; pointer-events: none; }
+.touch-stick i { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px 0 0 -27px; border: 2px solid #ffe39a; border-radius: 50%; background: radial-gradient(circle at 50% 35%, #a5333a, #4a0d10); box-shadow: 0 2px 8px #000a; }
+.touch .touch-controls { position: absolute; z-index: 7; top: 30px; right: calc(14px + var(--minimap-size, 140px) + 10px); display: flex; flex-direction: column; gap: 8px; }
+.touch-controls button { display: grid; place-items: center; min-width: 44px; height: 44px; padding: 0 10px; color: #f6ead0; background: #1c1412d9; border: 1px solid #8a6a2a; font: 600 15px var(--serif); }
+.touch-controls button.on { border-color: #f2b84b; background: #8f1d22; }
+.touch-controls .icon { width: 22px; height: 22px; }
+.touch-says { position: absolute; top: 156px; right: 52px; display: flex; flex-direction: column; gap: 6px; }
+.touch-controls.board { top: 26px; right: 10px; }
+.guide-stick { position: relative; display: block; width: 52px; height: 52px; border: 2px solid #e8c76a88; border-radius: 50%; }
+.guide-stick i { position: absolute; left: 24px; top: 6px; width: 24px; height: 24px; border: 2px solid #ffe39a; border-radius: 50%; background: #8f1d22; }
+
+@media (max-width: 640px), (max-height: 500px) {
+  .modal-backdrop { padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); }
+  .modal { max-height: calc(100dvh - 16px); min-width: 0; }
+  .settings-modal { height: calc(100dvh - 16px); }
+  .character-select-modal { max-height: calc(100dvh - 16px); }
+  .st-header { flex: none; }
+  .st-close { width: 40px; height: 40px; }
+  .st-choice { min-height: 38px; }
+
+  /* Encabezado: sin el nombre del juego, y Configuración es solo la tuerca */
+  .topbar { padding: 6px max(10px, env(safe-area-inset-right)) 6px max(10px, env(safe-area-inset-left)); justify-content: flex-end; }
+  .topbar-brand { display: none; }
+  .topbar-user { flex: 1; min-width: 0; gap: 10px; }
+  .topbar-coins { margin-right: 0; }
+  .topbar-profile { flex: 0 1 auto; min-width: 34px; margin-right: auto; }
+  .topbar-profile .user-name { overflow: hidden; text-overflow: ellipsis; }
+  .topbar .link { flex: none; min-height: 40px; }
+  .topbar .link.with-icon { width: 40px; justify-content: center; font-size: 0; gap: 0; }
+  .topbar .link.with-icon .icon { width: 24px; height: 24px; }
+
+  /* Elegir personaje: sus estadísticas van en su propio recuadro, abajo (parado) o al costado (acostado) */
+  .modal-backdrop:has(> .character-stats-panel) { flex-wrap: nowrap; gap: 8px; }
+  .modal-backdrop > .character-stats-panel { flex: none; order: 1; overflow-y: auto; }
+  .modal-backdrop:has(> .character-stats-panel) > .character-select-modal { flex: 0 1 auto; min-height: 0; }
+  .character-select-body .character-focus { justify-content: flex-start; }
+
+  /* Partida */
+  .game-field { height: 100dvh; min-height: 0; }
+  .game-slots { --slot: 26px; top: 28px; left: max(8px, env(safe-area-inset-left)); padding: 4px; }
+  .game-slot-row { gap: 2px; }
+  .game-slot-pips { display: none; }
+  .game-slot-level { font-size: 11px; }
+  .party { top: 98px; left: max(8px, env(safe-area-inset-left)); width: 180px; }
+  .party.row .party-frame { width: 150px; }
+  .game-minimap, .game-timer { right: max(8px, env(safe-area-inset-right)); }
+  .game-minimap { top: 28px; }
+  .game-timer { top: calc(28px + var(--minimap-size, 92px) + 2px); min-width: 92px; font-size: 16px; }
+  .game-timer-next { margin-top: 0; font-size: 12px; }
+  .game-speed button { min-width: 40px; min-height: 34px; }
+  .touch .touch-controls:not(.board) { top: 28px; right: calc(max(8px, env(safe-area-inset-right)) + max(92px, var(--minimap-size, 92px)) + 8px); }
+  .game-slots.inspect, .party.inspect { z-index: 3; pointer-events: none; }
+  .boss-bar { top: 28px; width: var(--bar-width, clamp(150px, calc(100vw - 620px), 320px)); }
+  .boss-bar strong { font-size: 15px; letter-spacing: 0.06em; }
+  .boss-bar ~ .game-notice { top: 90px; }
+  .game-notice, .game-net-note { max-width: calc(100vw - 24px); box-sizing: border-box; text-align: center; }
+  .toasts { right: 8px; bottom: 16px; }
+  .game-roster { min-width: 0; width: min(340px, calc(100vw - 16px)); }
+
+  /* Mapa y estadísticas: el mapa primero, y se desplaza todo junto */
+  .game-board { padding: 28px 62px 12px max(8px, env(safe-area-inset-left)); gap: 10px; }
+
+  /* Subir de nivel, pausa y resumen */
+  .game-choice { grid-template-columns: 46px 1fr; column-gap: 12px; padding: 9px 12px; }
+  .game-choice-icon { width: 46px; height: 46px; }
+  .game-choice .game-choice-text { margin-top: 3px; }
+  .room-players .free { display: none; }
+  .game-choice-body { min-width: 0; }
+  .game-choice-meta { flex-wrap: wrap; gap: 2px 8px; }
+  .over-actions .btn { flex: 1 1 auto; min-width: 0; padding-inline: 10px; }
+  .guide-modal li { grid-template-columns: 74px 1fr; gap: 12px; }
+  /* Mover la interfaz: esquinas fáciles de agarrar, y el panel deja ver la partida */
+  .hud-editor-handle { right: -14px; bottom: -14px; width: 28px; height: 28px; }
+  .hud-editor-bar { zoom: 1; bottom: 8px; max-height: 46dvh; --bar-pad: 8px; padding-inline: 14px; }
+}
+
+/* Celular parado */
+@media (max-width: 640px) {
+  .mode-extras .btn:not(.big) { padding-inline: 2px; letter-spacing: 0.02em; }
+  .mode-extras .mode-wide .full-tag { white-space: nowrap; font-size: 11px; }
+  .mode-select { padding-inline: 14px; }
+  .topbar-user { gap: 6px; }
+  .start-footer { gap: 12px 16px; }
+  .start-footer .link { font-size: 14px; white-space: nowrap; }
+  .topbar .link { font-size: 13px; }
+  .topbar .btn.small { max-width: 108px; padding: 4px 6px; font-size: 12px; line-height: 1.15; letter-spacing: 0; white-space: normal; }
+  .character-select-modal h2 { padding-inline: 34px; font-size: 17px; letter-spacing: 0.04em; }
+  .topbar-user:has(.btn.small) .user-name { display: none; }
+  .modal-backdrop:has(> .character-stats-panel) { flex-direction: column; }
+  .modal-backdrop > .character-stats-panel { width: 100%; max-height: 30dvh; padding: 14px 18px; align-self: stretch; }
+  .character-stats-panel dl { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; }
+  .character-stats-panel dl > div:has(.stat-weapon) { grid-column: 1 / -1; }
+  .map-cards { grid-template-columns: 1fr; }
+  .map-choice .map-card { min-height: 170px; }
+  .st-tabs { overflow-x: auto; scrollbar-width: none; }
+  .st-tabs::-webkit-scrollbar { display: none; }
+  .st-tab { flex: 1 0 auto; padding-inline: 10px; letter-spacing: 0.08em; }
+  .game-slots { --slot: 23px; }
+  .boss-bar { top: 252px; width: var(--bar-width, min(300px, calc(100vw - 40px))); }
+  .boss-bar ~ .game-notice { top: 310px; }
+  .boss-bar ~ .game-net-note { top: 300px; }
+  .touch-says { top: 208px; right: 0; }
+  .game-board { flex-direction: column-reverse; justify-content: flex-end; align-items: stretch; overflow: auto; padding: 78px 10px 14px; }
+  .game-board-side, .game-board-recipes { width: 100%; box-sizing: border-box; overflow: visible; flex: none; max-height: none; }
+  .game-board-recipes { order: -1; }
+  .game-board-mapbox { flex: none; height: 46dvh; }
+  .pause-body:has(.pause-run) { grid-template-columns: minmax(0, 1fr); }
+  .pause-run { padding: 14px 0 0; border-left: 0; border-top: 1px solid var(--line-soft); }
+  .game-choice-modal.wide { grid-template-columns: minmax(0, 1fr); }
+  .users-body { grid-template-columns: minmax(0, 1fr); }
+  .room-code { gap: 4px 6px; padding: 6px; }
+  .room-code span { flex: 1 0 100%; text-align: center; }
+  .room-code .btn { flex: 1; padding: 6px 4px; font-size: 12px; letter-spacing: 0; }
+  .users-list { height: 30dvh; }
+  .users-body > * { min-width: 0; }
+  .users-modal { overflow-x: hidden; }
+  .users-pane { height: auto; overflow: visible; padding-right: 0; }
+  .character-roster, .character-select-body .character-roster { grid-template-columns: repeat(3, minmax(0, 1fr)); overflow: visible; }
+}
+
+/* Celular acostado: hay poco alto, así que las ventanas y los menús se achican un poco */
+@media (max-height: 500px) {
+  .modal { zoom: 0.8; max-height: calc((100dvh - 16px) / 0.8); }
+  .settings-modal { height: calc((100dvh - 16px) / 0.8); }
+  .character-select-modal { max-height: calc((100dvh - 16px) / 0.8); overflow: auto; }
+  .character-select-body { flex: none; }
+  .character-select-body :is(.character-roster, .character-focus) { overflow: visible; }
+  .character-select-actions { position: sticky; bottom: -24px; z-index: 2; padding-bottom: 14px; background: var(--stone); }
+  .login-stage .card { zoom: 0.85; }
+  .login-stage .brandline h1 { font-size: 26px; }
+  .mode-select { padding-top: 4px; gap: 8px; }
+  .mode-cards { grid-template-columns: minmax(0, 1fr); width: min(560px, 100%); }
+  .mode-card { min-height: 130px; }
+  .mode-extras .mode-wide, .mode-extras .btn.framed { min-height: 44px; }
+  .mode-hero { bottom: 0; }
+  .mode-torch { display: none; }
+  .merchant-hello { display: none; }
+  .merchant-foot { position: static; }
+  .room-columns { grid-template-columns: 290px minmax(0, 1fr); }
+  .game-board-side, .game-board-recipes { zoom: 0.78; }
+  .game-board-side { width: 250px; }
+  .game-board-recipes { width: 200px; }
+  .game-board-side, .game-board-recipes { zoom: 0.78; }
+  .game-board-side { width: 250px; }
+  .game-board-recipes { width: 200px; }
+  .guide-modal { width: min(820px, 100%); }
+  .guide-modal ul { display: grid; grid-template-columns: 1fr 1fr; }
+  .game-choice-modal, .game-choice-modal:not(.wide) { width: min(1000px, 100%); display: grid; grid-template-columns: 1fr 1fr; align-items: stretch; }
+  .game-choice-modal > :is(.game-banish, .game-reroll) { grid-column: 1 / -1; }
+}

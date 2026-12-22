@@ -22,6 +22,8 @@ import AchievementToasts from './AchievementToasts'
 import EvolutionCeremony from './EvolutionCeremony'
 import BossBar, { type BossState } from './BossBar'
 import { actionLabel, pad, padAim, padInUse, rumble, usePad } from '../lib/gamepad'
+import { isSmall, pushStick, releaseStick, stick, touchInUse, useSmall, useTouch } from '../lib/touch'
+import TouchControls from './TouchControls'
 import GuideModal from './GuideModal'
 import BoardRecipes from './BoardRecipes'
 import { buyFromMerchant, canTalk, groupCoins, hasStall, leaveMerchant, openStall, shopperOf, talkMerchant } from '../game/merchant'
@@ -102,7 +104,13 @@ const MAX_DT = 0.05
  */
 const VIEW_AREA = 1920 * 1080
 /** Escala de la pantalla al mundo: la misma superficie de mapa para todos, redondeada para no rehacer dibujos por nada */
-const zoomFor = (width: number, height: number) => Math.round(Math.sqrt(Math.max(1, width * height) / VIEW_AREA) * 100) / 100
+const zoomFor = (width: number, height: number) => Math.max(isSmall() ? SMALL_ZOOM : 0, Math.round(Math.sqrt(Math.max(1, width * height) / VIEW_AREA) * 100) / 100)
+/** En el celular no se achica más que esto: si no, los personajes quedan demasiado chicos (se ve un poco menos de mapa) */
+const SMALL_ZOOM = 0.5
+/** Números de daño más grandes en el celular */
+const SMALL_NUMBERS = 1.35
+/** Minimapa en el celular, sobre el de fábrica */
+const SMALL_MINIMAP = 0.66
 /** Diámetro base del minimapa redondo (la escala de Interfaz → Minimapa lo agranda o achica) */
 const MINIMAP_SIZE = 140
 /** El minimapa se redibuja cada tantos cuadros: alcanza y ahorra */
@@ -279,9 +287,17 @@ export default function GameScreen({ accountId, character, color, name, net, sol
   const { showFps } = settings.video
   // Al pasar del teclado al joystick (o al revés) cambian los carteles de las teclas
   usePad()
+  const touch = useTouch()
+  const small = useSmall()
+  /** Celular, en red: el próximo toque en el campo (o el mapa) marca ese lugar */
+  const [marking, setMarking] = useState(false)
+  /** El dedo que mueve al personaje: dónde se apoyó y dónde está ahora */
+  const fingerRef = useRef<{ id: number; x: number; y: number; atX: number; atY: number; stick: boolean; moved: boolean } | null>(null)
+  const stickRef = useRef<HTMLDivElement>(null)
   const [minimap, setMinimap] = useState(readMinimap)
   /** Velocidad de la partida (x1, x2 o x3); en red la maneja el anfitrión y los demás la ven */
   const [speed, setSpeed] = useState(1)
+  const liftRef = useRef<() => void>(() => undefined)
   const speedRef = useRef<(next: number) => void>(() => undefined)
   const minimapOnRef = useRef(minimap)
   /** Interfaz oculta para sacar capturas (dura esta partida) */
@@ -432,7 +448,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
     const sharedPause = net?.state.sharedPause ?? false
     const keys = new Set<string>()
     // Calidad media y baja: se dibuja a un píxel de pantalla por píxel CSS, aunque la pantalla sea de alta densidad
-    const screenDpr = () => (getSettings().video.quality === 'alta' ? window.devicePixelRatio || 1 : 1)
+    const screenDpr = () => (getSettings().video.quality === 'alta' ? Math.min(window.devicePixelRatio || 1, isSmall() ? 2 : Infinity) : 1)
     let dpr = screenDpr()
     let dirty = true
     /** Escala de la pantalla al mundo (ver `zoomFor`) */
@@ -1028,6 +1044,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
     }
     // Al perder el foco se sueltan las teclas (si no, el personaje sigue caminando) y se abre la pausa (Configuración → Jugabilidad)
     const onBlur = () => {
+      liftRef.current()
       setMarking(false)
       setBoard(false)
       setRoster(false)
@@ -1232,9 +1249,15 @@ export default function GameScreen({ accountId, character, color, name, net, sol
       const blocked = (!net && !!evoRef.current) || menuRef.current || pausedRef.current || devOpenRef.current || !!guideRef.current
       const move = moveKeys(getSettings().keys)
       const held = (a: MoveId) => (blocked ? 0 : Number(move[a].some((code) => keys.has(code))))
-      me.input.dx = held('right') - held('left') || (blocked ? 0 : pad.dx)
-      me.input.dy = held('down') - held('up') || (blocked ? 0 : pad.dy)
-      if (pad.dx || pad.dy) me.target = null
+      me.input.dx = held('right') - held('left') || (blocked ? 0 : pad.dx || stick.dx)
+      me.input.dy = held('down') - held('up') || (blocked ? 0 : pad.dy || stick.dy)
+      if (pad.dx || pad.dy || stick.dx || stick.dy) me.target = null
+      // Seguir el dedo: la cámara se mueve, así que el lugar que señala cambia en cada cuadro
+      const finger = fingerRef.current
+      if (finger && !finger.stick && finger.moved && !blocked) {
+        const area = field.getBoundingClientRect()
+        me.target = { x: (finger.atX - area.left) / zoom + me.view.x, y: (finger.atY - area.top) / zoom + me.view.y }
+      }
       if (blocked) me.target = null
       if (talkRef.current) {
         if (blocked || !game.merchant || !me.target) talkRef.current = false
@@ -1590,7 +1613,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         const left = now < shakeUntil ? ((shakeUntil - now) / SHAKE.time) * shakeSize : 0
         draw(ctx, game, sprites, {
           numbers: other.damageNumbers,
-          numberScale: other.numberSize / 100,
+          numberScale: (other.numberSize / 100) * (isSmall() ? SMALL_NUMBERS : 1),
           quality: getSettings().video.quality,
           attacks: other.attackAlpha / 100,
           calm: isCalmNow,
@@ -1717,6 +1740,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
 
     return () => {
       disposed = true
+      liftRef.current()
       // Salir a mitad de partida: lo jugado igual suma a las cifras de los logros
       if (!game.over && !game.dev && game.clock > 0) checkAchievements(accountId, runOf(game.player, game.clock, !!net, mapId, true), true)
       saveCoins()
@@ -1783,7 +1807,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
   const hud = editingHud ? draftHud : settings.hud
   const looks = editingHud ? draftLook : settings.hudLook
   // El minimapa se agranda con su tamaño real (no estirando el dibujo), así se ve nítido
-  const minimapSize = Math.round(MINIMAP_SIZE * (hud.minimapa?.scale ?? 1))
+  const minimapSize = Math.round(MINIMAP_SIZE * (small ? SMALL_MINIMAP : 1) * (hud.minimapa?.scale ?? 1))
   // En Move anything la partida está quieta y el bucle no redibuja el minimapa: se redibuja al cambiar su forma o tamaño
   const minimapSquare = looks.minimapa?.shape === 'cuadrado'
   // Con la partida quieta (pausa, Configuración o eligiendo mejora) los casilleros muestran su info al pasar el mouse
@@ -1856,7 +1880,59 @@ export default function GameScreen({ accountId, character, color, name, net, sol
     }, 2500)
   }
 
-  const moveTo = (event: React.PointerEvent<HTMLCanvasElement>) => {
+  /** Se levantó el dedo (o la partida lo soltó): la palanca vuelve al centro y desaparece */
+  liftRef.current = () => {
+    fingerRef.current = null
+    releaseStick()
+    stickRef.current?.classList.remove('on')
+  }
+  const drawStick = (x: number, y: number) => {
+    const el = stickRef.current
+    if (el) (el.firstElementChild as HTMLElement).style.transform = `translate(${x}px, ${y}px)`
+  }
+  /** Con el dedo: la palanca nace donde se apoya, o el personaje va hacia el dedo (Configuración → Jugabilidad) */
+  const touchDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    if (marking) {
+      setMarking(false)
+      markRef.current(event.clientX, event.clientY)
+      return
+    }
+    if (fingerRef.current) return
+    const { clientX: x, clientY: y } = event
+    event.currentTarget.setPointerCapture(event.pointerId)
+    const isStick = getSettings().other.touchMove === 'palanca'
+    fingerRef.current = { id: event.pointerId, x, y, atX: x, atY: y, stick: isStick, moved: false }
+    const el = stickRef.current
+    if (!isStick || !el) {
+      moveTo(event)
+      return
+    }
+    const area = event.currentTarget.getBoundingClientRect()
+    el.style.left = `${x - area.left}px`
+    el.style.top = `${y - area.top}px`
+    drawStick(0, 0)
+    el.classList.add('on')
+  }
+  const touchMove = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    const f = fingerRef.current
+    if (!f || f.id !== event.pointerId) return
+    f.atX = event.clientX
+    f.atY = event.clientY
+    if (Math.hypot(f.atX - f.x, f.atY - f.y) > 9) f.moved = true
+    if (!f.stick) return
+    const at = pushStick(f.atX - f.x, f.atY - f.y)
+    drawStick(at.x, at.y)
+  }
+  const touchUp = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    const f = fingerRef.current
+    if (!f || f.id !== event.pointerId) return
+    liftRef.current()
+    // Un toque sin arrastrar sobre la Criatura: va a hablarle
+    if (f.stick && !f.moved && event.type === 'pointerup') moveTo(event, true)
+  }
+
+  /** `onlyTalk`: solo si se tocó a la Criatura */
+  const moveTo = (event: React.PointerEvent<HTMLCanvasElement>, onlyTalk = false) => {
     const game = gameRef.current
     if (event.button !== 0) return
     if (!game || game.over || game.player.choices || game.player.down || pausedRef.current || menuRef.current) return
@@ -1866,13 +1942,18 @@ export default function GameScreen({ accountId, character, color, name, net, sol
     const x = (event.clientX - rect.left) / zoom + view.x
     const y = (event.clientY - rect.top) / zoom + view.y
     const m = game.merchant
-    talkRef.current = !!m && m.gone < 0 && !m.shopper && Math.hypot(m.x - x, m.y - y) <= MERCHANT_CLICK
+    talkRef.current = !!m && m.gone < 0 && !m.shopper && Math.hypot(m.x - x, m.y - y) <= MERCHANT_CLICK * (touchInUse() ? 1.6 : 1)
+    if (onlyTalk && !talkRef.current) return
     game.player.target = { x, y }
   }
 
   return (
     <main ref={fieldRef} className={`game-field${hudOff && !editingHud ? ' no-hud' : ''}`} aria-label="Campo de juego" style={{ '--minimap-size': `${minimapSize}px` } as React.CSSProperties}>
-      <canvas ref={canvasRef} className="game-canvas" onPointerDown={moveTo} />
+      <canvas ref={canvasRef} className="game-canvas" onPointerDown={(e) => (e.pointerType === 'touch' ? touchDown(e) : moveTo(e))} onPointerMove={touchMove} onPointerUp={touchUp} onPointerCancel={touchUp} />
+      <div ref={stickRef} className="touch-stick" aria-hidden="true"><i /></div>
+      {touch && !over && !choices && !editingHud && (
+        <TouchControls board={board} net={!!net} marking={marking} onMark={() => setMarking(!marking)} />
+      )}
       <div ref={lowRef} className="game-low-health" aria-hidden="true" />
       <div className="game-xp" data-hud="experiencia" style={spot('experiencia')} aria-label="Experiencia del jugador">
         <div className="game-xp-track">
@@ -1899,7 +1980,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         </span>
         {statsOf(net?.state.players.find((p) => p.id === accountId)?.character ?? character).stall && (
           <button type="button" tabIndex={-1} className="game-stall" onMouseDown={(e) => e.preventDefault()} onClick={() => merchantRef.current('tienda')}>
-            Tienda · {actionLabel('talk')}
+            Tienda{!touch && ` · ${actionLabel('talk')}`}
           </button>
         )}
         <span className="game-speed" hidden={looks.reloj?.speed === false} role="group" aria-label="Velocidad de la partida">
@@ -2052,7 +2133,11 @@ export default function GameScreen({ accountId, character, color, name, net, sol
           </table>
           </div>
           <div className="game-board-mapbox">
-            <canvas ref={bigMapRef} className="game-board-map" />
+            <canvas ref={bigMapRef} className="game-board-map" onPointerDown={(e) => {
+              if (!marking) return
+              setMarking(false)
+              markRef.current(e.clientX, e.clientY)
+            }} />
             <ul className="map-legend" aria-label="Referencias del mapa">
               <li><i className="you" />Vos</li>
               {net && <li><i className="mate" />Compañeros</li>}
@@ -2172,7 +2257,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
             })}
             {banishes > 0 && (
               <p className="game-banish">
-                Te {banishes === 1 ? 'queda 1 descarte' : `quedan ${banishes} descartes`}: lo que descartes no vuelve a salir en esta partida <kbd>{actionLabel('banish')}</kbd>
+                Te {banishes === 1 ? 'queda 1 descarte' : `quedan ${banishes} descartes`}: lo que descartes no vuelve a salir en esta partida {!touch && <kbd>{actionLabel('banish')}</kbd>}
               </p>
             )}
             {rerolls > 0 && (
