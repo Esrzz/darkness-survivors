@@ -1,14 +1,16 @@
 /**
  * Logros: se ganan jugando (no en partidas de prueba, con las teclas de desarrollo) y quedan guardados con la fecha en el
  * progreso de la cuenta (`progress.ts`). Cada uno mira una cifra: la mejor de una partida, una suma de todas las partidas
- * o si algo pasó alguna vez. Por ahora no dan premio.
+ * o si algo pasó alguna vez. Cada uno da monedas, que se cobran desde Colección.
  */
 import { CHARACTERS } from '../game/sprite'
 import { EVOLUTIONS, MAX_WEAPONS, WEAPONS } from '../game/upgrades'
 import { calmNow, type Player } from '../game/engine'
 import type { WeaponId } from '../game/weapons'
-import { addRun, readProgress, saveProgress, unlockByAchievement, unlockColors, CHARACTER_ACHIEVEMENT, type AchievementStats, type CharacterStats } from './progress'
+import { addRun, readProgress, saveProgress, unlockByAchievement, unlockColors, CHARACTER_ACHIEVEMENT, type AchievementStats, type CharacterStats, type Progress } from './progress'
 import { COLORS } from './color'
+import { readBest } from './ranking'
+import { HISTORY_MAX, type RunRecord } from '../../shared/profile'
 import { defaultColorOf } from '../game/sprite'
 
 export type AchievementGroup = 'supervivencia' | 'matanza' | 'armas' | 'evoluciones' | 'vida' | 'monedas' | 'colores' | 'grupo' | 'personajes' | 'criatura'
@@ -149,12 +151,15 @@ export interface RunStats {
   bought: number
   bestVisit: number
   passives: number
+  /** Salió antes de morir: no cuenta como mejor partida */
+  quit: boolean
   /** Lo que la partida suma a las tareas de los colores del personaje */
   characterRun: CharacterStats
 }
 
-export const runOf = (me: Player, time: number, group: boolean, map: string): RunStats => ({
+export const runOf = (me: Player, time: number, group: boolean, map: string, quit = false): RunStats => ({
   map,
+  quit,
   killsByKind: { ...me.killsByKind, ...me.bosses },
   weaponDamage: { ...me.weaponDamage },
   met: me.met,
@@ -228,6 +233,9 @@ function merge(stats: AchievementStats, run: RunStats | null): AchievementStats 
     bestPassives: Math.max(stats.bestPassives, run.passives),
     timeByMap: combine(stats.timeByMap, { [run.map]: run.time }, Math.max),
     damageByWeapon: combine(stats.damageByWeapon, run.weaponDamage, Math.max),
+    runs: stats.runs + 1,
+    damageTotal: stats.damageTotal + run.damage,
+    weaponDamageTotal: combine(stats.weaponDamageTotal, run.weaponDamage, (x, y) => x + y),
     evolutionsByCharacter: { ...stats.evolutionsByCharacter, [run.character]: [...new Set([...(stats.evolutionsByCharacter[run.character] ?? []), ...run.evolutions])] },
   }
 }
@@ -238,6 +246,45 @@ export const metricValue = (stats: AchievementStats, achievement: Pick<Achieveme
   const v = typeof all === 'object' && !Array.isArray(all) ? (all[achievement.character ?? achievement.of ?? ''] ?? 0) : all
   if (Array.isArray(v)) return achievement.item ? (v.includes(achievement.item) ? 1 : 0) : v.length
   return v
+}
+
+/** Anota la partida en el historial y, si es la más larga de ese mapa y modo, para compararse después */
+function remember(accountId: string, progress: Progress, run: RunStats, at: number): void {
+  const mode = run.group ? 'grupo' : 'solo'
+  const { map, character, level, kills } = run
+  const record: RunRecord = { at, map, mode, character, level, kills, time: Math.round(run.time), damage: Math.round(run.damage), coins: Math.round(run.coins), ...(run.quit ? { quit: true } : {}) }
+  progress.history = [record, ...progress.history].slice(0, HISTORY_MAX)
+  const key = `${map}:${mode}`
+  if (!run.quit && run.time >= (readBest(accountId, map, mode) ?? 0)) progress.bestRuns[key] = record
+}
+
+/** Monedas que da cada logro */
+export const ACHIEVEMENT_REWARD = 50
+
+/** Logros ganados con el premio sin cobrar */
+export const unclaimed = (progress: Progress): Achievement[] => ACHIEVEMENTS.filter((a) => progress.achievements[a.id] && !progress.claimed.includes(a.id))
+
+/** Cobra el premio de esos logros (los que estén ganados y sin cobrar); devuelve las monedas */
+export function claimAchievements(accountId: string, ids: string[]): number {
+  const progress = readProgress(accountId)
+  const list = unclaimed(progress).filter((a) => ids.includes(a.id))
+  if (!list.length) return 0
+  progress.claimed.push(...list.map((a) => a.id))
+  progress.coins += list.length * ACHIEVEMENT_REWARD
+  saveProgress(accountId, progress)
+  return list.length * ACHIEVEMENT_REWARD
+}
+
+/** Ícono de un logro: el arma que pide, o el de su grupo */
+export const achievementIcon = (a: Achievement): string | undefined => (a.item && a.item in WEAPONS ? WEAPONS[a.item as WeaponId].icon : ACHIEVEMENT_GROUPS.find((g) => g.id === a.group)?.icon)
+
+/** Las cifras que son segundos */
+export const isTimeMetric = (a: Achievement): boolean => ['bestTime', 'bestGroupTime', 'bestCalm', 'timeByCharacter', 'timeByMap'].includes(a.metric)
+
+/** Los empezados y sin ganar, del más cercano al más lejano */
+export function nearest(progress: Progress): Achievement[] {
+  const share = (a: Achievement) => metricValue(progress.stats, a) / a.goal
+  return ACHIEVEMENTS.filter((a) => !progress.achievements[a.id] && share(a) > 0).sort((a, b) => share(b) - share(a))
 }
 
 /**
@@ -266,7 +313,10 @@ export function checkAchievements(accountId: string, run: RunStats | null, commi
     progress.achievements[a.id] = now
     unlockByAchievement(progress, a.id)
   }
-  if (commit) progress.stats = stats
+  if (commit) {
+    progress.stats = stats
+    if (run) remember(accountId, progress, run, now)
+  }
   saveProgress(accountId, progress)
   return { achievements: gained, colors }
 }

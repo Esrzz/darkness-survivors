@@ -48,7 +48,7 @@ export default function UnlockCharacter({ accountId, characterId, onUnlock }: { 
         disabled={short > 0}
         onClick={() => {
           if (!buyCharacter(accountId, characterId)) return
-          playSound('mejora')
+          playSound('personaje')
           presentCharacter(characterId)
           onUnlock?.()
         }}

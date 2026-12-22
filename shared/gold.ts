@@ -47,6 +47,8 @@ export interface RunState {
 export interface UserState {
   coins: number
   rerolls: number
+  /** Las versiones viejas no lo mandan */
+  banishes?: number
   achievements: string[]
   shop: Record<string, number>
   characters: string[]
@@ -62,6 +64,7 @@ export type AdminOp =
   | { k: 'character'; id: string; on: boolean }
   | { k: 'color'; character: string; color: string; on: boolean }
   | { k: 'rerolls'; value: number }
+  | { k: 'banishes'; value: number }
   /** Borra sus récords guardados (los del ranking los borra el Worker) */
   | { k: 'records' }
   /** Vuelve la cuenta a cero */

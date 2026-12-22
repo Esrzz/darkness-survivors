@@ -232,25 +232,25 @@ const INTRO: Record<WeaponId | PassiveId, string> = {
   rey: 'Evolución de la Alabarda: barre media vuelta, pega mucho más fuerte y empuja más lejos. Sus ondas atraviesan a todos los enemigos y rebotan en los bordes de la pantalla.',
   coro: 'Evolución de la Calavera: lanza tres calaveras grandes de fuego verde, más rápidas y que vuelan más tiempo. Cada vez que una rebota suelta una calavera chica que cruza la pantalla.',
   juramento: 'Evolución del Sigilo sagrado: un círculo más grande que pega más fuerte, casi siempre está y hace que los enemigos que lo pisan caminen a la mitad de velocidad.',
-  averno: 'Evolución del Camino infernal: llamas violetas más anchas y largas que queman más y frenan un 40 % a quien las pisa. Cuanto más rápido corrés, más fuerte queman.',
+  averno: 'Evolución del Camino infernal: llamas violetas más anchas y largas que queman más y frenan un 40 % a quien las pisa. Cuanto más rápido corrés, más fuerte queman.',
   espinas: `Cuando un enemigo te golpea, recibe ${ESPINAS.damage} de daño y sale despedido.`,
-  sabiduria: `Todo el grupo gana un ${XP_PERCENT} % más de experiencia.`,
-  codicia: `Ganás un ${pc(GOLD_PER_LEVEL)} % más de monedas.`,
-  armadura: `Recibís un ${pc(ARMOR_PER_LEVEL)} % menos de daño.`,
-  colmillo: `Te curás el ${pc(STEAL_PER_LEVEL)} % del daño que hacés.`,
-  ojo: `Un ${pc(CRIT_PER_LEVEL)} % más de probabilidad de crítico.`,
+  sabiduria: `Todo el grupo gana un ${XP_PERCENT} % más de experiencia.`,
+  codicia: `Ganás un ${pc(GOLD_PER_LEVEL)} % más de monedas.`,
+  armadura: `Recibís un ${pc(ARMOR_PER_LEVEL)} % menos de daño.`,
+  colmillo: `Te curás el ${pc(STEAL_PER_LEVEL)} % del daño que hacés.`,
+  ojo: `Un ${pc(CRIT_PER_LEVEL)} % más de probabilidad de crítico.`,
   garra: `Suma ${CRIT_DAMAGE_PER_LEVEL.toLocaleString('es-AR')} al multiplicador de tus críticos (de fábrica, ×2).`,
   trebol: 'Más suerte: a veces hay más opciones al subir de nivel, y los signos de pregunta pueden dar más de una mejora.',
   rabia: 'Más daño cuanto menos vida te queda (desde la mitad).',
-  ejecutor: `Un ${pc(EXECUTE_PER_LEVEL)} % más de daño a enemigos con la mitad de vida o menos.`,
-  mancuernas: `Tus armas empujan un ${pc(KNOCK_PER_LEVEL)} % más.`,
+  ejecutor: `Un ${pc(EXECUTE_PER_LEVEL)} % más de daño a enemigos con la mitad de vida o menos.`,
+  mancuernas: `Tus armas empujan un ${pc(KNOCK_PER_LEVEL)} % más.`,
   tumba: 'Si caés, te levantás una vez con la mitad de la vida.',
   obsidiana: 'Tus flechas, kunais y ecos atraviesan 1 enemigo más antes de empezar a gastar su daño (4 con el Arco compuesto). La Guinda rebota 1 vez más.',
   biblia: 'Agranda tus hechizos y los orbes que giran a tu alrededor.',
-  reloj: `Tus armas atacan un ${HASTE_PERCENT} % más seguido.`,
+  reloj: `Tus armas atacan un ${HASTE_PERCENT} % más seguido.`,
   guantelete: 'Tus armas y hechizos pegan más fuerte.',
-  botas: `Tu velocidad de movimiento sube un ${SPEED_PERCENT} %.`,
-  iman: `Atrae las gemas desde un ${MAGNET_PERCENT} % más lejos.`,
+  botas: `Tu velocidad de movimiento sube un ${SPEED_PERCENT} %.`,
+  iman: `Atrae las gemas desde un ${MAGNET_PERCENT} % más lejos.`,
   pluma: 'Tus proyectiles vuelan más rápido y tus orbes giran más rápido.',
   lente: 'Tus armas lanzan un proyectil más.',
   corazon: `Suma ${HEALTH_PER_LEVEL} puntos de vida máxima y te cura esa cantidad.`,
@@ -278,7 +278,7 @@ function upgradeText(id: WeaponId | PassiveId, level: number): string {
     const after = slashStats(level)
     const parts: string[] = []
     const faster = fasterBy(before.interval, after.interval)
-    if (faster > 0) parts.push(`Ataca un ${faster} % más seguido.`)
+    if (faster > 0) parts.push(`Ataca un ${faster} % más seguido.`)
     if (after.damage > before.damage) parts.push(`Pega ${plural(after.damage - before.damage, 'punto', 'puntos')} más fuerte.`)
     return parts.join(' ')
   }
@@ -287,7 +287,7 @@ function upgradeText(id: WeaponId | PassiveId, level: number): string {
     const after = arcoStats(level)
     const parts: string[] = []
     const faster = fasterBy(before.interval, after.interval)
-    if (faster > 0) parts.push(`Dispara un ${faster} % más seguido.`)
+    if (faster > 0) parts.push(`Dispara un ${faster} % más seguido.`)
     if (after.count > before.count) parts.push(`Salen ${plural(after.count - before.count, 'flecha', 'flechas')} más, una a cada costado.`)
     if (after.damage > before.damage) parts.push(`Pega ${plural(after.damage - before.damage, 'punto', 'puntos')} más fuerte.`)
     return parts.join(' ')
@@ -297,7 +297,7 @@ function upgradeText(id: WeaponId | PassiveId, level: number): string {
     const after = rayoStats(level)
     const parts: string[] = []
     const faster = fasterBy(before.interval, after.interval)
-    if (faster > 0) parts.push(`Cae un ${faster} % más seguido.`)
+    if (faster > 0) parts.push(`Cae un ${faster} % más seguido.`)
     if (after.count > before.count) parts.push(`Cae ${plural(after.count - before.count, 'rayo', 'rayos')} más a la vez.`)
     if (after.damage > before.damage) parts.push(`Pega ${plural(after.damage - before.damage, 'punto', 'puntos')} más fuerte.`)
     if (after.radius > before.radius) parts.push('Su golpe abarca más área.')
@@ -309,7 +309,7 @@ function upgradeText(id: WeaponId | PassiveId, level: number): string {
     const parts: string[] = []
     if (after.damage > before.damage) parts.push('Hace más daño a la ida y a la vuelta.')
     if (after.count > before.count) parts.push(`Sale ${plural(after.count - before.count, 'kunai', 'kunais')} más.`)
-    if (after.speed > before.speed) parts.push(`Vuela un ${Math.round((after.speed / before.speed - 1) * 100)} % más rápido.`)
+    if (after.speed > before.speed) parts.push(`Vuela un ${Math.round((after.speed / before.speed - 1) * 100)} % más rápido.`)
     return parts.join(' ')
   }
   if (id === 'antorcha') {
@@ -317,7 +317,7 @@ function upgradeText(id: WeaponId | PassiveId, level: number): string {
     const after = antorchaStats(level)
     const parts: string[] = []
     const faster = fasterBy(before.interval, after.interval)
-    if (faster > 0) parts.push(`Se arroja un ${faster} % más seguido.`)
+    if (faster > 0) parts.push(`Se arroja un ${faster} % más seguido.`)
     if (after.damage > before.damage) parts.push(`El estallido pega ${plural(after.damage - before.damage, 'punto', 'puntos')} más.`)
     if (after.burn > before.burn) parts.push(`El fuego quema ${plural(after.burn - before.burn, 'punto', 'puntos')} más.`)
     if (after.radius > before.radius) parts.push('El fuego crece.')
@@ -329,7 +329,7 @@ function upgradeText(id: WeaponId | PassiveId, level: number): string {
     const after = alabardaStats(level)
     const parts: string[] = []
     const faster = fasterBy(before.interval, after.interval)
-    if (faster > 0) parts.push(`Ataca un ${faster} % más seguido.`)
+    if (faster > 0) parts.push(`Ataca un ${faster} % más seguido.`)
     if (after.damage > before.damage) parts.push(`Pega ${plural(after.damage - before.damage, 'punto', 'puntos')} más fuerte.`)
     if (after.range > before.range) parts.push('El eco llega más lejos.')
     return parts.join(' ')
@@ -339,7 +339,7 @@ function upgradeText(id: WeaponId | PassiveId, level: number): string {
     const after = hachaStats(level)
     const parts: string[] = []
     const faster = fasterBy(before.interval, after.interval)
-    if (faster > 0) parts.push(`Ataca un ${faster} % más seguido.`)
+    if (faster > 0) parts.push(`Ataca un ${faster} % más seguido.`)
     if (after.damage > before.damage) parts.push(`Pega ${plural(after.damage - before.damage, 'punto', 'puntos')} más fuerte.`)
     if (after.count > before.count) parts.push(`Sale ${plural(after.count - before.count, 'hacha', 'hachas')} más.`)
     if (after.pierce > before.pierce) parts.push(`Atraviesa ${plural(after.pierce - before.pierce, 'enemigo', 'enemigos')} más.`)
@@ -356,7 +356,7 @@ function upgradeText(id: WeaponId | PassiveId, level: number): string {
   if (id === 'calavera') {
     const before = calaveraStats(level - 1)
     const after = calaveraStats(level)
-    const parts = [`Sale un ${fasterBy(before.interval, after.interval)} % más seguido.`]
+    const parts = [`Sale un ${fasterBy(before.interval, after.interval)} % más seguido.`]
     if (after.damage > before.damage) parts.push(`Pega ${plural(after.damage - before.damage, 'punto', 'puntos')} más fuerte.`)
     if (after.count > before.count) parts.push(`Sale ${plural(after.count - before.count, 'calavera', 'calaveras')} más.`)
     return parts.join(' ')
@@ -374,22 +374,22 @@ function upgradeText(id: WeaponId | PassiveId, level: number): string {
     const after = pentagramaStats(level)
     const parts: string[] = []
     if (after.interval < before.interval) parts.push(`Se activa ${before.interval - after.interval} segundos antes.`)
-    if (after.spare > before.spare) parts.push(`Las gemas y los signos de pregunta se salvan un ${Math.round(after.spare * 100)} % de las veces.`)
+    if (after.spare > before.spare) parts.push(`Las gemas y los signos de pregunta se salvan un ${Math.round(after.spare * 100)} % de las veces.`)
     return parts.join(' ')
   }
-  if (id === 'codicia') return `Un ${pc(GOLD_PER_LEVEL)} % más de monedas (en total, ${pc(GOLD_PER_LEVEL * level)} %).`
-  if (id === 'armadura') return `Un ${pc(ARMOR_PER_LEVEL)} % menos de daño recibido (en total, ${pc(ARMOR_PER_LEVEL * level)} %).`
-  if (id === 'colmillo') return `Te curás un ${pc(STEAL_PER_LEVEL)} % más del daño que hacés (en total, ${pc(STEAL_PER_LEVEL * level)} %).`
-  if (id === 'ojo') return `Un ${pc(CRIT_PER_LEVEL)} % más de probabilidad de crítico (en total, ${pc(CRIT_PER_LEVEL * level)} %).`
+  if (id === 'codicia') return `Un ${pc(GOLD_PER_LEVEL)} % más de monedas (en total, ${pc(GOLD_PER_LEVEL * level)} %).`
+  if (id === 'armadura') return `Un ${pc(ARMOR_PER_LEVEL)} % menos de daño recibido (en total, ${pc(ARMOR_PER_LEVEL * level)} %).`
+  if (id === 'colmillo') return `Te curás un ${pc(STEAL_PER_LEVEL)} % más del daño que hacés (en total, ${pc(STEAL_PER_LEVEL * level)} %).`
+  if (id === 'ojo') return `Un ${pc(CRIT_PER_LEVEL)} % más de probabilidad de crítico (en total, ${pc(CRIT_PER_LEVEL * level)} %).`
   if (id === 'obsidiana') return `Atraviesan 1 enemigo más antes de gastar su daño (en total, ${level}). La Guinda rebota 1 vez más.`
   if (id === 'garra') return `Suma ${CRIT_DAMAGE_PER_LEVEL.toLocaleString('es-AR')} más al multiplicador de tus críticos (en total, +${(CRIT_DAMAGE_PER_LEVEL * level).toLocaleString('es-AR')}).`
-  if (id === 'trebol') return `Más suerte (en total, ${pc(LUCK_PER_LEVEL * level)} %).`
-  if (id === 'rabia') return `Hasta un ${pc(RAGE_PER_LEVEL * level)} % más de daño con poca vida.`
-  if (id === 'ejecutor') return `Un ${pc(EXECUTE_PER_LEVEL)} % más de daño a enemigos con poca vida (en total, ${pc(EXECUTE_PER_LEVEL * level)} %).`
-  if (id === 'mancuernas') return `Un ${pc(KNOCK_PER_LEVEL)} % más de empuje (en total, ${pc(KNOCK_PER_LEVEL * level)} %).`
+  if (id === 'trebol') return `Más suerte (en total, ${pc(LUCK_PER_LEVEL * level)} %).`
+  if (id === 'rabia') return `Hasta un ${pc(RAGE_PER_LEVEL * level)} % más de daño con poca vida.`
+  if (id === 'ejecutor') return `Un ${pc(EXECUTE_PER_LEVEL)} % más de daño a enemigos con poca vida (en total, ${pc(EXECUTE_PER_LEVEL * level)} %).`
+  if (id === 'mancuernas') return `Un ${pc(KNOCK_PER_LEVEL)} % más de empuje (en total, ${pc(KNOCK_PER_LEVEL * level)} %).`
   if (id === 'tumba') return `Una resurrección más (en total, ${level}).`
-  if (id === 'sabiduria') return `Un ${XP_PERCENT} % más de experiencia para todo el grupo (en total, ${XP_PERCENT * level} %).`
-  if (id === 'reloj') return `Un ${HASTE_PERCENT} % más de velocidad de ataque (en total, +${HASTE_PERCENT * level} %).`
+  if (id === 'sabiduria') return `Un ${XP_PERCENT} % más de experiencia para todo el grupo (en total, ${XP_PERCENT * level} %).`
+  if (id === 'reloj') return `Un ${HASTE_PERCENT} % más de velocidad de ataque (en total, +${HASTE_PERCENT * level} %).`
   if (id === 'guantelete') return 'Tus armas y hechizos pegan más fuerte.'
   if (id === 'biblia') return 'Tus hechizos y orbes se agrandan un poco más.'
   if (id === 'sigilo') {
@@ -397,13 +397,13 @@ function upgradeText(id: WeaponId | PassiveId, level: number): string {
     const after = sigiloStats(level)
     const parts: string[] = []
     const faster = fasterBy(before.interval, after.interval)
-    if (faster > 0) parts.push(`Se lanza un ${faster} % más seguido.`)
+    if (faster > 0) parts.push(`Se lanza un ${faster} % más seguido.`)
     if (after.damage > before.damage) parts.push(`Pega ${plural(after.damage - before.damage, 'punto', 'puntos')} más fuerte.`)
     if (after.radius > before.radius) parts.push('El sigilo crece.')
     return parts.join(' ')
   }
-  if (id === 'botas') return `Un ${SPEED_PERCENT} % más de velocidad (en total, ${SPEED_PERCENT * level} %).`
-  if (id === 'iman') return `Un ${MAGNET_PERCENT} % más de alcance para atraer gemas (en total, ${MAGNET_PERCENT * level} %).`
+  if (id === 'botas') return `Un ${SPEED_PERCENT} % más de velocidad (en total, ${SPEED_PERCENT * level} %).`
+  if (id === 'iman') return `Un ${MAGNET_PERCENT} % más de alcance para atraer gemas (en total, ${MAGNET_PERCENT * level} %).`
   if (id === 'pluma') return 'Tus proyectiles vuelan más rápido y tus orbes giran más rápido.'
   if (id === 'lente') return 'Tus armas lanzan un proyectil más.'
   const regen = level % 2 === 0 ? ` Regenera ${REGEN_PER_STEP} puntos de vida por segundo más (en total, ${REGEN_PER_STEP * (level / 2)}).` : ''
@@ -415,7 +415,7 @@ const describe = (id: WeaponId | PassiveId, level: number) => (level <= 1 ? INTR
 export const introOf = (id: WeaponId | PassiveId): string => INTRO[id]
 /** Texto de la pasiva en la tienda (la Sabiduría comprada rinde menos que la de la partida) */
 export const shopIntroOf = (id: PassiveId): string =>
-  id === 'sabiduria' ? `Todo el grupo gana un ${Math.round(XP_SHOP_PER_LEVEL * 100)} % más de experiencia.` : INTRO[id]
+  id === 'sabiduria' ? `Todo el grupo gana un ${Math.round(XP_SHOP_PER_LEVEL * 100)} % más de experiencia.` : INTRO[id]
 
 /** Experiencia que suma la Sabiduría de un jugador (0.1 = 10 %): la de la partida y la de la tienda, sumadas */
 export const wisdomOf = (p: { passives: Passive[]; shop?: Passive[] }): number =>
@@ -504,19 +504,19 @@ export function passiveBonus(passives: Passive[]): PassiveBonus {
 export function passiveTotal(id: PassiveId, level: number, shop = false): string {
   if (!level) return 'nada'
   const b = passiveBonus([{ id, level }])
-  const more = (share: number) => `+${pc(share)} %`
+  const more = (share: number) => `+${pc(share)} %`
   switch (id) {
     case 'sabiduria': return more(shop ? XP_SHOP_PER_LEVEL * level : (XP_PERCENT * level) / 100)
     case 'codicia': return more(b.gold - 1)
-    case 'armadura': return `−${pc(1 - b.armor)} %`
-    case 'colmillo': return `${pc(b.steal)} %`
+    case 'armadura': return `−${pc(1 - b.armor)} %`
+    case 'colmillo': return `${pc(b.steal)} %`
     case 'ojo': return more(b.crit)
     case 'garra': return `+${(Math.round(b.critDamage * 100) / 100).toLocaleString('es-AR')}`
     case 'trebol': return more(b.luck)
     case 'rabia': return more(b.rage)
     case 'ejecutor': return more(b.execute)
     case 'mancuernas': return more(b.knock - 1)
-    case 'reloj': return `+${HASTE_PERCENT * level} %`
+    case 'reloj': return `+${HASTE_PERCENT * level} %`
     case 'guantelete': return more(b.damage - 1)
     case 'biblia': return more(b.size - 1)
     case 'botas': return more(b.speed - 1)
@@ -530,19 +530,19 @@ export function passiveTotal(id: PassiveId, level: number, shop = false): string
 }
 
 /** Arma o pasiva que se puede ofrecer ahora, mezcladas y recortadas a CHOICES_PER_LEVEL. */
-export function buildChoices(game: Game, player: Player): Choice[] {
+export function buildChoices(game: Game, player: Player, all = false): Choice[] {
   const { weapons, passives } = player
   const pool: Choice[] = []
   // Evoluciones listas: van siempre entre las opciones
   const evolutions: Choice[] = []
   for (const [id, rule] of Object.entries(EVOLUTIONS) as [WeaponId, { from: WeaponId[]; passive: PassiveId }][]) {
     const ready = rule.from.every((from) => weapons.some((w) => w.id === from && w.level >= WEAPONS[from].maxLevel))
-    if (ready && passiveLevel(passives, rule.passive) >= 1 && !weapons.some((w) => w.id === id)) {
+    if (ready && !player.banned.includes(id) && passiveLevel(passives, rule.passive) >= 1 && !weapons.some((w) => w.id === id)) {
       evolutions.push({ kind: 'weapon', id, name: WEAPONS[id].name, icon: WEAPONS[id].icon, level: 1, description: describe(id, 1) })
     }
   }
   for (const id of BASE_WEAPONS) {
-    if (evolvedAway(weapons, id)) continue
+    if (evolvedAway(weapons, id) || player.banned.includes(id)) continue
     const owned = weapons.find((w) => w.id === id)
     if (owned ? owned.level < WEAPONS[id].maxLevel : weapons.length < MAX_WEAPONS) {
       const level = (owned?.level ?? 0) + 1
@@ -550,6 +550,7 @@ export function buildChoices(game: Game, player: Player): Choice[] {
     }
   }
   for (const id of Object.keys(PASSIVES) as PassiveId[]) {
+    if (player.banned.includes(id)) continue
     const owned = passives.find((p) => p.id === id)
     if (owned ? owned.level < PASSIVES[id].maxLevel : passives.length < MAX_PASSIVES) {
       const level = (owned?.level ?? 0) + 1
@@ -562,6 +563,7 @@ export function buildChoices(game: Game, player: Player): Choice[] {
   }
   // Trébol: con suerte, hasta LUCKY_CHOICES opciones más
   const count = CHOICES_PER_LEVEL + luckyExtras(passiveBonus(withShop(player)).luck, LUCKY_CHOICES, game.rng)
+  if (all) return [...evolutions, ...pool]
   return [...evolutions, ...pool].slice(0, Math.max(count, evolutions.length))
 }
 
@@ -581,6 +583,98 @@ export function rerollChoices(game: Game, player: Player): void {
   if (!player.choices) return
   player.choices = null
   offerChoices(game, player)
+}
+
+/** Las evoluciones no se descartan */
+export const canBanish = (player: Player, choice: Choice | undefined): boolean => !!choice && !!player.choices && !(choice.id in EVOLUTIONS)
+
+/** Descarta una de las mejoras que se ofrecen: no vuelve a salir en la partida, y otra ocupa su lugar */
+export function banishChoice(game: Game, player: Player, index: number): void {
+  const choice = player.choices?.[index]
+  if (!player.choices || !choice || !canBanish(player, choice)) return
+  player.banned = [...player.banned, choice.id]
+  const rest = player.choices.filter((_, i) => i !== index)
+  const extra = buildChoices(game, player, true).find((c) => !rest.some((r) => r.id === c.id))
+  if (extra) rest.splice(index, 0, extra)
+  player.choices = rest.length ? rest : null
+  if (!rest.length) player.pendingLevels = 0
+}
+
+/** Un número que cambia al subir de nivel: «Daño 12 → 15» */
+export interface Change {
+  label: string
+  from: string
+  to: string
+}
+
+const dec = (v: number) => (Math.round(v * 100) / 100).toLocaleString('es-AR', { maximumFractionDigits: 2 })
+const STAT_LABELS: [string, string, (v: number) => string][] = [
+  ['damage', 'Daño', dec],
+  ['burn', 'Quema', dec],
+  ['interval', 'Cada', (v) => `${dec(v)} s`],
+  ['count', 'Cantidad', dec],
+  ['radius', 'Tamaño', dec],
+  ['range', 'Alcance', dec],
+  ['duration', 'Dura', (v) => `${dec(v)} s`],
+  ['speed', 'Velocidad', dec],
+  ['bounces', 'Rebotes', dec],
+  ['pierce', 'Atraviesa', dec],
+]
+const WEAPON_STATS: Partial<Record<WeaponId, (level: number) => object>> = {
+  tajo: slashStats, arco: arcoStats, rayo: rayoStats, kunai: kunaiStats, antorcha: antorchaStats, alabarda: alabardaStats, hacha: hachaStats,
+  guinda: guindaStats, calavera: calaveraStats, camino: caminoStats, sigilo: sigiloStats, pentagrama: pentagramaStats,
+  sol: (level) => orbitalStats('sol', level), lunar: (level) => orbitalStats('lunar', level),
+}
+
+/** Lo que cambia al llevar `id` al nivel `level`, en números (los del arma, sin tus pasivas); vacío si no hay nada que mostrar */
+export function changesOf(id: string, level: number): Change[] {
+  if (id in PASSIVES) {
+    const from = passiveTotal(id as PassiveId, level - 1)
+    return [{ label: 'En total', from, to: passiveTotal(id as PassiveId, level) }]
+  }
+  const stats = WEAPON_STATS[id as WeaponId]
+  if (!stats || level < 2) return []
+  const before = stats(level - 1) as Record<string, unknown>
+  const after = stats(level) as Record<string, unknown>
+  return STAT_LABELS.flatMap(([key, label, show]) => {
+    const a = before[key]
+    const b = after[key]
+    return typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) > 1e-6 && show(a) !== show(b) ? [{ label, from: show(a), to: show(b) }] : []
+  })
+}
+
+type Levels = { id: string; level: number }[]
+/** Evoluciones cuya receta está completa con esas armas y pasivas */
+export const readyEvolutions = (weapons: Levels, passives: Levels): WeaponId[] =>
+  (Object.entries(EVOLUTIONS) as [WeaponId, { from: WeaponId[]; passive: PassiveId }][])
+    .filter(([id, rule]) => !weapons.some((w) => w.id === id) && passives.some((p) => p.id === rule.passive) && rule.from.every((from) => weapons.some((w) => w.id === from && w.level >= WEAPONS[from].maxLevel)))
+    .map(([id]) => id)
+
+/** Armas (de las que tiene) listas para evolucionar: su casillero brilla */
+export const readyWeapons = (weapons: Levels, passives: Levels): string[] => readyEvolutions(weapons, passives).flatMap((id) => EVOLUTIONS[id]!.from)
+
+/** Qué hace esta opción por una evolución: `completes`, si con ella queda lista; `missing`, lo que faltaría todavía (solo de las ya descubiertas) */
+export function evolutionStep(choice: Choice, weapons: Levels, passives: Levels, known: string[]): { completes: boolean; missing: string[] } {
+  if (choice.id in EVOLUTIONS) return { completes: false, missing: [] }
+  const add = (list: Levels, on: boolean): Levels => (on ? [...list.filter((x) => x.id !== choice.id), { id: choice.id, level: choice.level }] : list)
+  const nextWeapons = add(weapons, choice.kind === 'weapon')
+  const nextPassives = add(passives, choice.kind === 'passive')
+  const before = readyEvolutions(weapons, passives)
+  if (readyEvolutions(nextWeapons, nextPassives).some((id) => !before.includes(id))) return { completes: true, missing: [] }
+  const missing = (Object.entries(EVOLUTIONS) as [WeaponId, { from: WeaponId[]; passive: PassiveId }][])
+    .filter(([id, rule]) => known.includes(id) && !weapons.some((w) => w.id === id) && (choice.id === rule.passive || rule.from.includes(choice.id as WeaponId)))
+    // Solo si ya tiene alguna de sus armas: si no, sería un aviso en cada opción
+    .filter(([, rule]) => rule.from.some((from) => nextWeapons.some((w) => w.id === from)))
+    .map(([id, rule]) => {
+      const parts = rule.from.flatMap((from) => {
+        const level = nextWeapons.find((w) => w.id === from)?.level ?? 0
+        const max = WEAPONS[from].maxLevel
+        return level >= max ? [] : [`${WEAPONS[from].name} ${level}/${max}`]
+      })
+      if (!nextPassives.some((p) => p.id === rule.passive)) parts.push(PASSIVES[rule.passive].name)
+      return `${WEAPONS[id].name}: falta ${parts.join(' y ')}`
+    })
+  return { completes: false, missing }
 }
 
 /** Suma un nivel de la pasiva `id` (o la agrega en nivel 1) */

@@ -42,6 +42,9 @@ export type SoundId =
   | 'cofre'
   | 'criatura'
   | 'logro'
+  | 'evolucion'
+  | 'compra'
+  | 'personaje'
   // Interfaz
   | 'boton-hover'
   | 'boton-clic'
@@ -108,6 +111,10 @@ export const SOUNDS: Record<SoundId, SoundDef> = {
   criatura: { files: sfx('criatura', 3), volume: 0.8, voices: 1 },
   cofre: { files: sfx('cofre'), volume: 0.7 },
   logro: { files: sfx('logro'), volume: 0.8 },
+  // Un arma evoluciona (el golpe cae cuando aparece la nueva), una compra con monedas y un personaje nuevo
+  evolucion: { files: sfx('evolucion'), volume: 0.55, voices: 1 },
+  compra: { files: sfx('compra'), volume: 0.4, voices: 2, pitch: 0.03 },
+  personaje: { files: sfx('personaje'), volume: 0.55, voices: 1 },
   'boton-hover': { files: sfx('boton-hover'), volume: 0.25, gap: 0.04 },
   'boton-clic': { files: sfx('boton-clic'), volume: 0.4, gap: 0.04 },
   pausa: { files: sfx('pausa'), volume: 0.5 },
@@ -202,6 +209,9 @@ const MUSIC_FADE_IN = 1.8
 
 interface Track {
   gain: GainNode
+  /** Clima de la partida (ver `setMusicMood`): volumen y agudos */
+  mood: GainNode
+  filter: BiquadFilterNode
   /** Vacío mientras se descarga */
   source: AudioBufferSourceNode | null
   /** 0 a 1: cuánto del volumen de música de Configuración tiene ahora (sube o baja en los fundidos) */
@@ -268,10 +278,16 @@ export function playMusic(id: SongId | null): void {
   const ctx = id && !missingMusic.has(id) ? ensureContext() : null
   if (ctx && id) {
     const gain = ctx.createGain()
+    const mood = ctx.createGain()
+    const filter = ctx.createBiquadFilter()
+    filter.type = 'lowpass'
+    filter.connect(mood)
+    mood.connect(gain)
     gain.connect(ctx.destination)
-    const track: Track = { gain, source: null, level: 0, target: 1, rate: 1 / MUSIC_FADE_IN }
+    const track: Track = { gain, mood, filter, source: null, level: 0, target: 1, rate: 1 / MUSIC_FADE_IN }
     music = track
     setVolume(track)
+    applyMood(track, true)
     void startTrack(ctx, id, track)
   }
   startFades()
@@ -290,7 +306,8 @@ async function startTrack(ctx: AudioContext, id: SongId, track: Track): Promise<
     track.source.buffer = buffer
     track.source.loop = true
     track.source.loopEnd = loop ?? buffer.duration
-    track.source.connect(track.gain)
+    track.source.connect(track.filter)
+    applyMood(track, true)
     track.level = 0
     setVolume(track)
     track.source.start()
@@ -299,6 +316,24 @@ async function startTrack(ctx: AudioContext, id: SongId, track: Track): Promise<
     missingMusic.add(id)
     if (music === track) music = null
   }
+}
+
+/** `quiet`: la partida está en pausa (baja y suena apagada); `boss`: hay un jefe (más fuerte y apenas más rápida) */
+let moodNow = { quiet: false, boss: false }
+
+function applyMood(track: Track, now = false): void {
+  const at = track.gain.context.currentTime
+  const slide = now ? 0.001 : 0.35
+  track.mood.gain.setTargetAtTime(moodNow.quiet ? 0.5 : moodNow.boss ? 1.25 : 1, at, slide)
+  track.filter.frequency.setTargetAtTime(moodNow.quiet ? 650 : 20000, at, slide)
+  track.source?.playbackRate.setTargetAtTime(moodNow.boss && !moodNow.quiet ? 1.05 : 1, at, slide)
+}
+
+/** La música acompaña a la partida: apagada en la pausa, más intensa con un jefe */
+export function setMusicMood(quiet: boolean, boss: boolean): void {
+  if (moodNow.quiet === quiet && moodNow.boss === boss) return
+  moodNow = { quiet, boss }
+  if (music) applyMood(music)
 }
 
 // ---------- Volumen y desbloqueo ----------

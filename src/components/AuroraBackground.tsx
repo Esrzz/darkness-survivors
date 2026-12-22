@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { isCalm } from '../lib/settingsStore'
 
 // Fondo con la misma mecánica que el de Gaming Zone (manchas de luz que derivan, cortinas de aurora que se curvan hacia
 // el mouse y una estela con retraso), pero en tonos de ceniza, sangre seca y brasa sobre negro.
@@ -42,7 +43,7 @@ export default function AuroraBackground() {
     if (!canvas) return
     const ctx = canvas.getContext('2d')
     if (!ctx) return
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const reduce = isCalm()
 
     let w = 0
     let h = 0

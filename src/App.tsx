@@ -17,6 +17,7 @@ import PatchNotesModal from './components/PatchNotesModal'
 import MapSelectModal, { readLastMap, storeLastMap } from './components/MapSelectModal'
 import type { MapId } from './game/maps'
 import StartScreen from './components/StartScreen'
+import ProfileHost from './components/ProfileModal'
 import SupportModal from './components/SupportModal'
 import TicketsModal from './components/TicketsModal'
 import {
@@ -42,6 +43,9 @@ import { startCloud } from './lib/cloud'
 import { newAchievements } from './lib/news'
 import { connectGold, useGold } from './lib/gold'
 import { GOLD_ADMIN, type Role } from '../shared/gold'
+import { openProfile } from './lib/profileView'
+import { ownsCharacter } from './lib/progress'
+import { clearInvite, takeInvite } from './lib/invite'
 
 export default function App() {
   const [token, setToken] = useState<string | null>(() => readToken())
@@ -95,6 +99,8 @@ export default function App() {
   }, [ticketDev, token, ticketsOpen])
   // Jugar con amigos: la sala abierta y, al comenzar, la partida en red
   const [roomOpen, setRoomOpen] = useState(false)
+  /** Código de la sala a la que lo invitaron con un link: se abre apenas entra a su cuenta */
+  const [invite, setInvite] = useState<string | null>(takeInvite)
   const [rankingOpen, setRankingOpen] = useState(false)
   const [patchNotesOpen, setPatchNotesOpen] = useState(false)
   const [net, setNet] = useState<NetSession | null>(null)
@@ -190,6 +196,11 @@ export default function App() {
   const member = members.find((m) => m.id === session?.id)
   const name = member?.name ?? session?.name ?? ''
 
+  useEffect(() => {
+    if (accountId && invite && !playing) setRoomOpen(true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accountId, invite])
+
   const logout = () => {
     storeToken(null)
     setToken(null)
@@ -206,6 +217,7 @@ export default function App() {
     setMapSelectOpen(false)
     setCollection(null)
     setRankingOpen(false)
+    openProfile(null)
     setGoldOpen(false)
     setPlaying(false)
   }
@@ -243,6 +255,7 @@ export default function App() {
       {/* Al pasar del menú a la partida (y al revés), la pantalla nueva sale de la oscuridad */}
       <div key={playing ? `partida-${netRound}` : 'menu'} className="screen-fade" aria-hidden="true" />
       <UnlockCeremony />
+      <ProfileHost me={session ? { id: session.id, name } : null} />
       {session && goldBanned ? (
         <main className="stage">
           <div className="card">
@@ -259,7 +272,7 @@ export default function App() {
         <>
           {!playing && <Header accountId={session.id} name={name} avatar={member?.avatar ?? null} onLogout={guest ? () => setLeavingGuest(true) : logout} onSettings={() => (setSettingsTab(undefined), setSettingsOpen(true))} onGold={isDev ? () => setGoldOpen(true) : undefined} role={role} />}
           {!playing ? (
-            <StartScreen news={collection ? 0 : newAchievements(session.id).length} onPlay={() => setMapSelectOpen(true)} onCollection={setCollection} onInvite={() => setRoomOpen(true)} onRanking={() => setRankingOpen(true)} onShop={() => setShopOpen(true)} onPatchNotes={token ? () => setPatchNotesOpen(true) : undefined} onSupport={() => setSupportOpen(true)} onTickets={ticketDev ? () => setTicketsOpen(true) : undefined} openTickets={openTickets} onDevMenu={isDev ? () => setGoldOpen(true) : undefined} />
+            <StartScreen accountId={session.id} character={character} map={soloMap} onRepeat={ownsCharacter(session.id, character) ? () => setPlaying(true) : undefined} news={collection ? 0 : newAchievements(session.id).length} onPlay={() => setMapSelectOpen(true)} onCollection={setCollection} onInvite={() => setRoomOpen(true)} onRanking={() => setRankingOpen(true)} onShop={() => setShopOpen(true)} onPatchNotes={token ? () => setPatchNotesOpen(true) : undefined} onSupport={() => setSupportOpen(true)} onTickets={ticketDev ? () => setTicketsOpen(true) : undefined} openTickets={openTickets} onDevMenu={isDev ? () => setGoldOpen(true) : undefined} />
           ) : (
             <GameScreen
               key={netRound}
@@ -334,11 +347,16 @@ export default function App() {
               accountId={session.id}
               name={name}
               resume={lobby ?? undefined}
+              invite={invite ?? undefined}
               onClose={() => {
+                clearInvite()
+                setInvite(null)
                 setRoomOpen(false)
                 setLobby(null)
               }}
               onStart={(started) => {
+                clearInvite()
+                setInvite(null)
                 setLobby(null)
                 setNetRound((n) => n + 1)
                 setNet(started)

@@ -5,7 +5,7 @@
 
 import { isSongId, type SongId } from './songs'
 
-export type ActionId = 'up' | 'down' | 'left' | 'right' | 'board' | 'players' | 'minimap' | 'talk' | 'pick' | 'reroll' | 'mark'
+export type ActionId = 'up' | 'down' | 'left' | 'right' | 'board' | 'players' | 'minimap' | 'talk' | 'pick' | 'reroll' | 'banish' | 'mark' | 'msgHelp' | 'msgCome' | 'msgCare'
 /** Las que mueven al personaje */
 export type MoveId = 'up' | 'down' | 'left' | 'right'
 
@@ -27,12 +27,16 @@ export const ACTIONS: ActionInfo[] = [
   { id: 'talk', label: 'Hablar con la Criatura', group: 'Partida' },
   { id: 'pick', label: 'Elegir la mejora seleccionada', group: 'Partida' },
   { id: 'reroll', label: 'Volver a sortear las mejoras', group: 'Partida' },
+  { id: 'banish', label: 'Descartar la mejora seleccionada', group: 'Partida' },
   { id: 'mark', label: 'Marcar en el mapa (multijugador)', group: 'Partida' },
+  { id: 'msgHelp', label: 'Decir «¡Ayuda!» (multijugador)', group: 'Partida' },
+  { id: 'msgCome', label: 'Decir «¡Vení!» (multijugador)', group: 'Partida' },
+  { id: 'msgCare', label: 'Decir «¡Cuidado!» (multijugador)', group: 'Partida' },
 ]
 
 export type KeyBinds = Record<ActionId, string>
 
-export const DEFAULT_KEYS: KeyBinds = { up: 'KeyW', left: 'KeyA', down: 'KeyS', right: 'KeyD', board: 'KeyM', players: 'Tab', minimap: 'KeyV', talk: 'KeyE', pick: 'Space', reroll: 'KeyR', mark: 'Mouse1' }
+export const DEFAULT_KEYS: KeyBinds = { up: 'KeyW', left: 'KeyA', down: 'KeyS', right: 'KeyD', board: 'KeyM', players: 'Tab', minimap: 'KeyV', talk: 'KeyE', pick: 'Space', reroll: 'KeyR', banish: 'KeyQ', mark: 'Mouse1', msgHelp: 'KeyZ', msgCome: 'KeyX', msgCare: 'KeyC' }
 
 /** Teclas que no se cambian, para mostrarlas con las demás */
 export const FIXED_KEYS: { label: string; keys: string }[] = [
@@ -48,7 +52,7 @@ export const PAD_KEYS: { label: string; keys: string }[] = [
   { label: 'Elegir', keys: 'A' },
   { label: 'Volver', keys: 'B' },
   { label: 'Criatura o volver a sortear', keys: 'X' },
-  { label: 'Mapa y estadísticas', keys: 'Y' },
+  { label: 'Mapa, o descartar una mejora', keys: 'Y' },
   { label: 'Cambiar de pestaña', keys: 'LB y RB' },
   { label: 'Minimapa', keys: 'Select' },
   { label: 'Pausa', keys: 'Start' },
@@ -75,8 +79,8 @@ export const FPS_CAPS = [0, 30, 60, 90, 120, 144, 165, 240] as const
 
 export interface Settings {
   keys: KeyBinds
-  /** `lowQuality`: calidad visual baja (resolución normal en pantallas de alta densidad, sin brillos ni desenfoques, menos partículas) */
-  video: { fpsCap: number; showFps: boolean; lowQuality: boolean }
+  /** `quality`: ver QUALITIES; `autoQuality`: bajarla sola si el juego va lento */
+  video: { fpsCap: number; showFps: boolean; quality: Quality; autoQuality: boolean }
   /** Volumen de la música y de los efectos, en % (de a VOLUME_STEP) */
   audio: { master: number; music: number; effects: number; mute: boolean }
   /** Dónde está y qué tamaño tiene cada parte del HUD (Move anything); lo que no figura queda en su lugar de fábrica */
@@ -87,8 +91,31 @@ export interface Settings {
   /** `damageNumbers`: números de daño sobre los enemigos; `lowHealth`: borde rojo con poca vida */
   /** `cursor`: mouse del juego (ver CURSORS); `menuMusic`: canción del menú */
   /** `textSize`: tamaño de los textos de los menús, en % (ver TEXT_SIZES) */
-  other: { textSize: number; partyCharacters: boolean; damageNumbers: boolean; lowHealth: boolean; cursor: CursorId; menuMusic: SongId }
+  /** `autoPause`: pausar al salir de la ventana (jugando solo); `attackAlpha`: opacidad de los ataques propios, en %; `numberSize`: tamaño de los números de daño, en % */
+  /** `calm`: sin destellos ni movimiento de más; `colorblind`: colores para daltonismo; `shake`: la cámara tiembla con los golpes fuertes */
+  other: {
+    textSize: number
+    partyCharacters: boolean
+    damageNumbers: boolean
+    numberSize: number
+    lowHealth: boolean
+    autoPause: boolean
+    attackAlpha: number
+    calm: boolean
+    colorblind: boolean
+    shake: boolean
+    cursor: CursorId
+    menuMusic: SongId
+  }
 }
+
+/** Calidad visual. Media: sin los adornos del mapa (luces, polvo, clima). Baja: además sin brillos ni desenfoques y con menos partículas */
+export type Quality = 'alta' | 'media' | 'baja'
+export const QUALITIES: { id: Quality; label: string }[] = [
+  { id: 'alta', label: 'Alta' },
+  { id: 'media', label: 'Media' },
+  { id: 'baja', label: 'Baja' },
+]
 
 /** Mouses para elegir en Configuración → Otros; las imágenes están en public/ui/cursor (ver styles.css) */
 export type CursorId = 'ds' | 'legacy' | 'system'
@@ -146,13 +173,21 @@ export const TEXT_SIZES: { id: number; label: string }[] = [
   { id: 125, label: 'Muy grande' },
 ]
 
+export const ATTACK_ALPHAS = [100, 75, 50, 30]
+export const NUMBER_SIZES: { id: number; label: string }[] = [
+  { id: 80, label: 'Chicos' },
+  { id: 100, label: 'Normales' },
+  { id: 130, label: 'Grandes' },
+  { id: 160, label: 'Muy grandes' },
+]
+
 export const DEFAULT_SETTINGS: Settings = {
   keys: { ...DEFAULT_KEYS },
-  video: { fpsCap: 0, showFps: false, lowQuality: false },
+  video: { fpsCap: 0, showFps: false, quality: 'alta', autoQuality: false },
   audio: { master: 100, music: 60, effects: 80, mute: false },
   hud: {},
   hudLook: {},
-  other: { textSize: 100, partyCharacters: false, damageNumbers: true, lowHealth: true, cursor: 'ds', menuMusic: 'main-menu' },
+  other: { textSize: 100, partyCharacters: false, damageNumbers: true, numberSize: 100, lowHealth: true, autoPause: true, attackAlpha: 100, calm: false, colorblind: false, shake: true, cursor: 'ds', menuMusic: 'main-menu' },
 }
 
 export const cloneSettings = (s: Settings): Settings => ({ keys: { ...s.keys }, video: { ...s.video }, audio: { ...s.audio }, hud: cloneHud(s.hud), hudLook: cloneHud(s.hudLook as HudLayout) as HudLooks, other: { ...s.other } })
@@ -184,14 +219,19 @@ export function sanitizeSettings(data: unknown): Settings {
   const fps = Number(d.video?.fpsCap)
   if ((FPS_CAPS as readonly number[]).includes(fps)) s.video.fpsCap = fps
   if (typeof d.video?.showFps === 'boolean') s.video.showFps = d.video.showFps
-  if (typeof d.video?.lowQuality === 'boolean') s.video.lowQuality = d.video.lowQuality
+  if (QUALITIES.some((q) => q.id === d.video?.quality)) s.video.quality = d.video!.quality as Quality
+  // Antes había solo Alta y Baja
+  else if (d.video?.lowQuality === true) s.video.quality = 'baja'
+  if (typeof d.video?.autoQuality === 'boolean') s.video.autoQuality = d.video.autoQuality
   if (typeof d.audio?.mute === 'boolean') s.audio.mute = d.audio.mute
   for (const k of ['master', 'music', 'effects'] as const) {
     const v = Number(d.audio?.[k])
     if (Number.isInteger(v) && v >= 0 && v <= 100 && v % VOLUME_STEP === 0) s.audio[k] = v
   }
-  for (const k of ['partyCharacters', 'damageNumbers', 'lowHealth'] as const) if (typeof d.other?.[k] === 'boolean') s.other[k] = d.other[k] as boolean
+  for (const k of ['partyCharacters', 'damageNumbers', 'lowHealth', 'autoPause', 'calm', 'colorblind', 'shake'] as const) if (typeof d.other?.[k] === 'boolean') s.other[k] = d.other[k] as boolean
   if (TEXT_SIZES.some((t) => t.id === d.other?.textSize)) s.other.textSize = d.other!.textSize as number
+  if (ATTACK_ALPHAS.includes(d.other?.attackAlpha as number)) s.other.attackAlpha = d.other!.attackAlpha as number
+  if (NUMBER_SIZES.some((n) => n.id === d.other?.numberSize)) s.other.numberSize = d.other!.numberSize as number
   const cursor = CURSORS.find((c) => c.id === d.other?.cursor)
   if (cursor) s.other.cursor = cursor.id
   const song = d.other?.menuMusic

@@ -1,5 +1,7 @@
+import { isCalm } from './settingsStore'
+
 /** ¿La persona pidió menos movimiento en su sistema? Entonces no hay adornos animados */
-const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+const still = () => isCalm()
 
 /**
  * Compra: una moneda vuela de la billetera a lo comprado, que brilla, y su nivel salta. Son animaciones del navegador

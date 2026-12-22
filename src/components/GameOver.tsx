@@ -5,6 +5,8 @@ import { clothOf, COLORS } from '../lib/color'
 import { formatTime } from '../lib/ranking'
 import { Portrait } from './CharacterSelectModal'
 import { ACHIEVEMENT_GROUPS, type Achievement } from '../lib/achievements'
+import type { RunRecord } from '../../shared/profile'
+import { PlayerLink } from './ProfileModal'
 import { useDialog } from '../lib/dialog'
 import Count from './Count'
 
@@ -48,6 +50,8 @@ interface Props {
   achievements: Achievement[]
   /** Monedas que se sumaron a la cuenta (las de todo el grupo) */
   coins: number
+  /** Con qué partida anterior de este mapa y modo se compara: la mejor, o la mejor de las últimas */
+  previous: { run: RunRecord; best: boolean } | null
   onRanking: () => void
   onExit: () => void
   /** Jugando solo: otra partida con el mismo mapa y personaje */
@@ -93,7 +97,7 @@ function DamageChart({ players, history }: { players: PlayerSummary[]; history: 
 }
 
 /** Final de partida: tiempo, récord, nivel, enemigos, armas y (en red) cómo le fue a cada uno. */
-export default function GameOver({ note, time, mapName, me, players, history, record, achievements, coins, onRanking, onExit, onRetry, net }: Props) {
+export default function GameOver({ note, time, mapName, me, players, history, record, achievements, coins, previous, onRanking, onExit, onRetry, net }: Props) {
   const dialog = useDialog()
   const killsTotal = players.reduce((sum, p) => sum + p.kills, 0)
   const byKind = (kind: EnemyKind) => players.reduce((sum, p) => sum + (p.killsByKind[kind] ?? 0), 0)
@@ -141,6 +145,30 @@ export default function GameOver({ note, time, mapName, me, players, history, re
           </div>
         )}
 
+        {previous && (
+          <div className="over-versus">
+            <h3 className="over-section">Comparado con {previous.best ? 'tu mejor partida' : 'la mejor de tus últimas partidas'} acá</h3>
+            <ul>
+              {([
+                ['Tiempo', time, previous.run.time, formatTime],
+                ['Nivel', me.level, previous.run.level, number],
+                ['Enemigos', me.kills, previous.run.kills, number],
+                ['Daño', me.damage, previous.run.damage, number],
+              ] as [string, number, number, (v: number) => string][]).map(([label, now, before, show]) => {
+                const diff = Math.floor(now) - Math.floor(before)
+                return (
+                  <li key={label} className={diff > 0 ? 'up' : diff < 0 ? 'down' : ''}>
+                    <span>{label}</span>
+                    <b>{show(now)}</b>
+                    <em>{diff === 0 ? 'Igual' : `${diff > 0 ? '▲ +' : '▼ −'}${show(Math.abs(diff))}`}</em>
+                    <small>antes {show(before)}</small>
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
+        )}
+
         <div className="over-grid">
           <div className="over-box">
             <h3>Nivel alcanzado</h3>
@@ -183,10 +211,10 @@ export default function GameOver({ note, time, mapName, me, players, history, re
                   <span className="over-team-portrait" style={{ borderColor: swatchOf(p.color) }}>
                     <Portrait character={p.character} color={p.color} size="mini" />
                   </span>
-                  <span className="over-team-name"><i style={{ backgroundColor: lineColor(p.color) }} />{p.name}</span>
+                  <span className="over-team-name"><i style={{ backgroundColor: lineColor(p.color) }} /><PlayerLink target={{ id: p.id, name: p.name }}>{p.name}</PlayerLink></span>
                   <span>Nv. {p.level}</span>
                   <span>{number(p.kills)} enemigos</span>
-                  <b>{number(p.damage)} <small>{Math.round((p.damage / teamDamage) * 100)} %</small></b>
+                  <b>{number(p.damage)} <small>{Math.round((p.damage / teamDamage) * 100)} %</small></b>
                 </li>
               ))}
             </ul>

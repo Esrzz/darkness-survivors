@@ -4,6 +4,7 @@ import { RANKING_SIZE, type RankingBoard, type RankingMode, type RankingStanding
 import { defaultColorOf } from '../game/sprite'
 import { fetchRanking, fetchStanding, formatTime, readBest } from '../lib/ranking'
 import { Portrait } from './CharacterSelectModal'
+import { PlayerLink } from './ProfileModal'
 import { useDialog } from '../lib/dialog'
 
 interface Props {
@@ -93,12 +94,12 @@ export default function RankingModal({ accountId, map: initialMap, mode: initial
                 <span className="ranking-pos">{i + 1}</span>
                 <span className="ranking-who">
                   {entry.players.map((p, j) => (
-                    <span key={j} className="ranking-player">
+                    <PlayerLink key={j} className="ranking-player" target={{ name: p.name, ref: p.ref }}>
                       <span className="ranking-portrait">
                         <Portrait character={p.character} color={p.color || defaultColorOf(p.character)} size="mini" />
                       </span>
                       {p.name}
-                    </span>
+                    </PlayerLink>
                   ))}
                 </span>
                 <span className="ranking-date">{date(entry.at)}</span>

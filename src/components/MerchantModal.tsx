@@ -63,7 +63,7 @@ export default function MerchantModal({ game, onBuy, onClose }: Props) {
                   </span>
                 </div>
                 <button type="button" className="btn shop-buy" disabled={!!block} onClick={(e) => (purchaseFx(e.currentTarget), onBuy(id))}>
-                  {block === 'maximo' ? 'Máximo' : block === 'casilleros' ? 'Sin lugar' : <Price amount={merchantPrice(level + 1)} />}
+                  {block === 'maximo' ? 'Máximo' : block === 'casilleros' ? 'Sin lugar' : block === 'limite' ? `Ya elegiste ${MERCHANT_LIMIT}` : <Price amount={merchantPrice(level + 1)} />}
                 </button>
               </div>
             )

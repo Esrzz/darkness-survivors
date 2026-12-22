@@ -104,7 +104,7 @@ export const attackSpeedAt = (characterId: string, level: number, haste: number)
 /** Texto corto de lo que gana por nivel, para el panel de estadísticas. */
 export function growthText(characterId: string): string {
   const g = statsOf(characterId).growth
-  const pct = (v: number) => `${(v * 100).toLocaleString('es-AR', { maximumFractionDigits: 1 })} %`
+  const pct = (v: number) => `${(v * 100).toLocaleString('es-AR', { maximumFractionDigits: 1 })} %`
   const parts: string[] = []
   if (g.health) parts.push(`+${g.health} de vida`)
   if (g.crit) parts.push(`+${pct(g.crit)} de crítico`)
@@ -115,7 +115,7 @@ export function growthText(characterId: string): string {
   if (g.speed) parts.push(`+${pct(g.speed)} de velocidad`)
   if (g.damage) parts.push(`+${pct(g.damage)} de daño`)
   if (g.critDamage) parts.push(`+${g.critDamage.toLocaleString('es-AR')} al multiplicador de los críticos (hasta +${CRIT_DAMAGE_CAP})`)
-  if (g.ritual) parts.push(`-${pct(g.ritual)} de espera del Pentagrama (hasta -${Math.round(RITUAL_CAP * 100)} %)`)
+  if (g.ritual) parts.push(`-${pct(g.ritual)} de espera del Pentagrama (hasta -${Math.round(RITUAL_CAP * 100)} %)`)
   if (g.burn) parts.push(`+${g.burn.toLocaleString('es-AR')} s de quemadura del Sol (hasta 10 s)`)
   if (g.moons) parts.push(`+1 orbe de Luna cada ${MOON_LEVELS} niveles (hasta +${g.moons})`)
   return parts.join(', ')

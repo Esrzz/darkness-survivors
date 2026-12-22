@@ -10,6 +10,7 @@ import { banUser, giveGold, sendAdminOp, sendRunOp, setDevRole, useGold, watchUs
 import { normalizeName, type DiscordAvatar } from '../lib/profile'
 import { shopMax } from '../lib/progress'
 import Avatar from './Avatar'
+import { openProfile } from '../lib/profileView'
 import { useDialog } from '../lib/dialog'
 
 interface Props {
@@ -23,7 +24,7 @@ interface Props {
 
 type Tab = 'oro' | 'cuenta' | 'logros' | 'pasivas' | 'partida' | 'moderacion'
 const TABS: { id: Tab; label: string }[] = [
-  { id: 'oro', label: 'Oro' },
+  { id: 'oro', label: 'Monedas' },
   { id: 'cuenta', label: 'Cuenta' },
   { id: 'logros', label: 'Logros' },
   { id: 'pasivas', label: 'Pasivas' },
@@ -165,10 +166,11 @@ export default function UsersModal({ members, viewer, initial, onClose }: Props)
                     </strong>
                     <small className="muted">
                       {user.banned ? 'Bloqueado' : user.online ? (st?.run ? `Jugando en ${mapName(st.run.map)} · ${clock(st.run.clock)}` : 'Conectado, en el menú') : 'Desconectado'}
-                      {user.pending !== 0 && ` · Oro pendiente ${user.pending > 0 ? '+' : '−'}${number(Math.abs(user.pending))}`}
+                      {user.pending !== 0 && ` · Monedas pendientes ${user.pending > 0 ? '+' : '−'}${number(Math.abs(user.pending))}`}
                     </small>
                   </div>
                 </div>
+                {!user.id.startsWith('guest-') && <button type="button" className="link users-profile" onClick={() => openProfile({ id: user.id, name: user.name })}>Ver perfil</button>}
                 {viewer === 'dev' && user.role ? (
                   <p className="st-hint">Es {user.role === 'owner' ? 'el Owner' : 'Developer'}: solo el Owner puede cambiarle algo.</p>
                 ) : (
@@ -226,20 +228,30 @@ function GoldPane({ user, st, onNote, later }: { user: GoldUser; st: UserState |
   )
 }
 
+/** Cuántos tiene de algo que se gasta (nuevos sorteos, descartes) y ponerle otra cantidad */
+function Stock({ label, has, onSet }: { label: string; has: number | undefined; onSet: (value: number) => void }) {
+  const [text, setText] = useState(String(has ?? 0))
+  const value = Number(text)
+  return (
+    <>
+      <h3 className="dev-section">{label}</h3>
+      <div className="dev-row">
+        <span>Tiene {has === undefined ? '—' : number(has)}</span>
+        <input className="input users-small" type="number" min={0} max={100000} aria-label={label} value={text} onChange={(e) => setText(e.target.value)} />
+        <button type="button" className="dev-btn" disabled={!Number.isInteger(value) || value < 0} onClick={() => onSet(value)}>Poner</button>
+      </div>
+    </>
+  )
+}
+
 function AccountPane({ id, st, onNote }: { id: string; st: UserState | null; onNote: (n: string) => void }) {
-  const [rerolls, setRerolls] = useState(String(st?.rerolls ?? 0))
   const [character, setCharacter] = useState<string>(CHARACTERS[0].id)
-  const value = Number(rerolls)
   const owned = (c: string) => (st ? c === CHARACTERS[0].id || st.characters.includes(c) : null)
   const colors = st?.colors[character] ?? null
   return (
     <>
-      <h3 className="dev-section">Rerolls</h3>
-      <div className="dev-row">
-        <span>Tiene {st ? number(st.rerolls) : '—'}</span>
-        <input className="input users-small" type="number" min={0} max={100000} aria-label="Rerolls" value={rerolls} onChange={(e) => setRerolls(e.target.value)} />
-        <button type="button" className="dev-btn" disabled={!Number.isInteger(value) || value < 0} onClick={() => sendAdminOp(id, { k: 'rerolls', value }) && onNote(`Rerolls: ${number(value)}.`)}>Poner</button>
-      </div>
+      <Stock label="Nuevos sorteos" has={st?.rerolls} onSet={(value) => sendAdminOp(id, { k: 'rerolls', value }) && onNote(`Nuevos sorteos: ${number(value)}.`)} />
+      <Stock label="Descartes" has={st ? (st.banishes ?? 0) : undefined} onSet={(value) => sendAdminOp(id, { k: 'banishes', value }) && onNote(`Descartes: ${number(value)}.`)} />
       <h3 className="dev-section">Personajes</h3>
       <div className="users-grid">
         {CHARACTERS.map((c) => (
@@ -437,7 +449,7 @@ function ModerationPane({ user, owner, onNote }: { user: GoldUser; owner: boolea
       <div className="users-item">
         <span>
           Reiniciar cuenta
-          <small className="muted">Oro, tienda, personajes, colores, logros y récords vuelven a cero. Si está jugando, sale de la partida.</small>
+          <small className="muted">Monedas, tienda, personajes, colores, logros y récords vuelven a cero. Si está jugando, sale de la partida.</small>
         </span>
         <Confirm label="Reiniciar" sure="Sí, reiniciar" onConfirm={() => sendAdminOp(user.id, { k: 'reset' }) && onNote(`Cuenta de ${user.name} reiniciada.`)} />
       </div>

@@ -18,7 +18,9 @@ import {
 } from '../shared/room'
 import { Accounts } from './accounts'
 import { Gold } from './gold'
-import { isRankingMap, RANKING_MAX_TIME, RANKING_SIZE, type RankingBoard, type RankingEntry, type RankingMode, type RankingResult, type RankingStanding, type RankingSubmit } from '../shared/ranking'
+import { isRankingMap, RANKING_MAX_TIME, RANKING_SIZE, type RankingBoard, type RankingEntry, type RankingMode, type RankingPlayer, type RankingResult, type RankingStanding, type RankingSubmit } from '../shared/ranking'
+
+import { profileRef } from '../shared/profile'
 
 export { Accounts, Gold }
 
@@ -150,6 +152,11 @@ export default {
       if (request.headers.get('Upgrade') !== 'websocket') return new Response('Se espera un WebSocket', { status: 426 })
       return env.GOLD.get(env.GOLD.idFromName('global')).fetch(request)
     }
+    const profile = url.pathname.match(/^\/api\/profile\/([0-9a-f]{24})$/)
+    if (profile && request.method === 'GET') {
+      const found = await env.ACCOUNTS.get(env.ACCOUNTS.idFromName('global')).profile(profile[1])
+      return found ? json(found) : json({ error: 'No existe.' }, 404)
+    }
     const ranking = url.pathname.match(/^\/api\/ranking\/([a-z0-9-]+)$/)
     if (ranking) {
       const board = env.RANKING.get(env.RANKING.idFromName('global'))
@@ -210,6 +217,7 @@ export class Room extends DurableObject<Env> {
       character: rejoin ? (before?.character ?? null) : null,
       vote: rejoin ? (before?.vote ?? null) : null,
       host,
+      ready: rejoin,
       joined: Date.now(),
     }
     server.serializeAttachment(seat)
@@ -251,6 +259,12 @@ export class Room extends DurableObject<Env> {
         ws.serializeAttachment(seat)
         this.broadcast()
         return
+      case 'ready':
+        if (meta.started) return
+        seat.ready = !!msg.on && !!seat.character && !!seat.vote
+        ws.serializeAttachment(seat)
+        this.broadcast()
+        return
       case 'sharedPause':
         if (!seat.host || meta.started) return
         meta.sharedPause = !!msg.on
@@ -261,7 +275,7 @@ export class Room extends DurableObject<Env> {
         if (!seat.host || meta.started) return
         const state = await this.state()
         const map = winningMap(state.players)
-        if (startProblem(state) || !map) return
+        if (startProblem(state, true) || !map) return
         meta.started = true
         Object.assign(meta, { roster: state.players.map((p) => p.id), map, startState: state })
         await this.ctx.storage.put('meta', meta)
@@ -284,6 +298,8 @@ export class Room extends DurableObject<Env> {
         delete meta.roster
         delete meta.startState
         await this.ctx.storage.put('meta', meta)
+        // De vuelta en la sala, cada uno avisa de nuevo que está listo
+        for (const { ws: other, seat: s } of this.seats()) other.serializeAttachment({ ...s, ready: false } satisfies Seat)
         this.send({ t: 'lobby', state: await this.state() })
         return
       case 'leave':
@@ -390,7 +406,7 @@ export class Room extends DurableObject<Env> {
       code: meta?.code ?? '',
       hostId: seats.find((s) => s.seat.host)?.seat.id ?? meta?.hostId ?? '',
       sharedPause: meta?.sharedPause ?? false,
-      players: seats.map(({ seat }) => ({ id: seat.id, name: seat.name, character: seat.character, color: seat.color, vote: seat.vote })),
+      players: seats.map(({ seat }) => ({ id: seat.id, name: seat.name, character: seat.character, color: seat.color, vote: seat.vote, ready: seat.ready ?? false })),
     }
   }
 
@@ -433,15 +449,22 @@ export class Ranking extends DurableObject<Env> {
     }
   }
 
-  private list(map: string, mode: RankingMode): RankingEntry[] {
-    return this.ctx.storage.sql
-      .exec<{ time: number; players: string; at: number }>('SELECT time, players, at FROM runs WHERE map = ? AND mode = ? ORDER BY time DESC, at ASC LIMIT ?', map, mode, RANKING_SIZE)
+  /** Con la referencia al perfil de cada jugador (los tiempos de antes no la tienen); los ids no se muestran */
+  private async list(map: string, mode: RankingMode): Promise<RankingEntry[]> {
+    const rows = this.ctx.storage.sql
+      .exec<{ time: number; players: string; at: number; ids: string }>('SELECT time, players, at, ids FROM runs WHERE map = ? AND mode = ? ORDER BY time DESC, at ASC LIMIT ?', map, mode, RANKING_SIZE)
       .toArray()
-      .map((row) => ({ time: row.time, players: JSON.parse(row.players), at: row.at }))
+    return Promise.all(
+      rows.map(async (row) => {
+        const ids = JSON.parse(row.ids) as string[]
+        const players = JSON.parse(row.players) as RankingPlayer[]
+        return { time: row.time, at: row.at, players: await Promise.all(players.map(async (p, i) => (ids[i] ? { ...p, ref: await profileRef(ids[i]) } : p))) }
+      }),
+    )
   }
 
   async top(map: string): Promise<RankingBoard> {
-    return { solo: this.list(map, 'solo'), grupo: this.list(map, 'grupo') }
+    return { solo: await this.list(map, 'solo'), grupo: await this.list(map, 'grupo') }
   }
 
   /** El mejor tiempo de esa cuenta y su puesto (los tiempos viejos, que no guardaban ids, no se encuentran) */
@@ -470,6 +493,6 @@ export class Ranking extends DurableObject<Env> {
       'DELETE FROM runs WHERE map = ? AND mode = ? AND id NOT IN (SELECT id FROM runs WHERE map = ? AND mode = ? ORDER BY time DESC, at ASC LIMIT ?)',
       run.map, mode, run.map, mode, RANKING_KEEP,
     )
-    return { position: better < RANKING_SIZE ? better + 1 : null, top: this.list(run.map, mode) }
+    return { position: better < RANKING_SIZE ? better + 1 : null, top: await this.list(run.map, mode) }
   }
 }

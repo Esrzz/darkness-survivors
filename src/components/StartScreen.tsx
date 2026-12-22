@@ -1,6 +1,21 @@
+import { useEffect, useState } from 'react'
 import type { CollectionTab } from './CollectionModal'
+import { Portrait } from './CharacterSelectModal'
+import { useLook } from './LookEditor'
+import { CHARACTERS } from '../game/sprite'
+import type { MapId } from '../game/maps'
+import { ROOM_MAPS } from '../../shared/room'
+import { ACHIEVEMENT_REWARD, achievementIcon, isTimeMetric, metricValue, nearest, unclaimed } from '../lib/achievements'
+import { onProgress, readProgress } from '../lib/progress'
+import { formatTime } from '../lib/ranking'
 
 interface Props {
+  accountId: string
+  /** Personaje y mapa de la última vez que jugó solo */
+  character: string
+  map: MapId
+  /** Empezar de una con esos dos; si no se pasa, no aparece */
+  onRepeat?: () => void
   /** Logros ganados que todavía no se vieron en Colección */
   news: number
   onPlay: () => void
@@ -20,22 +35,65 @@ interface Props {
 }
 
 /** Primera pantalla después del login: Jugar y Multijugador (la sala para jugar en red) bien a la vista; después Colección (bestiario, logros, desbloqueados y personalizar), Tienda y Ranking; abajo, las notas del parche (miembros del Discord), Soporte y, para los desarrolladores, los tickets. */
-export default function StartScreen({ news, onPlay, onCollection, onInvite, onRanking, onShop, onPatchNotes, onSupport, onTickets, openTickets = 0, onDevMenu }: Props) {
+export default function StartScreen({ accountId, character, map, onRepeat, news, onPlay, onCollection, onInvite, onRanking, onShop, onPatchNotes, onSupport, onTickets, openTickets = 0, onDevMenu }: Props) {
+  const [progress, setProgress] = useState(() => readProgress(accountId))
+  useEffect(() => {
+    setProgress(readProgress(accountId))
+    return onProgress(() => setProgress(readProgress(accountId)))
+  }, [accountId])
+  const look = useLook(accountId, character)
+  const goal = nearest(progress)[0]
+  const toClaim = unclaimed(progress).length
+  const badge = Math.max(news, toClaim)
+  // Repetir: recién cuando ya jugó alguna vez
+  const played = Object.values(progress.characterStats).some((s) => s.time > 0)
+  const value = goal ? Math.floor(metricValue(progress.stats, goal)) : 0
+  const show = (v: number) => (goal && isTimeMetric(goal) ? formatTime(v) : v.toLocaleString('es-AR'))
   return (
     <main className="stage mode-select">
       <div className="mode-cards">
         <button type="button" className="mode-card survivors" onClick={onPlay} autoFocus>
+          {/* Antorchas que titilan a los costados y tu personaje caminando */}
+          <i className="mode-torch left" aria-hidden="true" />
+          <i className="mode-torch right" aria-hidden="true" />
+          <span className="mode-hero" aria-hidden="true"><Portrait character={character} color={look} size="card" walking /></span>
           <strong>Jugar</strong>
         </button>
+        {onRepeat && played && (
+          <button type="button" className="btn framed mode-repeat" onClick={onRepeat}>
+            Repetir
+            <small>{CHARACTERS.find((c) => c.id === character)?.name} · {ROOM_MAPS.find((m) => m.id === map)?.name}</small>
+          </button>
+        )}
         <div className="mode-extras">
           <button type="button" className="btn big framed primary mode-wide" onClick={onInvite}>Multijugador</button>
-          <button type="button" className="btn framed" onClick={() => onCollection(news ? 'logros' : 'bestiario')} aria-label={news ? `Colección: ${news} logros nuevos` : 'Colección'}>
+          <button type="button" className="btn framed" onClick={() => onCollection(badge ? 'logros' : 'bestiario')} aria-label={badge ? `Colección: ${badge} logros para mirar o cobrar` : 'Colección'}>
             Colección
-            {news > 0 && <span className="ticket-count">{news}</span>}
+            {badge > 0 && <span className="ticket-count">{badge}</span>}
           </button>
           <button type="button" className="btn framed" onClick={onShop}>Tienda</button>
           <button type="button" className="btn framed" onClick={onRanking}>Ranking</button>
         </div>
+        {(toClaim > 0 || goal) && (
+          <button type="button" className="mode-goal" onClick={() => onCollection('logros')}>
+            {toClaim > 0 ? (
+              <>
+                <img src="/game/icons/moneda.png" alt="" draggable={false} />
+                <span><small>Premios sin cobrar</small><b>{toClaim === 1 ? '1 logro' : `${toClaim} logros`}: +{(toClaim * ACHIEVEMENT_REWARD).toLocaleString('es-AR')} monedas</b></span>
+              </>
+            ) : goal && (
+              <>
+                <img src={achievementIcon(goal)} alt="" draggable={false} />
+                <span>
+                  <small>Próximo objetivo</small>
+                  <b>{goal.name}</b>
+                  <em>{goal.description}</em>
+                  <span className="achievement-progress"><i style={{ width: `${Math.min(100, (value / goal.goal) * 100)}%` }} /><em>{show(value)} / {show(goal.goal)}</em></span>
+                </span>
+              </>
+            )}
+          </button>
+        )}
       </div>
       <footer className="start-footer">
         {onPatchNotes && <button type="button" className="link start-patch" onClick={onPatchNotes}>Notas del parche</button>}

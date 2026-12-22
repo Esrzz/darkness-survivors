@@ -6,7 +6,10 @@ import { COLOR_TASKS, emptyCharacterStats, onProgress, readProgress, unlockedCol
 import { Portrait } from './CharacterSelectModal'
 import LookEditor, { useLook } from './LookEditor'
 import UnlockCharacter, { useOwned } from './UnlockCharacter'
-import { ACHIEVEMENT_GROUPS, ACHIEVEMENTS, metricValue, type Achievement } from '../lib/achievements'
+import { ACHIEVEMENT_GROUPS, ACHIEVEMENT_REWARD, achievementIcon, ACHIEVEMENTS, claimAchievements, isTimeMetric, metricValue, nearest, unclaimed, type Achievement } from '../lib/achievements'
+import { statsOf } from '../game/characters'
+import { playSound } from '../lib/audio'
+import { purchaseFx } from '../lib/fx'
 import { markAchievementsSeen, newAchievements } from '../lib/news'
 import { formatTime } from '../lib/ranking'
 import type { Progress } from '../lib/progress'
@@ -40,6 +43,15 @@ const ENEMY_ART: Record<Listed, { src: string; frameWidth: number; frameHeight: 
   rey: { src: '/game/rey-esqueleto.png', frameWidth: 254, frameHeight: 300, frames: 12 },
 }
 const ORDER: Listed[] = ['cuervo', 'zombie', 'ghost', 'esqueleto', 'sepulturero', 'rey']
+/** Dónde buscar a cada enemigo que todavía no se encontró */
+const WHERE: Record<Listed, string> = {
+  cuervo: 'Llega volando, en bandadas, en cualquier mapa.',
+  zombie: 'Camina por todos los mapas desde el primer minuto.',
+  ghost: 'Ronda Teodelina fúnebre y el Salón del Castillo.',
+  esqueleto: 'Sale en todos los mapas; cuanto más aguantes, más hay.',
+  sepulturero: 'Es un jefe: aparece si aguantás lo suficiente, en cualquier mapa.',
+  rey: 'El jefe más duro. Solo vive en el Salón del Castillo.',
+}
 const PORTRAIT_HEIGHT = 84
 
 const number = (v: number) => v.toLocaleString('es-AR', { maximumFractionDigits: 1 })
@@ -71,7 +83,7 @@ function Bestiary({ known }: { known: EnemyKind[] }) {
           <article key={kind} className={`bestiary-entry${found ? '' : ' locked'}`}>
             <EnemyPortrait kind={kind} known={found} />
             <div className="bestiary-body">
-              <h3>{found ? info.name : '???'}</h3>
+              <h3>{found ? info.name : 'Sin descubrir'}</h3>
               {found ? (
                 <>
                   <dl>
@@ -82,7 +94,7 @@ function Bestiary({ known }: { known: EnemyKind[] }) {
                   {info.note && <p className="bestiary-note">{info.note}</p>}
                 </>
               ) : (
-                <p className="bestiary-note">Todavía no lo encontraste.</p>
+                <p className="bestiary-note">{WHERE[kind]}</p>
               )}
             </div>
           </article>
@@ -106,11 +118,15 @@ function Achievements({ accountId, progress }: { accountId: string; progress: Pr
   // Los nuevos se marcan mientras está abierta; al abrirla quedan vistos
   const [fresh] = useState(() => newAchievements(accountId))
   useEffect(() => markAchievementsSeen(accountId), [accountId])
-  const share = (a: Achievement) => metricValue(progress.stats, a) / a.goal
-  const pending = ACHIEVEMENTS.filter((a) => !progress.achievements[a.id])
+  const prizes = unclaimed(progress)
+  const claim = (button: HTMLElement, list: Achievement[]) => {
+    if (!claimAchievements(accountId, list.map((a) => a.id))) return
+    playSound('compra')
+    purchaseFx(button)
+  }
   const groups =
     filter === 'cerca'
-      ? [{ id: 'cerca', label: 'Los más cercanos', list: pending.filter((a) => share(a) > 0).sort((a, b) => share(b) - share(a)).slice(0, 12) }]
+      ? [{ id: 'cerca', label: 'Los más cercanos', list: nearest(progress).slice(0, 12) }]
       : ACHIEVEMENT_GROUPS.map((g) => ({
           id: g.id as string,
           label: g.label,
@@ -120,6 +136,12 @@ function Achievements({ accountId, progress }: { accountId: string; progress: Pr
   return (
     <div className="achievements">
       <p className="st-hint">{won} de {ACHIEVEMENTS.length} logros. Las partidas de prueba (teclas de desarrollo) no cuentan.</p>
+      {prizes.length > 0 && (
+        <div className="achievement-claim">
+          <span><img src="/game/icons/moneda.png" alt="" draggable={false} />{prizes.length === 1 ? 'Tenés 1 premio sin cobrar' : `Tenés ${prizes.length} premios sin cobrar`}</span>
+          <button type="button" className="btn primary" onClick={(e) => claim(e.currentTarget, prizes)}>Reclamar todo (+{number(prizes.length * ACHIEVEMENT_REWARD)})</button>
+        </div>
+      )}
       <div className="st-choices achievement-filters" role="radiogroup" aria-label="Qué logros ver">
         {FILTERS.map((f) => (
           <button key={f.id} type="button" role="radio" aria-checked={filter === f.id} className={`st-choice${filter === f.id ? ' on' : ''}`} onClick={() => setFilter(f.id)}>
@@ -135,11 +157,12 @@ function Achievements({ accountId, progress }: { accountId: string; progress: Pr
             {group.list.map((a) => {
               const at = progress.achievements[a.id]
               const value = Math.floor(Math.min(a.goal, metricValue(progress.stats, a)))
-              const isTime = a.metric === 'bestTime' || a.metric === 'bestGroupTime' || a.metric === 'bestCalm' || a.metric === 'timeByCharacter' || a.metric === 'timeByMap'
+              const isTime = isTimeMetric(a)
+              const prize = prizes.includes(a)
               const show = (v: number) => (isTime ? formatTime(v) : number(v))
               return (
                 <li key={a.id} className={`achievement${at ? ' won' : ''}`}>
-                  <img src={a.item && a.item in WEAPONS ? WEAPONS[a.item as WeaponId].icon : ACHIEVEMENT_GROUPS.find((g) => g.id === a.group)?.icon} alt="" draggable={false} />
+                  <img src={achievementIcon(a)} alt="" draggable={false} />
                   <div className="achievement-body">
                     <strong>{a.name}{fresh.includes(a.id) && <span className="achievement-new">Nuevo</span>}</strong>
                     <small>{a.description}</small>
@@ -151,7 +174,8 @@ function Achievements({ accountId, progress }: { accountId: string; progress: Pr
                     )}
                   </div>
                   <span className="achievement-state">
-                    {at ? new Date(at).toLocaleDateString('es-AR', { day: 'numeric', month: 'short', year: 'numeric' }) : '🔒'}
+                    {prize && <button type="button" className="btn small achievement-prize" aria-label={`Reclamar el premio de ${a.name}`} onClick={(e) => claim(e.currentTarget, [a])}>Reclamar +{ACHIEVEMENT_REWARD}</button>}
+                    {at ? new Date(at).toLocaleDateString('es-AR', { day: 'numeric', month: 'short', year: 'numeric' }) : <small>+{ACHIEVEMENT_REWARD} monedas</small>}
                   </span>
                 </li>
               )
@@ -161,6 +185,12 @@ function Achievements({ accountId, progress }: { accountId: string; progress: Pr
       ))}
     </div>
   )
+}
+
+/** Cómo conseguir un arma que todavía no se usó */
+function weaponHint(id: WeaponId): string {
+  const owner = CHARACTERS.find((c) => statsOf(c.id).weapon === id)
+  return owner ? `Es el arma inicial de ${owner.name}. También sale al subir de nivel.` : 'Sale al subir de nivel, en cualquier partida.'
 }
 
 /**
@@ -181,8 +211,8 @@ function Arsenal({ known }: { known: WeaponId[] }) {
               <article key={id} className={`unlocked-card${has ? '' : ' locked'}`}>
                 <img src={WEAPONS[id].icon} alt="" draggable={false} />
                 <div>
-                  <strong>{has ? WEAPONS[id].name : '???'}</strong>
-                  <small>{has ? introOf(id) : 'Todavía no la usaste.'}</small>
+                  <strong>{has ? WEAPONS[id].name : 'Sin descubrir'}</strong>
+                  <small>{has ? introOf(id) : weaponHint(id)}</small>
                   {/* Con qué evoluciona: solo si esa evolución ya se descubrió */}
                   {has &&
                     (Object.entries(EVOLUTIONS) as [WeaponId, { from: WeaponId[]; passive: keyof typeof PASSIVES }][])
@@ -208,7 +238,6 @@ function Arsenal({ known }: { known: WeaponId[] }) {
       </section>
       <section className="unlocked-section">
         <h3>Evoluciones <small>{evolutions.length} / {Object.keys(EVOLUTIONS).length}</small></h3>
-        {evolutions.length === 0 && <p className="st-hint">Todavía no descubriste ninguna evolución.</p>}
         <div className="unlocked-grid">
           {evolutions.map((id) => {
             const rule = EVOLUTIONS[id]!
@@ -225,6 +254,20 @@ function Arsenal({ known }: { known: WeaponId[] }) {
                     <b>+</b>
                     <img className="passive" src={PASSIVES[rule.passive].icon} alt={PASSIVES[rule.passive].name} title={PASSIVES[rule.passive].name} draggable={false} />
                   </span>
+                </div>
+              </article>
+            )
+          })}
+          {/* Las que faltan: de qué arma salen (solo si ya se usó), sin decir con qué pasiva */}
+          {(Object.keys(EVOLUTIONS) as WeaponId[]).filter((id) => !known.includes(id)).map((id) => {
+            const from = EVOLUTIONS[id]!.from
+            const seen = from.every((w) => known.includes(w))
+            return (
+              <article key={id} className="unlocked-card locked">
+                <img src={WEAPONS[id].icon} alt="" draggable={false} />
+                <div>
+                  <strong>Sin descubrir</strong>
+                  <small>{seen ? `Llevá ${from.map((w) => WEAPONS[w].name).join(' y ')} al máximo y probá con distintas pasivas.` : 'Sale de un arma que todavía no usaste.'}</small>
                 </div>
               </article>
             )

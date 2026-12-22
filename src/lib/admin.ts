@@ -78,6 +78,7 @@ export function applyAdminOp(accountId: string, id: number, op: AdminOp): boolea
     const list = p.colors[op.character] ?? []
     p.colors[op.character] = op.on ? [...new Set([...list, op.color])] : list.filter((c) => c !== op.color)
   } else if (op.k === 'rerolls') p.rerolls = Math.max(0, Math.floor(op.value))
+  else if (op.k === 'banishes') p.banishes = Math.max(0, Math.floor(op.value))
   remember()
   saveProgress(accountId, p)
   return false

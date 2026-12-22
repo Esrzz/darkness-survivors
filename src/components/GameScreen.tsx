@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
-import { addMark, maxHealth, choosing, createGame, eraserWait, GEM_PICKUP, devAdvance, devApply, type DevAction, removePlayer, resizeGame, step, walk, xpForNext, type Game, type PlayerSeed } from '../game/engine'
-import { keyLabel, mouseCode, type KeyBinds, type MoveId } from '../lib/settings'
-import { getSettings, updateSettings, useSettings } from '../lib/settingsStore'
+import { addMark, addSay, BOSS, SAYINGS, type SayKind, maxHealth, choosing, createGame, eraserWait, GEM_PICKUP, devAdvance, devApply, type DevAction, removePlayer, resizeGame, step, walk, xpForNext, type Game, type PlayerSeed } from '../game/engine'
+import { mouseCode, QUALITIES, type KeyBinds, type MoveId } from '../lib/settings'
+import { getSettings, isCalm, updateSettings, useSettings } from '../lib/settingsStore'
 import type { HudLayout, HudLook, HudLooks, HudPart } from '../lib/settings'
 import HudEditor from './HudEditor'
 import { bigMapToWorld, createSprites, draw, drawBigMap, drawMinimap, minimapToWorld, WALK_FPS } from '../game/render'
-import { addCoins, discoverEnemies, discoverWeapons, onProgress, readProgress, shopMax, shopPassives, spendReroll } from '../lib/progress'
+import { addCoins, discoverEnemies, discoverWeapons, onProgress, readProgress, shopMax, shopPassives, spendBanish, spendReroll } from '../lib/progress'
 import { COLORS } from '../lib/color'
-import { playMusic, playSound, preloadSounds, type SoundId } from '../lib/audio'
+import { playMusic, playSound, setMusicMood, preloadSounds, type SoundId } from '../lib/audio'
 import { CHARACTERS, FRAME_HEIGHT, FRAME_WIDTH, loadPlayerSheet, PREVIEW_WIDTH, WALK_FRAMES } from '../game/sprite'
 import type { WeaponId } from '../game/weapons'
-import { applyChoice, EVOLUTIONS, evolvesWith, PASSIVES, relatedTo, rerollChoices, type Choice, type PassiveId } from '../game/upgrades'
+import { applyChoice, banishChoice, canBanish, changesOf, EVOLUTIONS, evolutionStep, evolvesWith, PASSIVES, relatedTo, rerollChoices, type Choice, type PassiveId } from '../game/upgrades'
 import type { SnapshotDone, SnapshotJob } from '../game/snapshotWorker'
 import { applySnapshot, decodeSnapshot, encodeRaw, encodeSnapshot, makeSnapshot, Smoother, type GuestMessage, type HostMessage, type Snapshot } from '../game/netsync'
 import type { NetSession } from './RoomModal'
@@ -21,7 +21,7 @@ import PauseModal from './PauseModal'
 import AchievementToasts from './AchievementToasts'
 import EvolutionCeremony from './EvolutionCeremony'
 import BossBar, { type BossState } from './BossBar'
-import { pad } from '../lib/gamepad'
+import { actionLabel, pad, usePad } from '../lib/gamepad'
 import GuideModal from './GuideModal'
 import BoardRecipes from './BoardRecipes'
 import { buyFromMerchant, canTalk, groupCoins, hasStall, leaveMerchant, openStall, shopperOf, talkMerchant } from '../game/merchant'
@@ -33,6 +33,7 @@ import GameOver, { type PlayerSummary, type RecordInfo } from './GameOver'
 import { checkAchievements, runOf, type Achievement } from '../lib/achievements'
 import RankingModal from './RankingModal'
 import { fetchRanking, readBest, storeBest, submitRun } from '../lib/ranking'
+import type { RunRecord } from '../../shared/profile'
 import { ROOM_MAPS, startProblem, type RoomState } from '../../shared/room'
 import { MAP_RULES, MAPS, type MapId } from '../game/maps'
 
@@ -119,8 +120,21 @@ const summaryOf = (p: Player): PlayerSummary => ({
   weapons: p.weapons.map((w) => ({ id: w.id, level: w.level, damage: p.weaponDamage[w.id] ?? 0 })),
 })
 
+/** Mejoras en dos columnas: con más de cuatro o, en pantallas bajas, con cuatro (en una no entran) */
+const twoColumns = (count: number): boolean => count > 4 || (count === 4 && window.innerHeight < 860)
+
+/** La partida anterior de ese mapa y modo con la que se compara el final: la mejor o, si es de antes de que se anotaran, la mejor de las últimas */
+function previousRun(accountId: string, map: string, mode: 'solo' | 'grupo'): { run: RunRecord; best: boolean } | null {
+  const { bestRuns, history } = readProgress(accountId)
+  const best = bestRuns[`${map}:${mode}`]
+  if (best) return { run: best, best: true }
+  const recent = history.filter((r) => r.map === map && r.mode === mode && !r.quit).sort((a, b) => b.time - a.time)[0]
+  return recent ? { run: recent, best: false } : null
+}
+
 /** Lo que muestra el final de partida */
 interface Finish {
+  previous: { run: RunRecord; best: boolean } | null
   time: number
   me: PlayerSummary
   players: PlayerSummary[]
@@ -155,6 +169,14 @@ const REVEAL_TIME = 1400
 const SLOW_MOTION = 0.2
 /** Freno por un golpe fuerte al jefe: qué parte de su vida tiene que sacar de una vez, cuánto dura y cada cuánto puede pasar (ms) */
 const HIT_STOP = { share: 0.025, time: 45, every: 1200 }
+
+/**
+ * Temblor de la cámara: dura `time` ms y se apaga solo. Con un golpe recibido, según qué parte de la vida se llevó
+ * (desde `from`); con un golpe fuerte al jefe, siempre igual. En píxeles del mapa.
+ */
+const SHAKE = { time: 260, from: 0.07, perLife: 45, max: 10, boss: 4 }
+/** Calidad que baja sola: menos de estos cuadros por segundo durante tantas mediciones seguidas (de medio segundo) */
+const AUTO_QUALITY = { fps: 45, checks: 12 }
 
 const GUIDE_KEY = 'ds-guide'
 /** ¿Es la primera partida de la cuenta en la que nunca vio cómo se juega? */
@@ -231,6 +253,8 @@ export default function GameScreen({ accountId, character, color, name, net, sol
   const minimapRef = useRef<HTMLCanvasElement>(null)
   const settings = useSettings()
   const { showFps } = settings.video
+  // Al pasar del teclado al joystick (o al revés) cambian los carteles de las teclas
+  usePad()
   const [minimap, setMinimap] = useState(readMinimap)
   /** Velocidad de la partida (x1, x2 o x3); en red la maneja el anfitrión y los demás la ven */
   const [speed, setSpeed] = useState(1)
@@ -338,6 +362,10 @@ export default function GameScreen({ accountId, character, color, name, net, sol
   const pickRef = useRef<(index: number) => void>(() => undefined)
   /** Gastar un reroll en las mejoras que se ofrecen ahora */
   const rerollRef = useRef<() => void>(() => undefined)
+  /** Descartar la mejora de esa posición: no vuelve a salir en la partida */
+  const banishRef = useRef<(index: number) => void>(() => undefined)
+  /** Descartes comprados sin usar */
+  const [banishes, setBanishes] = useState(() => readProgress(accountId).banishes)
   /** Rerolls comprados sin usar */
   const [rerolls, setRerolls] = useState(() => readProgress(accountId).rerolls)
   /** Armas conocidas (Desbloqueados): las recetas de evolución se muestran solo de las evoluciones ya conocidas */
@@ -347,6 +375,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
       onProgress(() => {
         const progress = readProgress(accountId)
         setRerolls(progress.rerolls)
+        setBanishes(progress.banishes)
         setKnown(progress.weapons)
       }),
     [accountId],
@@ -361,6 +390,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
     const xpText = xpTextRef.current
     const identity = identityRef.current
     const timerLabel = timerRef.current?.querySelector<HTMLElement>('.game-timer-time')
+    const nextLabel = timerRef.current?.querySelector<HTMLElement>('.game-timer-next')
     const coinLabel = timerRef.current?.querySelector<HTMLElement>('.game-timer-coins b')
     let shownCoins = -1
     if (!field || !canvas || !xpFill || !xpText || !identity || !timerLabel) return
@@ -371,8 +401,8 @@ export default function GameScreen({ accountId, character, color, name, net, sol
     const isGuest = !isHost
     const sharedPause = net?.state.sharedPause ?? false
     const keys = new Set<string>()
-    // Calidad baja: se dibuja a un píxel de pantalla por píxel CSS, aunque la pantalla sea de alta densidad
-    const screenDpr = () => (getSettings().video.lowQuality ? 1 : window.devicePixelRatio || 1)
+    // Calidad media y baja: se dibuja a un píxel de pantalla por píxel CSS, aunque la pantalla sea de alta densidad
+    const screenDpr = () => (getSettings().video.quality === 'alta' ? window.devicePixelRatio || 1 : 1)
     let dpr = screenDpr()
     let dirty = true
     /** Escala de la pantalla al mundo (ver `zoomFor`) */
@@ -597,6 +627,10 @@ export default function GameScreen({ accountId, character, color, name, net, sol
             applyChoice(game, p, msg.i)
           } else if (msg.t === 'reroll') {
             rerollChoices(game, p)
+          } else if (msg.t === 'banish') {
+            banishChoice(game, p, msg.i)
+          } else if (msg.t === 'say') {
+            addSay(game, from, msg.k)
           } else if (msg.t === 'criatura') {
             if (msg.k === 'hablar') talkMerchant(game, p)
             else if (msg.k === 'tienda') openStall(game, p)
@@ -729,8 +763,9 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         if (Number.isInteger(index) && index >= 0 && index < count) pickChoice(index)
         // Volver a sortear
         if (event.code === getSettings().keys.reroll && !event.repeat) rerollRef.current()
+        if (event.code === getSettings().keys.banish && !event.repeat) banishRef.current(Math.min(selectedRef.current, count - 1))
         const move = moveKeys(getSettings().keys)
-        const columns = count > 4 ? 2 : 1
+        const columns = twoColumns(count) ? 2 : 1
         const shift = move.up.includes(event.code) ? -columns : move.down.includes(event.code) ? columns : columns > 1 && move.left.includes(event.code) ? -1 : columns > 1 && move.right.includes(event.code) ? 1 : 0
         // Sin repetición: una tecla que ya venía apretada (caminando) no hace correr la marca
         if (shift && !event.repeat) setSelected((current) => Math.min(count - 1, Math.max(0, current + shift)))
@@ -830,6 +865,14 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         if (down && !repeat && pointerRef.current) markRef.current(pointerRef.current.x, pointerRef.current.y)
         return true
       }
+      const said: SayKind | null = code === binds.msgHelp ? 'ayuda' : code === binds.msgCome ? 'veni' : code === binds.msgCare ? 'cuidado' : null
+      if (said && net) {
+        if (down && !repeat && !game.over) {
+          if (isHost) addSay(game, accountId, said)
+          else net.mesh.broadcast({ t: 'say', k: said } satisfies GuestMessage)
+        }
+        return true
+      }
       return false
     }
     // Alt: en red se mantiene apretado para marcar con la cruz (Alt + clic marca, como la rueda). Al soltarlo el navegador
@@ -888,13 +931,13 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         dirty = true
       } else net.mesh.broadcast({ t: 'mark', x: Math.round(x), y: Math.round(y) } satisfies GuestMessage)
     }
-    // Al perder el foco se sueltan las teclas (si no, el personaje sigue caminando) y se abre la pausa
+    // Al perder el foco se sueltan las teclas (si no, el personaje sigue caminando) y se abre la pausa (Configuración → Jugabilidad)
     const onBlur = () => {
       setMarking(false)
       setBoard(false)
       setRoster(false)
       // En red la partida sigue (otros juegan): solo se sueltan las teclas. Jugando solo, se pausa
-      if (net) keys.clear()
+      if (net || !getSettings().other.autoPause) keys.clear()
       else openPause()
     }
     const onVisibility = () => {
@@ -923,6 +966,18 @@ export default function GameScreen({ accountId, character, color, name, net, sol
       dirty = true
     }
     pickRef.current = pickChoice
+    /** Lo último que descartó el invitado: hasta que el anfitrión conteste no puede descartar otra */
+    let banishedKey: string | null = null
+    banishRef.current = (index) => {
+      const key = choiceKey(game.player)
+      if (!shownChoices || !key || key === banishedKey || !canBanish(game.player, shownChoices[index]) || !spendBanish(accountId)) return
+      playSound('elegir')
+      if (isGuest) {
+        banishedKey = key
+        net!.mesh.broadcast({ t: 'banish', i: index } satisfies GuestMessage)
+      } else banishChoice(game, game.player, index)
+      dirty = true
+    }
 
     /** Hablar, comprar o cerrar con la Criatura: el anfitrión (o solo) lo aplica; el invitado se lo pide al anfitrión */
     merchantRef.current = (k, id) => {
@@ -1001,6 +1056,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
       }
     }
     let dpsSecond = -1
+    let isCalmNow = isCalm()
     let shownSpeed = 1
     let partyAt = 0
     let bossAt = 0
@@ -1015,6 +1071,21 @@ export default function GameScreen({ accountId, character, color, name, net, sol
     /** Al morir jugando solo, lo que queda en pantalla se mueve en cámara lenta hasta esta hora */
     let slowUntil = 0
     let revealTimer = 0
+    let shakeUntil = 0
+    let shakeSize = 0
+    const shake = (size: number, now: number) => {
+      const { quality } = getSettings().video
+      if (!otherRef.current.shake || quality === 'baja' || isCalm()) return
+      if (now < shakeUntil && size < shakeSize) return
+      shakeSize = Math.min(SHAKE.max, size)
+      shakeUntil = now + SHAKE.time
+    }
+    let healthBefore = game.player.health
+    /** Mediciones seguidas con pocos cuadros (para bajar la calidad sola) */
+    let slowChecks = 0
+    /** Mensajes rápidos ya avisados */
+    let heardSays = new Set<string>()
+    let shownNext = ''
     /** Espera completa de cada arma (la de su último ataque), para el reloj de su casillero */
     const waits = new Map<string, { last: number; total: number }>()
     setSpeed(1)
@@ -1042,12 +1113,24 @@ export default function GameScreen({ accountId, character, color, name, net, sol
           const ping = isGuest ? rtt : guestRtt.size ? Math.max(...guestRtt.values()) : null
           fpsRef.current.textContent = `${Math.round((fpsFrames * 1000) / (now - fpsSince))} FPS` + (net ? ` · ${ping === null ? '…' : Math.round(ping * 1000)} ms` : '')
         }
+        const { autoQuality, quality, fpsCap } = getSettings().video
+        const fpsNow = (fpsFrames * 1000) / (now - fpsSince)
+        const lazy = !autoQuality || quality === 'baja' || background || !document.hasFocus() || game.over || now - fpsSince > 2000
+        slowChecks = lazy || fpsNow >= Math.min(AUTO_QUALITY.fps, (fpsCap || 999) * 0.75) ? 0 : slowChecks + 1
+        if (slowChecks >= AUTO_QUALITY.checks) {
+          slowChecks = 0
+          const next = quality === 'alta' ? 'media' : 'baja'
+          updateSettings((s) => void (s.video.quality = next))
+          setNotice(`El juego iba lento: la calidad pasó a ${QUALITIES.find((q) => q.id === next)?.label}`)
+        }
         fpsFrames = 0
         fpsSince = now
       }
       const dt = Math.min((now - last) / 1000, MAX_DT)
       last = now
       if (screenDpr() !== dpr) fit()
+      // (una consulta por medición alcanza: preguntarle al sistema en cada cuadro es caro)
+      if (fpsFrames <= 1) isCalmNow = isCalm()
 
       const me = game.player
       // Lo que pide este jugador: teclado (si no hay un menú encima) o el último clic
@@ -1094,8 +1177,9 @@ export default function GameScreen({ accountId, character, color, name, net, sol
               hp += Math.max(0, b.hp)
               full += b.maxHp
             }
-            if (bossHp - hp >= full * HIT_STOP.share && now >= nextFreeze && !getSettings().video.lowQuality) {
+            if (bossHp - hp >= full * HIT_STOP.share && now >= nextFreeze && getSettings().video.quality !== 'baja' && !isCalm()) {
               freezeUntil = now + HIT_STOP.time
+              shake(SHAKE.boss, now)
               nextFreeze = now + HIT_STOP.every
             }
             bossHp = hp
@@ -1133,6 +1217,23 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         pausedBy = netPausedBy
         smoother.apply(game, now, netPaused || game.over || hostLost)
         dirty = true
+      }
+
+      // Un golpe que se lleva buena parte de la vida hace temblar la cámara
+      const lost = (healthBefore - me.health) / maxHealth(me)
+      healthBefore = me.health
+      if (lost >= SHAKE.from && !game.over) shake(lost * SHAKE.perLife, now)
+      // La música baja con un menú abierto y crece con un jefe
+      setMusicMood(localMenu && (!net || pausedBy.length > 0), !!shownBoss && !game.over)
+      // Mensajes de los compañeros: además del globo sobre ellos, un aviso (pueden estar lejos)
+      if (game.says.length || heardSays.size) {
+        const now2 = new Set(game.says.map((s) => `${s.by}${s.at}`))
+        for (const s of game.says) {
+          if (s.by === me.id || heardSays.has(`${s.by}${s.at}`)) continue
+          setNotice(`${game.players.find((q) => q.id === s.by)?.name ?? ''}: ${SAYINGS[s.kind]}`)
+          playSound('criatura')
+        }
+        heardSays = now2
       }
 
       // Pasos: van con la animación de caminar (un ciclo son 2 pasos), uno cada vez que se completa medio ciclo
@@ -1196,13 +1297,15 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         keys.clear()
         sampleHistory(game.clock)
         const players = game.players.map(summaryOf)
+        // Contra qué se compara: hay que mirarlo antes de anotar esta
+        const previous = game.dev ? null : previousRun(accountId, mapId, net ? 'grupo' : 'solo')
         // La partida se suma a las cifras de los logros (y se revisan por última vez)
         if (!game.dev) {
-          const gained = checkAchievements(accountId, runOf(me, game.clock, !!net, mapId), true)
+          const gained = checkAchievements(accountId, runOf(me, game.clock, !!net, mapId, interrupted), true)
           runAchievements.push(...gained.achievements)
           announceColors(gained.colors)
         }
-        setFinish({ time: game.clock, me: summaryOf(me), players, history, achievements: [...runAchievements], coins: saveCoins() })
+        setFinish({ time: game.clock, me: summaryOf(me), players, history, achievements: [...runAchievements], coins: saveCoins(), previous })
         finishRun(game.clock, game.dev, interrupted, game.players, quitting)
         setOver((current) => current || '')
         // Se terminó peleando: la pantalla se apaga de a poco antes del resumen; si se cortó, sale enseguida
@@ -1293,7 +1396,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
           if (weapon.cooldown > wait.last + 0.01) wait.total = weapon.cooldown
           wait.last = weapon.cooldown
           waits.set(weapon.id, wait)
-          const left = wait.total >= 0.9 && !getSettings().video.lowQuality ? Math.min(1, Math.max(0, weapon.cooldown / wait.total)) : 0
+          const left = wait.total >= 0.9 && getSettings().video.quality !== 'baja' ? Math.min(1, Math.max(0, weapon.cooldown / wait.total)) : 0
           el.style.transform = `scaleY(${left.toFixed(3)})`
         }
         const wave = Math.floor(game.clock / WAVE_INTERVAL)
@@ -1322,7 +1425,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         if (evolved) {
           evoRef.current = evolved.id
           setEvo(evolved.id)
-          playSound('nivel')
+          playSound('evolucion')
         }
         shownWeaponIds = weaponIds
         discoverWeapons(accountId, me.weapons.map((w) => w.id))
@@ -1373,7 +1476,19 @@ export default function GameScreen({ accountId, character, color, name, net, sol
       if (dirty) {
         dirty = false
         const drawStart = performance.now()
-        draw(ctx, game, sprites, otherRef.current.damageNumbers, getSettings().video.lowQuality)
+        const other = otherRef.current
+        // Temblor: dos ondas rápidas que se apagan
+        const left = now < shakeUntil ? ((shakeUntil - now) / SHAKE.time) * shakeSize : 0
+        draw(ctx, game, sprites, {
+          numbers: other.damageNumbers,
+          numberScale: other.numberSize / 100,
+          quality: getSettings().video.quality,
+          attacks: other.attackAlpha / 100,
+          calm: isCalmNow,
+          colorblind: other.colorblind,
+          shakeX: left * Math.sin(now * 0.09),
+          shakeY: left * Math.cos(now * 0.077),
+        })
         if (perf) {
           perf.draw += performance.now() - drawStart
           perf.frames++
@@ -1398,6 +1513,12 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         if (seconds !== shownSeconds && !game.over) {
           shownSeconds = seconds
           timerLabel.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+          const until = (every: number) => {
+            const left = every - (seconds % every)
+            return `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`
+          }
+          const next = `Jefe ${until(BOSS.every)}\nOleada ${until(WAVE_INTERVAL)}`
+          if (nextLabel && next !== shownNext) nextLabel.textContent = shownNext = next
         }
         // Monedas juntadas en la partida (todo el grupo: es lo que se suma a la cuenta)
         const coins = groupCoins(game)
@@ -1463,26 +1584,30 @@ export default function GameScreen({ accountId, character, color, name, net, sol
     // Worker (cuyo reloj no se frena) avisa a ritmo parejo y la partida sigue: el anfitrión simula y manda fotos, el
     // invitado avisa su posición. Con la pestaña a la vista no hace nada (manda requestAnimationFrame).
     let ticker: Worker | null = null
-    if (net) {
+    // Jugando solo hace lo mismo si se apagó la pausa automática
+    {
       const source = `setInterval(() => postMessage(0), ${BACKGROUND_EVERY})`
       ticker = new Worker(URL.createObjectURL(new Blob([source], { type: 'text/javascript' })))
       ticker.onmessage = () => {
         // Oculta, o con los cuadros frenados (en segundo plano algunos navegadores bajan requestAnimationFrame a pocos
         // por segundo sin marcarla oculta): si el último cuadro ya se atrasó, lo completa este
         const now = performance.now()
-        if (document.hidden || now - last > BACKGROUND_EVERY * 1.25) tick(now, true)
+        const idle = document.hidden || now - last > BACKGROUND_EVERY * 1.25
+        if (idle && (net || (!getSettings().other.autoPause && (document.hidden || !document.hasFocus())))) tick(now, true)
       }
     }
 
     return () => {
       disposed = true
       // Salir a mitad de partida: lo jugado igual suma a las cifras de los logros
-      if (!game.over && !game.dev && game.clock > 0) checkAchievements(accountId, runOf(game.player, game.clock, !!net, mapId), true)
+      if (!game.over && !game.dev && game.clock > 0) checkAchievements(accountId, runOf(game.player, game.clock, !!net, mapId, true), true)
       saveCoins()
       shopTimers.forEach((t) => window.clearTimeout(t))
       window.clearTimeout(revealTimer)
       speedRef.current = () => undefined
       rerollRef.current = () => undefined
+      banishRef.current = () => undefined
+      setMusicMood(false, false)
       devRef.current = () => undefined
       setRunSource(null)
       offRunOp()
@@ -1632,17 +1757,18 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         className={`game-minimap${minimap || editingHud ? '' : ' hidden'}${looks.minimapa?.shape === 'cuadrado' ? ' square' : ''}`}
         data-hud="minimapa"
         style={{ width: minimapSize, height: minimapSize, ...spot('minimapa') }}
-        aria-label={`Minimapa (${keyLabel(settings.keys.minimap)} para mostrar u ocultar)`}
+        aria-label={`Minimapa (${actionLabel('minimap')} para mostrar u ocultar)`}
       />
       <div ref={timerRef} className={`game-timer${minimap || editingHud ? '' : ' no-minimap'}`} data-hud="reloj" style={spot('reloj')} aria-label="Tiempo de partida">
         <span className="game-timer-time">0:00</span>
+        <span className="game-timer-next" aria-label="Falta para el próximo jefe y la próxima oleada" />
         <span className="game-timer-coins" aria-label="Monedas de la partida">
           <img src="/game/icons/moneda.png" alt="" draggable={false} />
           <b>0</b>
         </span>
         {statsOf(net?.state.players.find((p) => p.id === accountId)?.character ?? character).stall && (
           <button type="button" tabIndex={-1} className="game-stall" onMouseDown={(e) => e.preventDefault()} onClick={() => merchantRef.current('tienda')}>
-            Tienda · {keyLabel(settings.keys.talk)}
+            Tienda · {actionLabel('talk')}
           </button>
         )}
         <span className="game-speed" role="group" aria-label="Velocidad de la partida">
@@ -1665,7 +1791,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
       </div>
       {boss && <BossBar boss={boss} fill={bossFillRef} />}
       {banner && (
-        <div key={banner.id} className={`game-banner ${banner.kind}${settings.video.lowQuality ? ' low' : ''}`} role="status" onAnimationEnd={(e) => e.target === e.currentTarget && setBanner(null)}>
+        <div key={banner.id} className={`game-banner ${banner.kind}${settings.video.quality === 'baja' ? ' low' : ''}`} role="status" onAnimationEnd={(e) => e.target === e.currentTarget && setBanner(null)}>
           <strong>{banner.title}</strong>
         </div>
       )}
@@ -1791,13 +1917,26 @@ export default function GameScreen({ accountId, character, color, name, net, sol
             </tbody>
           </table>
           </div>
-          <canvas ref={bigMapRef} className="game-board-map" />
+          <div className="game-board-mapbox">
+            <canvas ref={bigMapRef} className="game-board-map" />
+            <ul className="map-legend" aria-label="Referencias del mapa">
+              <li><i className="you" />Vos</li>
+              {net && <li><i className="mate" />Compañeros</li>}
+              <li><i className="foe" />Enemigos</li>
+              <li><i className="boss" />Jefe</li>
+              <li><i className="mark">?</i>Mejora gratis</li>
+              <li><img src="/game/manzana.png" alt="" draggable={false} />Manzana</li>
+              <li><img src="/game/icons/iman.png" alt="" draggable={false} />Imán</li>
+              {MAP_RULES[mapId].merchant && <li><i className="creature" />Criatura</li>}
+            </ul>
+          </div>
           <BoardRecipes known={known} slots={slots} />
         </div>
       )}
       {guide && (
         <GuideModal
           first={guide === 'first'}
+          net={!!net}
           onClose={() => {
             try {
               localStorage.setItem(`${GUIDE_KEY}:${accountId}`, '1')
@@ -1811,6 +1950,8 @@ export default function GameScreen({ accountId, character, color, name, net, sol
       {paused && !menuOpen && !guide && (
         <PauseModal
           net={!!net}
+          host={!!net?.mesh.isHost}
+          game={gameRef.current}
           onResume={() => {
             pausedRef.current = false
             setPaused(false)
@@ -1825,12 +1966,15 @@ export default function GameScreen({ accountId, character, color, name, net, sol
       )}
       {choices && (
         <div className="modal-backdrop game-pause-backdrop" role="presentation">
-          <div key={choices.map((c) => c.id).join()} ref={choiceListRef} className={`modal game-choice-modal${choices.length > 4 ? " wide" : ""}`} role="dialog" aria-modal="true">
+          <div key={choices.map((c) => c.id).join()} ref={choiceListRef} className={`modal game-choice-modal${twoColumns(choices.length) ? " wide" : ""}`} role="dialog" aria-modal="true">
             {choices.map((choice, index) => {
               const related = relatedTo(choice, slots.weapons)
               const evolves = evolvesWith(choice, slots.weapons, slots.passives, known)
+              const changes = changesOf(choice.id, choice.level)
+              const step = evolutionStep(choice, slots.weapons, slots.passives, known)
               return (
-              <button key={choice.id} type="button" className={`btn game-choice ${choice.kind}${index === selected ? ' selected' : ''}`} autoFocus={index === 0} onMouseEnter={() => setSelected(index)} onFocus={() => setSelected(index)} onClick={() => pickRef.current(index)}>
+              <div key={choice.id} className="game-choice-row">
+              <button type="button" className={`btn game-choice ${choice.kind}${index === selected ? ' selected' : ''}`} autoFocus={index === 0} onMouseEnter={() => setSelected(index)} onFocus={() => setSelected(index)} onClick={() => pickRef.current(index)}>
                 <kbd className="game-choice-key" aria-hidden="true">{index + 1}</kbd>
                 <img className="game-choice-icon" src={choice.icon} alt="" draggable={false} />
                 <div className="game-choice-body">
@@ -1841,6 +1985,17 @@ export default function GameScreen({ accountId, character, color, name, net, sol
                     <span className="game-choice-kind">{choice.kind === 'weapon' ? 'Arma' : 'Pasiva'}</span>
                   </div>
                   <small className="game-choice-text">{choice.description}</small>
+                  {changes.length > 0 && (
+                    <div className="game-choice-changes">
+                      {changes.map((c) => (
+                        <span key={c.label}>
+                          {c.label} <s>{c.from}</s> → <b>{c.to}</b>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {step.completes && <em className="game-choice-evo">Completa una evolución: sale en la próxima subida de nivel</em>}
+                  {step.missing.map((text) => <em key={text} className="game-choice-need">{text}</em>)}
                   {(related.length > 0 || evolves.length > 0) && (
                     <div className="game-choice-links">
                       {related.length > 0 && (
@@ -1871,14 +2026,25 @@ export default function GameScreen({ accountId, character, color, name, net, sol
                   )}
                 </div>
               </button>
+              {banishes > 0 && gameRef.current && canBanish(gameRef.current.player, choice) && (
+                <button type="button" tabIndex={-1} className="game-choice-banish" title="Descartar: no vuelve a salir en esta partida" onClick={() => banishRef.current(index)}>
+                  Descartar
+                </button>
+              )}
+              </div>
               )
             })}
+            {banishes > 0 && (
+              <p className="game-banish">
+                Te {banishes === 1 ? 'queda 1 descarte' : `quedan ${banishes} descartes`}: lo que descartes no vuelve a salir en esta partida <kbd>{actionLabel('banish')}</kbd>
+              </p>
+            )}
             {rerolls > 0 && (
               <button type="button" className="btn game-reroll" onClick={() => rerollRef.current()}>
                 <img src="/game/icons/reroll.png" alt="" draggable={false} />
                 <span>Volver a sortear</span>
                 <small>Te quedan {rerolls}</small>
-                <kbd className="game-choice-key" aria-hidden="true">{keyLabel(settings.keys.reroll)}</kbd>
+                <kbd className="game-choice-key" aria-hidden="true">{actionLabel('reroll')}</kbd>
               </button>
             )}
           </div>
@@ -1890,14 +2056,14 @@ export default function GameScreen({ accountId, character, color, name, net, sol
           key={evo}
           id={evo}
           quick={!!net}
-          low={settings.video.lowQuality}
+          low={settings.video.quality === 'baja'}
           onDone={() => {
             evoRef.current = null
             setEvo(null)
           }}
         />
       )}
-      {toasts.length > 0 && <AchievementToasts list={toasts} onDone={(id) => setToasts((list) => list.filter((a) => a.id !== id))} />}
+      {toasts.length > 0 && <AchievementToasts list={toasts} held={!!merchantKey} onDone={(id) => setToasts((list) => list.filter((a) => a.id !== id))} />}
       {over !== false && finish && reveal && (
         <GameOver
           note={over}
@@ -1908,6 +2074,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
           history={finish.history}
           achievements={finish.achievements}
           coins={finish.coins}
+          previous={finish.previous}
           record={record}
           onRanking={() => setRankingOpen(true)}
           onExit={onExit}

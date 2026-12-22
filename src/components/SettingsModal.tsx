@@ -3,11 +3,12 @@ import { SONG_IDS, SONGS } from '../lib/songs'
 import type { StoredAccount } from '../lib/account'
 import EmailPanel from './EmailPanel'
 import RegisterForm from './RegisterForm'
-import { ACTIONS, bindKey, CURSORS, DEFAULT_KEYS, DEFAULT_SETTINGS, FIXED_KEYS, PAD_KEYS, TEXT_SIZES, VOLUME_STEP, FPS_CAPS, keyLabel, MOUSE_BUTTONS, mouseCode, RESERVED_KEYS } from '../lib/settings'
+import { ACTIONS, ATTACK_ALPHAS, NUMBER_SIZES, QUALITIES, bindKey, CURSORS, DEFAULT_KEYS, DEFAULT_SETTINGS, FIXED_KEYS, PAD_KEYS, TEXT_SIZES, VOLUME_STEP, FPS_CAPS, keyLabel, MOUSE_BUTTONS, mouseCode, RESERVED_KEYS } from '../lib/settings'
 import type { ActionId, ActionInfo } from '../lib/settings'
 import { resetSettings, updateSettings, useSettings } from '../lib/settingsStore'
 import { useFullscreen } from '../lib/useFullscreen'
 import { useDialog } from '../lib/dialog'
+import { playSound } from '../lib/audio'
 
 export type SettingsTab = 'video' | 'sonido' | 'jugabilidad' | 'atajos' | 'cuenta' | 'otros'
 
@@ -40,7 +41,27 @@ function Toggle({ on, label, disabled, onChange }: { on: boolean; label: string;
   )
 }
 
-/** Configuraciones: video, jugabilidad, atajos de teclado y cuenta. Todo se guarda solo al cambiarlo; por ahora no se aplica a nada. */
+/** Opciones en botones (una sola elegida) */
+function Choices({ label, list, value, onPick }: { label: string; list: { id: number; label: string }[]; value: number; onPick: (id: number) => void }) {
+  return (
+    <div className="st-choices" role="radiogroup" aria-label={label}>
+      {list.map((o) => (
+        <button key={o.id} type="button" role="radio" aria-checked={value === o.id} className={`st-choice${value === o.id ? ' on' : ''}`} onClick={() => onPick(o.id)}>
+          {o.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+let sampleTimer = 0
+/** Un sonido de muestra al mover el volumen: suena cuando se deja quieto un instante */
+function playSample() {
+  window.clearTimeout(sampleTimer)
+  sampleTimer = window.setTimeout(() => playSound('boton-clic'), 120)
+}
+
+/** Configuración: video, sonido, jugabilidad, atajos y cuenta. Todo se guarda solo al cambiarlo. */
 export default function SettingsModal({ initialTab = 'video', onClose, onPassword, onMoveAnything, authToken, onRegister }: Props) {
   const dialog = useDialog()
   const [tab, setTab] = useState<SettingsTab>(initialTab)
@@ -189,23 +210,28 @@ export default function SettingsModal({ initialTab = 'video', onClose, onPasswor
               <div className="st-row">
                 <div className="st-label">
                   <span>Calidad visual</span>
-                  <span className="st-value">{settings.video.lowQuality ? 'Baja' : 'Alta'}</span>
+                  <span className="st-value">{QUALITIES.find((q) => q.id === settings.video.quality)?.label}</span>
                 </div>
                 <div className="st-choices" role="radiogroup" aria-label="Calidad visual">
-                  {[false, true].map((lowQuality) => (
+                  {QUALITIES.map((q) => (
                     <button
-                      key={String(lowQuality)}
+                      key={q.id}
                       type="button"
                       role="radio"
-                      aria-checked={settings.video.lowQuality === lowQuality}
-                      className={`st-choice${settings.video.lowQuality === lowQuality ? ' on' : ''}`}
-                      onClick={() => updateSettings((s) => void (s.video.lowQuality = lowQuality))}
+                      aria-checked={settings.video.quality === q.id}
+                      className={`st-choice${settings.video.quality === q.id ? ' on' : ''}`}
+                      onClick={() => updateSettings((s) => void (s.video.quality = q.id))}
                     >
-                      {lowQuality ? 'Baja' : 'Alta'}
+                      {q.label}
                     </button>
                   ))}
                 </div>
-                <p className="st-hint">En Baja, el juego se dibuja a resolución normal aunque tu pantalla sea de alta densidad, sin brillos ni desenfoques, con menos partículas y menos números de daño. Usala si el juego va lento.</p>
+                <p className="st-hint">Media saca los adornos del mapa: luces que tiemblan, polvo, clima y destellos. Baja saca además los brillos, los desenfoques y el freno en los golpes fuertes, y muestra menos partículas y menos números de daño.</p>
+                <div className="st-label">
+                  <span>Bajar sola si va lento</span>
+                  <Toggle on={settings.video.autoQuality} label="Bajar sola si va lento" onChange={() => updateSettings((s) => void (s.video.autoQuality = !s.video.autoQuality))} />
+                </div>
+                <p className="st-hint">Si el juego baja de 45 cuadros por segundo durante unos segundos, pasa a la calidad siguiente y te avisa.</p>
               </div>
 
               <div className="st-row">
@@ -241,9 +267,13 @@ export default function SettingsModal({ initialTab = 'video', onClose, onPasswor
                     max={100}
                     step={VOLUME_STEP}
                     value={settings.audio[k]}
-                    onChange={(e) => updateSettings((s) => void (s.audio[k] = Number(e.target.value)))}
+                    onChange={(e) => {
+                      updateSettings((s) => void (s.audio[k] = Number(e.target.value)))
+                      // Muestra de cómo queda (la música ya se escucha sola)
+                      if (k !== 'music') playSample()
+                    }}
                   />
-                  <span className="st-value">{settings.audio[k] === 0 ? 'Mudo' : `${settings.audio[k]} %`}</span>
+                  <span className="st-value">{settings.audio[k] === 0 ? 'Mudo' : `${settings.audio[k]} %`}</span>
                 </div>
               ))}
               <div className="st-label">
@@ -282,11 +312,44 @@ export default function SettingsModal({ initialTab = 'video', onClose, onPasswor
                 <Toggle on={settings.other.damageNumbers} label="Números de daño" onChange={() => updateSettings((s) => void (s.other.damageNumbers = !s.other.damageNumbers))} />
               </div>
               <p className="st-hint">El daño de cada golpe sobre los enemigos; los críticos, más grandes y dorados.</p>
+              {settings.other.damageNumbers && (
+                <Choices label="Tamaño de los números" list={NUMBER_SIZES} value={settings.other.numberSize} onPick={(v) => updateSettings((s) => void (s.other.numberSize = v))} />
+              )}
               <div className="st-label">
                 <span>Aviso de poca vida</span>
                 <Toggle on={settings.other.lowHealth} label="Aviso de poca vida" onChange={() => updateSettings((s) => void (s.other.lowHealth = !s.other.lowHealth))} />
               </div>
-              <p className="st-hint">Un borde rojo en la pantalla cuando te queda menos del 30 % de la vida.</p>
+              <p className="st-hint">Un borde rojo en la pantalla cuando te queda menos del 30 % de la vida.</p>
+              <div className="st-label">
+                <span>Pausa automática</span>
+                <Toggle on={settings.other.autoPause} label="Pausa automática" onChange={() => updateSettings((s) => void (s.other.autoPause = !s.other.autoPause))} />
+              </div>
+              <p className="st-hint">Jugando solo, la partida se pausa al pasar a otra ventana o pestaña. Si la apagás, sigue corriendo aunque no la estés mirando.</p>
+            </div>
+          )}
+
+          {tab === 'jugabilidad' && (
+            <div className="st-row">
+              <div className="st-label">
+                <span>Tus ataques</span>
+              </div>
+              <Choices label="Opacidad de tus ataques" list={ATTACK_ALPHAS.map((id) => ({ id, label: `${id} %` }))} value={settings.other.attackAlpha} onPick={(v) => updateSettings((s) => void (s.other.attackAlpha = v))} />
+              <p className="st-hint">Cuánto se ven tus armas. Más bajo, más transparentes: los enemigos y tu personaje se distinguen mejor.</p>
+              <div className="st-label">
+                <span>Temblor de cámara</span>
+                <Toggle on={settings.other.shake} label="Temblor de cámara" onChange={() => updateSettings((s) => void (s.other.shake = !s.other.shake))} />
+              </div>
+              <p className="st-hint">La cámara tiembla apenas con los golpes fuertes.</p>
+              <div className="st-label">
+                <span>Menos destellos y movimiento</span>
+                <Toggle on={settings.other.calm} label="Menos destellos y movimiento" onChange={() => updateSettings((s) => void (s.other.calm = !s.other.calm))} />
+              </div>
+              <p className="st-hint">Saca los destellos, los temblores y las animaciones de los menús.</p>
+              <div className="st-label">
+                <span>Colores para daltonismo</span>
+                <Toggle on={settings.other.colorblind} label="Colores para daltonismo" onChange={() => updateSettings((s) => void (s.other.colorblind = !s.other.colorblind))} />
+              </div>
+              <p className="st-hint">Cambia el rojo y el verde de la vida, el minimapa y las gemas por azul, naranja y blanco.</p>
             </div>
           )}
 

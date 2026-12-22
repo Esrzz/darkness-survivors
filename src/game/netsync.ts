@@ -2,7 +2,7 @@
 // que necesita para dibujar (los jugadores completos y, de enemigos y gemas, solo lo que está cerca de él). El invitado
 // la vuelca en su propia copia de `Game` y la dibuja igual que si la corriera él.
 import type { SoundId } from '../lib/audio'
-import { contactOf, followCamera, pruneHits, walkSpeedOf, type DevAction, type EnemyKind, type Game, type Player } from './engine'
+import { contactOf, followCamera, pruneHits, walkSpeedOf, type DevAction, type EnemyKind, type Game, type Player, type SayKind } from './engine'
 import { passiveBonus, withShop, type PassiveId } from './upgrades'
 import { moveSkull, type Echo, type Kunai } from './weapons'
 import { deflateSync, inflateSync } from 'fflate'
@@ -86,6 +86,8 @@ export interface Snapshot {
   hits: number[]
   /** Marcas en el mapa de todos (multijugador) */
   marks?: Game['marks']
+  /** Mensajes rápidos de todos */
+  says?: Game['says']
   /** Demora de cada invitado con el anfitrión, en ms (para la tabla de jugadores) */
   lag?: Record<string, number>
   sounds: SoundId[]
@@ -114,6 +116,7 @@ function snapPlayer(p: Player, near: (x: number, y: number) => boolean): PlayerS
     view: { x: r1(p.view.x), y: r1(p.view.y), width: p.view.width, height: p.view.height },
     pendingLevels: p.pendingLevels,
     choices: p.choices,
+    banned: p.banned,
     kills: p.kills,
     damageDone: r1(p.damageDone),
     weaponDamage: Object.fromEntries(Object.entries(p.weaponDamage).map(([k, v]) => [k, Math.round(v ?? 0)])),
@@ -207,6 +210,7 @@ export function makeSnapshot(game: Game, to: Player, n: number, sounds: SoundId[
     dying,
     hits,
     ...(game.marks.length ? { marks: game.marks.map((m) => ({ ...m, x: r1(m.x), y: r1(m.y), at: r2(m.at) })) } : {}),
+    ...(game.says.length ? { says: game.says.map((s) => ({ ...s, at: r2(s.at) })) } : {}),
     sounds,
   }
 }
@@ -295,6 +299,7 @@ export function applySnapshot(game: Game, snap: Snapshot, myId: string): { x: nu
   }
   if (fresh.length) game.hits = [...game.hits, ...fresh.reverse()].sort((a, b) => a.at - b.at)
   game.marks = snap.marks ?? []
+  game.says = snap.says ?? []
   pruneHits(game)
   return hostMe
 }
@@ -519,6 +524,10 @@ export type GuestMessage =
   | { t: 'pick'; i: number }
   /** Gastó un reroll: vuelve a sortear sus mejoras */
   | { t: 'reroll' }
+  /** Descarta la mejora `i`: no vuelve a salir en la partida */
+  | { t: 'banish'; i: number }
+  /** Mensaje rápido */
+  | { t: 'say'; k: SayKind }
   /** Con la Criatura: hablarle, abrir la tienda propia (su personaje), comprar un nivel de una pasiva o cerrar */
   | { t: 'criatura'; k: 'hablar' | 'tienda' | 'comprar' | 'cerrar'; id?: PassiveId }
   /** Menú de desarrollo: el anfitrión aplica el cambio a quien lo pidió */

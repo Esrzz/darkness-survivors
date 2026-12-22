@@ -1,5 +1,22 @@
 import { focusables, topDialog } from './dialog'
+import { useSyncExternalStore } from 'react'
+import { keyLabel, type ActionId } from './settings'
 import { getSettings } from './settingsStore'
+
+// Con qué se está jugando: el joystick si fue lo último que se tocó. Los carteles muestran sus botones en vez de las teclas.
+let active = false
+const listeners = new Set<() => void>()
+function setActive(on: boolean): void {
+  if (active === on) return
+  active = on
+  document.documentElement.classList.toggle('gamepad', on)
+  listeners.forEach((l) => l())
+}
+export const usePad = (): boolean => useSyncExternalStore((l) => (listeners.add(l), () => void listeners.delete(l)), () => active)
+
+const PAD_LABELS: Partial<Record<ActionId, string>> = { talk: 'X', reroll: 'X', banish: 'Y', board: 'Y', minimap: 'Select', pick: 'A' }
+/** Qué hay que apretar para `action`: el botón del joystick si se está usando; si no, la tecla */
+export const actionLabel = (action: ActionId): string => (active && PAD_LABELS[action]) || keyLabel(getSettings().keys[action])
 
 /** Hacia dónde empuja la palanca (o la cruceta) en la partida: −1 a 1. Lo lee GameScreen en cada cuadro. */
 export const pad = { dx: 0, dy: 0 }
@@ -18,7 +35,7 @@ const press = (code: string, key = code) => {
 }
 
 const show = (el: HTMLElement) => {
-  document.documentElement.classList.add('gamepad')
+  setActive(true)
   el.focus({ preventScroll: true })
   el.scrollIntoView({ block: 'nearest' })
 }
@@ -93,6 +110,7 @@ export function installGamepad(): void {
     }
     const down = new Set<number>()
     gp.buttons.forEach((b, i) => b.pressed && down.add(i))
+    if (down.size || gp.axes.some((v, i) => i < 2 && Math.abs(v) > DEAD)) setActive(true)
     const hit = (i: number) => down.has(i) && !held.has(i)
     const [ax = 0, ay = 0, , ry = 0] = gp.axes
     const dx = down.has(BTN.right) ? 1 : down.has(BTN.left) ? -1 : Math.abs(ax) > DEAD ? ax : 0
@@ -123,6 +141,7 @@ export function installGamepad(): void {
       }
       if (hit(BTN.b) || hit(BTN.start)) press('Escape')
       if (hit(BTN.x) && dialog?.querySelector('.game-reroll')) press(binds.reroll)
+      if (hit(BTN.y) && dialog?.querySelector('.game-banish')) press(binds.banish)
       if (hit(BTN.lb)) changeTab(root, -1)
       if (hit(BTN.rb)) changeTab(root, 1)
       // La otra palanca corre la ventana
@@ -139,5 +158,6 @@ export function installGamepad(): void {
     requestAnimationFrame(tick)
   }
   window.addEventListener('gamepadconnected', start)
-  window.addEventListener('pointermove', () => document.documentElement.classList.remove('gamepad'))
+  window.addEventListener('pointermove', () => setActive(false))
+  window.addEventListener('keydown', (e) => e.isTrusted && setActive(false), true)
 }

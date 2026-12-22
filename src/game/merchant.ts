@@ -163,7 +163,7 @@ export function buyFromMerchant(game: Game, p: Player, id: PassiveId): void {
   if (!game.stall && m && !m.bought.includes(id)) m.bought.push(id)
   addPassive(p, id)
   game.revision++
-  sound(p, 'mejora')
+  sound(p, 'compra')
 }
 
 /** Cierra la tienda: la propia queda para otra vez; si era la de la Criatura, se va */

@@ -136,13 +136,13 @@ export default function HudEditor({ field, layout, onChange, looks, onLook, onDo
       {boxes.map((box) => (
         <div
           key={box.part}
-          className={`hud-editor-box${box.top < 24 ? ' top' : ''}${picked === box.part ? ' picked' : ''}`}
+          className={`hud-editor-box ${box.part}${box.top < 24 ? ' top' : ''}${picked === box.part ? ' picked' : ''}`}
           style={{ left: box.left, top: box.top, width: box.width, height: box.height }}
           onPointerDown={start(box, 'move')}
           onWheel={wheel(box)}
         >
           <span className="hud-editor-label">
-            {HUD_PARTS.find((p) => p.id === box.part)?.label} · {Math.round((layout[box.part]?.scale ?? 1) * 100)} %
+            {HUD_PARTS.find((p) => p.id === box.part)?.label} · {Math.round((layout[box.part]?.scale ?? 1) * 100)} %
           </span>
           <span className="hud-editor-handle" onPointerDown={start(box, 'size')} aria-hidden="true" />
         </div>
@@ -186,7 +186,7 @@ function LookPanel({ part, look, onChange }: { part: HudPart; look: HudLook; onC
       <label className="hud-look-field">
         <span>{label}</span>
         <input type="range" min={0} max={max} step={step} value={value} onChange={(e) => set({ [key]: Number(e.target.value) })} />
-        <b>{unit === '%' ? `${Math.round(value * 100)} %` : `${value} px`}</b>
+        <b>{unit === '%' ? `${Math.round(value * 100)} %` : `${value} px`}</b>
       </label>
     )
   }

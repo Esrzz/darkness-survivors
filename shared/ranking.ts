@@ -13,6 +13,8 @@ export interface RankingPlayer {
   character: string
   /** Color del personaje (ver src/lib/color.ts) */
   color: string
+  /** Para abrir su perfil (ver shared/profile.ts); los tiempos viejos no lo tienen */
+  ref?: string
 }
 
 export interface RankingEntry {

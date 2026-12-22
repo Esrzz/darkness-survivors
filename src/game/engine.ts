@@ -445,6 +445,8 @@ export interface Player {
   pendingLevels: number
   /** Opciones en su pantalla: mientras alguien tenga, la partida queda quieta para todos */
   choices: Choice[] | null
+  /** Mejoras descartadas en esta partida (no vuelven a salir) */
+  banned: string[]
   /** Probabilidad de crítico de este paso (sale del personaje, su nivel y el Ojo de águila) */
   crit: number
   /** Lo que le dan sus pasivas en este paso (ver `passiveBonus`) */
@@ -533,6 +535,16 @@ export interface Mark {
   by: string
   at: number
 }
+/** Mensajes rápidos (multijugador): cuánto se ven y qué dicen */
+export const SAY_TIME = 3
+export type SayKind = 'ayuda' | 'veni' | 'cuidado'
+export const SAYINGS: Record<SayKind, string> = { ayuda: '¡Ayuda!', veni: '¡Vení!', cuidado: '¡Cuidado!' }
+export interface Say {
+  kind: SayKind
+  /** Id de quien lo dijo */
+  by: string
+  at: number
+}
 const REVIVE_HEALTH = 0.5
 
 export interface Game {
@@ -572,6 +584,7 @@ export interface Game {
   hits: Hit[]
   /** Marcas en el mapa de los jugadores (multijugador) */
   marks: Mark[]
+  says: Say[]
   /** Tipos de enemigo que ya aparecieron en esta partida (para el Bestiario) */
   seen: Set<EnemyKind>
   /** Cuándo llega el próximo jefe y encierros en curso (no viajan en red) */
@@ -633,6 +646,7 @@ function createPlayer(seed: PlayerSeed, x: number, y: number, width: number, hei
     flashes: [],
     pendingLevels: 0,
     choices: null,
+    banned: [],
     crit: 0,
     mods: passiveBonus([]),
     gravesUsed: 0,
@@ -695,6 +709,7 @@ export function createGame(seeds: PlayerSeed[], width: number, height: number, r
     dying: [],
     hits: [],
     marks: [],
+    says: [],
     seen: new Set(),
     nextEnemyId: 1,
     revision: 0,
@@ -2389,6 +2404,12 @@ export function addMark(game: Game, by: string, x: number, y: number): void {
   game.marks.push({ x: Math.max(0, Math.min(game.worldWidth, x)), y: Math.max(0, Math.min(game.worldHeight, y)), by, at: game.clock })
 }
 
+/** Dice un mensaje rápido: uno por jugador a la vez, y no más de uno por segundo */
+export function addSay(game: Game, by: string, kind: SayKind): void {
+  if (!(kind in SAYINGS) || game.says.some((s) => s.by === by && game.clock - s.at < 1)) return
+  game.says = [...game.says.filter((s) => s.by !== by), { kind, by, at: game.clock }]
+}
+
 /** Descarta los golpes que ya no se ven (están ordenados) */
 export function pruneHits(game: Game): void {
   let gone = 0
@@ -2405,6 +2426,7 @@ export function step(game: Game, dt: number): void {
   if (gone) game.dying.splice(0, gone)
   pruneHits(game)
   if (game.marks.length) game.marks = game.marks.filter((m) => game.clock - m.at < MARK_TIME)
+  if (game.says.length) game.says = game.says.filter((s) => game.clock - s.at < SAY_TIME)
 
   // Pasivas y estadísticas de cada personaje: la velocidad de ataque acorta la espera entre ataques
   const bonuses = new Map<Player, Bonus & ReturnType<typeof passiveBonus>>()

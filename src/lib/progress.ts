@@ -7,6 +7,7 @@ import type { EnemyKind } from '../game/engine'
 import type { WeaponId } from '../game/weapons'
 import { PASSIVES, WEAPONS, type Passive, type PassiveId } from '../game/upgrades'
 import { COLORS } from './color'
+import { cleanRun, HISTORY_MAX, type RunRecord } from '../../shared/profile'
 
 /** Lo que lleva hecho cada personaje, sumando sus partidas (para las tareas de los colores) */
 export interface CharacterStats {
@@ -49,6 +50,12 @@ export interface Progress {
   weapons: WeaponId[]
   /** Logros ganados: id → cuándo (ms desde 1970) */
   achievements: Record<string, number>
+  /** Logros cuyo premio ya se cobró */
+  claimed: string[]
+  /** Últimas partidas, la más nueva primero */
+  history: RunRecord[]
+  /** La partida más larga de cada mapa y modo («castillo:solo»), para compararse al terminar */
+  bestRuns: Record<string, RunRecord>
   /** Cifras acumuladas de las partidas (sin las de prueba) */
   stats: AchievementStats
   /** Lo hecho con cada personaje, sumando sus partidas, para las tareas de los colores */
@@ -57,6 +64,8 @@ export interface Progress {
   coins: number
   /** Rerolls comprados sin usar: cada uno vuelve a sortear las mejoras una vez, en cualquier partida */
   rerolls: number
+  /** Descartes comprados sin usar: cada uno saca una mejora del sorteo por el resto de la partida */
+  banishes: number
   /** Personajes comprados (el primero viene con la cuenta, ver `ownsCharacter`) */
   characters: string[]
   /** Temporada en que se guardó (ver `SEASON`) */
@@ -121,9 +130,13 @@ export interface AchievementStats {
   bestVisit: number
   /** Más pasivas tenidas a la vez */
   bestPassives: number
+  /** Partidas terminadas, daño total y con cada arma */
+  runs: number
+  damageTotal: number
+  weaponDamageTotal: Record<string, number>
 }
 
-const emptyStats = (): AchievementStats => ({ bestTime: 0, killsTotal: 0, bestKills: 0, bestLevel: 0, weaponMax: 0, bestWeapons: 0, characters: [], groupGames: 0, revives: 0, bestGroupTime: 0, colorsUnlocked: 0, bestCharacterColors: 0, evolutions: [], bestEvolutions: 0, bestStolen: 0, stolenTotal: 0, bestHealed: 0, bestCalm: 0, bestCoins: 0, coinsTotal: 0, bestDamage: 0, timeByCharacter: {}, levelByCharacter: {}, evolutionsByCharacter: {}, critByCharacter: {}, killsByKind: {}, timeByMap: {}, damageByWeapon: {}, merchantMet: 0, merchantBought: 0, bestVisit: 0, bestPassives: 0 })
+const emptyStats = (): AchievementStats => ({ bestTime: 0, killsTotal: 0, bestKills: 0, bestLevel: 0, weaponMax: 0, bestWeapons: 0, characters: [], groupGames: 0, revives: 0, bestGroupTime: 0, colorsUnlocked: 0, bestCharacterColors: 0, evolutions: [], bestEvolutions: 0, bestStolen: 0, stolenTotal: 0, bestHealed: 0, bestCalm: 0, bestCoins: 0, coinsTotal: 0, bestDamage: 0, timeByCharacter: {}, levelByCharacter: {}, evolutionsByCharacter: {}, critByCharacter: {}, killsByKind: {}, timeByMap: {}, damageByWeapon: {}, merchantMet: 0, merchantBought: 0, bestVisit: 0, bestPassives: 0, runs: 0, damageTotal: 0, weaponDamageTotal: {} })
 
 const KINDS: EnemyKind[] = ['cuervo', 'zombie', 'ghost', 'esqueleto', 'sepulturero', 'rey']
 const key = (accountId: string) => `ds-progress:${accountId}`
@@ -145,7 +158,7 @@ function restart(accountId: string, saved: string): void {
 }
 
 export function readProgress(accountId: string): Progress {
-  const progress: Progress = { colors: {}, bestiary: [], weapons: [], achievements: {}, stats: emptyStats(), characterStats: {}, coins: 0, rerolls: 0, characters: [], season: SEASON, shop: {}, shopPaid: {} }
+  const progress: Progress = { colors: {}, bestiary: [], weapons: [], achievements: {}, claimed: [], history: [], bestRuns: {}, stats: emptyStats(), characterStats: {}, coins: 0, rerolls: 0, banishes: 0, characters: [], season: SEASON, shop: {}, shopPaid: {} }
   try {
     const saved = localStorage.getItem(key(accountId))
     const data = JSON.parse(saved ?? '{}') as Partial<Progress>
@@ -173,6 +186,7 @@ export function readProgress(accountId: string): Progress {
     // Puede quedar en negativo: el desarrollador puede quitar más de lo que hay (deuda)
     if (Number.isFinite(data.coins)) progress.coins = Math.floor(Number(data.coins))
     if (Number.isFinite(data.rerolls)) progress.rerolls = Math.max(0, Math.floor(Number(data.rerolls)))
+    if (Number.isFinite(data.banishes)) progress.banishes = Math.max(0, Math.floor(Number(data.banishes)))
     if (data.shop && typeof data.shop === 'object') {
       for (const [id, level] of Object.entries(data.shop)) {
         if (id in PASSIVES && Number.isFinite(level)) progress.shop[id as PassiveId] = Math.min(shopMax(id as PassiveId), Math.max(0, Math.floor(Number(level))))
@@ -188,6 +202,14 @@ export function readProgress(accountId: string): Progress {
     if (data.achievements && typeof data.achievements === 'object') {
       for (const [id, at] of Object.entries(data.achievements)) if (Number.isFinite(at)) progress.achievements[id] = Number(at)
     }
+    if (Array.isArray(data.claimed)) progress.claimed = data.claimed.filter((id) => typeof id === 'string')
+    if (Array.isArray(data.history)) progress.history = data.history.map(cleanRun).filter((r) => r !== null).slice(0, HISTORY_MAX)
+    if (data.bestRuns && typeof data.bestRuns === 'object') {
+      for (const [k, saved] of Object.entries(data.bestRuns)) {
+        const run = cleanRun(saved)
+        if (run) progress.bestRuns[k] = run
+      }
+    }
     if (data.stats && typeof data.stats === 'object') {
       const st = data.stats as Partial<AchievementStats>
       for (const k of Object.keys(progress.stats) as (keyof AchievementStats)[]) {
@@ -195,7 +217,7 @@ export function readProgress(accountId: string): Progress {
         else if (k === 'evolutions') progress.stats.evolutions = Array.isArray(st.evolutions) ? st.evolutions.filter((id) => id in WEAPONS) : []
         else if (k === 'timeByCharacter' || k === 'levelByCharacter') {
           for (const [c, v] of Object.entries(st[k] ?? {})) if (CHARACTERS.some((x) => x.id === c) && Number.isFinite(v)) progress.stats[k][c] = Math.max(0, Number(v))
-        } else if (k === 'critByCharacter' || k === 'killsByKind' || k === 'timeByMap' || k === 'damageByWeapon') {
+        } else if (k === 'critByCharacter' || k === 'killsByKind' || k === 'timeByMap' || k === 'damageByWeapon' || k === 'weaponDamageTotal') {
           for (const [c, v] of Object.entries(st[k] ?? {})) if (Number.isFinite(v)) progress.stats[k][c] = Math.max(0, Number(v))
         } else if (k === 'evolutionsByCharacter') {
           for (const [c, v] of Object.entries(st[k] ?? {})) if (CHARACTERS.some((x) => x.id === c) && Array.isArray(v)) progress.stats[k][c] = v.filter((id) => id in WEAPONS)
@@ -299,6 +321,8 @@ export function discoverWeapons(accountId: string, ids: Iterable<WeaponId>): boo
 
 /** Precio de un reroll */
 export const REROLL_PRICE = 100
+/** Precio de un descarte */
+export const BANISH_PRICE = 100
 /** Precio del primer nivel de cada pasiva en la tienda; cada compra duplica el de la siguiente (200, 400, 800…) */
 export const SHOP_FIRST_PRICE = 200
 /** Precio de cada personaje */
@@ -381,6 +405,25 @@ export function spendReroll(accountId: string): boolean {
   return true
 }
 
+/** Compra un descarte; false si no alcanzan las monedas */
+export function buyBanish(accountId: string): boolean {
+  const progress = readProgress(accountId)
+  if (progress.coins < BANISH_PRICE) return false
+  progress.coins -= BANISH_PRICE
+  progress.banishes++
+  saveProgress(accountId, progress)
+  return true
+}
+
+/** Gasta un descarte; false si no quedaba ninguno */
+export function spendBanish(accountId: string): boolean {
+  const progress = readProgress(accountId)
+  if (progress.banishes <= 0) return false
+  progress.banishes--
+  saveProgress(accountId, progress)
+  return true
+}
+
 /** ¿La cuenta tiene al personaje? El primero de la lista viene con la cuenta; los demás se compran */
 export const ownsCharacter = (accountId: string, id: string): boolean => id === CHARACTERS[0].id || readProgress(accountId).characters.includes(id)
 
@@ -409,6 +452,24 @@ export function refundPassive(accountId: string, id: PassiveId): boolean {
   progress.shopPaid[id] = progress.shopPaid[id]?.slice(0, level - 1)
   saveProgress(accountId, progress)
   return true
+}
+
+/** Lo que se lleva gastado en pasivas (lo que volvería al devolver todo) */
+export function shopSpent(progress: Progress): number {
+  let total = 0
+  for (const id of Object.keys(progress.shop) as PassiveId[]) {
+    for (let level = 1; level <= (progress.shop[id] ?? 0); level++) total += progress.shopPaid[id]?.[level - 1] ?? basePrice(level)
+  }
+  return total
+}
+
+/** Devuelve todos los niveles comprados de todas las pasivas */
+export function refundAll(accountId: string): void {
+  const progress = readProgress(accountId)
+  progress.coins += shopSpent(progress)
+  progress.shop = {}
+  progress.shopPaid = {}
+  saveProgress(accountId, progress)
 }
 
 /** Compra el próximo nivel de la pasiva; false si no alcanzan las monedas o ya está al tope */

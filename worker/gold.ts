@@ -55,6 +55,7 @@ function validOp(op: AdminOp): boolean {
     case 'color':
       return word(op.character) && word(op.color) && typeof op.on === 'boolean'
     case 'rerolls':
+    case 'banishes':
       return int(op.value, 0, 100_000)
     case 'records':
     case 'reset':

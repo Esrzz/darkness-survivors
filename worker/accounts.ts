@@ -14,6 +14,7 @@ import {
 } from '../shared/account'
 import { SUPPORT_DEVS, SUPPORT_MESSAGE_MAX, SUPPORT_PER_HOUR, SUPPORT_SUBJECT_MAX, type Ticket } from '../shared/support'
 import type { Gold } from './gold'
+import { profileOf, profileRef, type PublicProfile } from '../shared/profile'
 import { clean, gzMember, gzWho, type GzEnv } from './gz'
 
 export interface AccountsEnv extends GzEnv {
@@ -53,6 +54,8 @@ const nameKey = (name: string) =>
   name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9ñ]/g, '')
 
 export class Accounts extends DurableObject<AccountsEnv> {
+  /** Referencia pública → cuenta (se arma la primera vez que hace falta) */
+  private refs = new Map<string, string>()
   private gzCache = new Map<string, { who: Who; until: number }>()
 
   constructor(ctx: DurableObjectState, env: AccountsEnv) {
@@ -165,6 +168,25 @@ export class Accounts extends DurableObject<AccountsEnv> {
     if (Number(base) !== current) return { ok: true, value: { saved: false, data: row?.data ?? null, version: current } }
     this.ctx.storage.sql.exec('INSERT OR REPLACE INTO saves (id, data, version, at) VALUES (?, ?, ?, ?)', who.value.id, data, current + 1, Date.now())
     return { ok: true, value: { saved: true, data: null, version: current + 1 } }
+  }
+
+  /** Perfil público por su referencia (ver shared/profile.ts), o null si esa cuenta no guardó nada */
+  async profile(ref: string): Promise<PublicProfile | null> {
+    if (!this.refs.has(ref)) {
+      const known = new Set(this.refs.values())
+      for (const { id } of this.ctx.storage.sql.exec<{ id: string }>('SELECT id FROM saves').toArray()) if (!known.has(id)) this.refs.set(await profileRef(id), id)
+    }
+    const id = this.refs.get(ref)
+    if (!id) return null
+    const row = this.ctx.storage.sql.exec<{ data: string; at: number }>('SELECT data, at FROM saves WHERE id = ?', id).toArray()[0]
+    if (!row) return null
+    try {
+      const keys = (JSON.parse(row.data) as { keys?: Record<string, string> }).keys ?? {}
+      const name = this.ctx.storage.sql.exec<{ name: string }>('SELECT name FROM accounts WHERE id = ?', id).toArray()[0]?.name ?? null
+      return profileOf(JSON.parse(keys['ds-progress:{id}'] ?? '{}'), (map, mode) => Number(keys[`ds-best:{id}:${map}:${mode}`]), name, row.at)
+    } catch {
+      return null
+    }
   }
 
   /** Un pedido de soporte. Sin sesión, va como invitado con el nombre que mande. */

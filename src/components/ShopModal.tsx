@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { passiveTotal, shopIntroOf, PASSIVES, type PassiveId } from '../game/upgrades'
 import { playSound } from '../lib/audio'
 import { purchaseFx } from '../lib/fx'
-import { buyPassive, buyReroll, onProgress, readProgress, refundOf, refundPassive, REROLL_PRICE, shopMax, shopPrice } from '../lib/progress'
+import { BANISH_PRICE, buyBanish, buyPassive, buyReroll, onProgress, readProgress, refundOf, refundAll, refundPassive, REROLL_PRICE, shopMax, shopSpent, shopPrice } from '../lib/progress'
+import ConfirmModal from './ConfirmModal'
 import { useDialog } from '../lib/dialog'
 
 interface Props {
@@ -27,6 +28,9 @@ const Price = ({ amount }: { amount: number }) => (
 export default function ShopModal({ accountId, onClose }: Props) {
   const dialog = useDialog()
   const [progress, setProgress] = useState(() => readProgress(accountId))
+  /** Se pregunta antes de devolver todo */
+  const [refunding, setRefunding] = useState(false)
+  const spent = shopSpent(progress)
   useEffect(() => onProgress(() => setProgress(readProgress(accountId))), [accountId])
 
   useEffect(() => {
@@ -41,7 +45,7 @@ export default function ShopModal({ accountId, onClose }: Props) {
   }, [onClose])
 
   const buy = (button: HTMLElement, done: boolean) => {
-    playSound(done ? 'mejora' : 'boton-clic')
+    playSound(done ? 'compra' : 'boton-clic')
     if (done) purchaseFx(button)
   }
 
@@ -54,9 +58,15 @@ export default function ShopModal({ accountId, onClose }: Props) {
         </div>
         <p className="shop-wallet">
           Tenés <Price amount={progress.coins} />
+          {spent > 0 && (
+            <>
+              <span className="shop-spent">· Gastaste en pasivas <Price amount={spent} /></span>
+              <button type="button" className="link shop-refund-all" onClick={() => setRefunding(true)}>Devolver todo</button>
+            </>
+          )}
         </p>
 
-        <h3 className="shop-section">Nuevos sorteos</h3>
+        <h3 className="shop-section">Para subir de nivel</h3>
         <div className="shop-item">
           <img className="shop-icon" src="/game/icons/reroll.png" alt="" draggable={false} />
           <div className="shop-body">
@@ -66,6 +76,18 @@ export default function ShopModal({ accountId, onClose }: Props) {
           </div>
           <button type="button" className="btn shop-buy" disabled={progress.coins < REROLL_PRICE} onClick={(e) => buy(e.currentTarget, buyReroll(accountId))}>
             <Price amount={REROLL_PRICE} />
+          </button>
+        </div>
+
+        <div className="shop-item">
+          <img className="shop-icon" src="/game/icons/descarte.png" alt="" draggable={false} />
+          <div className="shop-body">
+            <strong>Descarte</strong>
+            <small>Al subir de nivel, saca una mejora: no vuelve a salir en esa partida. Se gasta al usarlo.</small>
+            <span className="shop-level">Tenés {progress.banishes}</span>
+          </div>
+          <button type="button" className="btn shop-buy" disabled={progress.coins < BANISH_PRICE} onClick={(e) => buy(e.currentTarget, buyBanish(accountId))}>
+            <Price amount={BANISH_PRICE} />
           </button>
         </div>
 
@@ -105,6 +127,15 @@ export default function ShopModal({ accountId, onClose }: Props) {
           })}
         </div>
       </section>
+      {refunding && (
+        <ConfirmModal
+          title="¿Devolver todo?"
+          text={`Se quitan todos los niveles de pasivas que compraste y recuperás ${number(spent)} monedas. Los nuevos sorteos y los descartes no se tocan.`}
+          confirm="Devolver todo"
+          onConfirm={() => (refundAll(accountId), setRefunding(false))}
+          onCancel={() => setRefunding(false)}
+        />
+      )}
     </div>
   )
 }

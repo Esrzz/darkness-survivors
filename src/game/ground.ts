@@ -106,7 +106,7 @@ const CACHE_MARGIN = 256
  * Suelo ya armado de un pedazo del mapa (la pantalla y un margen): en cada cuadro se copia una sola vez y se vuelve a armar
  * recién cuando la cámara se sale. `x`, `y` son la esquina de la cámara; el contexto ya está en coordenadas del mapa.
  */
-export function drawGround(ctx: CanvasRenderingContext2D, ground: Ground, x: number, y: number, width: number, height: number): void {
+export function drawGround(ctx: CanvasRenderingContext2D, ground: Ground, x: number, y: number, width: number, height: number, moving = false): void {
   const { dpr } = ground
   // Mientras no cargaron los dibujos se arma en cada cuadro
   if (!ground.scaledTile || !ground.scaledDecorations || (ground.carpet && !ground.scaledCarpet)) {
@@ -130,7 +130,9 @@ export function drawGround(ctx: CanvasRenderingContext2D, ground: Ground, x: num
     own.setTransform(dpr, 0, 0, dpr, -cache.x * dpr, -cache.y * dpr)
     paintGround(own, ground, cache.x, cache.y, w / dpr, h / dpr)
   }
-  ctx.imageSmoothingEnabled = false
+  // En movimiento la cámara cae entre píxeles: se suaviza la copia para que el suelo se deslice en vez de saltar
+  ctx.imageSmoothingEnabled = moving
+  ctx.imageSmoothingQuality = 'low'
   ctx.drawImage(cache.canvas, cache.x, cache.y, w / dpr, h / dpr)
   ctx.imageSmoothingEnabled = true
 }

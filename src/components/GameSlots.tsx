@@ -1,5 +1,5 @@
 import type { Player } from '../game/engine'
-import { describeUpgrade, EVOLUTIONS, MAX_PASSIVES, MAX_WEAPONS, PASSIVES, WEAPONS } from '../game/upgrades'
+import { describeUpgrade, EVOLUTIONS, MAX_PASSIVES, MAX_WEAPONS, PASSIVES, readyWeapons, WEAPONS } from '../game/upgrades'
 import type { WeaponId } from '../game/weapons'
 import type { PassiveId } from '../game/upgrades'
 
@@ -29,6 +29,8 @@ interface RowItem {
   cd?: boolean
   /** Muestra la sombra de lo que falta para el próximo ataque (la mueve GameScreen, ver `data-wait`) */
   wait?: boolean
+  /** Tiene todo para evolucionar en la próxima subida de nivel: su casillero brilla */
+  ready?: boolean
   /** Es una evolución: su casillero va en violeta */
   evolved?: boolean
 }
@@ -40,7 +42,7 @@ function Row({ label, kind, total, items }: { label: string; kind: 'weapon' | 'p
         const item = items[index]
         if (!item) return <div key={index} className="game-slot empty" role="listitem" />
         return (
-          <div key={index} className={`game-slot${item.level >= item.maxLevel ? ' maxed' : ''}${item.evolved ? ' evolved' : ''}`} role="listitem">
+          <div key={index} className={`game-slot${item.level >= item.maxLevel ? ' maxed' : ''}${item.evolved ? ' evolved' : ''}${item.ready ? ' ready' : ''}`} role="listitem">
             <img src={item.icon} alt={item.name} draggable={false} />
             {item.wait && <i className="game-slot-wait" data-wait={index} />}
             {item.cd && <span className="game-slot-cd" data-cd={index} hidden />}
@@ -54,6 +56,7 @@ function Row({ label, kind, total, items }: { label: string; kind: 'weapon' | 'p
             <span className="game-slot-tip" role="tooltip">
               <b>{item.name}</b>
               <small>{item.level >= item.maxLevel ? 'Nivel máximo' : `Nivel ${item.level} de ${item.maxLevel}`}</small>
+              {item.ready && <small className="game-slot-ready">Lista para evolucionar</small>}
               <span>{describeUpgrade(item.id)}</span>
             </span>
           </div>
@@ -68,9 +71,10 @@ function Row({ label, kind, total, items }: { label: string; kind: 'weapon' | 'p
  * muestra el reloj de espera de las armas lentas (solo las del propio jugador).
  */
 export function SlotRows({ weapons, passives, compact = false, cd = true }: Slots & { compact?: boolean; cd?: boolean }) {
+  const ready = readyWeapons(weapons, passives)
   return (
     <>
-      <Row label="Armas" kind="weapon" total={compact ? 0 : MAX_WEAPONS} items={weapons.map((w) => ({ ...WEAPONS[w.id as WeaponId], id: w.id, level: w.level, wait: cd && w.id !== 'pentagrama' && w.id !== 'luna', cd: cd && (w.id === 'pentagrama' || w.id === 'luna'), evolved: !!EVOLUTIONS[w.id as WeaponId] }))} />
+      <Row label="Armas" kind="weapon" total={compact ? 0 : MAX_WEAPONS} items={weapons.map((w) => ({ ...WEAPONS[w.id as WeaponId], id: w.id, level: w.level, ready: ready.includes(w.id), wait: cd && w.id !== 'pentagrama' && w.id !== 'luna', cd: cd && (w.id === 'pentagrama' || w.id === 'luna'), evolved: !!EVOLUTIONS[w.id as WeaponId] }))} />
       <Row label="Pasivas" kind="passive" total={compact ? 0 : MAX_PASSIVES} items={passives.map((x) => ({ ...PASSIVES[x.id as PassiveId], id: x.id, level: x.level }))} />
     </>
   )

@@ -2,6 +2,7 @@ import { ROLE_LABEL, type Role } from '../../shared/gold'
 import { useEffect, useState } from 'react'
 import Avatar from './Avatar'
 import { onProgress, readProgress } from '../lib/progress'
+import { openProfile } from '../lib/profileView'
 
 interface Props {
   accountId: string
@@ -42,8 +43,10 @@ export default function Header({ accountId, name, avatar, onLogout, onSettings, 
           <span className={coins < 0 ? 'coins-debt' : undefined}>{coins.toLocaleString('es-AR')}</span>
           {onGold && <button type="button" className="topbar-coins-add" aria-label="Usuarios" title="Usuarios" onClick={onGold}>+</button>}
         </div>
-        <Avatar name={name} src={avatar} size={34} />
-        <span className="user-name">{name}</span>
+        <button type="button" className="player-link topbar-profile" title="Ver tu perfil" onClick={() => openProfile({ id: accountId, name })}>
+          <Avatar name={name} src={avatar} size={34} />
+          <span className="user-name">{name}</span>
+        </button>
         {role && <span className={`role-badge ${role}`}>{ROLE_LABEL[role]}</span>}
         <button type="button" className="link with-icon" onClick={onSettings}>
           <Gear />

@@ -24,6 +24,7 @@ export default function LoginScreen({ members, error, onToken, onAccount, onGues
   const [registering, setRegistering] = useState(false)
   const [name, setName] = useState('')
   const [pw, setPw] = useState('')
+  const [showPw, setShowPw] = useState(false)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   // Cuenta bloqueada: puede escribirle a soporte sin entrar
@@ -67,7 +68,7 @@ export default function LoginScreen({ members, error, onToken, onAccount, onGues
   )
   if (registering) {
     return (
-      <main className="stage">
+      <main className="stage login-stage">
         {brand}
         <div className="card">
           <h2>Crear cuenta</h2>
@@ -78,9 +79,9 @@ export default function LoginScreen({ members, error, onToken, onAccount, onGues
   }
 
   return (
-    <main className="stage">
+    <main className="stage login-stage">
       {brand}
-      <form className="card" onSubmit={submit}>
+      <form className="card login-card" onSubmit={submit}>
         <h2>Cruzá el umbral</h2>
         <a className="btn primary" href={loginUrl()}>Iniciar sesión con Discord</a>
         {error && <p className="err" role="alert">{error}</p>}
@@ -114,7 +115,7 @@ export default function LoginScreen({ members, error, onToken, onAccount, onGues
         )}
         <input
           className="input"
-          type="password"
+          type={showPw ? 'text' : 'password'}
           autoComplete="current-password"
           placeholder="Contraseña"
           value={pw}
@@ -124,14 +125,17 @@ export default function LoginScreen({ members, error, onToken, onAccount, onGues
           }}
           aria-label="Contraseña"
         />
+        <label className="show-password"><input type="checkbox" checked={showPw} onChange={(e) => setShowPw(e.target.checked)} /> Mostrar contraseña</label>
         {problem && <p className="err" role="alert">{problem}</p>}
         {problem && banned && (
           <button className="btn" type="button" onClick={() => setSupportOpen(true)}>Soporte</button>
         )}
+        <div className="login-buttons">
         <button className="btn" type="submit" disabled={busy || !validName(name) || !pw}>
           {busy ? 'Comprobando…' : 'Entrar'}
         </button>
         <button className="btn" type="button" onClick={() => setRegistering(true)}>Crear cuenta</button>
+        </div>
         <div className="or"><span>o sin cuenta</span></div>
         <button className="btn" type="button" onClick={onGuest}>Entrar como invitado</button>
         <p className="muted login-guest-hint">Después podés crear tu cuenta sin perder lo que jugaste.</p>

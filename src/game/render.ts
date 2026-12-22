@@ -5,8 +5,9 @@ import { growthAt } from './characters'
 import { passiveBonus, withShop } from './upgrades'
 import { drawSigil } from './sigil'
 import { drawFires, drawTorches, drawFlames } from './torch'
-import { CHEST_PICKUP, isBoss, BURST_TIME, DEATH_TIME, HIT_TIME, MARK_TIME, ENEMY_HURT_TIME, maxHealth, PLAYER_HURT_TIME, type EnemyKind, type Game, type Player, ENEMY_SPEED, ENEMY_SPEED_PER_MINUTE } from './engine'
+import { CHEST_PICKUP, isBoss, BURST_TIME, DEATH_TIME, HIT_TIME, MARK_TIME, SAY_TIME, SAYINGS, ENEMY_HURT_TIME, maxHealth, PLAYER_HURT_TIME, type EnemyKind, type Game, type Player, ENEMY_SPEED, ENEMY_SPEED_PER_MINUTE } from './engine'
 import { TALK_RADIUS } from './merchant'
+import { actionLabel } from '../lib/gamepad'
 import { FRAME_HEIGHT, FRAME_WIDTH, WALK_FRAMES } from './sprite'
 import { ENEMY_HEAD, ALABARDA, HACHA, VERDUGO, reyEchoPoints, echoRadius, type Axe, CALAVERA, GUINDA, type Ball, type Skull, isOrbital, LEVEL_FLASH_TIME, LUNA, ORBIT_OFFSET_Y, ORBITALS, orbPosition, orbScale, PENTAGRAMA, RAYO, SLASH, GEMELOS, stormFrame, type Echo, type OrbitalId, type Strike, type Swing, type WeaponId } from './weapons'
 
@@ -737,7 +738,7 @@ function drawEraser(ctx: CanvasRenderingContext2D, game: Game, q: Player, moon: 
 
   // Al borrar: destello rojo que se apaga y una onda que llega a los bordes
   const after = since - hitAt
-  if (after >= 0 && after < ERASE_FLASH) {
+  if (!calm && after >= 0 && after < ERASE_FLASH) {
     const k = after / ERASE_FLASH
     ctx.save()
     ctx.globalCompositeOperation = 'screen'
@@ -853,6 +854,29 @@ const shadowCell = (batch: Batch): Cell => batch.cell('sombra', SHADOW.width, SH
 /** `numbers`: los números de daño (se apagan en Configuración → Otros); el destello de los críticos se ve siempre */
 /** Calidad visual baja: sin brillos sumados ni desenfoques, menos partículas, números y estela (ver `draw`) */
 let low = false
+/** Adornos del mapa (luces que tiemblan, polvo, clima, destellos): solo en calidad Alta */
+let decor = true
+/** Sin destellos ni temblores, y colores para daltonismo (Configuración) */
+let calm = false
+let safeColors = false
+let numberScale = 1
+/** Opacidad que eligió el jugador para sus ataques */
+let ownAttacks = 1
+
+/** Cómo se dibuja, además de la partida (sale de Configuración) */
+export interface DrawOptions {
+  numbers: boolean
+  /** Tamaño de los números de daño (1: normal) */
+  numberScale: number
+  quality: 'alta' | 'media' | 'baja'
+  /** Opacidad de los ataques propios (0 a 1) */
+  attacks: number
+  calm: boolean
+  colorblind: boolean
+  /** Temblor de la cámara, en píxeles del mapa */
+  shakeX: number
+  shakeY: number
+}
 
 /** Opacidad de las armas que se están dibujando (ver `effectAlpha`) */
 let fx = 1
@@ -861,21 +885,37 @@ let fx = 1
 function effectAlpha(p: Player, ally: boolean): number {
   const area = passiveBonus(withShop(p)).size * (1 + growthAt(p.character, p.level).area)
   const alpha = Math.max(0.35, Math.min(1, Math.sqrt(1.5 / area)))
-  return ally ? alpha * (0.5 + 0.5 * alpha) : alpha
+  return ally ? alpha * (0.5 + 0.5 * alpha) : alpha * ownAttacks
 }
 
-export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites, numbers = true, lowQuality = false): void {
-  low = lowQuality
+/** Dónde estaba la cámara en el cuadro anterior */
+const lastCam = { x: NaN, y: NaN }
+
+export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites, options: DrawOptions): void {
+  low = options.quality === 'baja'
+  decor = options.quality === 'alta'
+  calm = options.calm
+  safeColors = options.colorblind
+  numberScale = options.numberScale
+  ownAttacks = options.attacks
   const { dpr } = sprites
   // Con la ventana sin tamaño no hay nada que dibujar
   if (!dpr) return
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-  // Todo lo que sigue se dibuja en coordenadas del mapa; la cámara se redondea a píxeles de pantalla para que no tiemble
+  // Todo lo que sigue se dibuja en coordenadas del mapa. Mientras se mueve, la cámara va en fracciones de píxel: de a píxeles
+  // enteros avanzaba 1, 2, 1, 1, 2… por cuadro y el suelo vibraba (más en los mapas con mucho detalle, como Teodelina).
+  // Quieta, se redondea para que el suelo se vea bien nítido.
   const view = game.player.view
-  const camX = Math.round(view.x * dpr) / dpr
-  const camY = Math.round(view.y * dpr) / dpr
+  // (el temblor de los golpes no puede mostrar lo que hay fuera del mapa)
+  const wantX = Math.max(0, Math.min(game.worldWidth - view.width, view.x + options.shakeX))
+  const wantY = Math.max(0, Math.min(game.worldHeight - view.height, view.y + options.shakeY))
+  const still = wantX === lastCam.x && wantY === lastCam.y
+  lastCam.x = wantX
+  lastCam.y = wantY
+  const camX = still ? Math.round(wantX * dpr) / dpr : wantX
+  const camY = still ? Math.round(wantY * dpr) / dpr : wantY
   ctx.translate(-camX, -camY)
-  drawGround(ctx, sprites.ground, camX, camY, view.width, view.height)
+  drawGround(ctx, sprites.ground, camX, camY, view.width, view.height, !still)
   const players = game.players
 
   // Camino infernal y fuego de las antorchas, en el suelo
@@ -902,9 +942,15 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   const { batch } = sprites
   batch.begin(camX, camY, dpr)
 
-  if (!low) {
+  if (decor) {
+    if (game.map === 'teodelina') drawFog(batch, game.clock, camX, camY, view.width, view.height)
     drawLights(batch, sprites.ground.lights, game.clock, camX, camY, view.width, view.height)
     drawDust(batch, game)
+  }
+  // Luz tenue a los pies del jugador de esta pantalla: se lo encuentra rápido entre la horda
+  if (!low && !game.player.down) {
+    const me = game.player
+    batch.rect(glowCell(batch, 'luz-propia', '255, 232, 180'), me.x - 95, me.y + PLAYER_FEET - 50, 190, 96, 0.6, 1)
   }
 
   // Gemas de experiencia, por debajo de los enemigos
@@ -916,12 +962,14 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   const gemTop = camY - gw
   const gemBottom = camY + view.height + gw
   const gemCell = batch.cell('gema', gw, gw, (c) => c.drawImage(sprites.gem, 0, 0, gw, gw))
-  const redCell = batch.cell('gema-roja', rw, rw, (c) => c.drawImage(sprites.redGem, 0, 0, rw, rw))
+  const redCell = safeColors
+    ? batch.cell('gema-blanca', rw, rw, (c) => c.drawImage(makeGem(dpr, '#4a4a4a', '#ffffff'), 0, 0, rw, rw))
+    : batch.cell('gema-roja', rw, rw, (c) => c.drawImage(sprites.redGem, 0, 0, rw, rw))
   for (let i = 0; i < gems.length; i++) {
     const gem = gems[i]
     if (gem.x < gemLeft || gem.x > gemRight || gem.y < gemTop || gem.y > gemBottom) continue
     // Destello: cada una brilla un instante cada tanto, según dónde está
-    if (!low) {
+    if (decor && !calm) {
       const shine = fract(game.clock * 0.3 + gem.x * 0.137 + gem.y * 0.071) / 0.1
       if (shine < 1) {
         const s = 15 * Math.sin(shine * Math.PI)
@@ -1012,17 +1060,19 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   // Barras de vida (los cuervos, de un solo golpe, no llevan)
   const barEdge = batch.solid('#1c1412')
   const barBack = batch.solid('#c9c1b4')
-  const barFill = batch.solid('#d8323a')
+  const barFill = batch.solid(safeColors ? '#d96c00' : '#d8323a')
   const bars: typeof enemies = []
   for (let i = 0; i < enemies.length; i++) {
     const e = enemies[i]
-    // (el cerco, solo si ya le pegaron)
-    if (!isBoss(e.kind) && (e.kind !== 'cerco' || e.hp < e.maxHp) && e.maxHp > 1 && e.x > left && e.x < right && e.y > top && e.y < bottom) bars.push(e)
+    // (solo los que ya recibieron algún golpe: los sanos no la necesitan)
+    if (!isBoss(e.kind) && e.hp < e.maxHp && e.maxHp > 1 && e.x > left && e.x < right && e.y > top && e.y < bottom) bars.push(e)
   }
   for (const e of bars) batch.rect(barEdge, e.x - 18, e.y + ENEMY_BAR_Y, 36, 6)
   for (const e of bars) batch.rect(barBack, e.x - 17, e.y + ENEMY_BAR_Y + 1, 34, 4)
   for (const e of bars) batch.rect(barFill, e.x - 17, e.y + ENEMY_BAR_Y + 1, (34 * Math.max(0, e.hp)) / e.maxHp, 4)
-  for (const e of enemies) {
+  // La vida del jefe está en la barra de arriba; sobre él va solo si hay más de uno (en grupo)
+  const crowns = enemies.reduce((n, e) => n + (isBoss(e.kind) ? 1 : 0), 0)
+  if (crowns > 1) for (const e of enemies) {
     if (!isBoss(e.kind)) continue
     const { y, width, height } = e.kind === 'rey' ? KING_BAR : BOSS_BAR
     batch.rect(barEdge, e.x - width / 2 - 2, e.y + y - 2, width + 4, height + 4)
@@ -1039,7 +1089,7 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
     const w = ARROW_LENGTH + ARROW_OUTLINE * 2
     const h = dh + ARROW_OUTLINE * 2
     const art = batch.cell(image.src, w, h, (c) => c.drawImage(outlinedArrow(image, dh, batch.scale), 0, 0, w, h))
-    batch.sprite(art, d.x, d.y, Math.cos(d.angle), Math.sin(d.angle), 1, -w / 2, -h / 2, w, h)
+    batch.sprite(art, d.x, d.y, Math.cos(d.angle), Math.sin(d.angle), 1, -w / 2, -h / 2, w, h, q === game.player ? ownAttacks : 1)
   }
 
   // Kunais en vuelo, girados hacia donde van (al volver, el mismo dibujo apunta hacia el jugador)
@@ -1051,7 +1101,11 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
     const kh = (length * image.naturalHeight) / image.naturalWidth
     // Un píxel de aire alrededor: girado, el borde queda suave
     const art = batch.cell(image.src, length + 2, kh + 2, (c) => c.drawImage(image, 1, 1, length, kh))
-    batch.sprite(art, k.x, k.y, Math.cos(k.angle), Math.sin(k.angle), 1, -length / 2 - 1, -kh / 2 - 1, length + 2, kh + 2)
+    batch.sprite(art, k.x, k.y, Math.cos(k.angle), Math.sin(k.angle), 1, -length / 2 - 1, -kh / 2 - 1, length + 2, kh + 2, q === game.player ? ownAttacks : 1)
+  }
+  if (decor && !calm) {
+    if (game.map === 'pradera') drawLeaves(batch, game.clock, camX, camY, view.width, view.height)
+    if (game.map === 'castillo') drawMotes(batch, sprites.ground.lights, game.clock, camX, camY, view.width, view.height)
   }
   batch.flush(ctx)
 
@@ -1091,9 +1145,33 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   drawMerchant(ctx, game, sprites, camX, camY)
   for (const q of players) if (q !== game.player) drawPlayer(ctx, game, sprites, q, sprites.others[q.id] ?? null, camX, camY, true)
   drawPlayer(ctx, game, sprites, game.player, sprites.player, camX, camY, false)
-  drawHits(ctx, batch, game, camX, camY, view.width, view.height, numbers, dpr)
+  drawHits(ctx, batch, game, camX, camY, view.width, view.height, options.numbers, dpr)
+  for (const s of game.says) {
+    const q = players.find((p) => p.id === s.by)
+    if (q) drawBubble(ctx, SAYINGS[s.kind], q.x, q.y + PLAYER_FEET - PLAYER_HEIGHT - 50, Math.min(1, (SAY_TIME - (game.clock - s.at)) / 0.4))
+  }
   // Marcas de los jugadores en el campo, un poco más arriba del lugar marcado
   for (const m of game.marks) drawMarkSign(ctx, m.x, m.y - 14, game.clock - m.at, 1.3)
+}
+
+/** Globo de texto con la punta hacia abajo (`top`: su borde de arriba) */
+function drawBubble(ctx: CanvasRenderingContext2D, text: string, x: number, top: number, alpha: number): void {
+  ctx.save()
+  ctx.globalAlpha = Math.max(0, alpha)
+  ctx.font = `16px 'Crimson Pro', Georgia, serif`
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  const w = ctx.measureText(text).width + 22
+  ctx.beginPath()
+  ctx.roundRect(x - w / 2, top, w, 26, 7)
+  ctx.moveTo(x - 6, top + 26)
+  ctx.lineTo(x, top + 34)
+  ctx.lineTo(x + 6, top + 26)
+  ctx.fillStyle = 'rgba(246, 234, 208, 0.96)'
+  ctx.fill()
+  ctx.fillStyle = '#241c18'
+  ctx.fillText(text, x, top + 14)
+  ctx.restore()
 }
 
 /** La Criatura: camina por los bordes, saluda con un globo y, de cerca, muestra con qué tecla hablarle. Al irse se desvanece. */
@@ -1103,9 +1181,8 @@ function drawMerchant(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprite
   const view = game.player.view
   if (!m || !sheet.complete || !sheet.naturalWidth) return
   if (m.x < camX - 200 || m.x > camX + view.width + 200 || m.y < camY - 120 || m.y > camY + view.height + 120) return
-  const { dpr } = sprites
-  const x = camX + Math.round((m.x - view.x) * dpr) / dpr
-  const y = camY + Math.round((m.y - view.y) * dpr) / dpr
+  const x = m.x
+  const y = m.y
   const gone = Math.max(0, m.gone)
   ctx.save()
   ctx.globalAlpha = 1 - gone
@@ -1121,20 +1198,7 @@ function drawMerchant(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprite
   ctx.textBaseline = 'middle'
   if (m.greet > 0 && m.gone < 0) {
     // Globo: aparece y se va de a poco
-    ctx.globalAlpha = Math.min(1, m.greet / 0.4)
-    ctx.font = `16px 'Crimson Pro', Georgia, serif`
-    const text = 'Otro padre ausente.'
-    const w = ctx.measureText(text).width + 22
-    const top = y + PLAYER_FEET - PLAYER_HEIGHT - 40
-    ctx.beginPath()
-    ctx.roundRect(x - w / 2, top, w, 26, 7)
-    ctx.moveTo(x - 6, top + 26)
-    ctx.lineTo(x, top + 34)
-    ctx.lineTo(x + 6, top + 26)
-    ctx.fillStyle = 'rgba(246, 234, 208, 0.96)'
-    ctx.fill()
-    ctx.fillStyle = '#241c18'
-    ctx.fillText(text, x, top + 14)
+    drawBubble(ctx, 'Otro padre ausente.', x, y + PLAYER_FEET - PLAYER_HEIGHT - 40, Math.min(1, m.greet / 0.4))
   }
   const p = game.player
   if (m.gone < 0 && !m.shopper && !p.down && Math.hypot(p.x - m.x, p.y - m.y) <= TALK_RADIUS) {
@@ -1144,8 +1208,9 @@ function drawMerchant(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprite
     ctx.lineJoin = 'round'
     ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)'
     ctx.fillStyle = '#ffd36a'
-    ctx.strokeText('E · Hablar', x, y + PLAYER_FEET + 16)
-    ctx.fillText('E · Hablar', x, y + PLAYER_FEET + 16)
+    const text = `${actionLabel('talk')} · Hablar`
+    ctx.strokeText(text, x, y + PLAYER_FEET + 16)
+    ctx.fillText(text, x, y + PLAYER_FEET + 16)
   }
   ctx.restore()
 }
@@ -1232,9 +1297,70 @@ function drawLights(batch: Batch, lights: { x: number; y: number; size: number; 
   for (const l of lights) {
     const r = l.size / 2
     if (l.x < camX - r || l.x > camX + width + r || l.y < camY - r || l.y > camY + height + r) continue
-    const flicker = Math.sin(clock * 9 + l.seed) * 0.5 + Math.sin(clock * 23 + l.seed * 3) * 0.3 + Math.sin(clock * 3.1 + l.seed) * 0.2
+    const flicker = calm ? 0 : Math.sin(clock * 9 + l.seed) * 0.5 + Math.sin(clock * 23 + l.seed * 3) * 0.3 + Math.sin(clock * 3.1 + l.seed) * 0.2
     const size = l.size * (1 + flicker * 0.05)
     batch.rect(cell, l.x - size / 2, l.y - size / 2, size, size, 0.72 + flicker * 0.16, 1)
+  }
+}
+
+/** Vuelta de `v` al rango de 0 a `size` (también con negativos) */
+const wrap = (v: number, size: number) => ((v % size) + size) % size
+
+// Clima de cada mapa. No guarda nada: cada partícula sale de su número, del reloj y de dónde está la cámara (así quedan
+// quietas en el mapa mientras uno camina, y las que salen por un lado entran por el otro)
+const LEAVES = 22
+const LEAF_COLORS = ['#8f7a34', '#7c5a2a', '#66753a']
+/** Hojas que pasan con el viento (Llanuras) */
+function drawLeaves(batch: Batch, clock: number, camX: number, camY: number, width: number, height: number): void {
+  const w = width + 80
+  const h = height + 80
+  for (let i = 0; i < LEAVES; i++) {
+    const seed = fract(Math.sin(i * 12.9898) * 43758.5453)
+    const color = LEAF_COLORS[i % LEAF_COLORS.length]
+    const cell = batch.cell(`hoja-${color}`, 14, 8, (c) => {
+      c.fillStyle = color
+      c.beginPath()
+      c.moveTo(0, 4)
+      c.quadraticCurveTo(7, -2, 14, 4)
+      c.quadraticCurveTo(7, 10, 0, 4)
+      c.fill()
+    })
+    const x = camX - 40 + wrap(seed * w * 7 + clock * (46 + seed * 40) - camX, w)
+    const y = camY - 40 + wrap(i * 97.3 + clock * (14 + seed * 12) + Math.sin(clock * 1.4 + i) * 18 - camY, h)
+    const turn = clock * (1 + seed * 2) + i
+    const size = 0.7 + seed * 0.5
+    batch.sprite(cell, x, y, Math.cos(turn), Math.sin(turn), 1, -7 * size, -4 * size * Math.abs(Math.cos(turn * 0.7)), 14 * size, 8 * size * Math.max(0.25, Math.abs(Math.cos(turn * 0.7))), 0.75)
+  }
+}
+
+/** Niebla baja, debajo de los enemigos (Teodelina) */
+const FOGS = 7
+function drawFog(batch: Batch, clock: number, camX: number, camY: number, width: number, height: number): void {
+  const cell = glowCell(batch, 'niebla', '176, 192, 206')
+  for (let i = 0; i < FOGS; i++) {
+    const seed = fract(Math.sin(i * 78.233) * 24634.6345)
+    const fw = 620 + seed * 380
+    const fh = fw * 0.36
+    const w = width + fw
+    const h = height + fh
+    const x = camX - fw + wrap(i * 431 + (calm ? 0 : clock * (9 + seed * 12)) - camX * 0.92, w)
+    const y = camY - fh + wrap(i * 263 - camY * 0.92, h)
+    batch.rect(cell, x, y, fw, fh, 0.34 + seed * 0.14)
+  }
+}
+
+/** Polvo que flota en la luz de candelabros y braseros (Castillo) */
+function drawMotes(batch: Batch, lights: { x: number; y: number; size: number; seed: number }[], clock: number, camX: number, camY: number, width: number, height: number): void {
+  if (!lights.length) return
+  const cell = glowCell(batch, 'mota', '255, 210, 140')
+  for (const l of lights) {
+    if (l.x < camX - 90 || l.x > camX + width + 90 || l.y < camY - 90 || l.y > camY + height + 90) continue
+    for (let i = 0; i < 6; i++) {
+      const r = fract(Math.sin(l.seed + i * 12.9898) * 43758.5453)
+      const k = fract(clock * (0.09 + r * 0.06) + r * 7)
+      const x = l.x + (r - 0.5) * 110 + Math.sin(clock * 0.8 + i * 2 + l.seed) * 10
+      batch.rect(cell, x - 4, l.y + 45 - k * 110, 8, 8, Math.sin(k * Math.PI), 1)
+    }
   }
 }
 
@@ -1296,7 +1422,7 @@ function drawOpenings(batch: Batch, game: Game): void {
     batch.rect(beam, o.x - 30, o.y + 14 - tall, 60, tall, alpha, 1)
     const size = 60 + 110 * ease(k)
     batch.rect(glow, o.x - size / 2, o.y + 8 - size * 0.25, size, size * 0.5, alpha, 1)
-    if (low) continue
+    if (!decor || calm) continue
     for (let i = 0; i < 9; i++) {
       const r = fract(Math.sin(o.x + i * 12.9898) * 43758.5453)
       const s = (6 + r * 9) * (1 - k)
@@ -1387,7 +1513,7 @@ function drawHits(ctx: CanvasRenderingContext2D, batch: Batch, game: Game, camX:
     const h = hits[i]
     const age = game.clock - h.at
     if (age >= CRIT_FLASH_TIME) break
-    if (!h.crit || age < 0 || h.x < camX - 40 || h.x > camX + width + 40 || h.y < camY - 40 || h.y > camY + height + 40) continue
+    if (calm || !h.crit || age < 0 || h.x < camX - 40 || h.x > camX + width + 40 || h.y < camY - 40 || h.y > camY + height + 40) continue
     const k = age / CRIT_FLASH_TIME
     const s = (66 * (10 + 22 * k)) / 32
     batch.sprite(star, h.x, h.y, Math.cos(h.at * 7), Math.sin(h.at * 7), 1, -s / 2, -s / 2, s, s, 1 - k, 0, glow)
@@ -1406,7 +1532,7 @@ function drawHits(ctx: CanvasRenderingContext2D, batch: Batch, game: Game, camX:
       const k = age / HIT_TIME
       const rise = 30 * (1 - (1 - k) ** 2)
       const jitter = ((h.at * 1000 + h.amount) % 17) - 8
-      const pop = h.crit ? 1 + 0.35 * Math.max(0, 1 - age / 0.12) : 1
+      const pop = numberScale * (h.crit && !calm ? 1 + 0.35 * Math.max(0, 1 - age / 0.12) : 1)
       const alpha = k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4
       const text = hitText(h.amount)
       let long = 0
@@ -1506,12 +1632,42 @@ function chasedX(players: Player[], x: number, y: number): number {
  * Un jugador: sombra, barra de vida (si está caído, la barra dorada de cuánto lleva de revivir) y sprite. Los compañeros
  * llevan su nombre arriba; el de esta pantalla no (lo muestra el HUD). Caído, se ve medio transparente.
  */
+/** Hojas de personajes con el borde claro ya hecho (se arma una vez por hoja) */
+const outlined = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>()
+function outlinedPlayer(sheet: HTMLCanvasElement): HTMLCanvasElement {
+  const ready = outlined.get(sheet)
+  if (ready) return ready
+  const shape = document.createElement('canvas')
+  const out = document.createElement('canvas')
+  shape.width = out.width = sheet.width
+  shape.height = out.height = sheet.height
+  const s = shape.getContext('2d')!
+  s.drawImage(sheet, 0, 0)
+  s.globalCompositeOperation = 'source-in'
+  s.fillStyle = '#fff3cf'
+  s.fillRect(0, 0, shape.width, shape.height)
+  const c = out.getContext('2d')!
+  // Grosor de un píxel y medio en pantalla; cada cuadro recortado, así no pisa al de al lado
+  const thick = (1.5 * FRAME_WIDTH) / PLAYER_WIDTH
+  for (let f = 0; f * FRAME_WIDTH < sheet.width - 1; f++) {
+    c.save()
+    c.beginPath()
+    c.rect(f * FRAME_WIDTH, 0, FRAME_WIDTH, sheet.height)
+    c.clip()
+    for (let k = 0; k < 12; k++) c.drawImage(shape, Math.cos((k * Math.PI) / 6) * thick, Math.sin((k * Math.PI) / 6) * thick)
+    c.drawImage(sheet, 0, 0)
+    c.restore()
+  }
+  outlined.set(sheet, out)
+  return out
+}
+
 function drawPlayer(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites, p: Player, sheet: HTMLCanvasElement | null, camX: number, camY: number, named: boolean): void {
   const { dpr } = sprites
   const view = game.player.view
-  // El personaje y su barra se ajustan a la misma grilla de píxeles que la cámara: si no, tiemblan al caminar en diagonal
-  const px = camX + Math.round((p.x - view.x) * dpr) / dpr
-  const py = camY + Math.round((p.y - view.y) * dpr) / dpr
+  // El propio queda en píxeles enteros de la pantalla: si no, tiembla al caminar. Los demás van con el suelo.
+  const px = named ? p.x : camX + Math.round((p.x - view.x) * dpr) / dpr
+  const py = named ? p.y : camY + Math.round((p.y - view.y) * dpr) / dpr
   drawShadow(ctx, px, py + PLAYER_FEET - 2)
   const barY = py + PLAYER_FEET - PLAYER_HEIGHT - 8
   ctx.fillStyle = '#263b2a'
@@ -1521,8 +1677,8 @@ function drawPlayer(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites,
   const fill = Math.max(0, Math.min(50, p.down ? 50 * p.revive : (50 * p.health) / maxHealth(p)))
   if (fill > 0) {
     const g = ctx.createLinearGradient(px - 25, 0, px - 25 + fill, 0)
-    g.addColorStop(0, p.down ? '#b8862b' : '#218447')
-    g.addColorStop(1, p.down ? '#ffd36a' : '#57c76f')
+    g.addColorStop(0, p.down ? '#b8862b' : safeColors ? '#1c5fb8' : '#218447')
+    g.addColorStop(1, p.down ? '#ffd36a' : safeColors ? '#5aa8ff' : '#57c76f')
     ctx.fillStyle = g
     ctx.fillRect(px - 25, barY + 1, fill, 5)
   }
@@ -1559,7 +1715,9 @@ function drawPlayer(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites,
   if (p.down) ctx.globalAlpha = 0.45
   // Recién resucitado (Tumba bendita): parpadea mientras no recibe daño
   else if (game.clock < p.shieldUntil) ctx.globalAlpha = 0.55 + 0.45 * Math.abs(Math.sin(game.clock * 14))
-  ctx.drawImage(sheet, frame * FRAME_WIDTH, 0, FRAME_WIDTH, FRAME_HEIGHT, -PLAYER_AXIS, -PLAYER_HEIGHT, PLAYER_WIDTH, PLAYER_HEIGHT)
+  // El de esta pantalla lleva un borde claro, para no perderlo de vista entre los enemigos
+  const image = p === game.player ? outlinedPlayer(sheet) : sheet
+  ctx.drawImage(image, frame * FRAME_WIDTH, 0, FRAME_WIDTH, FRAME_HEIGHT, -PLAYER_AXIS, -PLAYER_HEIGHT, PLAYER_WIDTH, PLAYER_HEIGHT)
   // Golpe recibido: el personaje entero se pone rojo y se va aclarando
   const hurt = (game.clock - p.hurtAt) / PLAYER_HURT_TIME
   if (!p.down && hurt >= 0 && hurt < 1) {
@@ -1607,11 +1765,12 @@ function drawDots(ctx: CanvasRenderingContext2D, enemies: Game['enemies'], size:
   const { pixels } = dots
   pixels.fill(0)
   const dot = Math.max(1, Math.round(2 * dpr))
+  const color = safeColors ? 0xff1f8cff : 0xff3c34e0 // #ff8c1f o #e0343c (van al revés)
   for (let i = 0; i < enemies.length; i++) {
     const x = Math.round((x0 + enemies[i].x * scale - 1) * dpr)
     const y = Math.round((y0 + enemies[i].y * scale - 1) * dpr)
     if (x < 0 || y < 0 || x + dot > side || y + dot > side) continue
-    for (let j = 0; j < dot; j++) for (let k = 0; k < dot; k++) pixels[(y + j) * side + x + k] = 0xff3c34e0 // #e0343c
+    for (let j = 0; j < dot; j++) for (let k = 0; k < dot; k++) pixels[(y + j) * side + x + k] = color
   }
   dots.ctx.putImageData(dots.image, 0, 0)
   ctx.drawImage(dots.canvas, 0, 0, size, size)
@@ -1807,9 +1966,15 @@ export function drawBigMap(ctx: CanvasRenderingContext2D, game: Game, width: num
   ctx.lineWidth = 1
   const view = game.player.view
   ctx.strokeRect(ox + view.x * scale, oy + view.y * scale, view.width * scale, view.height * scale)
-  ctx.fillStyle = '#e0343c'
+  ctx.fillStyle = safeColors ? '#ff8c1f' : '#e0343c'
   const enemies = game.enemies
   for (let i = 0; i < enemies.length; i++) ctx.fillRect(ox + enemies[i].x * scale - 1.5, oy + enemies[i].y * scale - 1.5, 3, 3)
+  ctx.fillStyle = '#f2b84b'
+  for (const e of enemies) if (isBoss(e.kind)) ctx.fillRect(ox + e.x * scale - 5, oy + e.y * scale - 5, 10, 10)
+  for (const [image, list] of [[MINI_APPLE, game.apples], [MINI_MAGNET, game.magnets]] as const) {
+    if (!image.complete || !image.naturalWidth) continue
+    for (const item of list) ctx.drawImage(image, ox + item.x * scale - 7, oy + item.y * scale - 7, 14, 14)
+  }
   ctx.fillStyle = '#ffd36a'
   ctx.strokeStyle = '#3a2410'
   for (const chest of game.chests) {
@@ -1834,6 +1999,19 @@ export function drawBigMap(ctx: CanvasRenderingContext2D, game: Game, width: num
   ctx.arc(ox + game.player.x * scale, oy + game.player.y * scale, 4.5, 0, Math.PI * 2)
   ctx.fill()
   ctx.stroke()
+  // Nombres, para saber quién es cada punto (el propio también)
+  ctx.font = `600 13px Cinzel, 'Times New Roman', serif`
+  ctx.textAlign = 'center'
+  ctx.lineWidth = 3
+  ctx.lineJoin = 'round'
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)'
+  for (const q of game.players) {
+    ctx.fillStyle = q === game.player ? '#ffffff' : TEAMMATE_COLOR
+    const x = Math.max(ox + 40, Math.min(ox + game.worldWidth * scale - 40, ox + q.x * scale))
+    const y = oy + q.y * scale + (q.y * scale < 24 ? 20 : -10)
+    ctx.strokeText(q.name, x, y)
+    ctx.fillText(q.name, x, y)
+  }
   // Marcas (rueda o Alt + clic): también en el mapa grande
   for (const m of game.marks) drawMarkSign(ctx, ox + m.x * scale, oy + m.y * scale, game.clock - m.at, 0.75)
 }

@@ -6,6 +6,7 @@ import { PASSIVES, WEAPONS } from '../game/upgrades'
 import LookEditor, { useLook } from './LookEditor'
 import UnlockCharacter, { CharacterPrice, useOwned } from './UnlockCharacter'
 import { useDialog } from '../lib/dialog'
+import { isCalm } from '../lib/settingsStore'
 
 interface Props {
   accountId: string
@@ -37,7 +38,7 @@ export function Portrait({ character, color, size, locked = false, walking = fal
         ctx.drawImage(sheet, frame * FRAME_WIDTH, 0, FRAME_WIDTH, FRAME_HEIGHT, 0, 0, PREVIEW_WIDTH, FRAME_HEIGHT)
       }
       paint()
-      if (walking && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) timer = window.setInterval(paint, 1000 / WALK_PREVIEW)
+      if (walking && !isCalm()) timer = window.setInterval(paint, 1000 / WALK_PREVIEW)
     }).catch(() => undefined)
     return () => {
       cancelled = true
@@ -56,11 +57,18 @@ function CardPortrait({ accountId, character, locked, walking }: { accountId: st
 /** Panel de estadísticas del personaje elegido (solo texto, a la izquierda del selector). */
 function StatsPanel({ characterId, name }: { characterId: string; name: string }) {
   const stats = statsOf(characterId)
+  // Las barras comparan con el que más tiene de cada cosa
+  const all = CHARACTERS.map((c) => statsOf(c.id))
+  const bars: Record<string, number> = {
+    'Vida máxima': (MAX_HEALTH + stats.health) / Math.max(...all.map((s) => MAX_HEALTH + s.health)),
+    'Velocidad': stats.speed / Math.max(...all.map((s) => s.speed)),
+    'Velocidad de ataque': stats.attackSpeed / Math.max(...all.map((s) => s.attackSpeed)),
+  }
   const rows: [string, string][] = [
     ['Arma inicial', stats.weapon ? WEAPONS[stats.weapon].name : 'Ninguna'],
     ['Vida máxima', String(MAX_HEALTH + stats.health)],
     ['Velocidad', String(Math.round(PLAYER_SPEED * stats.speed))],
-    ['Velocidad de ataque', `${Math.round(stats.attackSpeed * 100)} %`],
+    ['Velocidad de ataque', `${Math.round(stats.attackSpeed * 100)} %`],
     ...(stats.passive ? [['Pasiva inicial', PASSIVES[stats.passive].name] as [string, string]] : []),
     ...(stats.stall ? [['Habilidad', 'Abre su propia tienda de pasivas cuando quiera'] as [string, string]] : []),
     ...(growthText(characterId) ? [['Por nivel', growthText(characterId)] as [string, string]] : []),
@@ -74,6 +82,7 @@ function StatsPanel({ characterId, name }: { characterId: string; name: string }
           <div key={label}>
             <dt>{label}</dt>
             <dd>{value}</dd>
+            {bars[label] !== undefined && <dd className="stat-bar" aria-hidden="true"><i style={{ transform: `scaleX(${bars[label]})` }} /></dd>}
           </div>
         ))}
       </dl>

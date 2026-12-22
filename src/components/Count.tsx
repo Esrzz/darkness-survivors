@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { isCalm } from '../lib/settingsStore'
 
 const TIME = 900
 
@@ -10,7 +11,7 @@ export default function Count({ to, format }: { to: number; format: (n: number) 
   useEffect(() => {
     const el = ref.current
     if (!el) return
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (isCalm()) {
       el.textContent = write.current(to)
       return
     }

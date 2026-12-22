@@ -7,6 +7,8 @@ import { Mesh } from '../net/peers'
 import { Portrait } from './CharacterSelectModal'
 import UnlockCharacter, { useOwned } from './UnlockCharacter'
 import { difficultyText, MAPS } from '../game/maps'
+import { PlayerLink } from './ProfileModal'
+import { inviteLink } from '../lib/invite'
 import { useDialog } from '../lib/dialog'
 
 /** Lo que queda armado al comenzar: la sala y las conexiones directas, que pasan a la partida */
@@ -23,6 +25,8 @@ interface Props {
   name: string
   /** Al volver de una partida: la misma sala, con la conexión abierta */
   resume?: NetSession
+  /** Lo invitaron con un link: entra a esa sala apenas se abre */
+  invite?: string
   onClose: () => void
   onStart: (session: NetSession) => void
 }
@@ -35,14 +39,14 @@ const colorFor = (accountId: string, character: string): string => lookText(read
  * su código. Cada uno elige personaje y vota el mapa; el anfitrión decide la pausa compartida y comienza cuando todos
  * eligieron, el mapa no está empatado y las conexiones directas están listas.
  */
-export default function RoomModal({ accountId, name, resume, onClose, onStart }: Props) {
+export default function RoomModal({ accountId, name, resume, invite, onClose, onStart }: Props) {
   const dialog = useDialog()
   const [state, setState] = useState<RoomState | null>(resume?.state ?? null)
   const [error, setError] = useState<string | null>(null)
   /** Primero se elige: crear una sala o entrar a la de otro (al volver de una partida, ya hay sala) */
-  const [step, setStep] = useState<'choose' | 'create' | 'join'>(resume ? 'create' : 'choose')
-  const [joinCode, setJoinCode] = useState('')
-  const [copied, setCopied] = useState(false)
+  const [step, setStep] = useState<'choose' | 'create' | 'join'>(resume ? 'create' : invite ? 'join' : 'choose')
+  const [joinCode, setJoinCode] = useState(invite ?? '')
+  const [copied, setCopied] = useState<'code' | 'link' | null>(null)
   const [, setTick] = useState(0)
   const linkRef = useRef<RoomLink | null>(resume?.link ?? null)
   const meshRef = useRef<Mesh | null>(resume?.mesh ?? null)
@@ -123,6 +127,7 @@ export default function RoomModal({ accountId, name, resume, onClose, onStart }:
         }, 0)
       }
     }
+    if (invite) connect(invite)
     return () => {
       if (!handedRef.current) leave()
     }
@@ -162,15 +167,15 @@ export default function RoomModal({ accountId, name, resume, onClose, onStart }:
   const isHost = !!state && state.hostId === accountId
   const mesh = meshRef.current
   const waiting = state?.players.filter((p) => p.id !== accountId && isHost && !mesh?.isOpen(p.id)) ?? []
-  const problem = state ? startProblem(state) ?? (waiting.length ? `Conectando con ${waiting.map((p) => p.name).join(', ')}…` : null) : null
+  const problem = state ? startProblem(state, true) ?? (waiting.length ? `Conectando con ${waiting.map((p) => p.name).join(', ')}…` : null) : null
 
   const pick = (character: string) => linkRef.current?.send({ t: 'pick', character, color: colorFor(accountId, character) })
   const vote = (map: RoomMapId) => linkRef.current?.send({ t: 'vote', map })
-  const copy = () => {
+  const copy = (what: 'code' | 'link') => {
     if (!state) return
-    navigator.clipboard?.writeText(state.code).then(() => {
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 1500)
+    navigator.clipboard?.writeText(what === 'code' ? state.code : inviteLink(state.code)).then(() => {
+      setCopied(what)
+      window.setTimeout(() => setCopied(null), 1500)
     }, () => undefined)
   }
   const cleanCode = (value: string) =>
@@ -189,7 +194,8 @@ export default function RoomModal({ accountId, name, resume, onClose, onStart }:
           {state && (
             <div className="room-code">
               <span aria-label="Código de la sala">{state.code}</span>
-              <button type="button" className="btn small" onClick={copy}>{copied ? 'Copiado' : 'Copiar'}</button>
+              <button type="button" className="btn small" onClick={() => copy('code')}>{copied === 'code' ? 'Copiado' : 'Copiar código'}</button>
+              <button type="button" className="btn small" onClick={() => copy('link')}>{copied === 'link' ? 'Copiado' : 'Copiar link'}</button>
             </div>
           )}
         </header>
@@ -217,11 +223,12 @@ export default function RoomModal({ accountId, name, resume, onClose, onStart }:
                       {character ? <Portrait character={character.id} color={p.color || defaultColorOf(character.id)} size="mini" /> : <span aria-hidden="true">?</span>}
                     </div>
                     <div className="room-player-info">
-                      <strong>{p.name}</strong>
+                      <PlayerLink target={{ id: p.id, name: p.name }}><strong>{p.name}</strong></PlayerLink>
                       <span className="room-player-character">{character?.name ?? 'Eligiendo personaje…'}</span>
                     </div>
                     <div className="room-player-tags">
                       {p.id === state.hostId && <small className="room-tag">Anfitrión</small>}
+                      {p.id !== state.hostId && p.ready && <small className="room-tag ready">Listo</small>}
                       {!linked && <small className="room-tag pending">Conectando…</small>}
                     </div>
                   </li>
@@ -309,7 +316,12 @@ export default function RoomModal({ accountId, name, resume, onClose, onStart }:
                 {problem && <small className="room-note">{problem}</small>}
               </div>
             ) : (
-              <p className="room-note">Esperando a que el anfitrión comience.</p>
+              <div className="room-start">
+                <button type="button" className={`btn${me.ready ? '' : ' primary'}`} aria-pressed={me.ready} disabled={!me.character || !me.vote} onClick={() => linkRef.current?.send({ t: 'ready', on: !me.ready })}>
+                  {me.ready ? 'No estoy listo' : 'Estoy listo'}
+                </button>
+                <small className="room-note">{!me.character ? 'Elegí tu personaje.' : !me.vote ? 'Votá el mapa.' : me.ready ? 'Esperando a que el anfitrión comience.' : 'Avisá cuando estés listo.'}</small>
+              </div>
             )}
           </>
         )}

@@ -25,6 +25,8 @@ function applyCursor() {
   document.documentElement.dataset.cursor = current.other.cursor
   // Tamaño de los textos (styles.css multiplica cada uno por --fs)
   document.documentElement.style.setProperty('--fs', String(current.other.textSize / 100))
+  document.documentElement.classList.toggle('calm', current.other.calm)
+  document.documentElement.classList.toggle('daltonismo', current.other.colorblind)
 }
 applyCursor()
 
@@ -35,6 +37,9 @@ function saveLocal() {
     /* sin almacenamiento: los cambios duran hasta cerrar la pestaña */
   }
 }
+
+/** ¿Menos movimiento? Lo pide Configuración o el sistema */
+export const isCalm = (): boolean => current.other.calm || window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 export const getSettings = (): Settings => current
 export function subscribeSettings(cb: () => void) {

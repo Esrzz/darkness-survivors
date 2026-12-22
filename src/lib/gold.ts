@@ -71,6 +71,7 @@ function userState(accountId: string): UserState {
   return {
     coins: p.coins,
     rerolls: p.rerolls,
+    banishes: p.banishes,
     achievements: Object.keys(p.achievements),
     shop: Object.fromEntries(Object.entries(p.shop).filter(([, level]) => level)) as Record<string, number>,
     characters: p.characters,

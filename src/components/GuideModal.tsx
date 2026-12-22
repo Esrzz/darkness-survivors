@@ -4,7 +4,7 @@ import { keyLabel } from '../lib/settings'
 import { useSettings } from '../lib/settingsStore'
 
 /** Cómo se juega: en la primera partida de la cuenta y, después, desde el menú de pausa. La partida espera. */
-export default function GuideModal({ first, onClose }: { first: boolean; onClose: () => void }) {
+export default function GuideModal({ first, net = false, onClose }: { first: boolean; /** En grupo: suma los mensajes y las marcas */ net?: boolean; onClose: () => void }) {
   const { keys } = useSettings()
   const ref = useDialog()
   useEffect(() => {
@@ -47,6 +47,12 @@ export default function GuideModal({ first, onClose }: { first: boolean; onClose
             <span className="guide-keys"><Key code={keys.board} /><Key code={keys.minimap} /><kbd>Esc</kbd></span>
             <span>Mapa y estadísticas, minimapa y pausa.</span>
           </li>
+          {net && (
+            <li>
+              <span className="guide-keys"><Key code={keys.msgHelp} /><Key code={keys.msgCome} /><Key code={keys.msgCare} /></span>
+              <span><b>Hablale a tu grupo.</b> «¡Ayuda!», «¡Vení!» y «¡Cuidado!». Con {keyLabel(keys.mark)} marcás un lugar del mapa.</span>
+            </li>
+          )}
         </ul>
         <button type="button" className="btn primary" autoFocus onClick={onClose}>{first ? 'Empezar' : 'Volver'}</button>
       </section>

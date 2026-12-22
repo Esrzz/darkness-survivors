@@ -20,6 +20,8 @@ export interface RoomPlayer {
   character: string | null
   color: string
   vote: RoomMapId | null
+  /** Avisó que está listo (al anfitrión no se le pide) */
+  ready: boolean
 }
 
 export interface RoomState {
@@ -48,12 +50,14 @@ export function winningMap(players: RoomPlayer[]): RoomMapId | null {
   return tied ? null : best
 }
 
-/** Por qué todavía no se puede comenzar, o null si se puede. */
-export function startProblem(state: RoomState): string | null {
+/** Por qué todavía no se puede comenzar, o null si se puede. `needReady`: desde la sala, todos tienen que avisar que están listos. */
+export function startProblem(state: RoomState, needReady = false): string | null {
   if (state.players.length < 2) return 'Falta que entre alguien más.'
   if (state.players.some((p) => !p.character)) return 'Falta que todos elijan personaje.'
   if (state.players.some((p) => !p.vote)) return 'Falta que todos voten el mapa.'
   if (!winningMap(state.players)) return 'Hay empate en la votación del mapa.'
+  const late = needReady ? state.players.filter((p) => p.id !== state.hostId && !p.ready) : []
+  if (late.length) return `Falta que ${late.map((p) => p.name).join(', ')} ${late.length > 1 ? 'estén listos' : 'esté listo'}.`
   return null
 }
 
@@ -61,6 +65,7 @@ export function startProblem(state: RoomState): string | null {
 export type ClientMessage =
   | { t: 'pick'; character: string; color: string }
   | { t: 'vote'; map: RoomMapId }
+  | { t: 'ready'; on: boolean }
   | { t: 'sharedPause'; on: boolean }
   | { t: 'start' }
   /** Terminada la partida, cualquiera: otra con los mismos personajes y mapa (`again`) o volver a la sala (`lobby`) */
