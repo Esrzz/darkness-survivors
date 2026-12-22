@@ -20,7 +20,9 @@ import { Accounts } from './accounts'
 import { Gold } from './gold'
 import { isRankingMap, RANKING_MAX_TIME, RANKING_PAGE, RANKING_SIZE, type RankingBoard, type RankingEntry, type RankingMode, type RankingPlayer, type RankingResult, type RankingStanding, type RankingSubmit } from '../shared/ranking'
 
+import { DEMO_MAP } from '../shared/full'
 import { profileRef } from '../shared/profile'
+import { itchOwner } from './itch'
 
 export { Accounts, Gold }
 
@@ -133,6 +135,15 @@ async function account(request: Request, url: URL, env: Env): Promise<Response> 
   if (path === '/api/support/reply' && request.method === 'POST') return answer(await accounts.replyTicket(token, body.id, body.text, body.done))
   if (path === '/api/support/note' && request.method === 'POST') return answer(await accounts.noteTicket(token, body.id, body.note))
   if (path === '/api/support/mine' && request.method === 'GET') return answer(await accounts.myTickets(token))
+  if (path === '/api/account/itch' && request.method === 'POST') {
+    const who = await accounts.whoami(token)
+    if (!who.ok) return answer(who)
+    const gold = env.GOLD.get(env.GOLD.idFromName('global'))
+    if (await gold.isBanned(who.value.id)) return answer({ ok: false, error: 'banned' })
+    const bought = await itchOwner(body.code, body.verifier, url.origin)
+    if (!bought.ok) return answer(bought)
+    return (await gold.claimItch(who.value.id, who.value.name, bought.user)) === 'ok' ? json({ full: true }) : answer({ ok: false, error: 'used' })
+  }
   if (path === '/api/support/seen' && request.method === 'POST') return answer(await accounts.seeTickets(token))
   return new Response('No existe', { status: 404 })
 }
@@ -175,6 +186,12 @@ export default {
       if (request.method === 'POST') {
         const body = (await request.json().catch(() => null)) as (Partial<RankingSubmit> & { mine?: unknown }) | null
         if (typeof body?.mine === 'string') return json(await board.standing(ranking[1], body.mine.slice(0, 64)))
+        // En el ranking de lo que no está en la demo solo entran los que tienen el juego completo
+        if (body && (ranking[1] !== DEMO_MAP || body.mode === 'grupo') && Array.isArray(body.players)) {
+          const gold = env.GOLD.get(env.GOLD.idFromName('global'))
+          const full = await Promise.all(body.players.slice(0, ROOM_MAX_PLAYERS).map((p) => gold.isFull(String(p?.id ?? ''))))
+          if (full.includes(false)) return json({ error: 'No tiene el juego completo.' }, 403)
+        }
         const result = body ? await board.submit({ ...body, map: ranking[1] } as RankingSubmit) : null
         return result ? json(result) : json({ error: 'Tiempo inválido.' }, 400)
       }
@@ -224,6 +241,12 @@ export class Room extends DurableObject<Env> {
     const rejoin = meta.started && !!meta.roster?.includes(id)
     if (!host && !rejoin && !others.some(({ seat }) => seat.host)) return refuse('La sala no existe.')
     if (meta.started && !rejoin) return refuse('La partida ya empezó.')
+    // Jugar en red es del juego completo (los que ya estaban en la partida pueden volver)
+    if (!rejoin) {
+      const can = await this.env.GOLD.get(this.env.GOLD.idFromName('global')).canJoin(id, clean(url.searchParams.get('pass'), 64))
+      if (can === 'demo') return refuse('Para jugar en red hace falta la versión completa.')
+      if (can === 'pass') return refuse('Recargá la página para jugar en red.')
+    }
     if (others.length >= ROOM_MAX_PLAYERS) return refuse('La sala está llena.')
 
     // Vuelve: se lleva lo que tenía (personaje y voto), así la sala lo sigue mostrando igual

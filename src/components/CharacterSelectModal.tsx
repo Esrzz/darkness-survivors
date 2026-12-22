@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { CHARACTERS, FRAME_HEIGHT, FRAME_WIDTH, PREVIEW_WIDTH, WALK_FRAMES, loadPlayerSheet } from '../game/sprite'
 import { MAX_HEALTH, PLAYER_SPEED } from '../game/engine'
 import { growthText, statsOf } from '../game/characters'
-import { PASSIVES, WEAPONS } from '../game/upgrades'
+import { introOf, PASSIVES, WEAPONS } from '../game/upgrades'
 import LookEditor, { useLook } from './LookEditor'
 import UnlockCharacter, { CharacterPrice, useOwned } from './UnlockCharacter'
 import { useDialog } from '../lib/dialog'
@@ -11,6 +11,9 @@ import { isCalm } from '../lib/settingsStore'
 interface Props {
   accountId: string
   currentCharacter: string
+  /** Tiene el juego completo; si no, solo se juega con el primero */
+  full: boolean
+  onFull: () => void
   onConfirm: (characterId: string) => void
   onCancel: () => void
 }
@@ -82,6 +85,12 @@ function StatsPanel({ characterId, name }: { characterId: string; name: string }
           <div key={label}>
             <dt>{label}</dt>
             <dd>{value}</dd>
+            {label === 'Arma inicial' && stats.weapon && (
+              <dd className="stat-weapon">
+                <img src={WEAPONS[stats.weapon].icon} alt="" draggable={false} />
+                {introOf(stats.weapon)}
+              </dd>
+            )}
             {bars[label] !== undefined && <dd className="stat-bar" aria-hidden="true"><i style={{ transform: `scaleX(${bars[label]})` }} /></dd>}
           </div>
         ))}
@@ -90,11 +99,12 @@ function StatsPanel({ characterId, name }: { characterId: string; name: string }
   )
 }
 
-export default function CharacterSelectModal({ accountId, currentCharacter, onConfirm, onCancel }: Props) {
+export default function CharacterSelectModal({ accountId, currentCharacter, full, onFull, onConfirm, onCancel }: Props) {
   const [characterId, setCharacterId] = useState(currentCharacter)
   const selected = CHARACTERS.find((character) => character.id === characterId) ?? CHARACTERS[0]
   const look = useLook(accountId, selected.id)
-  const owns = useOwned(accountId)
+  const has = useOwned(accountId)
+  const owns = (id: string) => (full || id === CHARACTERS[0].id) && has(id)
   const locked = !owns(selected.id)
   const dialog = useDialog()
   const [filter, setFilter] = useState<'todos' | 'tengo' | 'faltan'>('todos')
@@ -145,7 +155,7 @@ export default function CharacterSelectModal({ accountId, currentCharacter, onCo
             >
               <CardPortrait accountId={accountId} character={character.id} locked={!owns(character.id)} walking={hover === character.id} />
               <span className="character-card-name">{character.name}</span>
-              {!owns(character.id) && <CharacterPrice characterId={character.id} />}
+              {!owns(character.id) && (full ? <CharacterPrice characterId={character.id} /> : <span className="character-price">Completa</span>)}
               {character.id === characterId && <span className="character-card-check" aria-hidden="true">✓</span>}
             </button>
           ))}
@@ -157,7 +167,12 @@ export default function CharacterSelectModal({ accountId, currentCharacter, onCo
             <Portrait character={selected.id} color={look} size="focus" locked={locked} walking />
           </div>
           <h3>{selected.name}</h3>
-          {locked ? (
+          {locked && !full ? (
+            <div className="unlock-character">
+              <button type="button" className="btn primary" onClick={onFull}>Versión completa</button>
+              <small>En la demo se juega con {CHARACTERS[0].name}.</small>
+            </div>
+          ) : locked ? (
             <UnlockCharacter accountId={accountId} characterId={selected.id} />
           ) : (
             <>

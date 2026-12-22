@@ -140,3 +140,10 @@ en `src/lib/audio.ts`. Los efectos se recortan para que arranquen al instante, s
 | `music/pradera.ogg` | Música de la pradera (en bucle) |
 | `music/teodelina.ogg` | Música de Teodelina fúnebre (en bucle) |
 | `music/castillo.ogg` | Música del Salón del Castillo de Teodelina (en bucle) |
+
+## Demo y versión completa
+- La demo (invitados y cuentas nuevas) es Llanuras pampeanas con Kirian, jugando solo. Las cuentas de antes de la demo, los
+  Owner y los Developer tienen todo. Quién lo tiene lo guarda `worker/gold.ts` (tabla `licenses`); se da o se saca en
+  Usuarios, Cuenta.
+- La venta en itch.io se abre completando `ITCH` en `shared/full.ts`: Client ID de la app de OAuth de itch.io (con la
+  dirección del juego y `/` al final como dirección de vuelta), número del juego y su página. No hay clave secreta.

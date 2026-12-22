@@ -7,6 +7,7 @@ import { useSyncExternalStore } from 'react'
 import type { AdminOp, GoldClientMessage, GoldServerMessage, GoldUser, LogEntry, Role, RunOp, UserState } from '../../shared/gold'
 import { applyAdminOp, applyRunOp, currentRun, onRunSource } from './admin'
 import { cloudSettled } from './cloud'
+import { readPass, storePass } from './full'
 import { addNotice } from './notices'
 import { applyGrant, onProgress, readProgress } from './progress'
 
@@ -34,8 +35,16 @@ interface GoldState {
   watched: Watched | null
   /** Solo el desarrollador: el historial (null hasta que llega) */
   log: LogEntry[] | null
+  /** Tiene el juego completo (si no, la demo) */
+  full: boolean
+  /** De qué cuenta es ese dato, cuando ya se sabe: lo dijo el Worker (ahora o la última vez) */
+  fullOf: string | null
+  /** Pase de la cuenta para las salas */
+  pass: string
+  /** La cuenta se abrió en otro navegador: este queda cortado */
+  elsewhere: boolean
 }
-let state: GoldState = { connected: false, users: [], banned: false, role: null, watched: null, log: null }
+let state: GoldState = { connected: false, users: [], banned: false, role: null, watched: null, log: null, full: false, fullOf: null, pass: '', elsewhere: false }
 let current: WebSocket | null = null
 const listeners = new Set<() => void>()
 const setState = (change: Partial<GoldState>) => {
@@ -87,10 +96,28 @@ function userState(accountId: string): UserState {
   }
 }
 
+/** Le da el juego completo a una cuenta, o la deja en la demo */
+export const setFull = (to: string, on: boolean) => adminSend({ t: 'full', to, on })
+
+/** Este navegador (no quién lo usa): una cuenta se usa en uno solo a la vez */
+function deviceId(): string {
+  try {
+    let id = localStorage.getItem('ds-device')
+    if (!id) localStorage.setItem('ds-device', (id = crypto.randomUUID()))
+    return id
+  } catch {
+    return ''
+  }
+}
+
 /** Abre la conexión de la cuenta y la mantiene; devuelve cómo cerrarla */
 export function connectGold(account: { id: string; name: string }, token: string | null): () => void {
   let stopped = false
-  setState({ banned: false })
+  const known = token ? readPass(account.id) : null
+  // Un invitado siempre está en la demo
+  setState({ banned: false, elsewhere: false, full: !!known?.full, fullOf: !token || known ? account.id : null, pass: known?.pass ?? '' })
+  /** Ya entró una vez: lo que sigue son reconexiones */
+  let entered = false
   let tries = 0
   let retry = 0
   let report = 0
@@ -122,7 +149,7 @@ export function connectGold(account: { id: string; name: string }, token: string
     // La sesión va en un mensaje, no en la dirección (que puede quedar anotada en registros)
     socket.onopen = () => {
       alive = true
-      send(token ? { t: 'hello', token } : { t: 'hello', guest: { id: account.id, name: account.name } })
+      send(token ? { t: 'hello', token, device: deviceId(), back: entered } : { t: 'hello', guest: { id: account.id, name: account.name } })
       ping = window.setInterval(() => {
         if (!alive) return socket.close()
         alive = false
@@ -139,7 +166,9 @@ export function connectGold(account: { id: string; name: string }, token: string
         reported = -1
         lastState = ''
         current = socket
-        setState({ connected: true, role: msg.role })
+        entered = true
+        setState({ connected: true, role: msg.role, full: msg.full, fullOf: account.id, pass: msg.pass })
+        if (token) storePass({ id: account.id, full: msg.full, pass: msg.pass })
         tellState()
         if (currentRun()) send({ t: 'playing', on: true })
       } else if (msg.t === 'grant') {
@@ -167,7 +196,13 @@ export function connectGold(account: { id: string; name: string }, token: string
       else if (msg.t === 'log') setState({ log: msg.rows })
       else if (msg.t === 'users') setState({ users: msg.users })
       else if (msg.t === 'watched') setState({ watched: { id: msg.id, state: msg.state, online: msg.online, at: msg.at } })
-      else if (msg.t === 'banned') {
+      else if (msg.t === 'full') {
+        setState({ full: msg.full })
+        storePass({ id: account.id, full: msg.full, pass: state.pass })
+      } else if (msg.t === 'elsewhere') {
+        stopped = true
+        setState({ elsewhere: true })
+      } else if (msg.t === 'banned') {
         stopped = true
         setState({ banned: true })
       } else if (msg.t === 'denied') stopped = true

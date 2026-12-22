@@ -33,6 +33,7 @@ export type SoundId =
   | 'jugadora-herida'
   | 'paso'
   | 'derrota'
+  | 'latido'
   // Progreso
   | 'gema'
   | 'moneda'
@@ -103,6 +104,7 @@ export const SOUNDS: Record<SoundId, SoundDef> = {
   'jugadora-herida': { files: sfx('herida-mujer', 3), volume: 0.5, gap: 1.7, voices: 1 },
   paso: { files: sfx('paso'), volume: 0.022, gap: 0.2, voices: 1, pitch: 0.08 },
   derrota: { files: sfx('derrota'), volume: 0.8 },
+  latido: { files: sfx('latido'), volume: 0.5, voices: 1 },
   gema: { files: sfx('gema'), volume: 0.12, gap: 0.04, voices: 3, pitch: 0.06 },
   moneda: { files: sfx('moneda'), volume: 0.08, gap: 1, voices: 1, pitch: 0.04 },
   nivel: { files: sfx('nivel'), volume: 0.7 },

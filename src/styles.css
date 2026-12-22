@@ -1621,3 +1621,83 @@ a[href], summary, select, input[type='checkbox'], input[type='radio'], input[typ
   .brand-top { letter-spacing: 0.2em; }
   .brand-name { font-size: calc(16px * var(--fs, 1)); letter-spacing: 0.04em; }
 }
+
+/* ---------- Menú: el encabezado y la pantalla entran justos en la ventana, mida lo que mida el encabezado ---------- */
+#root:has(> .topbar) { display: flex; flex-direction: column; min-height: 100vh; }
+#root:has(> .topbar) > .stage { flex: 1; min-height: 0; }
+
+/* ---------- Demo y versión completa ---------- */
+.full-tag { display: inline-block; padding: 1px 8px; font: 600 calc(13px * var(--fs, 1)) var(--serif); letter-spacing: 0.06em; text-transform: uppercase; color: #ffe39a; background: #2a1d12; border: 1px solid #8a6a2a; }
+.mode-extras .full-tag { margin-left: 10px; vertical-align: 2px; }
+.start-footer .start-full { color: var(--ember); }
+.full-modal { width: min(560px, 100%); gap: 14px; }
+.full-modal .btn { text-align: center; text-decoration: none; }
+.full-lead { margin: 0; text-align: center; font-size: calc(17px * var(--fs, 1)); }
+.full-modal .st-hint { text-align: center; }
+.full-compare { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.full-compare article { padding: 12px 16px; background: #0b090a; border: 1px solid var(--line-soft); }
+.full-compare .best { border-color: #8a6a2a; background: #17110b; }
+.full-compare h3 { margin-bottom: 8px; font-size: calc(16px * var(--fs, 1)); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+.full-compare .best h3 { color: #ffe39a; }
+.full-compare ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.users-demo { padding: 0 6px; color: var(--muted); border: 1px solid var(--line-soft); }
+.users-full { margin-bottom: 10px; }
+
+/* Elegir mapa: la tarjeta y su ranking abajo */
+.map-choice { display: grid; grid-row: span 6; grid-template-rows: subgrid; row-gap: 5px; }
+.map-choice .map-card { position: relative; }
+.map-choice .btn { margin-top: 3px; }
+.map-card .full-tag { position: absolute; top: 12px; left: 12px; color: #ffe39a; }
+.map-card.locked { background-blend-mode: luminosity; }
+.map-card:disabled { cursor: not-allowed; }
+
+/* Personajes: qué hace el arma con la que empieza */
+.character-stats-panel dd.stat-weapon { display: flex; align-items: flex-start; gap: 8px; margin-top: 4px; font-size: calc(15px * var(--fs, 1)); line-height: 1.3; color: var(--muted); }
+.stat-weapon img { flex: none; width: 30px; height: 30px; object-fit: contain; }
+
+/* Entrada: el botón de Discord, centrado y en un renglón */
+.login-card > a.btn { text-align: center; white-space: nowrap; padding-inline: 10px; letter-spacing: 0.04em; }
+
+/* Configuración: del mismo tamaño en todas las pestañas; se desplaza solo lo de adentro */
+.settings-modal { height: min(720px, calc(100vh - 40px)); overflow: hidden; }
+.settings-modal > * { flex-shrink: 0; }
+.settings-modal > .st-body { flex: 1 1 0; min-height: 0; overflow-y: auto; padding-right: 8px; }
+.st-body::-webkit-scrollbar { width: 8px; }
+.st-body::-webkit-scrollbar-thumb { background: #6b5426; }
+.st-body::-webkit-scrollbar-button { display: none; }
+
+/* Sala: jugadores y Comenzar a la izquierda; personaje y mapa a la derecha, todo a la vista */
+.room-modal:has(.room-columns) { width: min(1120px, 100%); }
+.room-columns { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 20px; align-items: start; }
+.room-side, .room-picks { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.room-side { position: sticky; top: 0; }
+.room-side .room-players { grid-template-columns: 1fr; }
+.room-modal .room-side .room-start { position: static; margin: 0; padding: 4px 0 0; background: none; border: 0; }
+.room-side .room-start .btn { width: 100%; }
+.room-picks .room-characters { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; }
+.room-picks .room-character { padding: 5px 4px; gap: 2px; }
+.room-picks .room-map { min-height: 68px; padding: 7px 12px; }
+.room-picks .room-voters { min-height: 0; }
+.room-picks .character-portrait-card { width: 44px; height: 60px; }
+.room-character .character-price { position: static; }
+.room-picks .unlock-character { padding: 8px; background: #17110b; border: 1px solid #8a6a2a; }
+@media (max-width: 860px) { .room-columns { grid-template-columns: 1fr; } .room-side { position: static; } }
+
+/* Desbloqueados: los íconos redondos sin descubrir, en gris oscuro con su dibujo */
+.unlocked-card.locked img.disc { filter: grayscale(1) contrast(1.5) brightness(0.5); opacity: 1; }
+
+/* Resumen: tu personaje al lado del tiempo, y las pasivas */
+.over-hero { flex-direction: row; justify-content: center; gap: 24px; }
+.over-main { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.over-me { display: flex; flex-direction: column; align-items: center; gap: 2px; font: calc(15px * var(--fs, 1)) var(--serif); letter-spacing: 0.08em; }
+.over-me .character-portrait-focus { width: 80px; height: 109px; }
+.over-passives { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 4px; }
+.over-passives li { display: flex; align-items: center; gap: 8px; padding: 3px 8px; background: #0b090a; border: 1px solid var(--line-soft); font-size: calc(15px * var(--fs, 1)); }
+.over-passives img { width: 24px; height: 24px; object-fit: contain; }
+.over-passives small { color: var(--muted); }
+.login-buttons .btn { white-space: nowrap; letter-spacing: 0.02em; }
+.character-roster { grid-auto-rows: max-content; }
+/* Sala: desbloquear en un renglón, para que no empuje los mapas fuera de la vista */
+.room-picks .unlock-character { flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 6px 14px; padding: 4px 8px; }
+.unlocked-card.locked img.disc { filter: grayscale(1) contrast(1.4) brightness(0.7); }
+.gold-name .users-demo { color: var(--muted); }

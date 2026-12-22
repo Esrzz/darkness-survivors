@@ -41,6 +41,8 @@ interface Seat {
   watch?: string | null
   /** Está en una partida */
   playing?: boolean
+  /** Navegador desde el que entró: la cuenta se usa en uno solo a la vez */
+  device?: string
 }
 
 /** Cuánto historial se guarda, y cuánto se junta lo que se le toca seguido a una partida */
@@ -48,7 +50,7 @@ const LOG_MAX = 1000
 const LOG_SHOWN = 300
 const LOG_RUN_MS = 10 * 60 * 1000
 
-const nobody = (id: string): GoldUser => ({ id, name: '', coins: null, online: false, playing: false, seen: null, pending: 0, banned: false, role: null })
+const nobody = (id: string): GoldUser => ({ id, name: '', coins: null, online: false, playing: false, seen: null, pending: 0, banned: false, role: null, full: false })
 
 const clean = (value: unknown, max: number) => String(value ?? '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, max)
 const validCoins = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= GOLD_MIN && value <= Number.MAX_SAFE_INTEGER
@@ -109,6 +111,15 @@ export class Gold extends DurableObject<GoldEnv> {
     sql.exec('CREATE TABLE IF NOT EXISTS states (user TEXT PRIMARY KEY, state TEXT NOT NULL, at INTEGER NOT NULL)')
     sql.exec('CREATE TABLE IF NOT EXISTS devs (user TEXT PRIMARY KEY, at INTEGER NOT NULL)')
     sql.exec('CREATE TABLE IF NOT EXISTS log (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, by TEXT NOT NULL, byName TEXT NOT NULL, user TEXT NOT NULL, name TEXT NOT NULL, what TEXT NOT NULL)')
+    // Quién tiene el juego completo (`itch`: la cuenta de itch.io que lo compró, una sola cuenta del juego por compra)
+    if (!sql.exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'licenses'").toArray().length) {
+      sql.exec('CREATE TABLE licenses (user TEXT PRIMARY KEY, on_ INTEGER NOT NULL, source TEXT NOT NULL, itch TEXT UNIQUE, at INTEGER NOT NULL)')
+      // Las cuentas que ya existían cuando salió la demo lo tienen (ver también `isVeteran` en accounts.ts)
+      for (const [table, column] of [['users', 'id'], ['states', 'user'], ['rewards', 'user'], ['grants', 'user'], ['ops', 'user'], ['bans', 'user'], ['devs', 'user'], ['log', 'user']])
+        sql.exec(`INSERT OR IGNORE INTO licenses (user, on_, source, at) SELECT DISTINCT ${column}, 1, 'veterano', ? FROM ${table} WHERE ${column} NOT LIKE 'guest-%'`, Date.now())
+    }
+    sql.exec('CREATE TABLE IF NOT EXISTS secrets (name TEXT PRIMARY KEY, value TEXT NOT NULL)')
+    sql.exec("INSERT OR IGNORE INTO secrets (name, value) VALUES ('pass', ?)", crypto.randomUUID() + crypto.randomUUID())
     if (!sql.exec<{ name: string }>('PRAGMA table_info(grants)').toArray().some((c) => c.name === 'note')) sql.exec("ALTER TABLE grants ADD COLUMN note TEXT NOT NULL DEFAULT ''")
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'))
   }
@@ -180,6 +191,52 @@ export class Gold extends DurableObject<GoldEnv> {
     return this.role(user)
   }
 
+  /** ¿Tiene el juego completo? Los invitados, nunca; los Owner y Developer, siempre */
+  async isFull(user: string): Promise<boolean> {
+    if (!ACCOUNT_ID.test(user)) return false
+    if (this.role(user)) return true
+    const row = this.license(user)
+    if (row) return row.on_ === 1
+    // Una cuenta de antes de la demo que todavía no había pasado por acá
+    if (!(await this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName('global')).isVeteran(user))) return false
+    this.ctx.storage.sql.exec("INSERT OR IGNORE INTO licenses (user, on_, source, at) VALUES (?, 1, 'veterano', ?)", user, Date.now())
+    return this.license(user)?.on_ === 1
+  }
+
+  private license(user: string) {
+    return this.ctx.storage.sql.exec<{ on_: number }>('SELECT on_ FROM licenses WHERE user = ?', user).toArray()[0]
+  }
+
+  /** Pase de la cuenta para las salas (prueba que es ella sin mandar la sesión en la dirección) */
+  private async passOf(user: string): Promise<string> {
+    const { value } = this.ctx.storage.sql.exec<{ value: string }>("SELECT value FROM secrets WHERE name = 'pass'").one()
+    const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${value}:${user}`))
+    return Array.from(new Uint8Array(hash).slice(0, 16), (b) => b.toString(16).padStart(2, '0')).join('')
+  }
+
+  /** ¿Puede jugar en red? Es quien dice ser y tiene el juego completo */
+  async canJoin(user: string, pass: string): Promise<'ok' | 'demo' | 'pass'> {
+    if (!ACCOUNT_ID.test(user)) return 'demo'
+    if (pass !== (await this.passOf(user))) return 'pass'
+    return (await this.isFull(user)) ? 'ok' : 'demo'
+  }
+
+  /** Compró el juego en itch.io: se lo da a esta cuenta, salvo que esa compra ya sea de otra */
+  async claimItch(user: string, name: string, itch: string): Promise<'ok' | 'used'> {
+    const sql = this.ctx.storage.sql
+    const owner = sql.exec<{ user: string }>('SELECT user FROM licenses WHERE itch = ?', itch).toArray()[0]
+    if (owner && owner.user !== user) return 'used'
+    sql.exec("INSERT INTO licenses (user, on_, source, itch, at) VALUES (?, 1, 'itch', ?, ?) ON CONFLICT (user) DO UPDATE SET on_ = 1, source = 'itch', itch = excluded.itch, at = excluded.at", user, itch, Date.now())
+    sql.exec('INSERT INTO users (id, name, coins, at) VALUES (?, ?, NULL, ?) ON CONFLICT (id) DO UPDATE SET name = excluded.name', user, clean(name, 32), Date.now())
+    this.tellFull(user, true)
+    this.tellAdmin()
+    return 'ok'
+  }
+
+  private tellFull(user: string, full: boolean): void {
+    for (const s of this.seats()) if (s.seat.id === user) this.send(s.ws, { t: 'full', full })
+  }
+
   private role(user: string): Role | null {
     if (user === GOLD_ADMIN) return 'owner'
     return isDiscordId(user) && this.ctx.storage.sql.exec('SELECT 1 FROM devs WHERE user = ?', user).toArray().length ? 'dev' : null
@@ -201,7 +258,7 @@ export class Gold extends DurableObject<GoldEnv> {
   }
 
   private async admin(ws: WebSocket, seat: Seat, msg: GoldClientMessage): Promise<void> {
-    if ((msg.t === 'give' || msg.t === 'undo' || msg.t === 'op' || msg.t === 'run' || msg.t === 'ban' || msg.t === 'role') && (typeof msg.to !== 'string' || !this.canTouch(seat, msg.to))) return
+    if ((msg.t === 'give' || msg.t === 'undo' || msg.t === 'op' || msg.t === 'run' || msg.t === 'ban' || msg.t === 'role' || msg.t === 'full') && (typeof msg.to !== 'string' || !this.canTouch(seat, msg.to))) return
     if (msg.t === 'role') {
       if (this.role(seat.id) !== 'owner' || !isDiscordId(msg.to) || msg.to === GOLD_ADMIN) return
       if (msg.dev) this.ctx.storage.sql.exec('INSERT OR REPLACE INTO devs (user, at) VALUES (?, ?)', msg.to, Date.now())
@@ -210,6 +267,7 @@ export class Gold extends DurableObject<GoldEnv> {
       const role = this.role(msg.to)
       for (const s of this.seats().filter((s) => s.seat.id === msg.to && !s.seat.guest)) {
         this.send(s.ws, { t: 'role', role })
+        this.send(s.ws, { t: 'full', full: await this.isFull(msg.to) })
         // Dejó de ser Developer: ya no mira a nadie
         if (!role && s.seat.watch) {
           const was = s.seat.watch
@@ -222,7 +280,14 @@ export class Gold extends DurableObject<GoldEnv> {
       this.tellAdmin()
       return
     }
-    if (msg.t === 'give') {
+    if (msg.t === 'full') {
+      if (!ACCOUNT_ID.test(msg.to) || this.role(msg.to)) return
+      // Al sacarlo se suelta la compra de itch.io: se puede vincular a otra cuenta
+      this.ctx.storage.sql.exec("INSERT INTO licenses (user, on_, source, at) VALUES (?, ?, 'panel', ?) ON CONFLICT (user) DO UPDATE SET on_ = excluded.on_, source = 'panel', at = excluded.at, itch = CASE WHEN excluded.on_ = 1 THEN itch ELSE NULL END", msg.to, msg.on ? 1 : 0, Date.now())
+      this.tellFull(msg.to, !!msg.on)
+      this.note(seat, msg.to, { k: 'full', on: !!msg.on })
+      this.tellAdmin()
+    } else if (msg.t === 'give') {
       const { to, amount } = msg
       if (!this.reachable(to) || !Number.isSafeInteger(amount) || !amount || Math.abs(amount) > GOLD_MAX) return
       const why = clean(msg.note, GOLD_NOTE_MAX)
@@ -346,9 +411,25 @@ export class Gold extends DurableObject<GoldEnv> {
       return
     }
     if (await this.isBanned(who.id)) return this.kick(ws)
-    const seat: Seat = { ...who, coins: null, joined: Date.now() }
+    const seat: Seat = { ...who, coins: null, joined: Date.now(), device: clean(msg.device, 40) }
+    const full = !who.guest && (await this.isFull(who.id))
+    const pass = who.guest ? '' : await this.passOf(who.id)
+    // Una cuenta se usa en un solo navegador a la vez: abrirla corta al anterior; una reconexión sola no le saca el lugar
+    // a nadie (los juegos abiertos de antes de esto no mandan `device`: no cuentan)
+    if (!who.guest && seat.device) {
+      const others = this.seats().filter((s) => s.ws !== ws && s.seat.id === who.id && s.seat.device && s.seat.device !== seat.device)
+      if (others.length && msg.back) {
+        this.send(ws, { t: 'elsewhere' })
+        ws.close(1000, 'en otro lado')
+        return
+      }
+      for (const s of others) {
+        this.send(s.ws, { t: 'elsewhere' })
+        s.ws.close(1000, 'en otro lado')
+      }
+    }
     ws.serializeAttachment(seat)
-    this.send(ws, { t: 'ready', role: who.guest ? null : this.role(who.id) })
+    this.send(ws, { t: 'ready', role: who.guest ? null : this.role(who.id), full, pass })
     this.see(seat)
     this.deliver(seat.id)
     this.tellAdmin()
@@ -438,6 +519,8 @@ export class Gold extends DurableObject<GoldEnv> {
       const u = users.get(user) ?? nobody(user)
       users.set(user, { ...u, role: this.role(user) })
     }
+    const full = new Set(this.ctx.storage.sql.exec<{ user: string }>('SELECT user FROM licenses WHERE on_ = 1').toArray().map((r) => r.user))
+    for (const u of users.values()) if (u.role || full.has(u.id)) users.set(u.id, { ...u, full: true })
     for (const { ws } of admins) this.send(ws, { t: 'users', users: [...users.values()] })
   }
 

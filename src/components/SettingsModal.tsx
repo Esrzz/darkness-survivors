@@ -348,6 +348,11 @@ export default function SettingsModal({ initialTab = 'video', onClose, onPasswor
               </div>
               <p className="st-hint">Un borde rojo en la pantalla cuando te queda menos del 30 % de la vida.</p>
               <div className="st-label">
+                <span>Latido con poca vida</span>
+                <Toggle on={settings.other.heartbeat} label="Latido con poca vida" onChange={() => updateSettings((s) => void (s.other.heartbeat = !s.other.heartbeat))} />
+              </div>
+              <p className="st-hint">Se escucha tu corazón mientras te queda menos del 30 % de la vida.</p>
+              <div className="st-label">
                 <span>Pausa automática</span>
                 <Toggle on={settings.other.autoPause} label="Pausa automática" onChange={() => updateSettings((s) => void (s.other.autoPause = !s.other.autoPause))} />
               </div>

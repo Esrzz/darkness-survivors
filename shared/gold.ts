@@ -27,6 +27,8 @@ export interface GoldUser {
   pending: number
   banned: boolean
   role: Role | null
+  /** Tiene el juego completo (si no, la demo) */
+  full: boolean
 }
 
 /** Un arma o pasiva de la partida, con su nivel */
@@ -91,6 +93,7 @@ export type LogAction =
   | { k: 'run' }
   | { k: 'ban'; on: boolean }
   | { k: 'role'; dev: boolean }
+  | { k: 'full'; on: boolean }
 export interface LogEntry {
   id: number
   at: number
@@ -107,8 +110,9 @@ export const GOLD_NOTE_MAX = 120
 
 export type GoldClientMessage =
   /** Primer mensaje: la sesión o, sin ella, el invitado */
-  | { t: 'hello'; token: string }
-  | { t: 'hello'; guest: { id: string; name: string } }
+  /** `device`: el navegador; `back`: se reconecta solo (no le saca el lugar a otro navegador con la misma cuenta) */
+  | { t: 'hello'; token: string; device?: string; back?: boolean }
+  | { t: 'hello'; guest: { id: string; name: string }; device?: string; back?: boolean }
   | { t: 'coins'; coins: number }
   /** Envío de oro ya aplicado */
   | { t: 'ack'; id: number; coins: number }
@@ -130,12 +134,18 @@ export type GoldClientMessage =
   | { t: 'ban'; to: string; on: boolean }
   /** Solo el Owner: da o saca el rango Developer */
   | { t: 'role'; to: string; dev: boolean }
+  /** Le da el juego completo o lo deja en la demo */
+  | { t: 'full'; to: string; on: boolean }
   /** Ver el estado de un usuario (y seguir recibiéndolo mientras cambia); null deja de mirar */
   | { t: 'watch'; id: string | null }
 
 export type GoldServerMessage =
-  /** Con su rango (null si no tiene) */
-  | { t: 'ready'; role: Role | null }
+  /** Con su rango (null si no tiene), si tiene el juego completo y su pase para las salas */
+  | { t: 'ready'; role: Role | null; full: boolean; pass: string }
+  /** Le dieron o le sacaron el juego completo */
+  | { t: 'full'; full: boolean }
+  /** La cuenta se abrió en otro navegador */
+  | { t: 'elsewhere' }
   /** Le cambiaron el rango */
   | { t: 'role'; role: Role | null }
   | { t: 'denied' }

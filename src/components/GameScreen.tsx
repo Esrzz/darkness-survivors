@@ -62,6 +62,8 @@ interface Props {
   net?: NetSession
   /** Mapa elegido para jugar solo (en red lo decide la votación) */
   soloMap: MapId
+  /** Tiene el juego completo (al elegir otro mapa) */
+  full: boolean
   /** El desarrollador (Misunder): solo él tiene las teclas 0 (menú de desarrollo) y 9 (adelantar un minuto) */
   dev?: boolean
   /** Hay un menú abierto encima (Configuración y lo que se abre desde ahí): solo, la partida espera; en red, según la pausa compartida */
@@ -242,6 +244,8 @@ interface BoardRow {
 
 /** Fracción de la vida desde la que se ve el aviso de poca vida */
 const LOW_HEALTH = 0.3
+/** Cada cuánto late (lo mismo que dura la animación del borde rojo) */
+const HEARTBEAT_MS = 1100
 
 /** Variables de CSS con el aspecto elegido en Move anything para una parte del HUD (las usa styles.css) */
 function lookVars(look: HudLook | undefined): React.CSSProperties | undefined {
@@ -261,7 +265,7 @@ function lookVars(look: HudLook | undefined): React.CSSProperties | undefined {
   return vars as React.CSSProperties
 }
 
-export default function GameScreen({ accountId, character, color, name, net, soloMap, dev = false, menuOpen, onSettings, onExit, onRetry, onNetStart, onNetLobby, editingHud, onEditHudDone }: Props) {
+export default function GameScreen({ accountId, character, color, name, net, soloMap, full, dev = false, menuOpen, onSettings, onExit, onRetry, onNetStart, onNetLobby, editingHud, onEditHudDone }: Props) {
   const fieldRef = useRef<HTMLElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const xpRef = useRef<HTMLDivElement>(null)
@@ -1602,7 +1606,14 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         }
         const p = game.player
         // Aviso de poca vida: borde rojo que late con menos del 30 %
-        const low = otherRef.current.lowHealth && !p.down && !game.over && p.health / maxHealth(p) <= LOW_HEALTH
+        const weak = !p.down && !game.over && p.health / maxHealth(p) <= LOW_HEALTH
+        const low = otherRef.current.lowHealth && weak
+        // El latido va al ritmo del borde
+        if (!weak) nextBeat = now
+        else if (now >= nextBeat) {
+          nextBeat = now + HEARTBEAT_MS
+          if (otherRef.current.heartbeat) playSound('latido')
+        }
         if (lowRef.current && lowRef.current.classList.contains('on') !== low) lowRef.current.classList.toggle('on', low)
         const screenX = (p.x - p.view.x) * zoom
         const screenY = (p.y - p.view.y) * zoom
@@ -1680,6 +1691,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
       frame = requestAnimationFrame((t) => tick(t))
     }
     let shownOver = false
+    let nextBeat = 0
     speedRef.current = (next) => {
       if (isGuest || game.over) return
       game.speed = game.speed === next ? 1 : next
@@ -2080,6 +2092,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
           }}
           onSettings={onSettings}
           onGuide={() => setGuide('again')}
+          onRestart={net || !onRetry ? undefined : () => onRetry()}
           onQuit={() => quitRef.current()}
         />
       )}
@@ -2217,7 +2230,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
           }
         />
       )}
-      {mapOpen && onRetry && <MapSelectModal accountId={accountId} current={mapId} onCancel={() => setMapOpen(false)} onChoose={(map) => onRetry(map)} />}
+      {mapOpen && onRetry && <MapSelectModal accountId={accountId} current={mapId} full={full} onCancel={() => setMapOpen(false)} onChoose={(map) => onRetry(map)} />}
       {sharing && <ShareModal data={sharing} onClose={() => setSharing(null)} />}
       {over !== false && !finish && (
         <div className="modal-backdrop game-pause-backdrop" role="presentation">

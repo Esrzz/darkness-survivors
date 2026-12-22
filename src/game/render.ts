@@ -1492,6 +1492,50 @@ const formatHit = (n: number) => (n < 10 ? n.toLocaleString('es-AR', { maximumFr
  * Golpes recientes: el destello de cada crítico (una estrella dorada que se abre y se apaga) y, si están prendidos, los
  * números de daño, que suben y se apagan; los críticos, más grandes y dorados.
  */
+interface DamageNumber {
+  x: number
+  y: number
+  amount: number
+  crit: boolean
+  at: number
+  who?: number
+}
+/** Los golpes comunes seguidos a un mismo enemigo se suman en un solo número durante este rato (segundos de partida) */
+const JOIN_TIME = 0.35
+/** En red el invitado no sabe a qué enemigo fue cada golpe: junta los que caen así de cerca (px) */
+const JOIN_NEAR = 14
+let damageNumbers: DamageNumber[] = []
+let numbersOf: Game | null = null
+function joinHits(game: Game): DamageNumber[] {
+  if (numbersOf !== game) {
+    numbersOf = game
+    damageNumbers = []
+  }
+  let gone = 0
+  while (gone < damageNumbers.length && game.clock - damageNumbers[gone].at >= HIT_TIME) gone++
+  if (gone) damageNumbers.splice(0, gone)
+  // Los nuevos están al final (en red pueden llegar apenas desordenados): se corta después de varios ya vistos
+  const hits = game.hits
+  let from = hits.length
+  for (let seen = 0; from > 0 && seen < 24; from--) seen = hits[from - 1].shown ? seen + 1 : 0
+  for (let i = from; i < hits.length; i++) {
+    const h = hits[i]
+    if (h.shown) continue
+    h.shown = true
+    let same: DamageNumber | undefined
+    if (!h.crit) {
+      for (let j = damageNumbers.length - 1; j >= 0 && !same; j--) {
+        const d = damageNumbers[j]
+        if (h.at - d.at > JOIN_TIME) break
+        if (!d.crit && (h.who !== undefined ? d.who === h.who : Math.abs(d.x - h.x) <= JOIN_NEAR && Math.abs(d.y - h.y) <= JOIN_NEAR)) same = d
+      }
+    }
+    if (same) same.amount += h.amount
+    else damageNumbers.push({ x: h.x, y: h.y, amount: h.amount, crit: h.crit, at: h.at, who: h.who })
+  }
+  return damageNumbers
+}
+
 function drawHits(ctx: CanvasRenderingContext2D, batch: Batch, game: Game, camX: number, camY: number, width: number, height: number, numbers: boolean, dpr: number) {
   const hits = game.hits
   if (!hits.length) return
@@ -1527,15 +1571,16 @@ function drawHits(ctx: CanvasRenderingContext2D, batch: Batch, game: Game, camX:
   if (numbers) {
     let drawn = 0
     const most = low ? MAX_NUMBERS_LOW : MAX_NUMBERS
-    for (let i = hits.length - 1; i >= 0 && drawn < most; i--) {
-      const h = hits[i]
+    const joined = joinHits(game)
+    for (let i = joined.length - 1; i >= 0 && drawn < most; i--) {
+      const h = joined[i]
       const age = game.clock - h.at
       if (age >= HIT_TIME) break
       if (age < 0 || h.x < camX - 40 || h.x > camX + width + 40 || h.y < camY - 40 || h.y > camY + height + 40) continue
       drawn++
       const k = age / HIT_TIME
       const rise = 30 * (1 - (1 - k) ** 2)
-      const jitter = ((h.at * 1000 + h.amount) % 17) - 8
+      const jitter = ((h.at * 1000 + (h.who ?? 0) + (h.crit ? 9 : 0)) % 17) - 8
       const pop = numberScale * (h.crit && !calm ? 1 + 0.35 * Math.max(0, 1 - age / 0.12) : 1)
       const alpha = k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4
       const text = hitText(h.amount)

@@ -197,6 +197,8 @@ function weaponHint(id: WeaponId): string {
  * Armas que ya se usaron (las demás, en sombra) y evoluciones descubiertas con lo que hace falta para conseguirlas (las que
  * no se descubrieron no aparecen). Más adelante algunas armas se desbloquearán con logros.
  */
+/** Íconos redondos: en silueta serían todos el mismo círculo, así que sin descubrir se ven en gris oscuro */
+const DISCS: WeaponId[] = ['sigilo', 'pentagrama', 'sol', 'lunar']
 function Arsenal({ known }: { known: WeaponId[] }) {
   const evolutions = (Object.keys(EVOLUTIONS) as WeaponId[]).filter((id) => known.includes(id))
   const used = BASE_WEAPONS.filter((id) => known.includes(id)).length
@@ -209,7 +211,7 @@ function Arsenal({ known }: { known: WeaponId[] }) {
             const has = known.includes(id)
             return (
               <article key={id} className={`unlocked-card${has ? '' : ' locked'}`}>
-                <img src={WEAPONS[id].icon} alt="" draggable={false} />
+                <img className={DISCS.includes(id) ? 'disc' : undefined} src={WEAPONS[id].icon} alt="" draggable={false} />
                 <div>
                   <strong>{has ? WEAPONS[id].name : 'Sin descubrir'}</strong>
                   <small>{has ? introOf(id) : weaponHint(id)}</small>

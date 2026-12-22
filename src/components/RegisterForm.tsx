@@ -49,7 +49,7 @@ export default function RegisterForm({ onDone, onCancel }: Props) {
       <label className="show-password"><input type="checkbox" checked={showPw} onChange={(e) => setShowPw(e.target.checked)} /> Mostrar contraseña</label>
       <input className="input" type="email" maxLength={120} placeholder="Correo (opcional)" autoComplete="email" aria-label="Correo (opcional)" value={email} aria-invalid={!!mail && !validEmail(mail)} onChange={(e) => (setEmail(e.target.value), setProblem(null))} />
       <p className="muted register-hint">Con un correo ganás {number(REWARD_EMAIL)} monedas. También lo podés cargar después, desde Configuración.</p>
-      {!ready && <p className="register-missing" aria-live="polite">Falta {missing.join(', ')}.</p>}
+      {!ready && (name || pw || pw2 || mail) && <p className="register-missing" aria-live="polite">Falta {missing.join(', ')}.</p>}
       {problem && <p className="err" role="alert">{problem}</p>}
       <button className="btn primary" type="submit" disabled={!ready || busy}>{busy ? 'Creando…' : 'Crear cuenta'}</button>
       {onCancel && (

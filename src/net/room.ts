@@ -6,6 +6,8 @@ export interface RoomMe {
   id: string
   name: string
   color: string
+  /** Prueba que la cuenta es suya (se lo da el Worker al entrar) */
+  pass?: string
 }
 
 /** Crea una sala nueva: devuelve su código y la llave con la que se entra como anfitrión. */
@@ -85,6 +87,7 @@ export class RoomLink {
     this.code = code
     this.handlers = handlers
     this.params = new URLSearchParams({ id: me.id, name: me.name, color: me.color })
+    if (me.pass) this.params.set('pass', me.pass)
     if (key) this.params.set('key', key)
     this.open()
   }

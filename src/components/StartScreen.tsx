@@ -24,6 +24,8 @@ interface Props {
   map: MapId
   /** Empezar de una con esos dos; si no se pasa, no aparece */
   onRepeat?: () => void
+  /** Está en la demo: abre la ventana de la versión completa */
+  onFull?: () => void
   /** Logros ganados que todavía no se vieron en Colección */
   news: number
   onPlay: () => void
@@ -46,7 +48,7 @@ interface Props {
 }
 
 /** Primera pantalla después del login: Jugar y Multijugador (la sala para jugar en red) bien a la vista; después Colección (bestiario, logros, desbloqueados y personalizar), Tienda y Ranking; abajo, las notas del parche, Soporte y, para los desarrolladores, los tickets. */
-export default function StartScreen({ lastRoom, onRejoin, onForgetRoom, recovered, onRecovered, accountId, character, map, onRepeat, news, onPlay, onCollection, onInvite, onRanking, onShop, onPatchNotes, newPatch, onSupport, replies, onTickets, openTickets = 0, onDevMenu }: Props) {
+export default function StartScreen({ lastRoom, onRejoin, onForgetRoom, recovered, onRecovered, accountId, character, map, onRepeat, onFull, news, onPlay, onCollection, onInvite, onRanking, onShop, onPatchNotes, newPatch, onSupport, replies, onTickets, openTickets = 0, onDevMenu }: Props) {
   const [progress, setProgress] = useState(() => readProgress(accountId))
   useEffect(() => {
     setProgress(readProgress(accountId))
@@ -107,7 +109,10 @@ export default function StartScreen({ lastRoom, onRejoin, onForgetRoom, recovere
           </button>
         )}
         <div className="mode-extras">
-          <button type="button" className="btn big framed primary mode-wide" onClick={onInvite}>Multijugador</button>
+          <button type="button" className="btn big framed primary mode-wide" onClick={onInvite}>
+            Multijugador
+            {onFull && <small className="full-tag">Versión completa</small>}
+          </button>
           <button type="button" className="btn framed" onClick={() => onCollection(badge ? 'logros' : 'bestiario')} aria-label={badge ? `Colección: ${badge} logros para mirar o cobrar` : 'Colección'}>
             Colección
             {badge > 0 && <span className="ticket-count">{badge}</span>}
@@ -140,6 +145,7 @@ export default function StartScreen({ lastRoom, onRejoin, onForgetRoom, recovere
         )}
       </div>
       <footer className="start-footer">
+        {onFull && <button type="button" className="link start-full" onClick={onFull}>Demo · Ver la versión completa</button>}
         <button type="button" className="link start-patch" onClick={onPatchNotes}>
           Notas del parche
           {newPatch && <span className="new-tag">Nuevo</span>}

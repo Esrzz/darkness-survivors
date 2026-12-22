@@ -133,7 +133,7 @@ export interface Settings {
   /** Aspecto de cada parte del HUD (Move anything): colores, borde, redondeo, relleno, apilado y forma */
   hudLook: HudLooks
   /** Marcos del grupo en red: la foto de Discord de cada uno (de fábrica) o el retrato de su personaje */
-  /** `damageNumbers`: números de daño sobre los enemigos; `lowHealth`: borde rojo con poca vida */
+  /** `damageNumbers`: números de daño sobre los enemigos; `lowHealth`: borde rojo con poca vida; `heartbeat`: latido con poca vida */
   /** `cursor`: mouse del juego (ver CURSORS); `menuMusic`: canción del menú */
   /** `textSize`: tamaño de los textos de los menús, en % (ver TEXT_SIZES) */
   /** `autoPause`: pausar al salir de la ventana (jugando solo); `attackAlpha`: opacidad de los ataques propios, en %; `numberSize`: tamaño de los números de daño, en % */
@@ -150,6 +150,7 @@ export interface Settings {
     damageNumbers: boolean
     numberSize: number
     lowHealth: boolean
+    heartbeat: boolean
     autoPause: boolean
     attackAlpha: number
     calm: boolean
@@ -281,7 +282,7 @@ export const DEFAULT_SETTINGS: Settings = {
   audio: { master: 100, music: 60, effects: 80, mute: false },
   hud: {},
   hudLook: {},
-  other: { outline: true, rumble: true, mapZoom: 100, padStyle: 'ps', textSize: 100, partyCharacters: false, damageNumbers: true, numberSize: 100, lowHealth: true, autoPause: true, attackAlpha: 100, calm: false, colorblind: false, shake: true, cursor: 'ds', menuMusic: 'main-menu' },
+  other: { outline: true, rumble: true, mapZoom: 100, padStyle: 'ps', textSize: 100, partyCharacters: false, damageNumbers: true, numberSize: 100, lowHealth: true, heartbeat: true, autoPause: true, attackAlpha: 100, calm: false, colorblind: false, shake: true, cursor: 'ds', menuMusic: 'main-menu' },
 }
 
 export const cloneSettings = (s: Settings): Settings => ({ keys: { ...s.keys }, pad: { ...s.pad }, video: { ...s.video }, audio: { ...s.audio }, hud: cloneHud(s.hud), hudLook: cloneHud(s.hudLook as HudLayout) as HudLooks, other: { ...s.other } })
@@ -332,7 +333,7 @@ export function sanitizeSettings(data: unknown): Settings {
     const v = Number(d.audio?.[k])
     if (Number.isInteger(v) && v >= 0 && v <= 100 && v % VOLUME_STEP === 0) s.audio[k] = v
   }
-  for (const k of ['partyCharacters', 'damageNumbers', 'lowHealth', 'autoPause', 'calm', 'colorblind', 'shake', 'outline', 'rumble'] as const) if (typeof d.other?.[k] === 'boolean') s.other[k] = d.other[k] as boolean
+  for (const k of ['partyCharacters', 'damageNumbers', 'lowHealth', 'heartbeat', 'autoPause', 'calm', 'colorblind', 'shake', 'outline', 'rumble'] as const) if (typeof d.other?.[k] === 'boolean') s.other[k] = d.other[k] as boolean
   if (TEXT_SIZES.some((t) => t.id === d.other?.textSize)) s.other.textSize = d.other!.textSize as number
   if (MAP_ZOOMS.some((z) => z.id === d.other?.mapZoom)) s.other.mapZoom = d.other!.mapZoom as number
   if (ATTACK_ALPHAS.includes(d.other?.attackAlpha as number)) s.other.attackAlpha = d.other!.attackAlpha as number

@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { ENEMY_INFO, type EnemyKind } from '../game/engine'
 import type { PassiveId } from '../game/upgrades'
-import { WEAPONS } from '../game/upgrades'
+import { describeUpgrade, PASSIVES, WEAPONS } from '../game/upgrades'
 import type { WeaponId } from '../game/weapons'
 import { clothOf, COLORS } from '../lib/color'
 import { formatTime } from '../lib/ranking'
 import { Portrait } from './CharacterSelectModal'
+import { CHARACTERS } from '../game/sprite'
 import { ACHIEVEMENT_REWARD, achievementIcon, claimAchievements, unclaimed, type Achievement } from '../lib/achievements'
 import type { RunRecord } from '../../shared/profile'
 import { PlayerLink } from './ProfileModal'
@@ -141,6 +142,11 @@ export default function GameOver({ accountId, note, time, mapName, me, players, 
         {note && <p className="room-note">{note}</p>}
 
         <div className="over-hero">
+          <div className="over-me">
+            <Portrait character={me.character} color={me.color} size="focus" />
+            <b>{CHARACTERS.find((c) => c.id === me.character)?.name}</b>
+          </div>
+          <div className="over-main">
           <span className="over-kicker">{mapName} · tiempo sobrevivido</span>
           <strong className="over-time"><Count to={time} format={formatTime} /></strong>
           <div className="over-record">
@@ -157,6 +163,7 @@ export default function GameOver({ accountId, note, time, mapName, me, players, 
             {record.mapBest && (
               <span>Récord del mapa: <b>{formatTime(record.mapBest.time)}</b> <small>({record.mapBest.names.join(', ')})</small></span>
             )}
+          </div>
           </div>
         </div>
 
@@ -202,6 +209,20 @@ export default function GameOver({ accountId, note, time, mapName, me, players, 
             </li>
           ))}
         </ul>
+
+        {me.passives.length > 0 && (
+          <>
+            <h3 className="over-section">{group ? 'Tus pasivas' : 'Pasivas'}</h3>
+            <ul className="over-passives">
+              {me.passives.map((p) => (
+                <li key={p.id} title={describeUpgrade(p.id)}>
+                  <img src={PASSIVES[p.id].icon} alt="" draggable={false} />
+                  <span>{PASSIVES[p.id].name} <small>Nv. {p.level}</small></span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
 
         {previous && (
           <div className="over-versus">

@@ -225,6 +225,10 @@ export interface Hit {
   amount: number
   crit: boolean
   at: number
+  /** A qué enemigo, para juntar sus números (no viaja en red) */
+  who?: number
+  /** Ya tiene su número en pantalla (lo anota el dibujo) */
+  shown?: boolean
 }
 
 /** Enemigo que acaba de morir: solo para dibujarlo un instante en rojo */
@@ -823,7 +827,7 @@ function hurt(game: Game, p: Player, enemy: Enemy, damage: number, dirX: number,
       stealLeft.set(p, left - (p.health - before))
     }
     if (crit) p.critDamage += done
-    game.hits.push({ x: enemy.x, y: enemy.y - Math.max(ENEMY_HEAD, radiusOf(enemy.kind) * 1.6) * 0.7, amount: done, crit, at: game.clock })
+    game.hits.push({ x: enemy.x, y: enemy.y - Math.max(ENEMY_HEAD, radiusOf(enemy.kind) * 1.6) * 0.7, amount: done, crit, at: game.clock, who: enemy.id })
     if (game.hits.length > MAX_HITS * 1.5) game.hits.splice(0, game.hits.length - MAX_HITS)
   }
   enemy.hp -= dealt

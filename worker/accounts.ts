@@ -70,7 +70,18 @@ export class Accounts extends DurableObject<AccountsEnv> {
     const columns = sql.exec<{ name: string }>('PRAGMA table_info(tickets)').toArray().map((c) => c.name)
     if (!columns.includes('seen')) sql.exec('ALTER TABLE tickets ADD COLUMN seen INTEGER NOT NULL DEFAULT 0')
     sql.exec('CREATE TABLE IF NOT EXISTS replies (id INTEGER PRIMARY KEY AUTOINCREMENT, ticket INTEGER NOT NULL, by TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL)')
+    // Las cuentas que ya existían cuando salió la demo tienen el juego completo
+    if (!sql.exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'veterans'").toArray().length) {
+      sql.exec('CREATE TABLE veterans (id TEXT PRIMARY KEY)')
+      for (const [table, column] of [['accounts', 'id'], ['sessions', 'id'], ['emails', 'id'], ['saves', 'id'], ['tickets', 'user']])
+        sql.exec(`INSERT OR IGNORE INTO veterans (id) SELECT DISTINCT ${column} FROM ${table} WHERE ${column} != '' AND ${column} NOT LIKE 'guest-%'`)
+    }
     for (const column of ['kind', 'info', 'note']) if (!columns.includes(column)) sql.exec(`ALTER TABLE tickets ADD COLUMN ${column} TEXT NOT NULL DEFAULT ''`)
+  }
+
+  /** ¿La cuenta ya existía cuando salió la demo? */
+  async isVeteran(id: string): Promise<boolean> {
+    return this.ctx.storage.sql.exec('SELECT 1 FROM veterans WHERE id = ?', id).toArray().length > 0
   }
 
   async register(name: unknown, password: unknown, email: unknown): Promise<Result<{ token: string; account: AccountInfo }>> {

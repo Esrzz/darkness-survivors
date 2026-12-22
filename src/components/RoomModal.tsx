@@ -5,7 +5,8 @@ import { lookText, readLook } from '../lib/look'
 import { createRoom, RoomLink, type LastRoom, type RoomHandlers } from '../net/room'
 import { Mesh } from '../net/peers'
 import { Portrait } from './CharacterSelectModal'
-import UnlockCharacter, { useOwned } from './UnlockCharacter'
+import UnlockCharacter, { CharacterPrice, useOwned } from './UnlockCharacter'
+import { useGold } from '../lib/gold'
 import { difficultyText, MAPS } from '../game/maps'
 import { PlayerLink } from './ProfileModal'
 import { inviteLink } from '../lib/invite'
@@ -44,6 +45,7 @@ const colorFor = (accountId: string, character: string): string => lookText(read
  */
 export default function RoomModal({ accountId, name, resume, invite, rejoin, onClose, onStart }: Props) {
   const dialog = useDialog()
+  const { pass } = useGold()
   const [state, setState] = useState<RoomState | null>(resume?.state ?? null)
   const [error, setError] = useState<string | null>(null)
   /** Primero se elige: crear una sala o entrar a la de otro (al volver de una partida, ya hay sala) */
@@ -120,7 +122,7 @@ export default function RoomModal({ accountId, name, resume, invite, rejoin, onC
   const connect = (code: string, key?: string) => {
     leave()
     setError(null)
-    const me = { id: accountId, name, color: '' }
+    const me = { id: accountId, name, color: '', pass }
     const link: RoomLink = new RoomLink(code, me, { onState: () => undefined, onSignal: () => undefined, onStart: () => undefined, onClosed: () => undefined }, key)
     link.handlers = handlersFor(link)
     linkRef.current = link
@@ -231,6 +233,8 @@ export default function RoomModal({ accountId, name, resume, invite, rejoin, onC
 
         {state && me && (
           <>
+            <div className="room-columns">
+            <div className="room-side">
             <h3>Jugadores ({state.players.length}/{ROOM_MAX_PLAYERS})</h3>
             <ul className="room-players">
               {state.players.map((p) => {
@@ -262,6 +266,36 @@ export default function RoomModal({ accountId, name, resume, invite, rejoin, onC
               ))}
             </ul>
 
+            <div className="room-pause">
+              <span>Pausa compartida</span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={state.sharedPause}
+                aria-label="Pausa compartida"
+                className="st-toggle"
+                disabled={!isHost}
+                onClick={() => linkRef.current?.send({ t: 'sharedPause', on: !state.sharedPause })}
+              />
+            </div>
+
+            {isHost ? (
+              <div className="room-start">
+                <button type="button" className="btn primary" disabled={!!problem} onClick={() => linkRef.current?.send({ t: 'start' })}>
+                  Comenzar
+                </button>
+                {problem && <small className="room-note">{problem}</small>}
+              </div>
+            ) : (
+              <div className="room-start">
+                <button type="button" className={`btn${me.ready ? '' : ' primary'}`} aria-pressed={me.ready} disabled={!me.character || !me.vote} onClick={() => linkRef.current?.send({ t: 'ready', on: !me.ready })}>
+                  {me.ready ? 'No estoy listo' : 'Estoy listo'}
+                </button>
+                <small className="room-note">{!me.character ? 'Elegí tu personaje.' : !me.vote ? 'Votá el mapa.' : me.ready ? 'Esperando a que el anfitrión comience.' : 'Avisá cuando estés listo.'}</small>
+              </div>
+            )}
+            </div>
+            <div className="room-picks">
             <h3>Tu personaje</h3>
             <div className="room-characters">
               {CHARACTERS.map((c) => (
@@ -271,6 +305,7 @@ export default function RoomModal({ accountId, name, resume, invite, rejoin, onC
                 }}>
                   <Portrait character={c.id} color={colorFor(accountId, c.id)} size="card" locked={!owns(c.id)} />
                   <span>{c.name}</span>
+                  {!owns(c.id) && <CharacterPrice characterId={c.id} />}
                 </button>
               ))}
             </div>
@@ -315,34 +350,8 @@ export default function RoomModal({ accountId, name, resume, invite, rejoin, onC
               })}
             </div>
 
-            <div className="room-pause">
-              <span>Pausa compartida</span>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={state.sharedPause}
-                aria-label="Pausa compartida"
-                className="st-toggle"
-                disabled={!isHost}
-                onClick={() => linkRef.current?.send({ t: 'sharedPause', on: !state.sharedPause })}
-              />
             </div>
-
-            {isHost ? (
-              <div className="room-start">
-                <button type="button" className="btn primary" disabled={!!problem} onClick={() => linkRef.current?.send({ t: 'start' })}>
-                  Comenzar
-                </button>
-                {problem && <small className="room-note">{problem}</small>}
-              </div>
-            ) : (
-              <div className="room-start">
-                <button type="button" className={`btn${me.ready ? '' : ' primary'}`} aria-pressed={me.ready} disabled={!me.character || !me.vote} onClick={() => linkRef.current?.send({ t: 'ready', on: !me.ready })}>
-                  {me.ready ? 'No estoy listo' : 'Estoy listo'}
-                </button>
-                <small className="room-note">{!me.character ? 'Elegí tu personaje.' : !me.vote ? 'Votá el mapa.' : me.ready ? 'Esperando a que el anfitrión comience.' : 'Avisá cuando estés listo.'}</small>
-              </div>
-            )}
+            </div>
           </>
         )}
 

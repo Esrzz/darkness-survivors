@@ -7,7 +7,7 @@ import type { WeaponId } from '../game/weapons'
 import { ACHIEVEMENTS } from '../lib/achievements'
 import { COLORS } from '../lib/color'
 import { ago } from '../lib/ago'
-import { askLog, banUser, giveGold, sendAdminOp, sendRunOp, setDevRole, undoGold, useGold, watchUser } from '../lib/gold'
+import { askLog, banUser, giveGold, sendAdminOp, sendRunOp, setDevRole, setFull, undoGold, useGold, watchUser } from '../lib/gold'
 import { normalizeName, type DiscordAvatar } from '../lib/profile'
 import { shopMax } from '../lib/progress'
 import Avatar from './Avatar'
@@ -34,11 +34,13 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'historial', label: 'Historial' },
 ]
 
-type Show = 'todos' | 'conectados' | 'jugando' | 'bloqueados' | 'devs'
+type Show = 'todos' | 'conectados' | 'jugando' | 'completo' | 'demo' | 'bloqueados' | 'devs'
 const SHOWS: { id: Show; label: string; has: (u: GoldUser) => boolean }[] = [
   { id: 'todos', label: 'Todos', has: () => true },
   { id: 'conectados', label: 'Conectados', has: (u) => u.online },
   { id: 'jugando', label: 'Jugando', has: (u) => u.online && u.playing },
+  { id: 'completo', label: 'Versión completa', has: (u) => u.full },
+  { id: 'demo', label: 'Demo', has: (u) => !u.full },
   { id: 'bloqueados', label: 'Bloqueados', has: (u) => u.banned },
   { id: 'devs', label: 'Developers', has: (u) => u.role !== null },
 ]
@@ -125,14 +127,14 @@ export default function UsersModal({ members, viewer, initial, onClose }: Props)
 
   const list = useMemo(() => {
     const rows = new Map<string, GoldUser & { avatar: DiscordAvatar['avatar'] | null }>(
-      members.map((m) => [m.id, { id: m.id, name: m.name, avatar: m.avatar, coins: null, online: false, playing: false, seen: null, pending: 0, banned: false, role: null }]),
+      members.map((m) => [m.id, { id: m.id, name: m.name, avatar: m.avatar, coins: null, online: false, playing: false, seen: null, pending: 0, banned: false, role: null, full: false }]),
     )
     for (const u of users) {
       const member = rows.get(u.id)
       rows.set(u.id, { ...u, name: member?.name ?? (u.name || u.id), avatar: member?.avatar ?? null })
     }
     // El que se abrió desde afuera, aunque nunca se haya conectado
-    if (initial && !rows.has(initial.id)) rows.set(initial.id, { id: initial.id, name: initial.name, avatar: null, coins: null, online: false, playing: false, seen: null, pending: 0, banned: false, role: null })
+    if (initial && !rows.has(initial.id)) rows.set(initial.id, { id: initial.id, name: initial.name, avatar: null, coins: null, online: false, playing: false, seen: null, pending: 0, banned: false, role: null, full: false })
     return [...rows.values()].sort(sorter[order])
   }, [members, users, initial, order])
   const wanted = normalizeName(search)
@@ -182,6 +184,7 @@ export default function UsersModal({ members, viewer, initial, onClose }: Props)
                   <span className="gold-name">
                     <span className="users-name">{u.name}</span>
                     {u.role && <span className={`role-badge ${u.role}`}>{ROLE_LABEL[u.role]}</span>}
+                    {!u.full && <small className="users-demo">Demo</small>}
                     {u.banned && <small className="users-banned">Bloqueado</small>}
                   </span>
                   <span className={`shop-price${u.coins !== null && u.coins < 0 ? ' coins-debt' : ''}`}>
@@ -232,7 +235,7 @@ export default function UsersModal({ members, viewer, initial, onClose }: Props)
                 <div className="users-pane">
                   {tab === 'historial' && <LogPane user={user.id} />}
                   {tab === 'oro' && <GoldPane key={user.id} user={user} st={st} onNote={setNote} later={later} />}
-                  {tab === 'cuenta' && <AccountPane id={user.id} st={st} onNote={(n) => setNote(n + later)} />}
+                  {tab === 'cuenta' && <AccountPane id={user.id} full={user.id.startsWith('guest-') || user.role ? null : user.full} name={user.name} st={st} onNote={(n) => setNote(n + later)} />}
                   {tab === 'logros' && <AchievementsPane id={user.id} st={st} onNote={(n) => setNote(n + later)} />}
                   {tab === 'pasivas' && <PassivesPane id={user.id} st={st} onNote={(n) => setNote(n + later)} />}
                   {tab === 'partida' && <RunPane id={user.id} online={user.online} st={st} />}
@@ -329,6 +332,8 @@ function logText(what: LogAction): string {
       return 'Tocó su partida'
     case 'ban':
       return what.on ? 'Bloqueó la cuenta' : 'Desbloqueó la cuenta'
+    case 'full':
+      return what.on ? 'Le dio la versión completa' : 'Lo dejó en la demo'
     case 'role':
       return what.dev ? 'Le dio el rango Developer' : 'Le sacó el rango Developer'
   }
@@ -378,12 +383,20 @@ function Stock({ label, has, onSet }: { label: string; has: number | undefined; 
   )
 }
 
-function AccountPane({ id, st, onNote }: { id: string; st: UserState | null; onNote: (n: string) => void }) {
+function AccountPane({ id, full, name, st, onNote }: { id: string; /** null: no se puede cambiar */ full: boolean | null; name: string; st: UserState | null; onNote: (n: string) => void }) {
   const [character, setCharacter] = useState<string>(CHARACTERS[0].id)
   const owned = (c: string) => (st ? c === CHARACTERS[0].id || st.characters.includes(c) : null)
   const colors = st?.colors[character] ?? null
   return (
     <>
+      <div className="users-item users-full">
+        <span>
+          Versión completa
+          <small className="muted">{full === null ? (id.startsWith('guest-') ? 'Los invitados juegan la demo: primero tiene que crear su cuenta.' : 'Viene con su rango.') : full ? 'Tiene todo el juego.' : 'Está jugando la demo.'}</small>
+        </span>
+        {full === true && <Confirm label="Sacar" sure="Sí, sacar" onConfirm={() => setFull(id, false) && onNote(`${name} quedó en la demo.`)} />}
+        {full === false && <button type="button" className="btn" onClick={() => setFull(id, true) && onNote(`${name} ahora tiene la versión completa.`)}>Dar</button>}
+      </div>
       <Stock label="Nuevos sorteos" has={st?.rerolls} onSet={(value) => sendAdminOp(id, { k: 'rerolls', value }) && onNote(`Nuevos sorteos: ${number(value)}.`)} />
       <Stock label="Descartes" has={st ? (st.banishes ?? 0) : undefined} onSet={(value) => sendAdminOp(id, { k: 'banishes', value }) && onNote(`Descartes: ${number(value)}.`)} />
       <h3 className="dev-section">Personajes</h3>

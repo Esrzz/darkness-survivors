@@ -15,15 +15,18 @@ interface Props {
   onResume: () => void
   onSettings: () => void
   onGuide: () => void
+  /** Jugando solo: otra partida desde cero, con el mismo mapa y personaje */
+  onRestart?: () => void
   onQuit: () => void
 }
 
 const number = (n: number) => Math.round(n).toLocaleString('es-AR')
 
 /** Menú de pausa (Esc en la partida, o al perder el foco jugando solo) con lo que se lleva. Esc otra vez sigue la partida. */
-export default function PauseModal({ net, host, game, onResume, onSettings, onGuide, onQuit }: Props) {
+export default function PauseModal({ net, host, game, onResume, onSettings, onGuide, onRestart, onQuit }: Props) {
   const ref = useDialog()
   const [leaving, setLeaving] = useState(false)
+  const [restarting, setRestarting] = useState(false)
   const me = game?.player
   const weapons = me ? [...me.weapons].sort((a, b) => (me.weaponDamage[b.id] ?? 0) - (me.weaponDamage[a.id] ?? 0)) : []
   const most = Math.max(1, ...weapons.map((w) => me?.weaponDamage[w.id] ?? 0))
@@ -36,6 +39,7 @@ export default function PauseModal({ net, host, game, onResume, onSettings, onGu
             <button type="button" className="btn primary" autoFocus onClick={onResume}>Seguir jugando</button>
             <button type="button" className="btn" onClick={onSettings}>Configuración</button>
             <button type="button" className="btn" onClick={onGuide}>Cómo se juega</button>
+            {onRestart && <button type="button" className="btn" onClick={() => setRestarting(true)}>Empezar de nuevo</button>}
             <button type="button" className="btn danger" onClick={() => setLeaving(true)}>Salir de la partida</button>
           </div>
           {game && me && (
@@ -78,6 +82,15 @@ export default function PauseModal({ net, host, game, onResume, onSettings, onGu
           )}
         </div>
       </div>
+      {restarting && onRestart && (
+        <ConfirmModal
+          title="¿Empezar de nuevo?"
+          text="Esta partida termina acá y su tiempo no entra al ranking. Las monedas que juntaste se guardan."
+          confirm="Empezar de nuevo"
+          onConfirm={onRestart}
+          onCancel={() => setRestarting(false)}
+        />
+      )}
       {leaving && (
         <ConfirmModal
           title="¿Salir de la partida?"

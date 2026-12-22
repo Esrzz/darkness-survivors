@@ -17,6 +17,7 @@ import PatchNotesModal from './components/PatchNotesModal'
 import MapSelectModal, { readLastMap, storeLastMap } from './components/MapSelectModal'
 import type { MapId } from './game/maps'
 import StartScreen from './components/StartScreen'
+import FullModal from './components/FullModal'
 import ProfileHost from './components/ProfileModal'
 import SupportModal from './components/SupportModal'
 import TicketsModal from './components/TicketsModal'
@@ -49,6 +50,11 @@ import { GOLD_ADMIN, type Role } from '../shared/gold'
 import { openProfile } from './lib/profileView'
 import { ownsCharacter, seeShop } from './lib/progress'
 import { clearInvite, takeInvite } from './lib/invite'
+import { ITCH_ERRORS, linkItch, takeItch } from './lib/full'
+import { DEMO_MAP } from '../shared/full'
+
+/** Si la página se abrió volviendo de itch.io (se lee una sola vez) */
+let itchBack = takeItch()
 
 export default function App() {
   const [token, setToken] = useState<string | null>(() => readToken())
@@ -60,11 +66,14 @@ export default function App() {
   const session = sessionFromToken(token) ?? account ?? guest
   /** Sesión con la que se habla con el servidor (Discord, perfil de Gaming Zone o cuenta del juego); los invitados no tienen */
   const authToken = token ?? account?.token ?? null
-  const { banned: goldBanned, role: goldRole } = useGold()
+  const { banned: goldBanned, role: goldRole, full, fullOf, elsewhere } = useGold()
   // Rango: el Owner (Misunder) y los Developer que él nombra; solo con sesión de Discord o de Gaming Zone
   const role: Role | null = !token ? null : session?.id === GOLD_ADMIN ? 'owner' : goldRole === 'dev' ? 'dev' : null
   const isDev = role !== null
   const ticketDev = isDev
+  /** Tiene el juego completo (si no, la demo) */
+  const fullKnown = fullOf !== null && fullOf === session?.id
+  const hasFull = isDev || (fullKnown && full)
   const { members } = useMembers()
   const [playing, setPlaying] = useState(false)
   const [characterSelectOpen, setCharacterSelectOpen] = useState(false)
@@ -127,7 +136,12 @@ export default function App() {
   // Cada partida en red de la misma sala es una pantalla nueva; al volver a la sala, esta sigue abierta
   const [netRound, setNetRound] = useState(0)
   const [lobby, setLobby] = useState<NetSession | null>(null)
-  const character = !session
+  // En plena partida no cambia, aunque le den el juego completo: la partida empezaría de nuevo
+  const canAllRef = useRef(hasFull)
+  if (!playing) canAllRef.current = hasFull
+  const canAll = canAllRef.current
+  const map = canAll ? soloMap : DEMO_MAP
+  const character = !session || !canAll
     ? DEFAULT_CHARACTER
     : chosenCharacter?.id === session.id
       ? chosenCharacter.character
@@ -147,8 +161,9 @@ export default function App() {
   useEffect(() => (accountId ? connectGold({ id: accountId, name: accountName }, authToken) : undefined), [accountId, accountName, authToken])
 
   // Guardado en el servidor (los invitados no): en plena partida no se recarga la página
+  // (tampoco mientras la cuenta se usa en otro navegador)
   const playingRef = useRef(playing)
-  playingRef.current = playing
+  playingRef.current = playing || elsewhere
   useEffect(() => {
     if (!accountId || !authToken) return
     return startCloud(accountId, authToken, () => playingRef.current, () => {
@@ -238,9 +253,36 @@ export default function App() {
   const name = member?.name ?? session?.name ?? ''
 
   useEffect(() => {
-    if (accountId && invite && !playing) setRoomOpen(true)
+    if (!accountId || !invite || playing || !fullKnown) return
+    if (hasFull) return setRoomOpen(true)
+    // Lo invitaron, pero jugar en red es de la versión completa (la invitación queda por si la consigue ahora)
+    setFullOpen(true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [accountId, invite])
+  }, [accountId, invite, fullKnown, hasFull])
+
+  // Versión completa: la ventana, y el aviso cuando la cuenta la consigue con el juego abierto
+  const [fullOpen, setFullOpen] = useState(false)
+  const [itchChecking, setItchChecking] = useState(false)
+  const [itchProblem, setItchProblem] = useState<string | null>(null)
+  const wasRef = useRef<{ id?: string; full: boolean }>({ full: true })
+  useEffect(() => {
+    if (!accountId || !fullKnown || playing) return
+    const was = wasRef.current
+    wasRef.current = { id: accountId, full: hasFull }
+    if (was.id === accountId && !was.full && hasFull) setFullOpen(true)
+  }, [accountId, fullKnown, hasFull, playing])
+  // Al volver de itch.io: se comprueba la compra
+  useEffect(() => {
+    const back = itchBack
+    if (!back || !authToken || accountId !== back.account) return
+    itchBack = null
+    setFullOpen(true)
+    setItchChecking(true)
+    void linkItch(authToken, back).then((error) => {
+      setItchChecking(false)
+      setItchProblem(error && ITCH_ERRORS[error])
+    })
+  }, [accountId, authToken])
 
   const logout = () => {
     storeToken(null)
@@ -258,6 +300,7 @@ export default function App() {
     setMapSelectOpen(false)
     setCollection(null)
     setRankingOpen(false)
+    setFullOpen(false)
     openProfile(null)
     setGoldOpen(false)
     setPlaying(false)
@@ -307,13 +350,22 @@ export default function App() {
           </div>
           {supportOpen && <SupportModal token={authToken} name={session.name} onClose={() => setSupportOpen(false)} />}
         </main>
+      ) : session && elsewhere && !playing ? (
+        <main className="stage">
+          <div className="card">
+            <h2>Tu cuenta está abierta en otro lado</h2>
+            <p className="muted">Se usa en un solo navegador a la vez. Si seguís acá, se corta en el otro.</p>
+            <button className="btn primary" type="button" autoFocus onClick={() => location.reload()}>Seguir acá</button>
+            <button className="btn ghost" type="button" onClick={logout}>Cerrar sesión</button>
+          </div>
+        </main>
       ) : !session ? (
         <LoginScreen members={members} error={loginError} onToken={takeToken} onAccount={takeAccount} onGuest={enterAsGuest} />
       ) : (
         <>
           {!playing && <Header accountId={session.id} name={name} avatar={member?.avatar ?? null} onLogout={guest ? () => setLeavingGuest(true) : logout} onSettings={() => (setSettingsTab(undefined), setSettingsOpen(true))} onSave={guest ? () => (setSettingsTab('cuenta'), setSettingsOpen(true)) : undefined} onGold={isDev ? () => setGoldOpen(true) : undefined} role={role} />}
           {!playing ? (
-            <StartScreen lastRoom={roomOpen ? null : lastRoom} onRejoin={() => (setRejoining(true), setRoomOpen(true))} onForgetRoom={() => setLastRoom(null)} recovered={recovered} onRecovered={() => setRecovered(null)} accountId={session.id} character={character} map={soloMap} onRepeat={ownsCharacter(session.id, character) ? () => setPlaying(true) : undefined} news={collection ? 0 : newAchievements(session.id).length} onPlay={() => setMapSelectOpen(true)} onCollection={setCollection} onInvite={() => setRoomOpen(true)} onRanking={() => setRankingOpen(true)} onShop={() => setShopOpen(true)} onPatchNotes={() => setPatchNotesOpen(true)} newPatch={seenPatch !== PATCH} onSupport={() => setSupportOpen(true)} replies={replies} onTickets={ticketDev ? () => setTicketsOpen(true) : undefined} openTickets={openTickets} onDevMenu={isDev ? () => setGoldOpen(true) : undefined} />
+            <StartScreen lastRoom={roomOpen ? null : lastRoom} onRejoin={() => (setRejoining(true), setRoomOpen(true))} onForgetRoom={() => setLastRoom(null)} recovered={recovered} onRecovered={() => setRecovered(null)} accountId={session.id} character={character} map={map} onFull={fullKnown && !hasFull ? () => setFullOpen(true) : undefined} onRepeat={ownsCharacter(session.id, character) ? () => setPlaying(true) : undefined} news={collection ? 0 : newAchievements(session.id).length} onPlay={() => setMapSelectOpen(true)} onCollection={setCollection} onInvite={() => (hasFull ? setRoomOpen(true) : setFullOpen(true))} onRanking={() => setRankingOpen(true)} onShop={() => setShopOpen(true)} onPatchNotes={() => setPatchNotesOpen(true)} newPatch={seenPatch !== PATCH} onSupport={() => setSupportOpen(true)} replies={replies} onTickets={ticketDev ? () => setTicketsOpen(true) : undefined} openTickets={openTickets} onDevMenu={isDev ? () => setGoldOpen(true) : undefined} />
           ) : (
             <GameScreen
               key={netRound}
@@ -322,16 +374,17 @@ export default function App() {
               color={look}
               name={name}
               net={net ?? undefined}
-              soloMap={soloMap}
+              soloMap={map}
+              full={canAll}
               dev={isDev}
               menuOpen={settingsOpen || hudEditing || pwModal !== null}
               editingHud={hudEditing}
               onEditHudDone={() => setHudEditing(false)}
               onSettings={() => (setSettingsTab(undefined), setSettingsOpen(true))}
-              onRetry={(map) => {
-                if (map) {
-                  setSoloMap(map)
-                  storeLastMap(map)
+              onRetry={(next) => {
+                if (next) {
+                  setSoloMap(next)
+                  storeLastMap(next)
                 }
                 setNetRound((n) => n + 1)
               }}
@@ -417,6 +470,24 @@ export default function App() {
               }}
             />
           )}
+          {fullOpen && !playing && (
+            <FullModal
+              accountId={session.id}
+              guest={!!guest}
+              checking={itchChecking}
+              problem={itchProblem}
+              full={hasFull}
+              onRegister={() => (setFullOpen(false), setSettingsTab('cuenta'), setSettingsOpen(true))}
+              onClose={() => {
+                setFullOpen(false)
+                setItchProblem(null)
+                if (!hasFull && invite) {
+                  clearInvite()
+                  setInvite(null)
+                }
+              }}
+            />
+          )}
           {rankingOpen && !playing && <RankingModal accountId={session.id} onClose={() => setRankingOpen(false)} />}
           {patchNotesOpen && !playing && <PatchNotesModal seen={seenPatch} onClose={() => (setPatchNotesOpen(false), storeSeenPatch(), setSeenPatch(PATCH))} />}
           {goldOpen && !playing && <UsersModal members={members} viewer={role ?? 'dev'} initial={goldOpen === true ? undefined : goldOpen} onClose={() => {
@@ -435,7 +506,9 @@ export default function App() {
           {mapSelectOpen && !playing && (
             <MapSelectModal
               accountId={session.id}
-              current={soloMap}
+              current={map}
+              full={hasFull}
+              onFull={() => setFullOpen(true)}
               onCancel={() => setMapSelectOpen(false)}
               onChoose={(map) => {
                 setSoloMap(map)
@@ -449,6 +522,8 @@ export default function App() {
             <CharacterSelectModal
               accountId={session.id}
               currentCharacter={character}
+              full={hasFull}
+              onFull={() => setFullOpen(true)}
               onCancel={() => {
                 setCharacterSelectOpen(false)
                 setMapSelectOpen(true)
