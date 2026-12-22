@@ -4,7 +4,8 @@ import { MAX_HEALTH, PLAYER_SPEED } from '../game/engine'
 import { growthText, statsOf } from '../game/characters'
 import { PASSIVES, WEAPONS } from '../game/upgrades'
 import LookEditor, { useLook } from './LookEditor'
-import UnlockCharacter, { useOwned } from './UnlockCharacter'
+import UnlockCharacter, { CharacterPrice, useOwned } from './UnlockCharacter'
+import { useDialog } from '../lib/dialog'
 
 interface Props {
   accountId: string
@@ -39,7 +40,7 @@ function CardPortrait({ accountId, character, locked }: { accountId: string; cha
 }
 
 /** Panel de estadísticas del personaje elegido (solo texto, a la izquierda del selector). */
-function StatsPanel({ characterId, name, locked }: { characterId: string; name: string; locked: boolean }) {
+function StatsPanel({ characterId, name }: { characterId: string; name: string }) {
   const stats = statsOf(characterId)
   const rows: [string, string][] = [
     ['Arma inicial', stats.weapon ? WEAPONS[stats.weapon].name : 'Ninguna'],
@@ -58,7 +59,7 @@ function StatsPanel({ characterId, name, locked }: { characterId: string; name: 
         {rows.map(([label, value]) => (
           <div key={label}>
             <dt>{label}</dt>
-            <dd>{locked ? '???' : value}</dd>
+            <dd>{value}</dd>
           </div>
         ))}
       </dl>
@@ -72,7 +73,7 @@ export default function CharacterSelectModal({ accountId, currentCharacter, onCo
   const look = useLook(accountId, selected.id)
   const owns = useOwned(accountId)
   const locked = !owns(selected.id)
-  const nameOf = (character: { id: string; name: string }) => (owns(character.id) ? character.name : '???')
+  const dialog = useDialog()
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -83,17 +84,18 @@ export default function CharacterSelectModal({ accountId, currentCharacter, onCo
   }, [onCancel])
 
   return (
-    <div className="modal-backdrop character-select-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onCancel()}>
-      <StatsPanel characterId={selected.id} name={nameOf(selected)} locked={locked} />
+    <div ref={dialog} className="modal-backdrop character-select-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onCancel()}>
+      <StatsPanel characterId={selected.id} name={selected.name} />
       <section className="modal character-select-modal" role="dialog" aria-modal="true" aria-labelledby="character-select-title">
         <div className="character-select-heading">
           <div>
-            <p className="character-select-kicker">Into the Darkness</p>
+            <p className="character-select-kicker">Darkness Survivors</p>
             <h2 id="character-select-title">Elegí tu personaje</h2>
           </div>
           <button type="button" className="st-close" aria-label="Volver" onClick={onCancel}>×</button>
         </div>
 
+        <div className="character-select-body">
         <div className="character-roster" role="group" aria-label="Personajes disponibles">
           {CHARACTERS.map((character) => (
             <button
@@ -105,7 +107,8 @@ export default function CharacterSelectModal({ accountId, currentCharacter, onCo
               onClick={() => setCharacterId(character.id)}
             >
               <CardPortrait accountId={accountId} character={character.id} locked={!owns(character.id)} />
-              <span className="character-card-name">{nameOf(character)}</span>
+              <span className="character-card-name">{character.name}</span>
+              {!owns(character.id) && <CharacterPrice characterId={character.id} />}
               {character.id === characterId && <span className="character-card-check" aria-hidden="true">✓</span>}
             </button>
           ))}
@@ -116,7 +119,7 @@ export default function CharacterSelectModal({ accountId, currentCharacter, onCo
           <div className="character-focus-stage">
             <Portrait character={selected.id} color={look} size="focus" locked={locked} />
           </div>
-          <h3>{nameOf(selected)}</h3>
+          <h3>{selected.name}</h3>
           {locked ? (
             <UnlockCharacter accountId={accountId} characterId={selected.id} />
           ) : (
@@ -125,6 +128,7 @@ export default function CharacterSelectModal({ accountId, currentCharacter, onCo
               <small className="character-color-hint">Los demás colores se ganan con tareas: están en Desbloqueados.</small>
             </>
           )}
+        </div>
         </div>
 
         <div className="character-select-actions">

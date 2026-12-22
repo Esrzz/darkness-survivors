@@ -16,6 +16,7 @@ import type { NetSession } from './RoomModal'
 import GameSlots, { slotsOf, type Slots } from './GameSlots'
 import DevMenu from './DevMenu'
 import MerchantModal from './MerchantModal'
+import PauseModal from './PauseModal'
 import { buyFromMerchant, canTalk, groupCoins, hasStall, leaveMerchant, openStall, shopperOf, talkMerchant } from '../game/merchant'
 import { onRunOp, setRunSource } from '../lib/admin'
 import { statsOf } from '../game/characters'
@@ -56,6 +57,8 @@ interface Props {
   /** Esc: abre Configuración (Esc otra vez la cierra, desde la ventana) */
   onSettings: () => void
   onExit: () => void
+  /** Jugando solo: otra partida igual (mismo mapa y personaje) */
+  onRetry?: () => void
   /** En red: la sala mandó otra partida (mismo mapa y personajes) o volver a la sala */
   onNetStart?: (map: string, state: RoomState) => void
   onNetLobby?: (state: RoomState) => void
@@ -193,7 +196,7 @@ function lookVars(look: HudLook | undefined): React.CSSProperties | undefined {
   return vars as React.CSSProperties
 }
 
-export default function GameScreen({ accountId, character, color, name, net, soloMap, dev = false, menuOpen, onSettings, onExit, onNetStart, onNetLobby, editingHud, onEditHudDone }: Props) {
+export default function GameScreen({ accountId, character, color, name, net, soloMap, dev = false, menuOpen, onSettings, onExit, onRetry, onNetStart, onNetLobby, editingHud, onEditHudDone }: Props) {
   const fieldRef = useRef<HTMLElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const xpRef = useRef<HTMLDivElement>(null)
@@ -220,10 +223,13 @@ export default function GameScreen({ accountId, character, color, name, net, sol
   const gameRef = useRef<Game | null>(null)
   /** Escala de la pantalla al mundo, para pasar el puntero a coordenadas del mapa */
   const zoomRef = useRef(1)
-  /** Confirmación de salida abierta */
+  /** Menú de pausa abierto */
   const pausedRef = useRef(false)
   const [paused, setPaused] = useState(false)
   const [over, setOver] = useState<string | false>(false)
+  /** Salir a mitad de partida: la termina y muestra el resumen (lo arma el bucle) */
+  const quitRef = useRef<() => void>(() => undefined)
+  const [quit, setQuit] = useState(false)
   // En red, al terminar: si se puede jugar otra (siguen al menos dos) y si la sala se cerró
   const [againProblem, setAgainProblem] = useState<string | null>(null)
   // En red, cortes: el anfitrión ve a quiénes espera (con el código para que vuelvan); el invitado, si perdió al anfitrión
@@ -448,6 +454,8 @@ export default function GameScreen({ accountId, character, color, name, net, sol
     const runAchievements: Achievement[] = []
     /** La partida terminó porque se fue el anfitrión: no cuenta para el récord */
     let interrupted = false
+    /** La cortó este jugador desde el menú de pausa */
+    let quitting = false
     // Daño acumulado de cada jugador cada HISTORY_STEP segundos (para el gráfico del final)
     const history = { times: [0] as number[], series: {} as Record<string, number[]> }
     let historyStep = 0
@@ -643,13 +651,26 @@ export default function GameScreen({ accountId, character, color, name, net, sol
       sendMenuRef.current = (open) => net.mesh.broadcast({ t: 'menu', open } satisfies GuestMessage)
     }
 
-    /** Esc o perder el foco: se abre Configuración (solo, la partida espera; en red, según la pausa compartida) */
-    const openSettings = () => {
+    /** Esc o perder el foco: se abre el menú de pausa (solo, la partida espera; en red, según la pausa compartida) */
+    const openPause = () => {
       keys.clear()
       game.player.target = null
-      if (game.over || menuRef.current) return
+      if (game.over || menuRef.current || pausedRef.current) return
       playSound('pausa')
-      onSettingsRef.current()
+      pausedRef.current = true
+      setPaused(true)
+    }
+    quitRef.current = () => {
+      if (game.over) return
+      interrupted = true
+      quitting = true
+      game.over = true
+      setQuit(true)
+      // En red se avisa ya: los demás no esperan a que cierre el resumen
+      net?.mesh.close()
+      net?.link.close()
+      pausedRef.current = false
+      setPaused(false)
     }
 
     const onKeyDown = (event: KeyboardEvent) => {
@@ -683,11 +704,17 @@ export default function GameScreen({ accountId, character, color, name, net, sol
       }
       if (event.code === 'Escape') {
         event.preventDefault()
-        // Con el mapa abierto, Esc solo lo cierra
+        // Con el mapa abierto, Esc solo lo cierra; con el menú de pausa, sigue la partida
         if (boardRef.current) setBoard(false)
-        else openSettings()
+        else if (pausedRef.current && !menuRef.current) {
+          if (event.repeat) return
+          pausedRef.current = false
+          setPaused(false)
+        } else openPause()
         return
       }
+      // En el menú de pausa el teclado es de los botones
+      if (pausedRef.current) return
       // Movimiento (atajos de Configuración); va antes que las demás teclas para que una tecla asignada no haga otra cosa
       if (Object.values(moveKeys(getSettings().keys)).some((list) => list.includes(event.code))) {
         event.preventDefault()
@@ -815,14 +842,14 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         dirty = true
       } else net.mesh.broadcast({ t: 'mark', x: Math.round(x), y: Math.round(y) } satisfies GuestMessage)
     }
-    // Al perder el foco se sueltan las teclas (si no, el personaje sigue caminando) y se abre Configuración
+    // Al perder el foco se sueltan las teclas (si no, el personaje sigue caminando) y se abre la pausa
     const onBlur = () => {
       setMarking(false)
       setBoard(false)
       setRoster(false)
-      // En red la partida sigue (otros juegan): solo se sueltan las teclas. Jugando solo, se pausa con Configuración
+      // En red la partida sigue (otros juegan): solo se sueltan las teclas. Jugando solo, se pausa
       if (net) keys.clear()
-      else openSettings()
+      else openPause()
     }
     const onVisibility = () => {
       if (document.hidden) onBlur()
@@ -1098,7 +1125,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
           announceColors(gained.colors)
         }
         setFinish({ time: game.clock, me: summaryOf(me), players, history, achievements: [...runAchievements], coins: saveCoins() })
-        finishRun(game.clock, game.dev, interrupted, game.players)
+        finishRun(game.clock, game.dev, interrupted, game.players, quitting)
         setOver((current) => current || '')
       }
 
@@ -1407,9 +1434,9 @@ export default function GameScreen({ accountId, character, color, name, net, sol
    * demás del grupo lo buscan en el ranking un momento después. No cuentan las partidas con teclas de desarrollo, las
    * cortadas (se fue el anfitrión) ni las de invitados (estas sí guardan el récord propio).
    */
-  const finishRun = (time: number, dev: boolean, interrupted: boolean, players: Player[]) => {
+  const finishRun = (time: number, dev: boolean, interrupted: boolean, players: Player[], quitting = false) => {
     const none: RecordInfo = { status: 'none', previousBest: null, newBest: false, mapBest: null, position: null, loading: false }
-    if (interrupted) return setRecord(none)
+    if (interrupted) return setRecord(quitting && !dev ? { ...none, status: 'quit', previousBest: readBest(accountId, mapId, mode) } : none)
     if (dev) return setRecord({ ...none, status: 'dev' })
     const previousBest = readBest(accountId, mapId, mode)
     const newBest = previousBest === null || time > previousBest
@@ -1626,39 +1653,18 @@ export default function GameScreen({ accountId, character, color, name, net, sol
           </table>
           </div>
           <canvas ref={bigMapRef} className="game-board-map" />
-          {/* Chico, apagado y sin atajo a propósito: salir no tiene que pasar sin querer */}
-          <button
-            type="button"
-            className="game-board-exit"
-            tabIndex={-1}
-            onClick={() => {
-              pausedRef.current = true
-              setPaused(true)
-              setBoard(false)
-            }}
-          >
-            Salir de la partida
-          </button>
         </div>
       )}
-      {paused && (
-        <div className="modal-backdrop game-pause-backdrop" role="presentation">
-          <div className="modal game-pause-modal" role="dialog" aria-modal="true" aria-labelledby="game-pause-title">
-            <h2 id="game-pause-title">¿Salir o seguir jugando?</h2>
-            <button type="button" className="btn danger" onClick={onExit}>Salir</button>
-            <button
-              type="button"
-              className="btn primary"
-              autoFocus
-              onClick={() => {
-                pausedRef.current = false
-                setPaused(false)
-              }}
-            >
-              Seguir jugando
-            </button>
-          </div>
-        </div>
+      {paused && !menuOpen && (
+        <PauseModal
+          net={!!net}
+          onResume={() => {
+            pausedRef.current = false
+            setPaused(false)
+          }}
+          onSettings={onSettings}
+          onQuit={() => quitRef.current()}
+        />
       )}
       {merchantKey && !over && gameRef.current && (
         <MerchantModal game={gameRef.current} onBuy={(id) => merchantRef.current('comprar', id)} onClose={() => merchantRef.current('cerrar')} />
@@ -1737,8 +1743,9 @@ export default function GameScreen({ accountId, character, color, name, net, sol
           record={record}
           onRanking={() => setRankingOpen(true)}
           onExit={onExit}
+          onRetry={net ? undefined : onRetry}
           net={
-            net
+            net && !quit
               ? {
                   onAgain: () => net.link.send({ t: 'again' }),
                   onLobby: () => net.link.send({ t: 'lobby' }),

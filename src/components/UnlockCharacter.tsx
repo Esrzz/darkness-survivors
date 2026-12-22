@@ -10,6 +10,17 @@ export function useOwned(accountId: string): (id: string) => boolean {
   return (id) => ownsCharacter(accountId, id)
 }
 
+/** Precio en la tarjeta de un personaje que todavía no se tiene (los que no se venden: «Logro») */
+export function CharacterPrice({ characterId }: { characterId: string }) {
+  if (CHARACTER_ACHIEVEMENT[characterId]) return <span className="character-price">Logro</span>
+  return (
+    <span className="character-price">
+      <img src="/game/icons/moneda.png" alt="monedas" draggable={false} />
+      {characterPrice(characterId).toLocaleString('es-AR')}
+    </span>
+  )
+}
+
 /** Botón para comprar un personaje: su precio en monedas, apagado si no alcanzan. Los que no se venden muestran su logro. */
 export default function UnlockCharacter({ accountId, characterId, onUnlock }: { accountId: string; characterId: string; onUnlock?: () => void }) {
   const { coins, stats } = readProgress(accountId)

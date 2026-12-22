@@ -21,8 +21,8 @@ export interface PlayerSummary {
 
 /** Récord: el propio y el del mapa, y si el tiempo entró al ranking */
 export interface RecordInfo {
-  /** dev: teclas de desarrollo; guest: hay invitados; ok: cuenta; offline: no se pudo mandar; none: no aplica (partida cortada) */
-  status: 'dev' | 'guest' | 'ok' | 'offline' | 'none'
+  /** dev: teclas de desarrollo; guest: hay invitados; ok: cuenta; offline: no se pudo mandar; none: no aplica (partida cortada); quit: salió antes de que termine */
+  status: 'dev' | 'guest' | 'ok' | 'offline' | 'none' | 'quit'
   previousBest: number | null
   newBest: boolean
   /** Primer puesto del ranking del mapa (con este tiempo incluido) */
@@ -48,6 +48,8 @@ interface Props {
   coins: number
   onRanking: () => void
   onExit: () => void
+  /** Jugando solo: otra partida con el mismo mapa y personaje */
+  onRetry?: () => void
   /** En red: otra partida con los mismos personajes y mapa, y volver a la sala (sin volver a poner el código) */
   net?: { onAgain: () => void; onLobby: () => void; againProblem: string | null; closed: string | null }
 }
@@ -89,7 +91,7 @@ function DamageChart({ players, history }: { players: PlayerSummary[]; history: 
 }
 
 /** Final de partida: tiempo, récord, nivel, enemigos, armas y (en red) cómo le fue a cada uno. */
-export default function GameOver({ note, time, mapName, me, players, history, record, achievements, coins, onRanking, onExit, net }: Props) {
+export default function GameOver({ note, time, mapName, me, players, history, record, achievements, coins, onRanking, onExit, onRetry, net }: Props) {
   const killsTotal = players.reduce((sum, p) => sum + p.kills, 0)
   const byKind = (kind: EnemyKind) => players.reduce((sum, p) => sum + (p.killsByKind[kind] ?? 0), 0)
   const group = players.length > 1
@@ -107,9 +109,10 @@ export default function GameOver({ note, time, mapName, me, players, history, re
           <strong className="over-time">{formatTime(time)}</strong>
           <div className="over-record">
             {record.status === 'dev' && <span className="over-badge muted">Partida de prueba: no cuenta para el récord</span>}
+            {record.status === 'quit' && <span className="over-badge muted">Saliste antes de terminar: el tiempo no cuenta para el récord</span>}
             {(record.status === 'ok' || record.status === 'guest' || record.status === 'offline') && record.newBest && <span className="over-badge gold">¡Nuevo récord!</span>}
             {record.status !== 'dev' && record.status !== 'none' && !record.newBest && record.previousBest !== null && (
-              <span>Tu récord: <b>{formatTime(record.previousBest)}</b> <small>(te faltaron {formatTime(Math.max(1, Math.ceil(record.previousBest - time)))})</small></span>
+              <span>Tu récord: <b>{formatTime(record.previousBest)}</b> <small hidden={record.previousBest <= time}>(te faltaron {formatTime(Math.max(1, Math.ceil(record.previousBest - time)))})</small></span>
             )}
             {record.status === 'guest' && <span className="over-badge muted">Los invitados no entran al ranking</span>}
             {record.status === 'ok' && record.loading && <span className="muted">Mandando el tiempo al ranking…</span>}
@@ -196,7 +199,8 @@ export default function GameOver({ note, time, mapName, me, players, history, re
               <button type="button" className="btn primary" autoFocus disabled={!!(net.closed ?? net.againProblem)} onClick={net.onAgain}>Volver a intentar</button>
             </>
           )}
-          <button type="button" className={`btn${net ? ' danger' : ' primary'}`} autoFocus={!net} onClick={onExit}>Salir</button>
+          <button type="button" className={`btn${net || onRetry ? ' danger' : ' primary'}`} autoFocus={!net && !onRetry} onClick={onExit}>Salir</button>
+          {onRetry && !net && <button type="button" className="btn primary" autoFocus onClick={onRetry}>Volver a intentar</button>}
         </div>
       </section>
     </div>

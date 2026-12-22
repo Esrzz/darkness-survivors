@@ -21,13 +21,16 @@ const EXTRA_CREDITS: Record<string, string> = {
     'cfdde7a 9dadd48 a63c6f0 6afb524 1601b46 c2cd9b5 b114ac8 4729be6 509f638 53b971e 432f151 5dd1699 ' +
     '01837a0 7a4fd6b 21cb7df 84557ad b4f0a08 9b533c1 56b667c 119b80d 7107de1 f8808e1 f1a3114 9a5640f ' +
     'a02997b 64cae14 5e7f420 fd517e4',
-  // Miles, Luna y Olgrim
+  // Miles, Luna y Olgrim; adornos del castillo, Charlotte, Gareth, Vorgath, Solanne y Selene, y Cuervo
   Gemini:
-    '5580a91 c2cd9b5 4729be6 53b971e 9a5640f a02997b',
+    '5580a91 c2cd9b5 4729be6 53b971e 9a5640f a02997b 4d0e6a2 bfb9f0d 8b47a15 1f46ccd 66358b2 ad24766',
   // CLAUDE.md y lógica del multijugador
   Claude:
     'fcc9c4c cc63c1f 81c9601 a7f3140 cbc2b4f a8eb1aa 1a95c64 ff2a8f7 a7eb16a 168a989 2468846 0e4ae3d ' +
-    '1f612a7 d0f3094 642dd4a 54d947a',
+    '1f612a7 d0f3094 642dd4a 54d947a ' +
+    // código y arte hechos con Claude (firmados solo «misundev»)
+    '187a5b2 1ee444b 8284ff2 4d0e6a2 87de106 f33dfcf 1d23b1b 0b3a251 1b75d60 cd26255 621d89a a1af9a5 ' +
+    'bfb9f0d a053318 8b47a15 1f46ccd efbf499 66358b2 7aa3344 9d60cdb ad24766 b5c69ac',
   // Pentagrama
   Codex:
     '56b667c 119b80d e983300 c5b58c7 6ad890d',

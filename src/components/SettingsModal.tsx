@@ -8,9 +8,9 @@ import type { ActionId, ActionInfo } from '../lib/settings'
 import { resetSettings, updateSettings, useSettings } from '../lib/settingsStore'
 import { useFullscreen } from '../lib/useFullscreen'
 
-type Tab = 'video' | 'jugabilidad' | 'atajos' | 'cuenta' | 'otros'
+export type SettingsTab = 'video' | 'jugabilidad' | 'atajos' | 'cuenta' | 'otros'
 
-const TABS: { id: Tab; label: string }[] = [
+const TABS: { id: SettingsTab; label: string }[] = [
   { id: 'video', label: 'Video' },
   { id: 'jugabilidad', label: 'Jugabilidad' },
   { id: 'atajos', label: 'Atajos' },
@@ -19,6 +19,8 @@ const TABS: { id: Tab; label: string }[] = [
 ]
 
 interface Props {
+  /** Pestaña con que se abre */
+  initialTab?: SettingsTab
   onClose: () => void
   /** Si se pasa, la pestaña Cuenta ofrece cambiar la contraseña del perfil. */
   onPassword?: () => void
@@ -37,8 +39,8 @@ function Toggle({ on, label, disabled, onChange }: { on: boolean; label: string;
 }
 
 /** Configuraciones: video, jugabilidad, atajos de teclado y cuenta. Todo se guarda solo al cambiarlo; por ahora no se aplica a nada. */
-export default function SettingsModal({ onClose, onPassword, onMoveAnything, authToken, onRegister }: Props) {
-  const [tab, setTab] = useState<Tab>('video')
+export default function SettingsModal({ initialTab = 'video', onClose, onPassword, onMoveAnything, authToken, onRegister }: Props) {
+  const [tab, setTab] = useState<SettingsTab>(initialTab)
   const settings = useSettings()
   const fs = useFullscreen()
   const [capturing, setCapturing] = useState<ActionId | null>(null)
@@ -257,7 +259,7 @@ export default function SettingsModal({ onClose, onPassword, onMoveAnything, aut
                 <button type="button" className="btn ghost" disabled={!onMoveAnything} onClick={onMoveAnything}>Move anything</button>
               </div>
               <p className="st-hint">
-                {onMoveAnything ? 'Mové y agrandá cada parte del HUD por separado, sobre la partida.' : 'Se usa durante la partida: Esc abre Configuración.'}
+                {onMoveAnything ? 'Mové y agrandá cada parte del HUD por separado, sobre la partida.' : 'Se usa durante la partida: Esc, Configuración.'}
               </p>
             </div>
           )}

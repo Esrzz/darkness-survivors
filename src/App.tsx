@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import AuroraBackground from './components/AuroraBackground'
 import CharacterSelectModal from './components/CharacterSelectModal'
+import ConfirmModal from './components/ConfirmModal'
 import CollectionModal, { type CollectionTab } from './components/CollectionModal'
 import UsersModal from './components/UsersModal'
 import ShopModal from './components/ShopModal'
@@ -8,7 +9,7 @@ import Header from './components/Header'
 import GameScreen from './components/GameScreen'
 import LoginScreen from './components/LoginScreen'
 import PasswordModal from './components/PasswordModal'
-import SettingsModal from './components/SettingsModal'
+import SettingsModal, { type SettingsTab } from './components/SettingsModal'
 import RoomModal, { type NetSession } from './components/RoomModal'
 import RankingModal from './components/RankingModal'
 import PatchNotesModal from './components/PatchNotesModal'
@@ -64,6 +65,10 @@ export default function App() {
   // Contraseña del perfil: se crea tras el primer ingreso con Discord y se puede cambiar desde el encabezado
   const [pwModal, setPwModal] = useState<'create' | 'change' | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  /** Pestaña con que se abre Configuración (si no, la primera) */
+  const [settingsTab, setSettingsTab] = useState<SettingsTab | undefined>(undefined)
+  /** Invitado que quiere cerrar sesión: se pregunta, porque se borra lo que jugó */
+  const [leavingGuest, setLeavingGuest] = useState(false)
   // Personaje y color: se eligen al darle a Jugar y se guardan por cuenta en este navegador; el color también se
   // cambia desde Configuración → Cuenta
   const [chosenCharacter, setChosenCharacter] = useState<{ id: string; character: string } | null>(null)
@@ -193,6 +198,7 @@ export default function App() {
     setGuest(null)
     setPwModal(null)
     setSettingsOpen(false)
+    setLeavingGuest(false)
     setHudEditing(false)
     setCharacterSelectOpen(false)
     setMapSelectOpen(false)
@@ -246,7 +252,7 @@ export default function App() {
         <LoginScreen members={members} error={loginError} onToken={takeToken} onAccount={takeAccount} onGuest={enterAsGuest} />
       ) : (
         <>
-          {!playing && <Header accountId={session.id} name={name} avatar={member?.avatar ?? null} onLogout={logout} onSettings={() => setSettingsOpen(true)} onGold={isDev ? () => setGoldOpen(true) : undefined} role={role} />}
+          {!playing && <Header accountId={session.id} name={name} avatar={member?.avatar ?? null} onLogout={guest ? () => setLeavingGuest(true) : logout} onSettings={() => (setSettingsTab(undefined), setSettingsOpen(true))} onGold={isDev ? () => setGoldOpen(true) : undefined} role={role} />}
           {!playing ? (
             <StartScreen onPlay={() => setMapSelectOpen(true)} onCollection={setCollection} onInvite={() => setRoomOpen(true)} onRanking={() => setRankingOpen(true)} onShop={() => setShopOpen(true)} onPatchNotes={token ? () => setPatchNotesOpen(true) : undefined} onSupport={() => setSupportOpen(true)} onTickets={ticketDev ? () => setTicketsOpen(true) : undefined} openTickets={openTickets} onDevMenu={isDev ? () => setGoldOpen(true) : undefined} />
           ) : (
@@ -262,7 +268,8 @@ export default function App() {
               menuOpen={settingsOpen || hudEditing || pwModal !== null}
               editingHud={hudEditing}
               onEditHudDone={() => setHudEditing(false)}
-              onSettings={() => setSettingsOpen(true)}
+              onSettings={() => (setSettingsTab(undefined), setSettingsOpen(true))}
+              onRetry={() => setNetRound((n) => n + 1)}
               onNetStart={(map, state) => {
                 if (!net) return
                 setNet({ ...net, map, state })
@@ -285,6 +292,7 @@ export default function App() {
           )}
           {settingsOpen && (
             <SettingsModal
+              initialTab={settingsTab}
               onClose={() => setSettingsOpen(false)}
               onMoveAnything={
                 playing
@@ -304,6 +312,16 @@ export default function App() {
                     }
                   : undefined
               }
+            />
+          )}
+          {leavingGuest && !playing && (
+            <ConfirmModal
+              title="¿Cerrar sesión?"
+              text="Estás como invitado: se borra todo lo que jugaste (monedas, personajes, logros y récords) y no se puede recuperar. Si creás una cuenta, queda guardado."
+              other={{ label: 'Crear cuenta', onClick: () => (setLeavingGuest(false), setSettingsTab('cuenta'), setSettingsOpen(true)) }}
+              confirm="Borrar y cerrar sesión"
+              onConfirm={logout}
+              onCancel={() => setLeavingGuest(false)}
             />
           )}
           {roomOpen && !playing && (

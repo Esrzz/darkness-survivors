@@ -231,7 +231,7 @@ function Cosmetics({ accountId, progress }: { accountId: string; progress: Progr
           >
             <button type="button" className="color-character-head" disabled={!has} aria-expanded={expanded} onClick={() => setOpen((current) => (current === character.id ? null : character.id))}>
               <Portrait character={character.id} color={base} size="mini" locked={!has} />
-              <strong>{has ? character.name : '???'}</strong>
+              <strong>{character.name}</strong>
               <small>{owned.length} / {COLORS.length}</small>
               <span className="color-swatches" aria-hidden="true">
                 {COLORS.map((color) => (
@@ -286,7 +286,7 @@ function CustomizeCard({ accountId, character }: { accountId: string; character:
     <article className="customize-card">
       <Portrait character={character.id} color={useLook(accountId, character.id)} size="focus" locked={!has} />
       <div>
-        <strong>{has ? character.name : '???'}</strong>
+        <strong>{character.name}</strong>
         {has ? <LookEditor accountId={accountId} characterId={character.id} /> : <UnlockCharacter accountId={accountId} characterId={character.id} />}
       </div>
     </article>
