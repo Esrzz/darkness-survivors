@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { addMark, maxHealth, choosing, createGame, eraserWait, GEM_PICKUP, devAdvance, devApply, type DevAction, removePlayer, resizeGame, step, walk, xpForNext, type Game, type PlayerSeed } from '../game/engine'
-import { mouseCode, type KeyBinds, type MoveId } from '../lib/settings'
+import { keyLabel, mouseCode, type KeyBinds, type MoveId } from '../lib/settings'
 import { getSettings, updateSettings, useSettings } from '../lib/settingsStore'
 import type { HudLayout, HudLook, HudLooks, HudPart } from '../lib/settings'
 import HudEditor from './HudEditor'
@@ -17,6 +17,8 @@ import GameSlots, { slotsOf, type Slots } from './GameSlots'
 import DevMenu from './DevMenu'
 import MerchantModal from './MerchantModal'
 import PauseModal from './PauseModal'
+import GuideModal from './GuideModal'
+import BoardRecipes from './BoardRecipes'
 import { buyFromMerchant, canTalk, groupCoins, hasStall, leaveMerchant, openStall, shopperOf, talkMerchant } from '../game/merchant'
 import { onRunOp, setRunSource } from '../lib/admin'
 import { statsOf } from '../game/characters'
@@ -143,6 +145,16 @@ function readMinimap(): boolean {
   }
 }
 
+const GUIDE_KEY = 'ds-guide'
+/** ¿Es la primera partida de la cuenta en la que nunca vio cómo se juega? */
+function firstRun(accountId: string): boolean {
+  try {
+    return !localStorage.getItem(`${GUIDE_KEY}:${accountId}`) && readProgress(accountId).weapons.length === 0
+  } catch {
+    return false
+  }
+}
+
 /** Retrato del personaje propio en el tablero: el cuadro quieto de su hoja, con su color */
 function BoardPortrait({ character, color }: { character: string; color: string }) {
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -226,6 +238,10 @@ export default function GameScreen({ accountId, character, color, name, net, sol
   /** Menú de pausa abierto */
   const pausedRef = useRef(false)
   const [paused, setPaused] = useState(false)
+  /** Cómo se juega: sola en la primera partida de la cuenta (jugando solo); después, desde la pausa */
+  const [guide, setGuide] = useState<'first' | 'again' | null>(() => (!net && firstRun(accountId) ? 'first' : null))
+  const guideRef = useRef(guide)
+  guideRef.current = guide
   const [over, setOver] = useState<string | false>(false)
   /** Salir a mitad de partida: la termina y muestra el resumen (lo arma el bucle) */
   const quitRef = useRef<() => void>(() => undefined)
@@ -655,7 +671,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
     const openPause = () => {
       keys.clear()
       game.player.target = null
-      if (game.over || menuRef.current || pausedRef.current) return
+      if (game.over || menuRef.current || pausedRef.current || guideRef.current) return
       playSound('pausa')
       pausedRef.current = true
       setPaused(true)
@@ -680,8 +696,8 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         const count = shownChoices.length
         const index = Number(event.key) - 1
         if (Number.isInteger(index) && index >= 0 && index < count) pickChoice(index)
-        // R: volver a sortear (si R no está asignada a moverse)
-        if (event.code === 'KeyR' && !event.repeat && !Object.values(moveKeys(getSettings().keys)).some((list) => list.includes('KeyR'))) rerollRef.current()
+        // Volver a sortear
+        if (event.code === getSettings().keys.reroll && !event.repeat) rerollRef.current()
         const move = moveKeys(getSettings().keys)
         const columns = count > 4 ? 2 : 1
         const shift = move.up.includes(event.code) ? -columns : move.down.includes(event.code) ? columns : columns > 1 && move.left.includes(event.code) ? -1 : columns > 1 && move.right.includes(event.code) ? 1 : 0
@@ -714,7 +730,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         return
       }
       // En el menú de pausa el teclado es de los botones
-      if (pausedRef.current) return
+      if (pausedRef.current || guideRef.current) return
       // Movimiento (atajos de Configuración); va antes que las demás teclas para que una tecla asignada no haga otra cosa
       if (Object.values(moveKeys(getSettings().keys)).some((list) => list.includes(event.code))) {
         event.preventDefault()
@@ -722,14 +738,13 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         game.player.target = null
         return
       }
-      // E: hablarle a la Criatura, si está cerca; jugando con ella, abrir la tienda propia
-      if (event.code === 'KeyE' && !event.repeat && (canTalk(game, game.player) || hasStall(game.player))) {
+      // Hablarle a la Criatura, si está cerca; jugando con ella, abrir la tienda propia
+      if (event.code === getSettings().keys.talk && !event.repeat && (canTalk(game, game.player) || hasStall(game.player))) {
         event.preventDefault()
         merchantRef.current(canTalk(game, game.player) ? 'hablar' : 'tienda')
         return
       }
-      // V muestra u oculta el minimapa
-      if (event.code === 'KeyV') {
+      if (event.code === getSettings().keys.minimap) {
         event.preventDefault()
         if (event.repeat) return
         minimapOnRef.current = !minimapOnRef.current
@@ -991,7 +1006,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
 
       const me = game.player
       // Lo que pide este jugador: teclado (si no hay un menú encima) o el último clic
-      const blocked = menuRef.current || pausedRef.current || devOpenRef.current
+      const blocked = menuRef.current || pausedRef.current || devOpenRef.current || !!guideRef.current
       const move = moveKeys(getSettings().keys)
       const held = (a: MoveId) => (blocked ? 0 : Number(move[a].some((code) => keys.has(code))))
       me.input.dx = held('right') - held('left')
@@ -1007,7 +1022,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
       }
 
       // Quién frena la partida: solo, cualquier menú; en red, con pausa compartida, el de cualquiera
-      const localMenu = menuRef.current || pausedRef.current || devOpenRef.current
+      const localMenu = menuRef.current || pausedRef.current || devOpenRef.current || !!guideRef.current
       let pausedBy: string[] = []
       if (isHost) {
         if (localMenu && net) menus.add(accountId)
@@ -1499,7 +1514,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         className={`game-minimap${minimap || editingHud ? '' : ' hidden'}${looks.minimapa?.shape === 'cuadrado' ? ' square' : ''}`}
         data-hud="minimapa"
         style={{ width: minimapSize, height: minimapSize, ...spot('minimapa') }}
-        aria-label="Minimapa (V para mostrar u ocultar)"
+        aria-label={`Minimapa (${keyLabel(settings.keys.minimap)} para mostrar u ocultar)`}
       />
       <div ref={timerRef} className={`game-timer${minimap || editingHud ? '' : ' no-minimap'}`} data-hud="reloj" style={spot('reloj')} aria-label="Tiempo de partida">
         <span className="game-timer-time">0:00</span>
@@ -1509,7 +1524,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         </span>
         {statsOf(net?.state.players.find((p) => p.id === accountId)?.character ?? character).stall && (
           <button type="button" tabIndex={-1} className="game-stall" onMouseDown={(e) => e.preventDefault()} onClick={() => merchantRef.current('tienda')}>
-            Tienda · E
+            Tienda · {keyLabel(settings.keys.talk)}
           </button>
         )}
         <span className="game-speed" role="group" aria-label="Velocidad de la partida">
@@ -1653,9 +1668,23 @@ export default function GameScreen({ accountId, character, color, name, net, sol
           </table>
           </div>
           <canvas ref={bigMapRef} className="game-board-map" />
+          <BoardRecipes known={known} slots={slots} />
         </div>
       )}
-      {paused && !menuOpen && (
+      {guide && (
+        <GuideModal
+          first={guide === 'first'}
+          onClose={() => {
+            try {
+              localStorage.setItem(`${GUIDE_KEY}:${accountId}`, '1')
+            } catch {
+              /* sin almacenamiento: la próxima vez sale de nuevo */
+            }
+            setGuide(null)
+          }}
+        />
+      )}
+      {paused && !menuOpen && !guide && (
         <PauseModal
           net={!!net}
           onResume={() => {
@@ -1663,6 +1692,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
             setPaused(false)
           }}
           onSettings={onSettings}
+          onGuide={() => setGuide('again')}
           onQuit={() => quitRef.current()}
         />
       )}
@@ -1724,7 +1754,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
                 <img src="/game/icons/reroll.png" alt="" draggable={false} />
                 <span>Volver a sortear</span>
                 <small>Te quedan {rerolls}</small>
-                <kbd className="game-choice-key" aria-hidden="true">R</kbd>
+                <kbd className="game-choice-key" aria-hidden="true">{keyLabel(settings.keys.reroll)}</kbd>
               </button>
             )}
           </div>

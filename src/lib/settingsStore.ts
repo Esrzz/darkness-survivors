@@ -23,6 +23,8 @@ const listeners = new Set<() => void>()
 /** El mouse elegido se aplica a toda la página con `data-cursor` en <html> (los dibujos están en styles.css) */
 function applyCursor() {
   document.documentElement.dataset.cursor = current.other.cursor
+  // Tamaño de los textos (styles.css multiplica cada uno por --fs)
+  document.documentElement.style.setProperty('--fs', String(current.other.textSize / 100))
 }
 applyCursor()
 

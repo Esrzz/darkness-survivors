@@ -5,7 +5,7 @@
 
 import { isSongId, type SongId } from './songs'
 
-export type ActionId = 'up' | 'down' | 'left' | 'right' | 'board' | 'players' | 'pick' | 'mark'
+export type ActionId = 'up' | 'down' | 'left' | 'right' | 'board' | 'players' | 'minimap' | 'talk' | 'pick' | 'reroll' | 'mark'
 /** Las que mueven al personaje */
 export type MoveId = 'up' | 'down' | 'left' | 'right'
 
@@ -23,13 +23,27 @@ export const ACTIONS: ActionInfo[] = [
   { id: 'right', label: 'Moverse a la derecha', group: 'Movimiento' },
   { id: 'board', label: 'Mapa y estadísticas', group: 'Partida' },
   { id: 'players', label: 'Ver jugadores (mantener)', group: 'Partida' },
+  { id: 'minimap', label: 'Mostrar u ocultar el minimapa', group: 'Partida' },
+  { id: 'talk', label: 'Hablar con la Criatura', group: 'Partida' },
   { id: 'pick', label: 'Elegir la mejora seleccionada', group: 'Partida' },
+  { id: 'reroll', label: 'Volver a sortear las mejoras', group: 'Partida' },
   { id: 'mark', label: 'Marcar en el mapa (multijugador)', group: 'Partida' },
 ]
 
 export type KeyBinds = Record<ActionId, string>
 
-export const DEFAULT_KEYS: KeyBinds = { up: 'KeyW', left: 'KeyA', down: 'KeyS', right: 'KeyD', board: 'KeyM', players: 'Tab', pick: 'Space', mark: 'Mouse1' }
+export const DEFAULT_KEYS: KeyBinds = { up: 'KeyW', left: 'KeyA', down: 'KeyS', right: 'KeyD', board: 'KeyM', players: 'Tab', minimap: 'KeyV', talk: 'KeyE', pick: 'Space', reroll: 'KeyR', mark: 'Mouse1' }
+
+/** Teclas que no se cambian, para mostrarlas con las demás */
+export const FIXED_KEYS: { label: string; keys: string }[] = [
+  { label: 'Pausa, o cerrar lo que esté abierto', keys: 'Esc' },
+  { label: 'Moverse (además de las de arriba)', keys: '← ↑ ↓ →' },
+  { label: 'Elegir una mejora por su número', keys: '1 a 9' },
+  { label: 'Marcar en el mapa (multijugador)', keys: 'Alt + clic' },
+]
+
+/** Si la tecla de fábrica de una acción nueva ya la usa otra (con los atajos guardados de antes), toma la primera libre de acá */
+const SPARE_KEYS = ['KeyV', 'KeyE', 'KeyR', 'KeyF', 'KeyT', 'KeyG', 'KeyB', 'KeyN', 'KeyC', 'KeyX', 'KeyZ', 'KeyQ']
 
 /** Botones del mouse que se pueden asignar (el izquierdo camina y el derecho queda libre): rueda y laterales */
 export const MOUSE_BUTTONS = [1, 3, 4]
@@ -60,7 +74,8 @@ export interface Settings {
   /** Marcos del grupo en red: la foto de Discord de cada uno (de fábrica) o el retrato de su personaje */
   /** `damageNumbers`: números de daño sobre los enemigos; `lowHealth`: borde rojo con poca vida */
   /** `cursor`: mouse del juego (ver CURSORS); `menuMusic`: canción del menú */
-  other: { partyCharacters: boolean; damageNumbers: boolean; lowHealth: boolean; cursor: CursorId; menuMusic: SongId }
+  /** `textSize`: tamaño de los textos de los menús, en % (ver TEXT_SIZES) */
+  other: { textSize: number; partyCharacters: boolean; damageNumbers: boolean; lowHealth: boolean; cursor: CursorId; menuMusic: SongId }
 }
 
 /** Mouses para elegir en Configuración → Otros; las imágenes están en public/ui/cursor (ver styles.css) */
@@ -112,13 +127,20 @@ export const HUD_SCALE_MAX = 2
 
 export const VOLUME_STEP = 5
 
+/** Tamaños de los textos de los menús, en % */
+export const TEXT_SIZES: { id: number; label: string }[] = [
+  { id: 100, label: 'Normal' },
+  { id: 112, label: 'Grande' },
+  { id: 125, label: 'Muy grande' },
+]
+
 export const DEFAULT_SETTINGS: Settings = {
   keys: { ...DEFAULT_KEYS },
   video: { fpsCap: 0, showFps: false, lowQuality: false },
   audio: { music: 60, effects: 80 },
   hud: {},
   hudLook: {},
-  other: { partyCharacters: false, damageNumbers: true, lowHealth: true, cursor: 'ds', menuMusic: 'main-menu' },
+  other: { textSize: 100, partyCharacters: false, damageNumbers: true, lowHealth: true, cursor: 'ds', menuMusic: 'main-menu' },
 }
 
 export const cloneSettings = (s: Settings): Settings => ({ keys: { ...s.keys }, video: { ...s.video }, audio: { ...s.audio }, hud: cloneHud(s.hud), hudLook: cloneHud(s.hudLook as HudLayout) as HudLooks, other: { ...s.other } })
@@ -140,7 +162,12 @@ export function sanitizeSettings(data: unknown): Settings {
       used.add(v)
     }
   }
-  // si quedó alguna repetida o sin guardar, se vuelve a los atajos de fábrica
+  // las que no estaban guardadas (acciones nuevas) no le sacan la tecla a otra
+  for (const a of ACTIONS) {
+    if (used.has(s.keys[a.id]) && d.keys?.[a.id] !== s.keys[a.id]) s.keys[a.id] = SPARE_KEYS.find((k) => !used.has(k)) ?? s.keys[a.id]
+    used.add(s.keys[a.id])
+  }
+  // si aun así quedó alguna repetida, se vuelve a los atajos de fábrica
   if (new Set(Object.values(s.keys)).size !== ACTIONS.length) s.keys = { ...DEFAULT_KEYS }
   const fps = Number(d.video?.fpsCap)
   if ((FPS_CAPS as readonly number[]).includes(fps)) s.video.fpsCap = fps
@@ -151,6 +178,7 @@ export function sanitizeSettings(data: unknown): Settings {
     if (Number.isInteger(v) && v >= 0 && v <= 100 && v % VOLUME_STEP === 0) s.audio[k] = v
   }
   for (const k of ['partyCharacters', 'damageNumbers', 'lowHealth'] as const) if (typeof d.other?.[k] === 'boolean') s.other[k] = d.other[k] as boolean
+  if (TEXT_SIZES.some((t) => t.id === d.other?.textSize)) s.other.textSize = d.other!.textSize as number
   const cursor = CURSORS.find((c) => c.id === d.other?.cursor)
   if (cursor) s.other.cursor = cursor.id
   const song = d.other?.menuMusic

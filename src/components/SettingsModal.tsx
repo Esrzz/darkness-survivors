@@ -3,7 +3,7 @@ import { SONG_IDS, SONGS } from '../lib/songs'
 import type { StoredAccount } from '../lib/account'
 import EmailPanel from './EmailPanel'
 import RegisterForm from './RegisterForm'
-import { ACTIONS, bindKey, CURSORS, DEFAULT_KEYS, DEFAULT_SETTINGS, VOLUME_STEP, FPS_CAPS, keyLabel, MOUSE_BUTTONS, mouseCode, RESERVED_KEYS } from '../lib/settings'
+import { ACTIONS, bindKey, CURSORS, DEFAULT_KEYS, DEFAULT_SETTINGS, FIXED_KEYS, TEXT_SIZES, VOLUME_STEP, FPS_CAPS, keyLabel, MOUSE_BUTTONS, mouseCode, RESERVED_KEYS } from '../lib/settings'
 import type { ActionId, ActionInfo } from '../lib/settings'
 import { resetSettings, updateSettings, useSettings } from '../lib/settingsStore'
 import { useFullscreen } from '../lib/useFullscreen'
@@ -139,6 +139,26 @@ export default function SettingsModal({ initialTab = 'video', onClose, onPasswor
                   <Toggle on={fs.on} label="Pantalla completa" disabled={!fs.supported} onChange={() => void fs.toggle()} />
                 </div>
                 {!fs.supported && <p className="st-hint">Tu navegador no permite la pantalla completa.</p>}
+              </div>
+
+              <div className="st-row">
+                <div className="st-label">
+                  <span>Tamaño de los textos</span>
+                </div>
+                <div className="st-choices" role="radiogroup" aria-label="Tamaño de los textos">
+                  {TEXT_SIZES.map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={settings.other.textSize === t.id}
+                      className={`st-choice${settings.other.textSize === t.id ? ' on' : ''}`}
+                      onClick={() => updateSettings((s) => void (s.other.textSize = t.id))}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               <div className="st-row">
@@ -289,6 +309,17 @@ export default function SettingsModal({ initialTab = 'video', onClose, onPasswor
                   </ul>
                 </div>
               ))}
+              <div className="st-keygroup">
+                <h3>Fijas</h3>
+                <ul className="st-keys">
+                  {FIXED_KEYS.map((k) => (
+                    <li key={k.label}>
+                      <span>{k.label}</span>
+                      <kbd className="st-fixed">{k.keys}</kbd>
+                    </li>
+                  ))}
+                </ul>
+              </div>
               {note && <p className="st-note" role="status">{note}</p>}
               <div className="modal-actions">
                 <button
