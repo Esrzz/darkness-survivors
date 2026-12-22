@@ -42,6 +42,18 @@ export const FIXED_KEYS: { label: string; keys: string }[] = [
   { label: 'Marcar en el mapa (multijugador)', keys: 'Alt + clic' },
 ]
 
+/** Botones del joystick (ver lib/gamepad.ts) */
+export const PAD_KEYS: { label: string; keys: string }[] = [
+  { label: 'Moverse', keys: 'Palanca o cruceta' },
+  { label: 'Elegir', keys: 'A' },
+  { label: 'Volver', keys: 'B' },
+  { label: 'Criatura o volver a sortear', keys: 'X' },
+  { label: 'Mapa y estadísticas', keys: 'Y' },
+  { label: 'Cambiar de pestaña', keys: 'LB y RB' },
+  { label: 'Minimapa', keys: 'Select' },
+  { label: 'Pausa', keys: 'Start' },
+]
+
 /** Si la tecla de fábrica de una acción nueva ya la usa otra (con los atajos guardados de antes), toma la primera libre de acá */
 const SPARE_KEYS = ['KeyV', 'KeyE', 'KeyR', 'KeyF', 'KeyT', 'KeyG', 'KeyB', 'KeyN', 'KeyC', 'KeyX', 'KeyZ', 'KeyQ']
 
@@ -66,7 +78,7 @@ export interface Settings {
   /** `lowQuality`: calidad visual baja (resolución normal en pantallas de alta densidad, sin brillos ni desenfoques, menos partículas) */
   video: { fpsCap: number; showFps: boolean; lowQuality: boolean }
   /** Volumen de la música y de los efectos, en % (de a VOLUME_STEP) */
-  audio: { music: number; effects: number }
+  audio: { master: number; music: number; effects: number; mute: boolean }
   /** Dónde está y qué tamaño tiene cada parte del HUD (Move anything); lo que no figura queda en su lugar de fábrica */
   hud: HudLayout
   /** Aspecto de cada parte del HUD (Move anything): colores, borde, redondeo, relleno, apilado y forma */
@@ -137,7 +149,7 @@ export const TEXT_SIZES: { id: number; label: string }[] = [
 export const DEFAULT_SETTINGS: Settings = {
   keys: { ...DEFAULT_KEYS },
   video: { fpsCap: 0, showFps: false, lowQuality: false },
-  audio: { music: 60, effects: 80 },
+  audio: { master: 100, music: 60, effects: 80, mute: false },
   hud: {},
   hudLook: {},
   other: { textSize: 100, partyCharacters: false, damageNumbers: true, lowHealth: true, cursor: 'ds', menuMusic: 'main-menu' },
@@ -173,7 +185,8 @@ export function sanitizeSettings(data: unknown): Settings {
   if ((FPS_CAPS as readonly number[]).includes(fps)) s.video.fpsCap = fps
   if (typeof d.video?.showFps === 'boolean') s.video.showFps = d.video.showFps
   if (typeof d.video?.lowQuality === 'boolean') s.video.lowQuality = d.video.lowQuality
-  for (const k of ['music', 'effects'] as const) {
+  if (typeof d.audio?.mute === 'boolean') s.audio.mute = d.audio.mute
+  for (const k of ['master', 'music', 'effects'] as const) {
     const v = Number(d.audio?.[k])
     if (Number.isInteger(v) && v >= 0 && v <= 100 && v % VOLUME_STEP === 0) s.audio[k] = v
   }

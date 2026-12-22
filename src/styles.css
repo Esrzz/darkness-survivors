@@ -125,7 +125,7 @@ button, input { font: inherit; color: inherit; }
 .btn:focus-visible, .link:focus-visible, .char-card:focus-visible, .class-opt:focus-visible, .look-opt:focus-visible, .input:focus-visible {
   outline: 2px solid var(--ember); outline-offset: 2px;
 }
-.btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.btn:disabled { color: #a3988a; background: #141010; border-color: #3a302a; box-shadow: none; filter: saturate(0.6); cursor: not-allowed; }
 .btn.primary { background: linear-gradient(#6d1519, #4a0d10); border-color: var(--blood-hi); box-shadow: 0 0 18px #8f1d2244; }
 .btn.primary:hover:not(:disabled) { background: linear-gradient(#8f1d22, #5a1014); border-color: #d04a4f; }
 .btn.big { padding: 12px 28px; min-height: 48px; font-size: calc(16px * var(--fs, 1)); }
@@ -218,10 +218,10 @@ img { -webkit-user-drag: none; }
 .settings-modal { width: min(640px, 100%); z-index: 1; }
 .st-header { display: flex; align-items: center; justify-content: center; position: relative; }
 .st-close {
-  position: absolute; right: -6px; top: 50%; transform: translateY(-50%);
-  background: none; border: 1px solid transparent; color: var(--muted); cursor: var(--cursor-hover); padding: 2px 8px; font-size: calc(16px * var(--fs, 1));
+  position: absolute; right: -6px; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; display: grid; place-items: center;
+  background: #1a1411; border: 1px solid var(--line); color: var(--text); cursor: var(--cursor-hover); padding: 0; font-size: 18px; line-height: 1;
 }
-.st-close:hover { color: var(--text); border-color: var(--line-soft); }
+.st-close:hover { color: #fff; border-color: var(--ember); background: #2a1d17; }
 .st-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); }
 .st-tab {
   flex: 1; background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; padding: 8px 6px;
@@ -1144,3 +1144,37 @@ a[href], summary, select, input[type='checkbox'], input[type='radio'], input[typ
 .recipe-part img { width: 32px; height: 32px; object-fit: contain; }
 .recipe-part small { font: 600 calc(14px * var(--fs, 1)) var(--serif); }
 .recipe-part.ready small { color: #ffd77a; }
+
+/* ---------- Menú principal: Jugar y Multijugador adelante ---------- */
+.mode-cards { grid-template-columns: minmax(260px, 470px); }
+.mode-extras { grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.mode-extras .btn { position: relative; }
+.mode-extras .btn:not(.big) { padding-inline: 6px; letter-spacing: 0.06em; }
+.mode-extras .ticket-count { position: absolute; top: -8px; right: -6px; }
+.mode-extras .mode-wide { min-height: 60px; font-size: calc(19px * var(--fs, 1)); }
+/* ---------- Joystick: siempre se ve qué está seleccionado ---------- */
+.gamepad :focus { outline: 2px solid #f0b86a; outline-offset: 3px; box-shadow: 0 0 18px #c27a3a66; }
+/* ---------- Sala: crear o unirse ---------- */
+.room-choose { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 18px 0 8px; }
+.room-foot { display: flex; justify-content: center; gap: 12px; }
+@media (max-width: 560px) { .room-choose { grid-template-columns: 1fr; } }
+/* ---------- Logros ---------- */
+.achievement-filters { justify-content: center; margin: 4px 0 6px; }
+.achievement-new { margin-left: 8px; padding: 1px 7px; background: #6d1519; border: 1px solid var(--blood-hi); color: #ffe7a8; font: 600 calc(14px * var(--fs, 1)) var(--serif); letter-spacing: 0.04em; }
+/* ---------- Jefe: barra de arriba y anuncios (solo opacidad y transformación: no obligan a repintar) ---------- */
+.boss-bar { position: absolute; z-index: 4; top: 30px; left: 50%; transform: translateX(-50%); width: min(460px, 34vw); text-align: center; pointer-events: none; animation: boss-in 0.5s ease-out; }
+.boss-bar strong { display: block; font: 700 calc(19px * var(--fs, 1)) var(--serif); letter-spacing: 0.14em; text-transform: uppercase; color: #ffd9b0; text-shadow: 0 1px 2px #000, 0 0 8px #000; }
+.boss-bar small { font-size: 0.8em; color: #f0b86a; }
+.boss-bar-track { display: block; height: 14px; margin-top: 3px; padding: 2px; background: #120a0a; border: 1px solid #8a6a2a; box-shadow: 0 2px 10px #000a; }
+.boss-bar-track > span { display: block; height: 100%; background: linear-gradient(180deg, #d8474c, #8f1d22 60%, #5a1014); transform-origin: left; transition: transform 0.12s linear; }
+.boss-bar ~ .game-net-note { top: 84px; }
+.boss-bar ~ .game-notice { top: 122px; }
+@keyframes boss-in { from { opacity: 0; transform: translate(-50%, -14px); } }
+.game-banner { position: absolute; inset: 0; z-index: 4; display: grid; place-items: start center; padding-top: 24vh; pointer-events: none; animation: banner 2.6s ease-out both; }
+.game-banner strong { font: 700 clamp(34px, 5vw, 66px)/1 var(--serif); letter-spacing: 0.16em; text-transform: uppercase; color: #f6dcb4; text-shadow: 0 2px 4px #000, 0 0 26px #b3262d; animation: banner-text 2.6s cubic-bezier(0.1, 0.8, 0.2, 1) both; }
+.game-banner.boss:not(.low) { background: radial-gradient(ellipse at center, transparent 42%, #0a0203e6 100%); }
+.game-banner.wave { animation-duration: 1.8s; }
+.game-banner.wave strong { font-size: clamp(22px, 2.6vw, 34px); color: #e3d6b8; text-shadow: 0 2px 4px #000, 0 0 14px #000; animation-duration: 1.8s; }
+@keyframes banner { 0%, 100% { opacity: 0; } 14%, 72% { opacity: 1; } }
+@keyframes banner-text { from { transform: scale(1.35); } 30% { transform: scale(1); } to { transform: scale(0.97); } }
+@media (prefers-reduced-motion: reduce) { .game-banner strong, .boss-bar { animation: none; } }

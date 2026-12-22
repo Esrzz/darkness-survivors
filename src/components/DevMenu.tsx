@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { DevAction, Game } from '../game/engine'
 import { EVOLUTIONS, MAX_PASSIVES, MAX_WEAPONS, PASSIVES, WEAPONS, type PassiveId } from '../game/upgrades'
 import type { WeaponId } from '../game/weapons'
+import { useDialog } from '../lib/dialog'
 
 interface Props {
   game: Game
@@ -34,6 +35,7 @@ function Stepper({ value, min, max, step = 1, label, onChange }: { value: number
  * Usarlo deja la partida de prueba: no cuenta para récords, logros ni monedas, de nadie.
  */
 export default function DevMenu({ game, onAction, onClose }: Props) {
+  const dialog = useDialog()
   // Lo que se ve sale de la partida (en red, de la última foto): se vuelve a leer seguido
   const [, setTick] = useState(0)
   useEffect(() => {
@@ -65,11 +67,11 @@ export default function DevMenu({ game, onAction, onClose }: Props) {
   const [minute, setMinute] = useState(() => Math.floor(game.clock / 60))
 
   return (
-    <div className="modal-backdrop" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div ref={dialog} className="modal-backdrop" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <section className="modal dev-modal" role="dialog" aria-modal="true" aria-labelledby="dev-title">
         <div className="st-header">
           <h2 id="dev-title">Menú de desarrollo</h2>
-          <button type="button" className="st-close" aria-label="Cerrar" onClick={onClose}>×</button>
+          <button type="button" className="st-close" aria-label="Cerrar" onClick={onClose}>✕</button>
         </div>
         <p className="st-hint">La partida queda de prueba: no cuenta para récords, logros ni monedas. Se abre y se cierra con 0.</p>
 

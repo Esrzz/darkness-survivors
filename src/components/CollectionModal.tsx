@@ -6,11 +6,13 @@ import { COLOR_TASKS, emptyCharacterStats, onProgress, readProgress, unlockedCol
 import { Portrait } from './CharacterSelectModal'
 import LookEditor, { useLook } from './LookEditor'
 import UnlockCharacter, { useOwned } from './UnlockCharacter'
-import { ACHIEVEMENT_GROUPS, ACHIEVEMENTS, metricValue } from '../lib/achievements'
+import { ACHIEVEMENT_GROUPS, ACHIEVEMENTS, metricValue, type Achievement } from '../lib/achievements'
+import { markAchievementsSeen, newAchievements } from '../lib/news'
 import { formatTime } from '../lib/ranking'
 import type { Progress } from '../lib/progress'
 import { BASE_WEAPONS, EVOLUTIONS, introOf, PASSIVES, WEAPONS } from '../game/upgrades'
 import type { WeaponId } from '../game/weapons'
+import { useDialog } from '../lib/dialog'
 
 export type CollectionTab = 'bestiario' | 'logros' | 'desbloqueados' | 'personalizar'
 
@@ -90,26 +92,56 @@ function Bestiary({ known }: { known: EnemyKind[] }) {
   )
 }
 
+type AchievementFilter = 'todos' | 'cerca' | 'pendientes' | 'ganados'
+const FILTERS: { id: AchievementFilter; label: string }[] = [
+  { id: 'todos', label: 'Todos' },
+  { id: 'cerca', label: 'Los más cercanos' },
+  { id: 'pendientes', label: 'Por ganar' },
+  { id: 'ganados', label: 'Ganados' },
+]
+
 /** Logros por grupo: los ganados con su fecha; los demás en gris, con cuánto falta */
-function Achievements({ progress }: { progress: Progress }) {
+function Achievements({ accountId, progress }: { accountId: string; progress: Progress }) {
+  const [filter, setFilter] = useState<AchievementFilter>('todos')
+  // Los nuevos se marcan mientras está abierta; al abrirla quedan vistos
+  const [fresh] = useState(() => newAchievements(accountId))
+  useEffect(() => markAchievementsSeen(accountId), [accountId])
+  const share = (a: Achievement) => metricValue(progress.stats, a) / a.goal
+  const pending = ACHIEVEMENTS.filter((a) => !progress.achievements[a.id])
+  const groups =
+    filter === 'cerca'
+      ? [{ id: 'cerca', label: 'Los más cercanos', list: pending.filter((a) => share(a) > 0).sort((a, b) => share(b) - share(a)).slice(0, 12) }]
+      : ACHIEVEMENT_GROUPS.map((g) => ({
+          id: g.id as string,
+          label: g.label,
+          list: ACHIEVEMENTS.filter((a) => a.group === g.id && (filter === 'todos' || (filter === 'ganados') === !!progress.achievements[a.id])),
+        })).filter((g) => g.list.length)
   const won = ACHIEVEMENTS.filter((a) => progress.achievements[a.id]).length
   return (
     <div className="achievements">
       <p className="st-hint">{won} de {ACHIEVEMENTS.length} logros. Las partidas de prueba (teclas de desarrollo) no cuentan.</p>
-      {ACHIEVEMENT_GROUPS.map((group) => (
+      <div className="st-choices achievement-filters" role="radiogroup" aria-label="Qué logros ver">
+        {FILTERS.map((f) => (
+          <button key={f.id} type="button" role="radio" aria-checked={filter === f.id} className={`st-choice${filter === f.id ? ' on' : ''}`} onClick={() => setFilter(f.id)}>
+            {f.label}
+          </button>
+        ))}
+      </div>
+      {(!groups.length || !groups[0].list.length) && <p className="st-hint">{filter === 'ganados' ? 'Todavía no ganaste ninguno.' : filter === 'cerca' ? 'Todavía no empezaste ninguno.' : 'Ya los ganaste todos.'}</p>}
+      {groups.map((group) => (
         <section key={group.id} className="achievement-group">
           <h3>{group.label}</h3>
           <ul>
-            {ACHIEVEMENTS.filter((a) => a.group === group.id).map((a) => {
+            {group.list.map((a) => {
               const at = progress.achievements[a.id]
               const value = Math.floor(Math.min(a.goal, metricValue(progress.stats, a)))
               const isTime = a.metric === 'bestTime' || a.metric === 'bestGroupTime' || a.metric === 'bestCalm' || a.metric === 'timeByCharacter' || a.metric === 'timeByMap'
               const show = (v: number) => (isTime ? formatTime(v) : number(v))
               return (
                 <li key={a.id} className={`achievement${at ? ' won' : ''}`}>
-                  <img src={a.item && a.item in WEAPONS ? WEAPONS[a.item as WeaponId].icon : group.icon} alt="" draggable={false} />
+                  <img src={a.item && a.item in WEAPONS ? WEAPONS[a.item as WeaponId].icon : ACHIEVEMENT_GROUPS.find((g) => g.id === a.group)?.icon} alt="" draggable={false} />
                   <div className="achievement-body">
-                    <strong>{a.name}</strong>
+                    <strong>{a.name}{fresh.includes(a.id) && <span className="achievement-new">Nuevo</span>}</strong>
                     <small>{a.description}</small>
                     {!at && a.goal > 1 && (
                       <span className="achievement-progress">
@@ -305,6 +337,7 @@ function Customize({ accountId }: { accountId: string }) {
 
 /** Bestiario, Logros, Personalizar y Desbloqueados (armas, evoluciones y colores), en cuatro pestañas. Lo que todavía no se descubrió se ve tapado (como en Vampire Survivors). */
 export default function CollectionModal({ accountId, tab: initialTab, onClose }: Props) {
+  const dialog = useDialog()
   const [tab, setTab] = useState<CollectionTab>(initialTab)
   // Se vuelve a leer si el progreso cambia mientras está abierto
   const revision = useSyncExternalStore(onProgress, () => localStorage.getItem(`ds-progress:${accountId}`) ?? '')
@@ -321,11 +354,11 @@ export default function CollectionModal({ accountId, tab: initialTab, onClose }:
   }, [onClose])
 
   return (
-    <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+    <div ref={dialog} className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
       <section className="modal collection-modal" role="dialog" aria-modal="true" aria-label={label}>
         <div className="st-header">
           <h2>{label}</h2>
-          <button type="button" className="st-close" aria-label="Cerrar" onClick={onClose}>×</button>
+          <button type="button" className="st-close" aria-label="Cerrar" onClick={onClose}>✕</button>
         </div>
         <div className="st-tabs" role="tablist">
           {TABS.map((t) => (
@@ -335,7 +368,7 @@ export default function CollectionModal({ accountId, tab: initialTab, onClose }:
           ))}
         </div>
         {tab === 'bestiario' && <Bestiary known={progress.bestiary} />}
-        {tab === 'logros' && <Achievements progress={progress} />}
+        {tab === 'logros' && <Achievements accountId={accountId} progress={progress} />}
         {tab === 'personalizar' && <Customize accountId={accountId} />}
         {tab === 'desbloqueados' && (
           <div className="unlocked">

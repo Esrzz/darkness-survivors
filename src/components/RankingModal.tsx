@@ -4,6 +4,7 @@ import { RANKING_SIZE, type RankingBoard, type RankingMode } from '../../shared/
 import { defaultColorOf } from '../game/sprite'
 import { fetchRanking, formatTime } from '../lib/ranking'
 import { Portrait } from './CharacterSelectModal'
+import { useDialog } from '../lib/dialog'
 
 interface Props {
   /** Mapa y modo con que se abre (desde el final de partida, el de esa partida) */
@@ -23,6 +24,7 @@ const date = (at: number) => new Date(at).toLocaleDateString('es-AR', { day: 'nu
 
 /** Los 10 tiempos más largos de cada mapa, jugando solo y en grupo (los guarda el Worker para todos). */
 export default function RankingModal({ map: initialMap, mode: initialMode, highlight, onClose }: Props) {
+  const dialog = useDialog()
   const [map, setMap] = useState(initialMap ?? ROOM_MAPS[0].id)
   const [mode, setMode] = useState<RankingMode>(initialMode ?? 'solo')
   const [board, setBoard] = useState<RankingBoard | null | undefined>(undefined)
@@ -53,11 +55,11 @@ export default function RankingModal({ map: initialMap, mode: initialMode, highl
   const rows = board?.[mode] ?? []
 
   return (
-    <div className="modal-backdrop ranking-backdrop" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div ref={dialog} className="modal-backdrop ranking-backdrop" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <section className="modal ranking-modal" role="dialog" aria-modal="true" aria-labelledby="ranking-title">
         <div className="st-header">
           <h2 id="ranking-title">Ranking</h2>
-          <button type="button" className="st-close" aria-label="Cerrar" onClick={onClose}>×</button>
+          <button type="button" className="st-close" aria-label="Cerrar" onClick={onClose}>✕</button>
         </div>
         {ROOM_MAPS.length > 1 && (
           <div className="st-choices ranking-maps">

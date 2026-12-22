@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { validEmail } from '../../shared/account'
 import { SUPPORT_MESSAGE_MAX, SUPPORT_SUBJECT_MAX } from '../../shared/support'
 import { ACCOUNT_ERRORS, accountMe, sendTicket } from '../lib/account'
+import { useDialog } from '../lib/dialog'
 
 interface Props {
   /** Sesión de la cuenta (los invitados no tienen) */
@@ -12,6 +13,7 @@ interface Props {
 
 /** Soporte: un mensaje para los desarrolladores, que llega como ticket. Responden por correo. */
 export default function SupportModal({ token, name, onClose }: Props) {
+  const dialog = useDialog()
   const [email, setEmail] = useState('')
   const [subject, setSubject] = useState('')
   const [message, setMessage] = useState('')
@@ -57,11 +59,11 @@ export default function SupportModal({ token, name, onClose }: Props) {
   }
 
   return (
-    <div className="modal-backdrop" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div ref={dialog} className="modal-backdrop" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <section className="modal support-modal" role="dialog" aria-modal="true" aria-labelledby="support-title">
         <div className="st-header">
           <h2 id="support-title">Soporte</h2>
-          <button type="button" className="st-close" aria-label="Cerrar" onClick={onClose}>×</button>
+          <button type="button" className="st-close" aria-label="Cerrar" onClick={onClose}>✕</button>
         </div>
         {sent ? (
           <>

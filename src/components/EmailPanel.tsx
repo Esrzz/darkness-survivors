@@ -34,7 +34,7 @@ export default function EmailPanel({ token }: { token: string }) {
     setBusy(false)
     if (!r.ok) return setNote(ACCOUNT_ERRORS[r.error])
     setSaved(r.value.email)
-    setNote(first ? `Correo guardado. Ganaste ${number(REWARD_EMAIL)} de oro.` : 'Correo guardado.')
+    setNote(first ? `Correo guardado. Ganaste ${number(REWARD_EMAIL)} monedas.` : 'Correo guardado.')
   }
 
   return (
@@ -42,7 +42,7 @@ export default function EmailPanel({ token }: { token: string }) {
       <div className="st-label">
         <span>Correo</span>
       </div>
-      <p className="st-hint">{saved ? 'Tu correo, por si alguna vez necesitás recuperar la cuenta.' : `Opcional. La primera vez que lo cargás ganás ${number(REWARD_EMAIL)} de oro.`}</p>
+      <p className="st-hint">{saved ? 'Tu correo, por si alguna vez necesitás recuperar la cuenta.' : `Opcional. La primera vez que lo cargás ganás ${number(REWARD_EMAIL)} monedas.`}</p>
       <div className="email-row">
         <input className="input" type="email" maxLength={120} placeholder="Correo" aria-label="Correo" autoComplete="email" value={email} disabled={saved === undefined} aria-invalid={!!mail && !validEmail(mail)} onChange={(e) => (setEmail(e.target.value), setNote(null))} />
         <button type="button" className="btn" disabled={busy || !validEmail(mail) || mail === saved} onClick={save}>Guardar</button>

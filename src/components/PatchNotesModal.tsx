@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { PatchNote } from '../../tools/patch-notes'
 import { FALLBACK_MEMBERS, findAvatar } from '../lib/profile'
 import Avatar from './Avatar'
+import { useDialog } from '../lib/dialog'
 
 interface Props {
   onClose: () => void
@@ -52,6 +53,7 @@ function NoteIcons({ author }: { author: string }) {
 
 /** Notas del parche: cada commit del repo (título, firma, fecha y el ícono de quién lo hizo), del más nuevo al más viejo. Salen de `git log` al compilar. */
 export default function PatchNotesModal({ onClose }: Props) {
+  const dialog = useDialog()
   const [notes, setNotes] = useState<PatchNote[] | null>(null)
 
   // Se cargan aparte para no sumarle los textos de todos los commits a la carga inicial del juego
@@ -71,11 +73,11 @@ export default function PatchNotesModal({ onClose }: Props) {
   }, [onClose])
 
   return (
-    <div className="modal-backdrop" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div ref={dialog} className="modal-backdrop" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <section className="modal patch-modal" role="dialog" aria-modal="true" aria-labelledby="patch-title">
         <div className="st-header">
           <h2 id="patch-title">Notas del parche</h2>
-          <button type="button" className="st-close" aria-label="Cerrar" onClick={onClose}>×</button>
+          <button type="button" className="st-close" aria-label="Cerrar" onClick={onClose}>✕</button>
         </div>
         {notes === null && <p className="st-hint">Cargando…</p>}
         {notes?.length === 0 && <p className="st-hint">No hay notas.</p>}

@@ -38,6 +38,7 @@ import { playMusic } from './lib/audio'
 import { useSettings } from './lib/settingsStore'
 import { ACCOUNT_ERRORS, accountMe, listTickets, logoutAccount, moveLocalData, readAccount, storeAccount, type StoredAccount } from './lib/account'
 import { startCloud } from './lib/cloud'
+import { newAchievements } from './lib/news'
 import { connectGold, useGold } from './lib/gold'
 import { GOLD_ADMIN, type Role } from '../shared/gold'
 
@@ -254,7 +255,7 @@ export default function App() {
         <>
           {!playing && <Header accountId={session.id} name={name} avatar={member?.avatar ?? null} onLogout={guest ? () => setLeavingGuest(true) : logout} onSettings={() => (setSettingsTab(undefined), setSettingsOpen(true))} onGold={isDev ? () => setGoldOpen(true) : undefined} role={role} />}
           {!playing ? (
-            <StartScreen onPlay={() => setMapSelectOpen(true)} onCollection={setCollection} onInvite={() => setRoomOpen(true)} onRanking={() => setRankingOpen(true)} onShop={() => setShopOpen(true)} onPatchNotes={token ? () => setPatchNotesOpen(true) : undefined} onSupport={() => setSupportOpen(true)} onTickets={ticketDev ? () => setTicketsOpen(true) : undefined} openTickets={openTickets} onDevMenu={isDev ? () => setGoldOpen(true) : undefined} />
+            <StartScreen news={collection ? 0 : newAchievements(session.id).length} onPlay={() => setMapSelectOpen(true)} onCollection={setCollection} onInvite={() => setRoomOpen(true)} onRanking={() => setRankingOpen(true)} onShop={() => setShopOpen(true)} onPatchNotes={token ? () => setPatchNotesOpen(true) : undefined} onSupport={() => setSupportOpen(true)} onTickets={ticketDev ? () => setTicketsOpen(true) : undefined} openTickets={openTickets} onDevMenu={isDev ? () => setGoldOpen(true) : undefined} />
           ) : (
             <GameScreen
               key={netRound}

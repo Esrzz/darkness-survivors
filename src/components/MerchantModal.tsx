@@ -1,6 +1,7 @@
 import { groupCoins, MERCHANT_LIMIT, merchantBlock, merchantPrice } from '../game/merchant'
 import type { Game } from '../game/engine'
 import { describeUpgrade, MAX_PASSIVES, PASSIVES, type PassiveId } from '../game/upgrades'
+import { useDialog } from '../lib/dialog'
 
 interface Props {
   game: Game
@@ -19,15 +20,16 @@ const Price = ({ amount }: { amount: number }) => (
 
 /** Tienda de la Criatura (o la propia, jugando con ella): pasivas de esta partida, con el oro juntado en ella. GameScreen la vuelve a dibujar con cada compra. */
 export default function MerchantModal({ game, onBuy, onClose }: Props) {
+  const dialog = useDialog()
   const p = game.player
   const own = game.stall === p.id
   const bought = own ? [] : (game.merchant?.bought ?? [])
   return (
-    <div className="modal-backdrop" role="presentation">
+    <div ref={dialog} className="modal-backdrop" role="presentation">
       <section className="modal shop-modal merchant-modal" role="dialog" aria-modal="true" aria-labelledby="merchant-title">
         <div className="st-header">
           <h2 id="merchant-title">{own ? 'Tu tienda' : 'Criatura'}</h2>
-          <button type="button" className="st-close" aria-label="Cerrar" onClick={onClose}>×</button>
+          <button type="button" className="st-close" aria-label="Cerrar" onClick={onClose}>✕</button>
         </div>
         <div className="merchant-hello">
           <span className="merchant-portrait" aria-hidden="true" />

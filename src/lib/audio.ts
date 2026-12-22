@@ -113,6 +113,12 @@ export const SOUNDS: Record<SoundId, SoundDef> = {
   pausa: { files: sfx('pausa'), volume: 0.5 },
 }
 
+/** Volumen de los efectos o de la música (0 a 1), con el general y el silencio aplicados */
+const level = (k: 'music' | 'effects'): number => {
+  const { audio } = getSettings()
+  return audio.mute ? 0 : Math.min(1, (audio[k] / 100) * (audio.master / 100))
+}
+
 // ---------- Efectos ----------
 
 let context: AudioContext | null = null
@@ -160,7 +166,7 @@ export function preloadSounds(ids: SoundId[] = Object.keys(SOUNDS) as SoundId[])
 export function playSound(id: SoundId): void {
   const ctx = ensureContext()
   const def = SOUNDS[id]
-  if (!ctx || !effectsGain || !def || getSettings().audio.effects <= 0) return
+  if (!ctx || !effectsGain || !def || level('effects') <= 0) return
   const now = ctx.currentTime
   if (def.gap && now - (lastPlayed.get(id) ?? -Infinity) < def.gap) return
   if ((playing.get(id) ?? 0) >= (def.voices ?? 4) || voices >= MAX_VOICES) return
@@ -214,7 +220,7 @@ let lastFade = 0
 /** Pistas que no existen (no se reintentan) */
 const missingMusic = new Set<SongId>()
 
-const musicVolume = () => Math.min(1, getSettings().audio.music / 100)
+const musicVolume = () => level('music')
 
 function setVolume(track: Track): void {
   track.gain.gain.value = Math.max(0, Math.min(1, track.level * musicVolume()))
@@ -298,8 +304,7 @@ async function startTrack(ctx: AudioContext, id: SongId, track: Track): Promise<
 // ---------- Volumen y desbloqueo ----------
 
 function applyVolumes(): void {
-  const { effects } = getSettings().audio
-  if (effectsGain) effectsGain.gain.value = effects / 100
+  if (effectsGain) effectsGain.gain.value = level('effects')
   for (const track of [...fading, ...(music ? [music] : [])]) setVolume(track)
 }
 subscribeSettings(applyVolumes)

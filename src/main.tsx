@@ -1,3 +1,4 @@
+import { installGamepad } from './lib/gamepad'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
@@ -9,6 +10,7 @@ import './styles.css'
 import { installAudio } from './lib/audio'
 
 installAudio()
+installGamepad()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

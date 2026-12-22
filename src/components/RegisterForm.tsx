@@ -39,7 +39,7 @@ export default function RegisterForm({ onDone, onCancel }: Props) {
       <input className="input" type="password" maxLength={ACCOUNT_PW_MAX} placeholder={`Contraseña (mínimo ${ACCOUNT_PW_MIN})`} autoComplete="new-password" aria-label="Contraseña" value={pw} onChange={(e) => (setPw(e.target.value), setProblem(null))} />
       <input className="input" type="password" maxLength={ACCOUNT_PW_MAX} placeholder="Repetila" autoComplete="new-password" aria-label="Repetir contraseña" value={pw2} aria-invalid={!!pw2 && pw2 !== pw} onChange={(e) => (setPw2(e.target.value), setProblem(null))} />
       <input className="input" type="email" maxLength={120} placeholder="Correo (opcional)" autoComplete="email" aria-label="Correo (opcional)" value={email} aria-invalid={!!mail && !validEmail(mail)} onChange={(e) => (setEmail(e.target.value), setProblem(null))} />
-      <p className="muted register-hint">Con un correo ganás {number(REWARD_EMAIL)} de oro. También lo podés cargar después, desde Configuración.</p>
+      <p className="muted register-hint">Con un correo ganás {number(REWARD_EMAIL)} monedas. También lo podés cargar después, desde Configuración.</p>
       {problem && <p className="err" role="alert">{problem}</p>}
       <button className="btn primary" type="submit" disabled={!ready || busy}>{busy ? 'Creando…' : 'Crear cuenta'}</button>
       {onCancel && (

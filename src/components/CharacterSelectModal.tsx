@@ -92,7 +92,7 @@ export default function CharacterSelectModal({ accountId, currentCharacter, onCo
             <p className="character-select-kicker">Darkness Survivors</p>
             <h2 id="character-select-title">Elegí tu personaje</h2>
           </div>
-          <button type="button" className="st-close" aria-label="Volver" onClick={onCancel}>×</button>
+          <button type="button" className="st-close" aria-label="Volver" onClick={onCancel}>✕</button>
         </div>
 
         <div className="character-select-body">

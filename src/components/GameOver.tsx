@@ -5,6 +5,7 @@ import { clothOf, COLORS } from '../lib/color'
 import { formatTime } from '../lib/ranking'
 import { Portrait } from './CharacterSelectModal'
 import { ACHIEVEMENT_GROUPS, type Achievement } from '../lib/achievements'
+import { useDialog } from '../lib/dialog'
 
 /** Cómo le fue a un jugador (se arma al terminar, con lo que llevó el motor) */
 export interface PlayerSummary {
@@ -92,6 +93,7 @@ function DamageChart({ players, history }: { players: PlayerSummary[]; history: 
 
 /** Final de partida: tiempo, récord, nivel, enemigos, armas y (en red) cómo le fue a cada uno. */
 export default function GameOver({ note, time, mapName, me, players, history, record, achievements, coins, onRanking, onExit, onRetry, net }: Props) {
+  const dialog = useDialog()
   const killsTotal = players.reduce((sum, p) => sum + p.kills, 0)
   const byKind = (kind: EnemyKind) => players.reduce((sum, p) => sum + (p.killsByKind[kind] ?? 0), 0)
   const group = players.length > 1
@@ -99,7 +101,7 @@ export default function GameOver({ note, time, mapName, me, players, history, re
   const teamDamage = Math.max(1, players.reduce((sum, p) => sum + p.damage, 0))
 
   return (
-    <div className="modal-backdrop game-pause-backdrop over-backdrop" role="presentation">
+    <div ref={dialog} className="modal-backdrop game-pause-backdrop over-backdrop" role="presentation">
       <section className="modal over-modal" role="dialog" aria-modal="true" aria-labelledby="over-title">
         <h2 id="over-title">Fin de la partida</h2>
         {note && <p className="room-note">{note}</p>}

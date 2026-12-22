@@ -154,7 +154,7 @@ export default function HudEditor({ field, layout, onChange, looks, onLook, onDo
         onPointerMove={move}
         onPointerUp={end}
       >
-        <strong>Move anything</strong>
+        <strong>Mover la interfaz</strong>
         <span>Arrastrá cada parte para moverla. Rueda del mouse o la esquina para el tamaño. Hacé clic en una para cambiar su aspecto.</span>
         {picked && <LookPanel part={picked} look={looks[picked] ?? {}} onChange={(look) => onLook({ ...looks, [picked]: look })} />}
         <div className="hud-editor-actions">

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { PW_MAX, PW_MIN, pwSet, validPassword } from '../lib/password'
+import { useDialog } from '../lib/dialog'
 
 interface Props {
   /** create: primera vez con Discord (obligatoria). change: cambiar la que ya existe. */
@@ -14,6 +15,7 @@ interface Props {
 
 /** Crear o cambiar la contraseña del perfil. */
 export default function PasswordModal({ mode, token, onDone, onCancel, onSessionLost }: Props) {
+  const dialog = useDialog()
   const [current, setCurrent] = useState('')
   const [pw, setPw] = useState('')
   const [pw2, setPw2] = useState('')
@@ -49,7 +51,7 @@ export default function PasswordModal({ mode, token, onDone, onCancel, onSession
   }
 
   return (
-    <div className="modal-backdrop" role="presentation" onMouseDown={(e) => mode === 'change' && e.target === e.currentTarget && onCancel()}>
+    <div ref={dialog} className="modal-backdrop" role="presentation" onMouseDown={(e) => mode === 'change' && e.target === e.currentTarget && onCancel()}>
       <form className="modal pw-modal" role="dialog" aria-modal="true" aria-labelledby="pw-title" onSubmit={submit}>
         <div className="pw-body">
           <h2 id="pw-title">{mode === 'create' ? 'Creá una contraseña para tu perfil' : 'Cambiar contraseña'}</h2>

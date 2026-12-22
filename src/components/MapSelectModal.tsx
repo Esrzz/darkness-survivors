@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { ROOM_MAPS } from '../../shared/room'
 import { difficultyText, MAP_RULES, MAPS, type MapId } from '../game/maps'
 import { formatTime, readBest } from '../lib/ranking'
+import { useDialog } from '../lib/dialog'
 
 interface Props {
   accountId: string
@@ -36,6 +37,7 @@ const list = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join
 
 /** Jugar solo, primer paso: elegir el mapa (después se elige el personaje). */
 export default function MapSelectModal({ accountId, current, onChoose, onCancel }: Props) {
+  const dialog = useDialog()
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.code === 'Escape') onCancel()
@@ -45,11 +47,11 @@ export default function MapSelectModal({ accountId, current, onChoose, onCancel 
   }, [onCancel])
 
   return (
-    <div className="modal-backdrop" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onCancel()}>
+    <div ref={dialog} className="modal-backdrop" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onCancel()}>
       <section className="modal map-select-modal" role="dialog" aria-modal="true" aria-labelledby="map-select-title">
         <div className="character-select-heading">
           <h2 id="map-select-title">Elegí el mapa</h2>
-          <button type="button" className="st-close" aria-label="Volver" onClick={onCancel}>×</button>
+          <button type="button" className="st-close" aria-label="Volver" onClick={onCancel}>✕</button>
         </div>
         <div className="map-cards">
           {ROOM_MAPS.map((m) => {

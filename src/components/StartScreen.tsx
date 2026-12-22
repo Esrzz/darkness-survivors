@@ -1,6 +1,8 @@
 import type { CollectionTab } from './CollectionModal'
 
 interface Props {
+  /** Logros ganados que todavía no se vieron en Colección */
+  news: number
   onPlay: () => void
   onCollection: (tab: CollectionTab) => void
   onInvite: () => void
@@ -17,8 +19,8 @@ interface Props {
   onDevMenu?: () => void
 }
 
-/** Primera pantalla después del login: Jugar, Bestiario, Logros, Ranking, Desbloqueados, Personalizar, Tienda y Multijugador (la sala para jugar en red); abajo, las notas del parche (miembros del Discord), Soporte y, para los desarrolladores, los tickets. */
-export default function StartScreen({ onPlay, onCollection, onInvite, onRanking, onShop, onPatchNotes, onSupport, onTickets, openTickets = 0, onDevMenu }: Props) {
+/** Primera pantalla después del login: Jugar y Multijugador (la sala para jugar en red) bien a la vista; después Colección (bestiario, logros, desbloqueados y personalizar), Tienda y Ranking; abajo, las notas del parche (miembros del Discord), Soporte y, para los desarrolladores, los tickets. */
+export default function StartScreen({ news, onPlay, onCollection, onInvite, onRanking, onShop, onPatchNotes, onSupport, onTickets, openTickets = 0, onDevMenu }: Props) {
   return (
     <main className="stage mode-select">
       <div className="mode-cards">
@@ -26,13 +28,13 @@ export default function StartScreen({ onPlay, onCollection, onInvite, onRanking,
           <strong>Jugar</strong>
         </button>
         <div className="mode-extras">
-          <button type="button" className="btn big framed" onClick={() => onCollection('bestiario')}>Bestiario</button>
-          <button type="button" className="btn big framed" onClick={() => onCollection('logros')}>Logros</button>
-          <button type="button" className="btn big framed" onClick={onRanking}>Ranking</button>
-          <button type="button" className="btn big framed" onClick={() => onCollection('desbloqueados')}>Desbloqueados</button>
-          <button type="button" className="btn big framed" onClick={() => onCollection('personalizar')}>Personalizar</button>
-          <button type="button" className="btn big framed" onClick={onShop}>Tienda</button>
-          <button type="button" className="btn big framed mode-wide" onClick={onInvite}>Multijugador</button>
+          <button type="button" className="btn big framed primary mode-wide" onClick={onInvite}>Multijugador</button>
+          <button type="button" className="btn framed" onClick={() => onCollection(news ? 'logros' : 'bestiario')} aria-label={news ? `Colección: ${news} logros nuevos` : 'Colección'}>
+            Colección
+            {news > 0 && <span className="ticket-count">{news}</span>}
+          </button>
+          <button type="button" className="btn framed" onClick={onShop}>Tienda</button>
+          <button type="button" className="btn framed" onClick={onRanking}>Ranking</button>
         </div>
       </div>
       <footer className="start-footer">

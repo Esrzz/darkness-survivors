@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { Ticket } from '../../shared/support'
 import { ACCOUNT_ERRORS, listTickets, resolveTicket } from '../lib/account'
+import { useDialog } from '../lib/dialog'
 
 interface Props {
   token: string
@@ -13,6 +14,7 @@ const when = (at: number) => new Date(at).toLocaleString('es-AR', { dateStyle: '
 
 /** Para los desarrolladores: los pedidos de soporte. Se responden por correo y se marcan como resueltos. */
 export default function TicketsModal({ token, onUser, onClose }: Props) {
+  const dialog = useDialog()
   const [tickets, setTickets] = useState<Ticket[] | null>(null)
   const [showDone, setShowDone] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
@@ -51,11 +53,11 @@ export default function TicketsModal({ token, onUser, onClose }: Props) {
   const shown = showDone ? done : open
 
   return (
-    <div className="modal-backdrop" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div ref={dialog} className="modal-backdrop" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <section className="modal tickets-modal" role="dialog" aria-modal="true" aria-labelledby="tickets-title">
         <div className="st-header">
           <h2 id="tickets-title">Tickets de soporte</h2>
-          <button type="button" className="st-close" aria-label="Cerrar" onClick={onClose}>×</button>
+          <button type="button" className="st-close" aria-label="Cerrar" onClick={onClose}>✕</button>
         </div>
         <div className="tickets-tabs" role="tablist">
           <button type="button" role="tab" aria-selected={!showDone} className={`st-tab${!showDone ? ' on' : ''}`} onClick={() => setShowDone(false)}>Abiertos ({open.length})</button>

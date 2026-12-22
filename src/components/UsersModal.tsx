@@ -10,6 +10,7 @@ import { banUser, giveGold, sendAdminOp, sendRunOp, setDevRole, useGold, watchUs
 import { normalizeName, type DiscordAvatar } from '../lib/profile'
 import { shopMax } from '../lib/progress'
 import Avatar from './Avatar'
+import { useDialog } from '../lib/dialog'
 
 interface Props {
   members: DiscordAvatar[]
@@ -63,6 +64,7 @@ function Toggle({ on, disabled, onSet }: { on: boolean | null; disabled?: boolea
 
 /** Solo el desarrollador: control de cada usuario. Lo de la cuenta le llega en el momento (o al entrar); lo de la partida, si está jugando. */
 export default function UsersModal({ members, viewer, initial, onClose }: Props) {
+  const dialog = useDialog()
   const { connected, users, watched } = useGold()
   const [search, setSearch] = useState('')
   const [chosen, setChosen] = useState<string | null>(initial?.id ?? null)
@@ -109,11 +111,11 @@ export default function UsersModal({ members, viewer, initial, onClose }: Props)
   const later = user && !user.online ? ' Le llega cuando entre.' : ''
 
   return (
-    <div className="modal-backdrop" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div ref={dialog} className="modal-backdrop" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <section className="modal users-modal" role="dialog" aria-modal="true" aria-labelledby="users-title">
         <div className="st-header">
           <h2 id="users-title">Usuarios</h2>
-          <button type="button" className="st-close" aria-label="Cerrar" onClick={onClose}>×</button>
+          <button type="button" className="st-close" aria-label="Cerrar" onClick={onClose}>✕</button>
         </div>
         <div className="users-body">
           <div className="users-side">

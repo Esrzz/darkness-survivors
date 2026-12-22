@@ -29,7 +29,7 @@ const RAVEN_EXTRA_SPEED = 110
 const RAVEN_EXTRA_RAMP = 240
 export const ravenExtraSpeed = (clock: number): number => RAVEN_EXTRA_START + (RAVEN_EXTRA_SPEED - RAVEN_EXTRA_START) * Math.min(1, clock / RAVEN_EXTRA_RAMP)
 /** Oleadas de cuervos: cada 90 s una bandada junta por un borde, de 25 y +5 por cada oleada que pasó */
-const WAVE_INTERVAL = 90
+export const WAVE_INTERVAL = 90
 const WAVE_BASE = 25
 const WAVE_GROWTH = 5
 /** Zombis (y en otros mapas, fantasmas) entran de a poco: nada hasta el minuto 1 y a los 4 minutos son el 60 % de los que aparecen */

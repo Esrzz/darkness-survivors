@@ -17,6 +17,8 @@ import GameSlots, { slotsOf, type Slots } from './GameSlots'
 import DevMenu from './DevMenu'
 import MerchantModal from './MerchantModal'
 import PauseModal from './PauseModal'
+import BossBar, { type BossState } from './BossBar'
+import { pad } from '../lib/gamepad'
 import GuideModal from './GuideModal'
 import BoardRecipes from './BoardRecipes'
 import { buyFromMerchant, canTalk, groupCoins, hasStall, leaveMerchant, openStall, shopperOf, talkMerchant } from '../game/merchant'
@@ -41,7 +43,7 @@ const isMapId = (id: string | undefined): id is MapId => !!id && id in MAPS
 import type { RankingMode, RankingSubmit } from '../../shared/ranking'
 
 type RankingSubmitMap = RankingSubmit['map']
-import type { Player } from '../game/engine'
+import { ENEMY_INFO, isBoss, WAVE_INTERVAL, type Player } from '../game/engine'
 
 interface Props {
   accountId: string
@@ -229,6 +231,11 @@ export default function GameScreen({ accountId, character, color, name, net, sol
   const otherRef = useRef(settings.other)
   otherRef.current = settings.other
   const lowRef = useRef<HTMLDivElement>(null)
+  /** Jefe a la vista (barra de arriba); su vida se mueve por fuera de React */
+  const [boss, setBoss] = useState<BossState | null>(null)
+  const bossFillRef = useRef<HTMLSpanElement>(null)
+  /** Anuncio grande: llegó un jefe u otra oleada */
+  const [banner, setBanner] = useState<{ id: number; title: string; kind: 'boss' | 'wave' } | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   /** Aviso fijo arriba en red: pausa compartida, alguien eligiendo mejora */
   const [netNote, setNetNote] = useState<string | null>(null)
@@ -972,6 +979,10 @@ export default function GameScreen({ accountId, character, color, name, net, sol
     let dpsSecond = -1
     let shownSpeed = 1
     let partyAt = 0
+    let bossAt = 0
+    let shownBoss = ''
+    let shownWave = 0
+    let bannerId = 0
     setSpeed(1)
     /** Daño hecho por cada jugador al empezar cada uno de los últimos segundos (para el DPS) */
     const dpsSamples = new Map<string, number[]>()
@@ -1009,8 +1020,9 @@ export default function GameScreen({ accountId, character, color, name, net, sol
       const blocked = menuRef.current || pausedRef.current || devOpenRef.current || !!guideRef.current
       const move = moveKeys(getSettings().keys)
       const held = (a: MoveId) => (blocked ? 0 : Number(move[a].some((code) => keys.has(code))))
-      me.input.dx = held('right') - held('left')
-      me.input.dy = held('down') - held('up')
+      me.input.dx = held('right') - held('left') || (blocked ? 0 : pad.dx)
+      me.input.dy = held('down') - held('up') || (blocked ? 0 : pad.dy)
+      if (pad.dx || pad.dy) me.target = null
       if (blocked) me.target = null
       if (talkRef.current) {
         if (blocked || !game.merchant || !me.target) talkRef.current = false
@@ -1191,6 +1203,33 @@ export default function GameScreen({ accountId, character, color, name, net, sol
       if (slotKey !== shownSlots) {
         shownSlots = slotKey
         setSlots(slotsOf(me))
+      }
+      // Jefe: su barra arriba y, al llegar, su anuncio; las oleadas de cuervos también se anuncian
+      if (now - bossAt >= 80) {
+        bossAt = now
+        let hp = 0
+        let full = 0
+        let count = 0
+        let kind: 'sepulturero' | 'rey' | null = null
+        for (const e of game.enemies) {
+          if (!isBoss(e.kind) || e.hp <= 0) continue
+          hp += e.hp
+          full += e.maxHp
+          count++
+          if (kind !== 'rey') kind = e.kind as 'sepulturero' | 'rey'
+        }
+        const key = kind && !game.over ? `${kind}${count}` : ''
+        if (key !== shownBoss) {
+          if (key && !shownBoss) setBanner({ id: ++bannerId, title: ENEMY_INFO[kind!].name, kind: 'boss' })
+          shownBoss = key
+          setBoss(key ? { name: ENEMY_INFO[kind!].name, count } : null)
+        }
+        if (key && bossFillRef.current) bossFillRef.current.style.transform = `scaleX(${(hp / full).toFixed(4)})`
+        const wave = Math.floor(game.clock / WAVE_INTERVAL)
+        if (wave !== shownWave) {
+          if (wave === shownWave + 1 && !key && !game.over) setBanner({ id: ++bannerId, title: `Oleada ${wave}`, kind: 'wave' })
+          shownWave = wave
+        }
       }
       // Marcos del grupo (también jugando solo, con el propio): vida, nivel, caídos y, en red, armas y pasivas de cada uno
       // (hasta 10 veces por segundo: cada cambio vuelve a armar la pantalla y, peleando, la vida cambia en cada cuadro)
@@ -1545,6 +1584,12 @@ export default function GameScreen({ accountId, character, color, name, net, sol
           ))}
         </span>
       </div>
+      {boss && <BossBar boss={boss} fill={bossFillRef} />}
+      {banner && (
+        <div key={banner.id} className={`game-banner ${banner.kind}${settings.video.lowQuality ? ' low' : ''}`} role="status" onAnimationEnd={(e) => e.target === e.currentTarget && setBanner(null)}>
+          <strong>{banner.title}</strong>
+        </div>
+      )}
       {notice && <div className="game-notice" role="status">{notice}</div>}
       {devMode && <div className="game-dev" role="status">Modo de prueba: esta partida no cuenta para el récord</div>}
       {devOpen && gameRef.current && !over && (
@@ -1650,7 +1695,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
             <thead>
               <tr>
                 <th>Jugador</th>
-                <th>Kills</th>
+                <th>Bajas</th>
                 <th>DPS</th>
               </tr>
             </thead>

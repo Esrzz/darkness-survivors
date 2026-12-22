@@ -18,10 +18,12 @@ export const topDialog = (): HTMLElement | null => {
  */
 export function useDialog<T extends HTMLElement = HTMLDivElement>(): RefObject<T> {
   const ref = useRef<T>(null)
+  // Se anota al armarse: con `autoFocus`, cuando corre el efecto el foco ya está adentro
+  const opener = useRef(document.activeElement as HTMLElement | null)
   useEffect(() => {
     const root = ref.current
     if (!root) return
-    const before = document.activeElement as HTMLElement | null
+    const before = opener.current
     const dialog = root.querySelector<HTMLElement>('[role="dialog"]')
     if (!root.contains(document.activeElement) && dialog) {
       dialog.tabIndex = -1
@@ -34,6 +36,8 @@ export function useDialog<T extends HTMLElement = HTMLDivElement>(): RefObject<T
       const at = list.indexOf(document.activeElement as HTMLElement)
       const next = e.shiftKey ? (at <= 0 ? list.length - 1 : at - 1) : at === list.length - 1 ? 0 : at + 1
       e.preventDefault()
+      // Que no le llegue al juego (Tab también muestra los jugadores)
+      e.stopPropagation()
       list[next].focus()
     }
     window.addEventListener('keydown', onKey, true)

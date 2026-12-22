@@ -7,6 +7,7 @@ import { Mesh } from '../net/peers'
 import { Portrait } from './CharacterSelectModal'
 import UnlockCharacter, { useOwned } from './UnlockCharacter'
 import { difficultyText, MAPS } from '../game/maps'
+import { useDialog } from '../lib/dialog'
 
 /** Lo que queda armado al comenzar: la sala y las conexiones directas, que pasan a la partida */
 export interface NetSession {
@@ -35,8 +36,11 @@ const colorFor = (accountId: string, character: string): string => lookText(read
  * eligieron, el mapa no está empatado y las conexiones directas están listas.
  */
 export default function RoomModal({ accountId, name, resume, onClose, onStart }: Props) {
+  const dialog = useDialog()
   const [state, setState] = useState<RoomState | null>(resume?.state ?? null)
   const [error, setError] = useState<string | null>(null)
+  /** Primero se elige: crear una sala o entrar a la de otro (al volver de una partida, ya hay sala) */
+  const [step, setStep] = useState<'choose' | 'create' | 'join'>(resume ? 'create' : 'choose')
   const [joinCode, setJoinCode] = useState('')
   const [copied, setCopied] = useState(false)
   const [, setTick] = useState(0)
@@ -119,6 +123,15 @@ export default function RoomModal({ accountId, name, resume, onClose, onStart }:
         }, 0)
       }
     }
+    return () => {
+      if (!handedRef.current) leave()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // «Crear sala»: recién ahí se le pide una al servidor
+  useEffect(() => {
+    if (step !== 'create' || resume) return
     let cancelled = false
     createRoom()
       .then(({ code, key }) => {
@@ -129,10 +142,9 @@ export default function RoomModal({ accountId, name, resume, onClose, onStart }:
       })
     return () => {
       cancelled = true
-      if (!handedRef.current) leave()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [step])
 
   // Esc cierra (y sale de la sala)
   useEffect(() => {
@@ -170,7 +182,7 @@ export default function RoomModal({ accountId, name, resume, onClose, onStart }:
       .slice(0, ROOM_CODE_LENGTH)
 
   return (
-    <div className="modal-backdrop" role="presentation">
+    <div ref={dialog} className="modal-backdrop" role="presentation">
       <section className="modal room-modal" role="dialog" aria-modal="true" aria-labelledby="room-title">
         <header className="room-head">
           <h2 id="room-title">Multijugador</h2>
@@ -183,7 +195,14 @@ export default function RoomModal({ accountId, name, resume, onClose, onStart }:
         </header>
 
         {error && <p className="room-error" role="alert">{error}</p>}
-        {!state && !error && <p className="room-note">Creando sala…</p>}
+        {!state && !error && step === 'create' && <p className="room-note">Creando sala…</p>}
+
+        {!state && step === 'choose' && (
+          <div className="room-choose">
+            <button type="button" className="btn primary big" autoFocus onClick={() => (setError(null), setStep('create'))}>Crear sala</button>
+            <button type="button" className="btn big" onClick={() => (setError(null), setStep('join'))}>Unirme con código</button>
+          </div>
+        )}
 
         {state && me && (
           <>
@@ -224,7 +243,7 @@ export default function RoomModal({ accountId, name, resume, onClose, onStart }:
                   if (owns(c.id)) pick(c.id)
                 }}>
                   <Portrait character={c.id} color={colorFor(accountId, c.id)} size="card" locked={!owns(c.id)} />
-                  <span>{owns(c.id) ? c.name : '???'}</span>
+                  <span>{c.name}</span>
                 </button>
               ))}
             </div>
@@ -295,19 +314,22 @@ export default function RoomModal({ accountId, name, resume, onClose, onStart }:
           </>
         )}
 
-        <form
+        {step === 'join' && !state && <form
           className="room-join"
           onSubmit={(e) => {
             e.preventDefault()
-            if (joinCode.length === ROOM_CODE_LENGTH && joinCode !== state?.code) connect(joinCode)
+            if (joinCode.length === ROOM_CODE_LENGTH) connect(joinCode)
           }}
         >
-          <label htmlFor="room-join-code">¿Te pasaron un código?</label>
-          <input id="room-join-code" value={joinCode} maxLength={ROOM_CODE_LENGTH} autoComplete="off" spellCheck={false} onChange={(e) => setJoinCode(cleanCode(e.target.value))} />
+          <label htmlFor="room-join-code">Código de la sala</label>
+          <input id="room-join-code" autoFocus value={joinCode} maxLength={ROOM_CODE_LENGTH} autoComplete="off" spellCheck={false} onChange={(e) => setJoinCode(cleanCode(e.target.value))} />
           <button type="submit" className="btn" disabled={joinCode.length !== ROOM_CODE_LENGTH}>Unirse</button>
-        </form>
+        </form>}
 
-        <button type="button" className="btn room-close" onClick={onClose}>Salir</button>
+        <div className="room-foot">
+          {!state && step !== 'choose' && <button type="button" className="btn ghost" onClick={() => (leave(), setError(null), setStep('choose'))}>Volver</button>}
+          <button type="button" className="btn room-close" onClick={onClose}>Salir</button>
+        </div>
       </section>
     </div>
   )

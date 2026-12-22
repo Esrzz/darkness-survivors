@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { shopIntroOf, PASSIVES, type PassiveId } from '../game/upgrades'
 import { playSound } from '../lib/audio'
 import { buyPassive, buyReroll, onProgress, readProgress, refundOf, refundPassive, REROLL_PRICE, shopMax, shopPrice } from '../lib/progress'
+import { useDialog } from '../lib/dialog'
 
 interface Props {
   accountId: string
@@ -23,6 +24,7 @@ const Price = ({ amount }: { amount: number }) => (
  * el principio de cada partida, sin ocupar casillero. Cada nivel se puede devolver por lo que costó.
  */
 export default function ShopModal({ accountId, onClose }: Props) {
+  const dialog = useDialog()
   const [progress, setProgress] = useState(() => readProgress(accountId))
   useEffect(() => onProgress(() => setProgress(readProgress(accountId))), [accountId])
 
@@ -40,21 +42,21 @@ export default function ShopModal({ accountId, onClose }: Props) {
   const buy = (done: boolean) => playSound(done ? 'mejora' : 'boton-clic')
 
   return (
-    <div className="modal-backdrop" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div ref={dialog} className="modal-backdrop" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <section className="modal shop-modal" role="dialog" aria-modal="true" aria-labelledby="shop-title">
         <div className="st-header">
           <h2 id="shop-title">Tienda</h2>
-          <button type="button" className="st-close" aria-label="Cerrar" onClick={onClose}>×</button>
+          <button type="button" className="st-close" aria-label="Cerrar" onClick={onClose}>✕</button>
         </div>
         <p className="shop-wallet">
           Tenés <Price amount={progress.coins} />
         </p>
 
-        <h3 className="shop-section">Rerolls</h3>
+        <h3 className="shop-section">Nuevos sorteos</h3>
         <div className="shop-item">
           <img className="shop-icon" src="/game/icons/reroll.png" alt="" draggable={false} />
           <div className="shop-body">
-            <strong>Reroll</strong>
+            <strong>Nuevo sorteo</strong>
             <small>Al subir de nivel, vuelve a sortear las mejoras. Se gasta al usarlo, en cualquier partida.</small>
             <span className="shop-level">Tenés {progress.rerolls}</span>
           </div>

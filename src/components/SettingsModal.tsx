@@ -3,15 +3,17 @@ import { SONG_IDS, SONGS } from '../lib/songs'
 import type { StoredAccount } from '../lib/account'
 import EmailPanel from './EmailPanel'
 import RegisterForm from './RegisterForm'
-import { ACTIONS, bindKey, CURSORS, DEFAULT_KEYS, DEFAULT_SETTINGS, FIXED_KEYS, TEXT_SIZES, VOLUME_STEP, FPS_CAPS, keyLabel, MOUSE_BUTTONS, mouseCode, RESERVED_KEYS } from '../lib/settings'
+import { ACTIONS, bindKey, CURSORS, DEFAULT_KEYS, DEFAULT_SETTINGS, FIXED_KEYS, PAD_KEYS, TEXT_SIZES, VOLUME_STEP, FPS_CAPS, keyLabel, MOUSE_BUTTONS, mouseCode, RESERVED_KEYS } from '../lib/settings'
 import type { ActionId, ActionInfo } from '../lib/settings'
 import { resetSettings, updateSettings, useSettings } from '../lib/settingsStore'
 import { useFullscreen } from '../lib/useFullscreen'
+import { useDialog } from '../lib/dialog'
 
-export type SettingsTab = 'video' | 'jugabilidad' | 'atajos' | 'cuenta' | 'otros'
+export type SettingsTab = 'video' | 'sonido' | 'jugabilidad' | 'atajos' | 'cuenta' | 'otros'
 
 const TABS: { id: SettingsTab; label: string }[] = [
   { id: 'video', label: 'Video' },
+  { id: 'sonido', label: 'Sonido' },
   { id: 'jugabilidad', label: 'Jugabilidad' },
   { id: 'atajos', label: 'Atajos' },
   { id: 'cuenta', label: 'Cuenta' },
@@ -40,6 +42,7 @@ function Toggle({ on, label, disabled, onChange }: { on: boolean; label: string;
 
 /** Configuraciones: video, jugabilidad, atajos de teclado y cuenta. Todo se guarda solo al cambiarlo; por ahora no se aplica a nada. */
 export default function SettingsModal({ initialTab = 'video', onClose, onPassword, onMoveAnything, authToken, onRegister }: Props) {
+  const dialog = useDialog()
   const [tab, setTab] = useState<SettingsTab>(initialTab)
   const settings = useSettings()
   const fs = useFullscreen()
@@ -104,7 +107,7 @@ export default function SettingsModal({ initialTab = 'video', onClose, onPasswor
   const keysAreDefault = ACTIONS.every((a) => settings.keys[a.id] === DEFAULT_KEYS[a.id])
 
   return (
-    <div className="modal-backdrop" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div ref={dialog} className="modal-backdrop" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="modal settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
         <div className="st-header">
           <h2 id="settings-title">Configuración</h2>
@@ -215,15 +218,16 @@ export default function SettingsModal({ initialTab = 'video', onClose, onPasswor
             </>
           )}
 
-          {tab === 'jugabilidad' && (
+          {tab === 'sonido' && (
             <div className="st-row">
               <div className="st-label">
                 <span>Sonido</span>
-                <button type="button" className="link" disabled={settings.audio.music === DEFAULT_SETTINGS.audio.music && settings.audio.effects === DEFAULT_SETTINGS.audio.effects} onClick={() => resetSettings('audio')}>
+                <button type="button" className="link" disabled={settings.audio.master === DEFAULT_SETTINGS.audio.master && settings.audio.music === DEFAULT_SETTINGS.audio.music && settings.audio.effects === DEFAULT_SETTINGS.audio.effects} onClick={() => resetSettings('audio')}>
                   Volver a los de fábrica
                 </button>
               </div>
               {([
+                ['master', 'General'],
                 ['music', 'Música'],
                 ['effects', 'Efectos'],
               ] as const).map(([k, label]) => (
@@ -242,10 +246,14 @@ export default function SettingsModal({ initialTab = 'video', onClose, onPasswor
                   <span className="st-value">{settings.audio[k] === 0 ? 'Mudo' : `${settings.audio[k]} %`}</span>
                 </div>
               ))}
+              <div className="st-label">
+                <span>Silenciar todo</span>
+                <Toggle on={settings.audio.mute} label="Silenciar todo" onChange={() => updateSettings((s) => void (s.audio.mute = !s.audio.mute))} />
+              </div>
             </div>
           )}
 
-          {tab === 'jugabilidad' && (
+          {tab === 'sonido' && (
             <div className="st-row">
               <div className="st-label">
                 <span>Música del menú</span>
@@ -270,13 +278,28 @@ export default function SettingsModal({ initialTab = 'video', onClose, onPasswor
           {tab === 'jugabilidad' && (
             <div className="st-row">
               <div className="st-label">
+                <span>Números de daño</span>
+                <Toggle on={settings.other.damageNumbers} label="Números de daño" onChange={() => updateSettings((s) => void (s.other.damageNumbers = !s.other.damageNumbers))} />
+              </div>
+              <p className="st-hint">El daño de cada golpe sobre los enemigos; los críticos, más grandes y dorados.</p>
+              <div className="st-label">
+                <span>Aviso de poca vida</span>
+                <Toggle on={settings.other.lowHealth} label="Aviso de poca vida" onChange={() => updateSettings((s) => void (s.other.lowHealth = !s.other.lowHealth))} />
+              </div>
+              <p className="st-hint">Un borde rojo en la pantalla cuando te queda menos del 30 % de la vida.</p>
+            </div>
+          )}
+
+          {tab === 'jugabilidad' && (
+            <div className="st-row">
+              <div className="st-label">
                 <span>Interfaz</span>
                 <button type="button" className="link" disabled={Object.keys(settings.hud).length === 0 && Object.keys(settings.hudLook).length === 0} onClick={() => updateSettings((s) => void ((s.hud = {}), (s.hudLook = {})))}>
                   Volver a la de fábrica
                 </button>
               </div>
               <div>
-                <button type="button" className="btn ghost" disabled={!onMoveAnything} onClick={onMoveAnything}>Move anything</button>
+                <button type="button" className="btn ghost" disabled={!onMoveAnything} onClick={onMoveAnything}>Mover la interfaz</button>
               </div>
               <p className="st-hint">
                 {onMoveAnything ? 'Mové y agrandá cada parte del HUD por separado, sobre la partida.' : 'Se usa durante la partida: Esc, Configuración.'}
@@ -320,6 +343,17 @@ export default function SettingsModal({ initialTab = 'video', onClose, onPasswor
                   ))}
                 </ul>
               </div>
+              <div className="st-keygroup">
+                <h3>Joystick</h3>
+                <ul className="st-keys">
+                  {PAD_KEYS.map((k) => (
+                    <li key={k.label}>
+                      <span>{k.label}</span>
+                      <kbd className="st-fixed">{k.keys}</kbd>
+                    </li>
+                  ))}
+                </ul>
+              </div>
               {note && <p className="st-note" role="status">{note}</p>}
               <div className="modal-actions">
                 <button
@@ -345,16 +379,6 @@ export default function SettingsModal({ initialTab = 'video', onClose, onPasswor
                 <Toggle on={settings.other.partyCharacters} label="Personajes en el grupo" onChange={() => updateSettings((s) => void (s.other.partyCharacters = !s.other.partyCharacters))} />
               </div>
               <p className="st-hint">Jugando en red, los marcos del grupo muestran el retrato del personaje de cada uno en vez de su foto de Discord.</p>
-              <div className="st-label">
-                <span>Números de daño</span>
-                <Toggle on={settings.other.damageNumbers} label="Números de daño" onChange={() => updateSettings((s) => void (s.other.damageNumbers = !s.other.damageNumbers))} />
-              </div>
-              <p className="st-hint">El daño de cada golpe sobre los enemigos; los críticos, más grandes y dorados.</p>
-              <div className="st-label">
-                <span>Aviso de poca vida</span>
-                <Toggle on={settings.other.lowHealth} label="Aviso de poca vida" onChange={() => updateSettings((s) => void (s.other.lowHealth = !s.other.lowHealth))} />
-              </div>
-              <p className="st-hint">Un borde rojo en la pantalla cuando te queda menos del 30 % de la vida.</p>
               <div className="st-label">
                 <span>Mouse</span>
               </div>
