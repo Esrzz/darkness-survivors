@@ -1637,31 +1637,43 @@ function chasedX(players: Player[], x: number, y: number): number {
  * llevan su nombre arriba; el de esta pantalla no (lo muestra el HUD). Caído, se ve medio transparente.
  */
 /** Hojas de personajes con el borde claro ya hecho (se arma una vez por hoja) */
+/** Margen de cada cuadro en la hoja con borde, y ancho de la celda (en píxeles de la hoja) */
+const OUTLINE_MARGIN = 5
+const OUTLINE_CELL = Math.ceil(FRAME_WIDTH) + OUTLINE_MARGIN * 2
+/** De una celda a la siguiente: con aire, porque al achicar la hoja el navegador mezcla con lo de al lado */
+const OUTLINE_STEP = OUTLINE_CELL + 16
 const outlined = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>()
 function outlinedPlayer(sheet: HTMLCanvasElement): HTMLCanvasElement {
   const ready = outlined.get(sheet)
   if (ready) return ready
   const shape = document.createElement('canvas')
   const out = document.createElement('canvas')
-  shape.width = out.width = sheet.width
-  shape.height = out.height = sheet.height
-  const s = shape.getContext('2d')!
-  s.drawImage(sheet, 0, 0)
+  // Cada cuadro va en su propia celda con margen: los personajes que ocupan todo el ancho (el Cuervo) no pierden el borde
+  const cell = OUTLINE_STEP
+  const frames = Math.round(sheet.width / FRAME_WIDTH)
+  // Solo las columnas enteras (la del medio la comparten dos cuadros) y en un lugar entero: con decimales, el navegador
+  // promedia con la columna de al lado, que es del vecino. Lo que se corre se compensa al dibujar.
+  const copy = (to: CanvasRenderingContext2D, f: number) => {
+    const left = Math.ceil(f * FRAME_WIDTH)
+    const width = Math.floor((f + 1) * FRAME_WIDTH) - left
+    to.drawImage(sheet, left, 0, width, FRAME_HEIGHT, f * cell + OUTLINE_MARGIN, OUTLINE_MARGIN, width, FRAME_HEIGHT)
+  }
+  shape.width = out.width = frames * cell
+  shape.height = out.height = FRAME_HEIGHT + OUTLINE_MARGIN * 2
+  const s = shape.getContext('2d', { willReadFrequently: true })!
+  for (let f = 0; f < frames; f++) copy(s, f)
+  // Los píxeles casi invisibles no llevan borde: las pasadas de abajo los sumarían hasta que se vieran
+  const pixels = s.getImageData(0, 0, shape.width, shape.height)
+  for (let i = 3; i < pixels.data.length; i += 4) if (pixels.data[i] < 40) pixels.data[i] = 0
+  s.putImageData(pixels, 0, 0)
   s.globalCompositeOperation = 'source-in'
   s.fillStyle = '#fff3cf'
   s.fillRect(0, 0, shape.width, shape.height)
   const c = out.getContext('2d')!
-  // Grosor de un píxel y medio en pantalla; cada cuadro recortado, así no pisa al de al lado
+  // Grosor de un píxel y medio en pantalla
   const thick = (1.5 * FRAME_WIDTH) / PLAYER_WIDTH
-  for (let f = 0; f * FRAME_WIDTH < sheet.width - 1; f++) {
-    c.save()
-    c.beginPath()
-    c.rect(f * FRAME_WIDTH, 0, FRAME_WIDTH, sheet.height)
-    c.clip()
-    for (let k = 0; k < 12; k++) c.drawImage(shape, Math.cos((k * Math.PI) / 6) * thick, Math.sin((k * Math.PI) / 6) * thick)
-    c.drawImage(sheet, 0, 0)
-    c.restore()
-  }
+  for (let k = 0; k < 12; k++) c.drawImage(shape, Math.cos((k * Math.PI) / 6) * thick, Math.sin((k * Math.PI) / 6) * thick)
+  for (let f = 0; f < frames; f++) copy(c, f)
   outlined.set(sheet, out)
   return out
 }
@@ -1720,8 +1732,13 @@ function drawPlayer(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites,
   // Recién resucitado (Tumba bendita): parpadea mientras no recibe daño
   else if (game.clock < p.shieldUntil) ctx.globalAlpha = 0.55 + 0.45 * Math.abs(Math.sin(game.clock * 14))
   // El de esta pantalla lleva un borde claro, para no perderlo de vista entre los enemigos
-  const image = outline && p === game.player ? outlinedPlayer(sheet) : sheet
-  ctx.drawImage(image, frame * FRAME_WIDTH, 0, FRAME_WIDTH, FRAME_HEIGHT, -PLAYER_AXIS, -PLAYER_HEIGHT, PLAYER_WIDTH, PLAYER_HEIGHT)
+  if (outline && p === game.player) {
+    const k = PLAYER_WIDTH / FRAME_WIDTH
+    const v = PLAYER_HEIGHT / FRAME_HEIGHT
+    const h = FRAME_HEIGHT + OUTLINE_MARGIN * 2
+    const shift = Math.ceil(frame * FRAME_WIDTH) - frame * FRAME_WIDTH
+    ctx.drawImage(outlinedPlayer(sheet), frame * OUTLINE_STEP, 0, OUTLINE_CELL, h, -PLAYER_AXIS + (shift - OUTLINE_MARGIN) * k, -PLAYER_HEIGHT - OUTLINE_MARGIN * v, OUTLINE_CELL * k, h * v)
+  } else ctx.drawImage(sheet, frame * FRAME_WIDTH, 0, FRAME_WIDTH, FRAME_HEIGHT, -PLAYER_AXIS, -PLAYER_HEIGHT, PLAYER_WIDTH, PLAYER_HEIGHT)
   // Golpe recibido: el personaje entero se pone rojo y se va aclarando
   const hurt = (game.clock - p.hurtAt) / PLAYER_HURT_TIME
   if (!p.down && hurt >= 0 && hurt < 1) {

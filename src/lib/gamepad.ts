@@ -1,4 +1,5 @@
 import { focusables, topDialog } from './dialog'
+import { dualSensePad, installDualSense, rumbleDualSense, type PadState } from './dualsense'
 import { useSyncExternalStore } from 'react'
 import { isPadButton, keyLabel, padLabel, type ActionId, type PadActionId } from './settings'
 import { getSettings } from './settingsStore'
@@ -20,6 +21,8 @@ export const actionLabel = (action: ActionId): string => {
   return active && action in buttons ? padLabel(other.padStyle, buttons[action as PadActionId]) : keyLabel(keys[action])
 }
 
+const DEAD = 0.35
+
 let capture: ((button: number) => void) | null = null
 /** Configuración: el próximo botón que se apriete va a `take` y no hace nada más. Devuelve cómo cancelarlo. */
 export function capturePad(take: (button: number) => void): () => void {
@@ -35,15 +38,55 @@ export const pad = { dx: 0, dy: 0 }
 export const padAim = { x: 0, y: 0 }
 export const padInUse = (): boolean => active
 
+/** Sony en el orden en que manda sus botones, llevado al estándar (cruz, círculo, cuadrado, triángulo, L1, R1, L2, R2, Create, Options, L3, R3) */
+const SONY_ORDER = [1, 2, 0, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+/**
+ * Un joystick que el navegador no reconoce (`mapping` vacío: algunos por Bluetooth y los genéricos) manda los botones en su
+ * propio orden y la cruceta como un eje más. Acá queda como los demás.
+ */
+export function standard(gp: Pick<Gamepad, 'id' | 'mapping' | 'buttons' | 'axes'>): PadState {
+  if (gp.mapping === 'standard') return gp
+  const sony = /054c|dualsense|dualshock|wireless controller/i.test(gp.id)
+  const buttons = (sony ? SONY_ORDER : [...gp.buttons.keys()].slice(0, 12)).map((i) => ({ pressed: !!gp.buttons[i]?.pressed }))
+  while (buttons.length < 12) buttons.push({ pressed: false })
+  // La cruceta va de −1 (arriba) a 1 en el sentido del reloj; suelta, queda fuera de ese rango
+  const hat = gp.axes.length > 9 ? gp.axes[9] : 2
+  const turn = Math.abs(hat) <= 1.01 ? Math.round((hat + 1) * 3.5) : -1
+  const at = (...turns: number[]) => ({ pressed: turns.includes(turn) || false })
+  if (turn >= 0 || gp.axes.length > 9) buttons.push(at(7, 0, 1), at(3, 4, 5), at(5, 6, 7), at(1, 2, 3))
+  else for (let i = 12; i < 16; i++) buttons.push({ pressed: !!gp.buttons[i]?.pressed })
+  const [x = 0, y = 0, rx = 0, ry = 0] = gp.axes
+  return { id: gp.id, buttons, axes: [x, y, rx, sony && gp.axes.length > 5 ? gp.axes[5] : ry] }
+}
+
+const busy = (p: PadState) => p.buttons.some((b) => b.pressed) || p.axes.some((v, i) => i < 4 && Math.abs(v) > DEAD)
+let lastPad = ''
+/**
+ * El joystick con el que se está jugando. Puede haber más de uno (Steam y otros programas agregan uno que no se mueve, o el
+ * mismo figura dos veces): sigue el último usado hasta que se toque otro.
+ */
+function currentPad(): PadState | null {
+  const direct = dualSensePad()
+  const list = [...(navigator.getGamepads?.() ?? [])]
+    .filter((g): g is Gamepad => !!g?.connected && !(direct && /dualsense|0ce6|0df2/i.test(g.id)))
+    .map((g) => ({ key: `${g.index}`, pad: standard(g) }))
+  if (direct) list.unshift({ key: 'directo', pad: direct })
+  const last = list.find((p) => p.key === lastPad)
+  const pick = last && busy(last.pad) ? last : (list.find((p) => busy(p.pad)) ?? last ?? list[0])
+  lastPad = pick?.key ?? ''
+  return pick?.pad ?? null
+}
+
 /** Hace vibrar el joystick (`force` de 0 a 1), si es con lo que se está jugando y no se apagó en Configuración. `test`: aunque lo último usado sea el mouse */
 export function rumble(force: number, time: number, test = false): void {
   if ((!active && !test) || !getSettings().other.rumble) return
-  const gp = [...(navigator.getGamepads?.() ?? [])].find((g) => g?.connected)
   const strong = Math.min(1, Math.max(0, force))
+  if ((lastPad === 'directo' || test) && rumbleDualSense(strong, strong * 0.7, time)) return
+  const all = navigator.getGamepads?.() ?? []
+  const gp = (lastPad && all[+lastPad]) || [...all].find((g) => g?.connected)
   void gp?.vibrationActuator?.playEffect('dual-rumble', { duration: time, strongMagnitude: strong, weakMagnitude: strong * 0.7 }).catch(() => undefined)
 }
 
-const DEAD = 0.35
 /** Al mantener una dirección en un menú: espera para empezar a repetir y ritmo (ms) */
 const REPEAT_WAIT = 380
 const REPEAT_EVERY = 130
@@ -117,7 +160,7 @@ export function installGamepad(): void {
   let dir = ''
   let nextAt = 0
   const tick = (now: number) => {
-    const gp = [...(navigator.getGamepads?.() ?? [])].find((g) => g?.connected)
+    const gp = currentPad()
     if (!gp) {
       running = false
       pad.dx = pad.dy = 0
@@ -192,6 +235,7 @@ export function installGamepad(): void {
     requestAnimationFrame(tick)
   }
   window.addEventListener('gamepadconnected', start)
+  installDualSense(start)
   window.addEventListener('pointermove', () => setActive(false))
   window.addEventListener('keydown', (e) => e.isTrusted && setActive(false), true)
 }

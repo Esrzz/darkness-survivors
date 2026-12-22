@@ -227,7 +227,7 @@ const INTRO: Record<WeaponId | PassiveId, string> = {
   hacha: 'Arroja un hacha hacia arriba que cae girando y pega fuerte a cada enemigo que cruza.',
   guinda: 'Patea una pelota de rugby al enemigo más cercano que, cada vez que le pega a uno, rebota para cualquier lado.',
   calavera: 'Lanza una calavera en llamas que atraviesa a todos los enemigos y rebota en los bordes de la pantalla.',
-  camino: 'Dejás un camino de fuego por donde corrés, que quema a los enemigos que lo pisan. Cuanto más rápido corrés, más largo es.',
+  camino: 'Dejás un camino de fuego por donde corrés, y arde bajo tus pies si te quedás quieto. Los enemigos que lo pisan se queman, y siguen quemándose 2 segundos al salir. Cuanto más rápido corrés, más largo es.',
   verdugo: 'Evolución del Hacha: arroja hachas en todas las direcciones que giran en espiral, atraviesan a todos y pegan el doble.',
   rey: 'Evolución de la Alabarda: barre media vuelta, pega mucho más fuerte y empuja más lejos. Sus ondas atraviesan a todos los enemigos y rebotan en los bordes de la pantalla.',
   coro: 'Evolución de la Calavera: lanza tres calaveras grandes de fuego verde, más rápidas y que vuelan más tiempo. Cada vez que una rebota suelta una calavera chica que cruza la pantalla.',

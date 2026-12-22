@@ -471,7 +471,8 @@ export interface Fire {
 
 /**
  * Camino infernal: el jugador deja llamas por donde corre y queman a los enemigos que las pisan. Sale por distancia
- * recorrida, no por tiempo: quieto no deja nada y, a más velocidad, más largo es el camino. La afectan el daño, la espera
+ * recorrida: a más velocidad, más largo es el camino. Quieto, el fuego arde bajo sus pies. El que sale de las llamas sigue
+ * quemándose un rato (`linger`). La afectan el daño, la espera
  * (quema más seguido), el área (camino más ancho) y los críticos; ni la cantidad ni la velocidad de proyectiles.
  */
 export const CAMINO = {
@@ -480,6 +481,10 @@ export const CAMINO = {
   tick: 0.5,
   check: 0.08,
   duration: 2.5,
+  /** Segundos que un enemigo sigue quemándose después de salir de las llamas */
+  linger: 2,
+  /** Quieto: cada cuánto se renueva el fuego bajo los pies, cuánto dura y cuánto más ancho es */
+  still: { every: 0.6, duration: 1, wide: 1.4 },
   /** Medio ancho de cada llama */
   radius: 26,
   /** Separación entre llamas, en radios */
@@ -488,10 +493,10 @@ export const CAMINO = {
   jump: 500,
 }
 
-/** Lo que mejora el Camino infernal por nivel: las llamas duran más, cada 2 niveles queman más y cada 3 el camino se ensancha. */
+/** Lo que mejora el Camino infernal por nivel: las llamas duran más, cada 2 niveles queman más (del 5 en adelante, en todos) y cada 3 el camino se ensancha. */
 export function caminoStats(level: number): { burn: number; duration: number; radius: number } {
   const n = Math.max(0, level - 1)
-  return { burn: CAMINO.burn + Math.ceil(n / 2), duration: CAMINO.duration + 0.3 * n, radius: CAMINO.radius + 5 * Math.floor(n / 3) }
+  return { burn: CAMINO.burn + (n <= 3 ? Math.ceil(n / 2) : n - 1), duration: CAMINO.duration + 0.3 * n, radius: CAMINO.radius + 5 * Math.floor(n / 3) }
 }
 
 /** Una llama del Camino infernal */
@@ -511,7 +516,7 @@ export interface Flame {
  * Senda del averno (evolución del Camino infernal, con las Botas): llamas más anchas y largas que queman más y frenan un 40 %
  * a quien las pisa. Cuanto más rápido corrés (Botas, personaje), más fuerte queman.
  */
-export const AVERNO = { burn: 8, duration: 6, radius: 46, slow: 0.6, slowFor: 0.4 }
+export const AVERNO = { burn: 12, duration: 6, radius: 46, slow: 0.6, slowFor: 0.4 }
 
 /** ¿El fuego de radio `radius` alcanza a un enemigo de radio `r`? `dx`/`dy` se miden desde el centro del fuego. */
 export function fireHits(dx: number, dy: number, radius: number, r: number): boolean {

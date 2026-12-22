@@ -6,6 +6,7 @@ import SettingProfiles from './SettingProfiles'
 import RegisterForm from './RegisterForm'
 import { ACTIONS, ATTACK_ALPHAS, NUMBER_SIZES, QUALITIES, bindKey, CURSORS, DEFAULT_KEYS, DEFAULT_SETTINGS, FIXED_KEYS, bindPad, DEFAULT_PAD, PAD_ACTIONS, PAD_STYLES, padLabel, TEXT_SIZES, VOLUME_STEP, FPS_CAPS, keyLabel, MOUSE_BUTTONS, mouseCode, RESERVED_KEYS } from '../lib/settings'
 import type { ActionId, ActionInfo, PadActionId } from '../lib/settings'
+import { askDualSense, canReadDualSense, useDualSense } from '../lib/dualsense'
 import { capturePad, rumble } from '../lib/gamepad'
 import { resetSettings, updateSettings, useSettings } from '../lib/settingsStore'
 import { useFullscreen } from '../lib/useFullscreen'
@@ -144,6 +145,8 @@ export default function SettingsModal({ initialTab = 'video', onClose, onPasswor
     })
   }, [padCapturing, settings.pad, settings.other.padStyle])
 
+  const dualSense = useDualSense()
+  const [dualSenseNote, setDualSenseNote] = useState<string | null>(null)
   const groups = ACTIONS.reduce<Record<string, ActionInfo[]>>((acc, a) => {
     ;(acc[a.group] ??= []).push(a)
     return acc
@@ -458,6 +461,21 @@ export default function SettingsModal({ initialTab = 'video', onClose, onPasswor
                   />
                 </div>
                 <p className="st-hint">El joystick vibra cuando te pegan y cuando te eliminan, si el tuyo puede.</p>
+                {canReadDualSense() && (
+                  <>
+                    <div className="st-label">
+                      <span>DualSense por Bluetooth</span>
+                      {dualSense ? (
+                        <kbd className="st-fixed">Conectado</kbd>
+                      ) : (
+                        <button type="button" className="st-choice" onClick={() => void askDualSense().then((ok) => setDualSenseNote(ok ? null : 'No se conectó ninguno. Fijate que esté prendido y elegilo en la lista del navegador.'))}>
+                          Conectar
+                        </button>
+                      )}
+                    </div>
+                    <p className="st-hint" role="status">{dualSenseNote ?? 'Si con cable anda y por Bluetooth no responde, conectalo desde acá. Se hace una sola vez.'}</p>
+                  </>
+                )}
                 <ul className="st-keys">
                   <li>
                     <span>Apuntar la marca (multijugador)</span>

@@ -2077,7 +2077,7 @@ function updateTorches(game: Game, p: Player): void {
 }
 
 /** Camino infernal: dónde dejó la última llama cada jugador, cuándo se vuelve a revisar qué pisan y cuándo puede quemarse otra vez cada enemigo */
-const trails = new WeakMap<Player, { x: number; y: number; next: number; burnAt: WeakMap<Enemy, number> }>()
+const trails = new WeakMap<Player, { x: number; y: number; at: number; next: number; burnAt: WeakMap<Enemy, number> }>()
 
 /**
  * Deja una llama cada tantos píxeles recorridos (por eso, a más velocidad, más largo es el camino). Un enemigo se quema una
@@ -2087,7 +2087,7 @@ function updateTrail(game: Game, p: Player, bonus: Bonus): void {
   const weapon = p.down ? undefined : p.weapons.find((w) => w.id === 'camino' || w.id === 'averno')
   if (!weapon && !p.trail.length) return
   let mark = trails.get(p)
-  if (!mark) trails.set(p, (mark = { x: p.x, y: p.y, next: 0, burnAt: new WeakMap() }))
+  if (!mark) trails.set(p, (mark = { x: p.x, y: p.y, at: game.clock, next: 0, burnAt: new WeakMap() }))
   let distance = hypot(p.x - mark.x, p.y - mark.y)
   // Un salto (se levantó, se reconectó) no deja camino
   if (!weapon || distance > CAMINO.jump) {
@@ -2107,6 +2107,14 @@ function updateTrail(game: Game, p: Player, bonus: Bonus): void {
       const flame: Flame = { x: mark.x, y: mark.y, at: game.clock, duration: stats.duration, radius, burn }
       if (averno) flame.averno = true
       p.trail.push(flame)
+      mark.at = game.clock
+    }
+    // Quieto: el fuego arde bajo sus pies
+    if (game.clock < mark.at || game.clock - mark.at >= CAMINO.still.every) {
+      mark.at = game.clock
+      const flame: Flame = { x: p.x, y: p.y, at: game.clock, duration: CAMINO.still.duration, radius: radius * CAMINO.still.wide, burn }
+      if (averno) flame.averno = true
+      p.trail.push(flame)
     }
   }
   if (p.trail.some((f) => game.clock - f.at >= f.duration)) p.trail = p.trail.filter((f) => game.clock - f.at < f.duration)
@@ -2117,9 +2125,13 @@ function updateTrail(game: Game, p: Player, bonus: Bonus): void {
     for (const enemy of enemiesNear(game, f.x, f.y, f.radius + ENEMY_RADIUS)) {
       if (enemy.hp <= 0 || !fireHits(enemy.x - f.x, enemy.y - f.y, f.radius, radiusOf(enemy.kind))) continue
       if (f.averno) slowDown(game, enemy, AVERNO.slow, AVERNO.slowFor)
+      // Al salir de las llamas sigue quemándose (sin pisar la quemadura de otra arma)
+      const id: WeaponId = f.averno ? 'averno' : 'camino'
+      const every = CAMINO.tick * bonus.cooldown
+      if (!enemy.dot || enemy.dot.weapon === id || enemy.dot.until <= game.clock) enemy.dot = { damage: f.burn, next: game.clock + every, every, until: game.clock + CAMINO.linger, by: p, weapon: id }
       if (game.clock < (mark.burnAt.get(enemy) ?? 0)) continue
       mark.burnAt.set(enemy, game.clock + CAMINO.tick * bonus.cooldown - CAMINO.check / 2)
-      hurt(game, p, enemy, f.burn, 0, 0, 0, f.averno ? 'averno' : 'camino')
+      hurt(game, p, enemy, f.burn, 0, 0, 0, id)
     }
   }
   reap(game, p)
