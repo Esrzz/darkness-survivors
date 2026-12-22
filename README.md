@@ -146,4 +146,4 @@ en `src/lib/audio.ts`. Los efectos se recortan para que arranquen al instante, s
   Owner y los Developer tienen todo. Quién lo tiene lo guarda `worker/gold.ts` (tabla `licenses`); se da o se saca en
   Usuarios, Cuenta.
 - La venta en itch.io se abre completando `ITCH` en `shared/full.ts`: Client ID de la app de OAuth de itch.io (con la
-  dirección del juego y `/` al final como dirección de vuelta), número del juego y su página. No hay clave secreta.
+  dirección del juego y `/` al final como dirección de vuelta), número del juego y su página. No hay clave secreta. El botón «Comprar» aparece con `ITCH_PUBLIC` en `true`.

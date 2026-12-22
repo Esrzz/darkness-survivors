@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { DEMO_MAP, ITCH, itchOpen } from '../../shared/full'
+import { DEMO_MAP, ITCH, ITCH_PUBLIC, itchOpen } from '../../shared/full'
 import { ROOM_MAPS, ROOM_MAX_PLAYERS } from '../../shared/room'
 import { CHARACTERS } from '../game/sprite'
 import { goToItch } from '../lib/full'
@@ -70,7 +70,7 @@ export default function FullModal({ accountId, guest, checking, problem, full, o
               <p className="full-lead">La venta en itch.io abre pronto.</p>
             ) : (
               <>
-                <a className="btn primary" href={ITCH.page} target="_blank" rel="noreferrer">Comprar en itch.io</a>
+                {ITCH_PUBLIC ? <a className="btn primary" href={ITCH.page} target="_blank" rel="noreferrer">Comprar en itch.io</a> : <p className="full-lead">La venta en itch.io abre pronto.</p>}
                 {guest ? (
                   <>
                     <button type="button" className="btn" onClick={onRegister}>Crear cuenta</button>
