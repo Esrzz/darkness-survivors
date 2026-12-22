@@ -66,6 +66,8 @@ function adminSend(msg: GoldClientMessage): boolean {
 export const giveGold = (to: string, amount: number, note = '') => adminSend({ t: 'give', to, amount, ...(note ? { note } : {}) })
 /** Deshace un envío de `amount` */
 export const undoGold = (to: string, amount: number) => adminSend({ t: 'undo', to, amount })
+/** Con el panel de Usuarios abierto, el servidor manda la lista (llega a `users`) y sus cambios */
+export const showUsers = (on: boolean) => adminSend({ t: 'list', on })
 /** Pide el historial (llega a `log`) */
 export const askLog = () => adminSend({ t: 'log' })
 /** Cambia algo de la cuenta de un usuario */

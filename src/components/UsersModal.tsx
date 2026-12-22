@@ -7,7 +7,7 @@ import type { WeaponId } from '../game/weapons'
 import { ACHIEVEMENTS } from '../lib/achievements'
 import { COLORS } from '../lib/color'
 import { ago } from '../lib/ago'
-import { askLog, banUser, giveGold, sendAdminOp, sendRunOp, setDevRole, setFull, undoGold, useGold, watchUser } from '../lib/gold'
+import { askLog, banUser, giveGold, sendAdminOp, sendRunOp, setDevRole, setFull, showUsers, undoGold, useGold, watchUser } from '../lib/gold'
 import { normalizeName, type DiscordAvatar } from '../lib/profile'
 import { shopMax } from '../lib/progress'
 import Avatar from './Avatar'
@@ -96,6 +96,12 @@ function Toggle({ on, disabled, onSet }: { on: boolean | null; disabled?: boolea
 export default function UsersModal({ members, viewer, initial, onClose }: Props) {
   const dialog = useDialog()
   const { connected, users, watched } = useGold()
+  // También al reconectarse
+  useEffect(() => {
+    if (!connected) return
+    showUsers(true)
+    return () => void showUsers(false)
+  }, [connected])
   const [search, setSearch] = useState('')
   const [chosen, setChosen] = useState<string | null>(initial?.id ?? null)
   const [tab, setTab] = useState<Tab>('oro')

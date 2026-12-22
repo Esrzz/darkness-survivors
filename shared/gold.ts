@@ -127,6 +127,8 @@ export type GoldClientMessage =
   | { t: 'give'; to: string; amount: number; note?: string }
   /** Deshace un envío de `amount` */
   | { t: 'undo'; to: string; amount: number }
+  /** Abrió o cerró el panel de Usuarios: la lista llega solo mientras está abierto */
+  | { t: 'list'; on: boolean }
   /** Pide el historial */
   | { t: 'log' }
   | { t: 'op'; to: string; op: AdminOp }

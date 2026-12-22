@@ -39,12 +39,16 @@ interface Seat {
   joined: number
   /** Solo el desarrollador: el usuario que está mirando */
   watch?: string | null
+  /** Solo el desarrollador: tiene abierto el panel de Usuarios (la lista se lee y se manda solo a esos) */
+  list?: boolean
   /** Está en una partida */
   playing?: boolean
   /** Navegador desde el que entró: la cuenta se usa en uno solo a la vez */
   device?: string
 }
 
+/** Los cambios seguidos de los jugadores se juntan en un solo envío de la lista de usuarios */
+const LIST_EVERY = 2000
 /** Cuánto historial se guarda, y cuánto se junta lo que se le toca seguido a una partida */
 const LOG_MAX = 1000
 const LOG_SHOWN = 300
@@ -100,6 +104,9 @@ function validState(state: UserState): boolean {
 }
 
 export class Gold extends DurableObject<GoldEnv> {
+  /** Ya hay un envío de la lista en espera */
+  private listTimer = false
+
   constructor(ctx: DurableObjectState, env: GoldEnv) {
     super(ctx, env)
     const sql = ctx.storage.sql
@@ -276,8 +283,7 @@ export class Gold extends DurableObject<GoldEnv> {
           this.tellWatching(was)
         }
       }
-      // También al nuevo Developer, que ahora recibe la lista
-      this.tellAdmin()
+      this.sendList()
       return
     }
     if (msg.t === 'full') {
@@ -286,14 +292,14 @@ export class Gold extends DurableObject<GoldEnv> {
       this.ctx.storage.sql.exec("INSERT INTO licenses (user, on_, source, at) VALUES (?, ?, 'panel', ?) ON CONFLICT (user) DO UPDATE SET on_ = excluded.on_, source = 'panel', at = excluded.at, itch = CASE WHEN excluded.on_ = 1 THEN itch ELSE NULL END", msg.to, msg.on ? 1 : 0, Date.now())
       this.tellFull(msg.to, !!msg.on)
       this.note(seat, msg.to, { k: 'full', on: !!msg.on })
-      this.tellAdmin()
+      this.sendList()
     } else if (msg.t === 'give') {
       const { to, amount } = msg
       if (!this.reachable(to) || !Number.isSafeInteger(amount) || !amount || Math.abs(amount) > GOLD_MAX) return
       const why = clean(msg.note, GOLD_NOTE_MAX)
       this.grant(to, amount, why)
       this.note(seat, to, { k: 'give', amount, ...(why ? { note: why } : {}) })
-      this.tellAdmin()
+      this.sendList()
     } else if (msg.t === 'undo') {
       const { to, amount } = msg
       if (!this.reachable(to) || !Number.isSafeInteger(amount) || !amount || Math.abs(amount) > GOLD_MAX) return
@@ -302,7 +308,7 @@ export class Gold extends DurableObject<GoldEnv> {
       if (last?.amount === amount && !this.newest(to)) this.ctx.storage.sql.exec('DELETE FROM grants WHERE id = ?', last.id)
       else this.grant(to, -amount, '')
       this.note(seat, to, { k: 'undo', amount })
-      this.tellAdmin()
+      this.sendList()
     } else if (msg.t === 'log') {
       const rows = this.ctx.storage.sql.exec<{ id: number; at: number; by: string; byName: string; user: string; name: string; what: string }>('SELECT * FROM log ORDER BY id DESC LIMIT ?', LOG_SHOWN).toArray()
       this.send(ws, { t: 'log', rows: rows.map(({ user, name, what, ...r }): LogEntry => ({ ...r, to: user, toName: name, what: JSON.parse(what) as LogAction })) })
@@ -318,7 +324,7 @@ export class Gold extends DurableObject<GoldEnv> {
       const { id } = this.ctx.storage.sql.exec<{ id: number }>('INSERT INTO ops (user, op, at) VALUES (?, ?, ?) RETURNING id', msg.to, JSON.stringify(msg.op), Date.now()).one()
       this.deliver(msg.to, id)
       this.note(seat, msg.to, { k: 'op', op: msg.op })
-      this.tellAdmin()
+      this.sendList()
     } else if (msg.t === 'run') {
       if (typeof msg.to !== 'string' || !validRun(msg.op)) return
       const to = this.newest(msg.to)
@@ -332,7 +338,11 @@ export class Gold extends DurableObject<GoldEnv> {
         for (const s of this.seats().filter((s) => s.seat.id === msg.to)) this.kick(s.ws)
       } else this.ctx.storage.sql.exec('DELETE FROM bans WHERE user = ?', msg.to)
       this.note(seat, msg.to, { k: 'ban', on: !!msg.on })
-      this.tellAdmin()
+      this.sendList()
+    } else if (msg.t === 'list') {
+      seat.list = !!msg.on
+      ws.serializeAttachment(seat)
+      if (seat.list) this.sendList(ws)
     } else if (msg.t === 'watch') {
       const before = seat.watch
       seat.watch = typeof msg.id === 'string' ? msg.id : null
@@ -450,7 +460,7 @@ export class Gold extends DurableObject<GoldEnv> {
       this.ctx.storage.sql.exec('DELETE FROM grants WHERE user = ?', seat.id)
       this.ctx.storage.sql.exec('DELETE FROM ops WHERE user = ?', seat.id)
     }
-    this.tellAdmin(ws)
+    this.tellAdmin()
     this.tellWatchers(seat.id, undefined, ws)
     // Se fue el desarrollador que miraba: el mirado vuelve a informar poco
     if (seat.watch) this.tellWatching(seat.watch, ws)
@@ -495,9 +505,22 @@ export class Gold extends DurableObject<GoldEnv> {
     for (const { ws } of admins) this.send(ws, msg)
   }
 
-  private tellAdmin(except?: WebSocket): void {
-    const seats = this.seats(except)
-    const admins = seats.filter((s) => this.isAdmin(s.seat))
+  private hasList = (s: { seat: Seat }) => !!s.seat.list && this.isAdmin(s.seat)
+
+  /** Cambió algo de un jugador: la lista sale en un rato, junto con lo que cambie mientras tanto */
+  private tellAdmin(): void {
+    if (this.listTimer || !this.seats().some(this.hasList)) return
+    this.listTimer = true
+    setTimeout(() => {
+      this.listTimer = false
+      this.sendList()
+    }, LIST_EVERY)
+  }
+
+  /** Manda la lista ya (lee la tabla entera: solo si alguien tiene el panel abierto), a todos los que la miran o solo a `only` */
+  private sendList(only?: WebSocket): void {
+    const seats = this.seats()
+    const admins = only ? [{ ws: only }] : seats.filter(this.hasList)
     if (!admins.length) return
     const users = new Map<string, GoldUser>()
     const saved = this.ctx.storage.sql.exec<{ id: string; name: string; coins: number | null; seen: number }>('SELECT id, name, coins, at AS seen FROM users ORDER BY at DESC LIMIT 300').toArray()
