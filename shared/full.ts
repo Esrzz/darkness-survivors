@@ -10,7 +10,7 @@ export const DEMO_MAP: RoomMapId = 'pradera'
  */
 export const ITCH = { client: 'b4529e3ec54f31b8aaae91870160b8ca', game: '5650838', page: 'https://esrzz.itch.io/darkness-survivors' }
 /** La página ya es pública: se muestra «Comprar en itch.io». Mientras sea un borrador, solo se puede vincular una compra */
-export const ITCH_PUBLIC: boolean = false
+export const ITCH_PUBLIC: boolean = true
 export const itchOpen = (): boolean => !!(ITCH.client && ITCH.game && ITCH.page)
 /** Adónde vuelve itch.io después de confirmar (hay que cargar la misma en la app de OAuth) */
 export const itchReturn = (origin: string): string => `${origin}/`
