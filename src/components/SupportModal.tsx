@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
 import { validEmail } from '../../shared/account'
-import { SUPPORT_MESSAGE_MAX, SUPPORT_SUBJECT_MAX } from '../../shared/support'
+import { SUPPORT_MESSAGE_MAX, SUPPORT_SUBJECT_MAX, TICKET_KINDS, type TicketKind } from '../../shared/support'
 import { ACCOUNT_ERRORS, accountMe, sendTicket } from '../lib/account'
 import { useDialog } from '../lib/dialog'
+import { getSettings } from '../lib/settingsStore'
+import { QUALITIES } from '../lib/settings'
 
 interface Props {
   /** Sesión de la cuenta (los invitados no tienen) */
@@ -11,10 +13,23 @@ interface Props {
   onClose: () => void
 }
 
+/** Navegador y sistema, en corto (del texto con que se presenta el navegador) */
+function browserName(): string {
+  const ua = navigator.userAgent
+  const browser = ([['Edg', 'Edge'], ['OPR', 'Opera'], ['Firefox', 'Firefox'], ['Chrome', 'Chrome'], ['Version', 'Safari']] as const).find(([id]) => ua.includes(`${id}/`))
+  const version = browser && ua.match(new RegExp(`${browser[0]}/(\\d+)`))?.[1]
+  const system = /Windows/.test(ua) ? 'Windows' : /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : /Mac/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : ''
+  return [browser ? `${browser[1]} ${version ?? ''}`.trim() : 'Navegador desconocido', system].filter(Boolean).join(' en ')
+}
+/** Lo que se manda solo con el mensaje (se muestra antes de enviar) */
+const techInfo = () => `Versión ${__VERSION__} · calidad ${QUALITIES.find((q) => q.id === getSettings().video.quality)?.label ?? '?'} · ${browserName()} · ventana de ${window.innerWidth}×${window.innerHeight}`
+
 /** Soporte: un mensaje para los desarrolladores, que llega como ticket. Responden por correo. */
 export default function SupportModal({ token, name, onClose }: Props) {
   const dialog = useDialog()
   const [email, setEmail] = useState('')
+  const [kind, setKind] = useState<TicketKind | null>(null)
+  const [info] = useState(techInfo)
   const [subject, setSubject] = useState('')
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
@@ -45,14 +60,14 @@ export default function SupportModal({ token, name, onClose }: Props) {
   }, [token])
 
   const mail = email.trim()
-  const ready = validEmail(mail) && subject.trim().length > 0 && message.trim().length >= 5
+  const ready = !!kind && validEmail(mail) && subject.trim().length > 0 && message.trim().length >= 5
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!ready || busy) return
     setBusy(true)
     setProblem(null)
-    const r = await sendTicket(token, { name, email: mail, subject: subject.trim(), message: message.trim() })
+    const r = await sendTicket(token, { name, email: mail, subject: subject.trim(), message: message.trim(), kind: kind!, info })
     setBusy(false)
     if (r.ok) return setSent(true)
     setProblem(r.error === 'locked' ? 'Mandaste varios mensajes seguidos. Probá de nuevo en un rato.' : ACCOUNT_ERRORS[r.error])
@@ -72,10 +87,16 @@ export default function SupportModal({ token, name, onClose }: Props) {
           </>
         ) : (
           <form className="support-form" onSubmit={submit}>
-            <p className="muted">¿Encontraste un error o tenés una idea? Contanos y te respondemos por correo.</p>
+            <p className="muted">Contanos y te respondemos por correo. ¿Qué nos querés mandar?</p>
+            <div className="st-choices" role="radiogroup" aria-label="Qué nos querés mandar">
+              {TICKET_KINDS.map((k) => (
+                <button key={k.id} type="button" role="radio" aria-checked={kind === k.id} className={`st-choice${kind === k.id ? ' on' : ''}`} onClick={() => setKind(k.id)}>{k.label}</button>
+              ))}
+            </div>
             <input className="input" type="email" maxLength={120} placeholder="Tu correo" aria-label="Tu correo" autoComplete="email" value={email} aria-invalid={!!mail && !validEmail(mail)} onChange={(e) => (setEmail(e.target.value), setProblem(null))} />
             <input className="input" maxLength={SUPPORT_SUBJECT_MAX} placeholder="Asunto" aria-label="Asunto" value={subject} onChange={(e) => (setSubject(e.target.value), setProblem(null))} />
-            <textarea className="input support-message" maxLength={SUPPORT_MESSAGE_MAX} placeholder="Mensaje" aria-label="Mensaje" rows={7} value={message} onChange={(e) => (setMessage(e.target.value), setProblem(null))} />
+            <textarea className="input support-message" maxLength={SUPPORT_MESSAGE_MAX} placeholder={kind === 'error' ? 'Qué pasó y qué estabas haciendo' : kind === 'idea' ? 'Contanos tu idea' : 'Mensaje'} aria-label="Mensaje" rows={7} value={message} onChange={(e) => (setMessage(e.target.value), setProblem(null))} />
+            <small className="muted">Se manda también: {info}.</small>
             {problem && <p className="err" role="alert">{problem}</p>}
             <button className="btn primary" type="submit" disabled={!ready || busy}>{busy ? 'Enviando…' : 'Enviar'}</button>
           </form>

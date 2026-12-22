@@ -48,6 +48,47 @@ function RunRow({ run }: { run: RunRecord }) {
   )
 }
 
+/** El de otro jugador al lado del propio: en cada fila se marca el que va ganando */
+function Compare({ p, mine }: { p: PublicProfile; mine: PublicProfile }) {
+  const won = (x: PublicProfile) => ACHIEVEMENTS.filter((a) => a.id in x.achievements).length
+  const evolutions = (x: PublicProfile) => x.evolutions.filter((id) => id in EVOLUTIONS).length
+  const time = (v: number) => (v ? formatTime(v) : '—')
+  const rows: [string, number, number, (v: number) => string][] = [
+    ...ROOM_MAPS.flatMap((m) => [
+      [`${m.name} · solo`, p.bests[m.id]?.solo ?? 0, mine.bests[m.id]?.solo ?? 0, time] as [string, number, number, (v: number) => string],
+      [`${m.name} · grupo`, p.bests[m.id]?.grupo ?? 0, mine.bests[m.id]?.grupo ?? 0, time] as [string, number, number, (v: number) => string],
+    ]),
+    ['Logros', won(p), won(mine), number],
+    ['Evoluciones', evolutions(p), evolutions(mine), number],
+    ['Tiempo jugado', p.time, mine.time, played],
+    ['Enemigos eliminados', p.kills, mine.kills, short],
+    ['Jefes derrotados', p.bosses, mine.bosses, number],
+    ['Nivel más alto', p.bestLevel, mine.bestLevel, number],
+    ['Más enemigos en una partida', p.bestKills, mine.bestKills, number],
+    ['Más daño en una partida', p.bestDamage, mine.bestDamage, short],
+    ['Monedas juntadas', p.coins, mine.coins, short],
+  ]
+  const wins = rows.filter(([, a, b]) => b > a).length
+  const losses = rows.filter(([, a, b]) => a > b).length
+  return (
+    <>
+      <p className="st-hint">Ganás en {wins} y perdés en {losses}.</p>
+      <table className="profile-compare">
+        <thead><tr><th /><th scope="col">{p.name ?? 'Este jugador'}</th><th scope="col">Vos</th></tr></thead>
+        <tbody>
+          {rows.map(([label, a, b, show]) => (
+            <tr key={label}>
+              <th scope="row">{label}</th>
+              <td className={a > b ? 'best' : ''}>{show(a)}</td>
+              <td className={b > a ? 'best' : ''}>{show(b)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
+  )
+}
+
 function Body({ p }: { p: PublicProfile }) {
   const won = ACHIEVEMENTS.filter((a) => a.id in p.achievements)
   const latest = [...won].sort((a, b) => p.achievements[b.id] - p.achievements[a.id]).slice(0, 6)
@@ -123,14 +164,21 @@ function ProfileModal({ target, me }: { target: ProfileTarget; me: { id: string;
   const dialog = useDialog()
   const { members } = useMembers()
   const [profile, setProfile] = useState<PublicProfile | 'none' | null | undefined>(undefined)
+  /** El propio, para comparar (en el propio no hay contra quién) */
+  const [mine, setMine] = useState<PublicProfile | null>(null)
+  const [comparing, setComparing] = useState(false)
   useEffect(() => {
     let off = false
     setProfile(undefined)
+    setMine(null)
+    setComparing(false)
     void (async () => {
       // El propio sale de este navegador: está al día aunque todavía no se haya guardado
-      const mine = !!me && (target.id === me.id || (!!target.ref && target.ref === (await profileRef(me.id))))
-      const next = mine ? ownProfile(me.id, me.name) : await fetchProfile(target)
-      if (!off) setProfile(next)
+      const own = !!me && (target.id === me.id || (!!target.ref && target.ref === (await profileRef(me.id))))
+      const next = own ? ownProfile(me.id, me.name) : await fetchProfile(target)
+      if (off) return
+      setProfile(next)
+      if (me && !own) setMine(ownProfile(me.id, me.name))
     })()
     return () => {
       off = true
@@ -151,7 +199,13 @@ function ProfileModal({ target, me }: { target: ProfileTarget; me: { id: string;
         {profile === undefined && <p className="st-hint ranking-empty">Cargando…</p>}
         {profile === null && <p className="err ranking-empty">No se pudo cargar el perfil. Probá de nuevo en un rato.</p>}
         {profile === 'none' && <p className="st-hint ranking-empty">Este jugador todavía no tiene perfil guardado.</p>}
-        {profile && profile !== 'none' && <Body p={profile} />}
+        {profile && profile !== 'none' && mine && (
+          <div className="st-tabs" role="tablist">
+            <button type="button" role="tab" aria-selected={!comparing} className={`st-tab${comparing ? '' : ' on'}`} onClick={() => setComparing(false)}>Perfil</button>
+            <button type="button" role="tab" aria-selected={comparing} className={`st-tab${comparing ? ' on' : ''}`} onClick={() => setComparing(true)}>Comparar con el mío</button>
+          </div>
+        )}
+        {profile && profile !== 'none' && (comparing && mine ? <Compare p={{ ...profile, name: target.name }} mine={mine} /> : <Body p={profile} />)}
       </section>
     </div>
   )

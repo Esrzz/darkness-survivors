@@ -18,7 +18,7 @@ import {
 } from '../shared/room'
 import { Accounts } from './accounts'
 import { Gold } from './gold'
-import { isRankingMap, RANKING_MAX_TIME, RANKING_SIZE, type RankingBoard, type RankingEntry, type RankingMode, type RankingPlayer, type RankingResult, type RankingStanding, type RankingSubmit } from '../shared/ranking'
+import { isRankingMap, RANKING_MAX_TIME, RANKING_PAGE, RANKING_SIZE, type RankingBoard, type RankingEntry, type RankingMode, type RankingPlayer, type RankingResult, type RankingStanding, type RankingSubmit } from '../shared/ranking'
 
 import { profileRef } from '../shared/profile'
 
@@ -82,8 +82,12 @@ interface Meta {
   roster?: string[]
   map?: string
   startState?: RoomState
-  /** Cuándo se le cortó la conexión al anfitrión en plena partida (se lo espera un rato antes de cerrar) */
+  /** Cuándo se le cortó la conexión al anfitrión (se lo espera un rato antes de cerrar) */
   hostGoneAt?: number
+  /** La partida terminó y todavía no volvieron a la sala ni empezaron otra */
+  finished?: boolean
+  /** A quiénes sacó el anfitrión: no pueden volver a entrar */
+  banned?: string[]
 }
 
 /** Lo que cada conexión lleva pegado: el jugador */
@@ -94,7 +98,7 @@ interface Seat extends RoomPlayer {
 
 /** Una sala vacía o abandonada se borra pasado este tiempo */
 const ROOM_IDLE_MS = 10 * 60 * 1000
-/** Lo que se espera al anfitrión si se le corta la conexión en plena partida, antes de cerrar la sala */
+/** Lo que se espera al anfitrión si se le corta la conexión, antes de cerrar la sala */
 const HOST_GRACE_MS = 60 * 1000
 
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } })
@@ -123,7 +127,7 @@ async function account(request: Request, url: URL, env: Env): Promise<Response> 
   if (path === '/api/save' && request.method === 'GET') return answer(await accounts.getSave(token))
   if (path === '/api/save' && request.method === 'PUT') return answer(await accounts.putSave(token, body.data, body.version))
   if (path === '/api/support' && request.method === 'POST')
-    return answer(await accounts.sendTicket(token, body.name, body.email, body.subject, body.message, request.headers.get('CF-Connecting-IP') ?? ''))
+    return answer(await accounts.sendTicket(token, body.name, body.email, body.subject, body.message, body.kind, body.info, request.headers.get('CF-Connecting-IP') ?? ''))
   if (path === '/api/support/tickets' && request.method === 'GET') return answer(await accounts.listTickets(token))
   if (path === '/api/support/resolve' && request.method === 'POST') return answer(await accounts.resolveTicket(token, body.id, body.done))
   return new Response('No existe', { status: 404 })
@@ -147,6 +151,8 @@ export default {
       if (request.headers.get('Upgrade') !== 'websocket') return new Response('Se espera un WebSocket', { status: 426 })
       return env.ROOMS.get(env.ROOMS.idFromName(match[1])).fetch(request)
     }
+    const room = url.pathname.match(/^\/api\/rooms\/([A-Z]+)$/)
+    if (room && request.method === 'GET') return env.ROOMS.get(env.ROOMS.idFromName(room[1])).fetch(`https://room/status?id=${encodeURIComponent(url.searchParams.get('id') ?? '')}`)
     if (url.pathname.startsWith('/api/account/') || url.pathname === '/api/save' || url.pathname.startsWith('/api/support')) return account(request, url, env)
     if (url.pathname === '/api/gold/ws') {
       if (request.headers.get('Upgrade') !== 'websocket') return new Response('Se espera un WebSocket', { status: 426 })
@@ -185,6 +191,16 @@ export class Room extends DurableObject<Env> {
       return new Response(hostKey)
     }
 
+    // ¿Puede volver a esta sala uno al que se le cerró la pestaña? (se pregunta antes de ofrecérselo)
+    if (url.pathname === '/status') {
+      const meta = await this.ctx.storage.get<Meta>('meta')
+      const id = clean(url.searchParams.get('id'), 64)
+      const seats = this.seats()
+      const playing = !!meta?.started && !!meta.roster?.includes(id)
+      const open = !!meta && !meta.banned?.includes(id) && (meta.started ? playing : meta.hostId === id || seats.some(({ seat }) => seat.host))
+      return new Response(JSON.stringify({ open, playing: playing && !meta?.finished && meta?.hostId !== id, here: seats.some(({ seat }) => seat.id === id) }), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } })
+    }
+
     const pair = new WebSocketPair()
     const [client, server] = [pair[0], pair[1]]
     const meta = await this.ctx.storage.get<Meta>('meta')
@@ -199,6 +215,7 @@ export class Room extends DurableObject<Env> {
       return new Response(null, { status: 101, webSocket: client })
     }
     if (!meta || !id || !name) return refuse('La sala no existe.')
+    if (!host && meta.banned?.includes(id)) return refuse('El anfitrión te sacó de esta sala.')
     // En plena partida solo vuelven a entrar los que la empezaron (se les cortó o recargaron la página)
     const rejoin = meta.started && !!meta.roster?.includes(id)
     if (!host && !rejoin && !others.some(({ seat }) => seat.host)) return refuse('La sala no existe.')
@@ -220,6 +237,18 @@ export class Room extends DurableObject<Env> {
       ready: rejoin,
       joined: Date.now(),
     }
+    // El anfitrión abrió el juego de nuevo: la partida la llevaba la pestaña que se cerró, así que todos vuelven a la sala
+    if (host && meta.started && url.searchParams.get('back') !== '1') {
+      meta.started = false
+      delete meta.roster
+      delete meta.startState
+      delete meta.map
+      await this.ctx.storage.put('meta', meta)
+      seat.ready = false
+      for (const { ws, seat: s } of this.seats()) if (s.id !== id) ws.serializeAttachment({ ...s, ready: false } satisfies Seat)
+      server.serializeAttachment(seat)
+      this.send({ t: 'lobby', state: await this.state() }, server)
+    }
     server.serializeAttachment(seat)
     if (host && (meta.hostId !== id || meta.hostGoneAt)) {
       meta.hostId = id
@@ -228,7 +257,7 @@ export class Room extends DurableObject<Env> {
     }
     await this.broadcast()
     // Entró de nuevo desde Multijugador (no es la reconexión automática de una partida abierta): se le da la partida
-    if (rejoin && url.searchParams.get('back') !== '1' && meta.startState && meta.map) {
+    if (rejoin && url.searchParams.get('back') !== '1' && meta.startState && meta.map && !meta.finished) {
       server.send(JSON.stringify({ t: 'start', map: meta.map as RoomMapId, state: meta.startState } satisfies ServerMessage))
     }
     return new Response(null, { status: 101, webSocket: client })
@@ -277,17 +306,23 @@ export class Room extends DurableObject<Env> {
         const map = winningMap(state.players)
         if (startProblem(state, true) || !map) return
         meta.started = true
+        meta.finished = false
         Object.assign(meta, { roster: state.players.map((p) => p.id), map, startState: state })
         await this.ctx.storage.put('meta', meta)
         this.send({ t: 'start', map, state })
         return
       }
+      case 'over':
+        if (!seat.host || !meta.started) return
+        meta.finished = true
+        await this.ctx.storage.put('meta', meta)
+        return
       case 'again': {
         if (!meta.started) return
         const state = await this.state()
         const map = winningMap(state.players)
         if (startProblem(state) || !map) return
-        Object.assign(meta, { roster: state.players.map((p) => p.id), map, startState: state })
+        Object.assign(meta, { finished: false, roster: state.players.map((p) => p.id), map, startState: state })
         await this.ctx.storage.put('meta', meta)
         this.send({ t: 'start', map, state })
         return
@@ -314,16 +349,21 @@ export class Room extends DurableObject<Env> {
         this.send({ t: 'left', id: seat.id }, ws)
         return
       case 'kick': {
-        if (!seat.host || typeof msg.id !== 'string') return
+        if (!seat.host || typeof msg.id !== 'string' || msg.id === seat.id) return
+        if (!meta.started) {
+          meta.banned = [...(meta.banned ?? []), msg.id].slice(-50)
+          await this.ctx.storage.put('meta', meta)
+        }
         if (meta.roster?.includes(msg.id)) {
           meta.roster = meta.roster.filter((x) => x !== msg.id)
           await this.ctx.storage.put('meta', meta)
         }
         for (const { ws: other, seat: s } of this.seats()) {
           if (s.id !== msg.id) continue
-          other.send(JSON.stringify({ t: 'closed', reason: 'La partida siguió sin vos.' } satisfies ServerMessage))
+          other.send(JSON.stringify({ t: 'closed', reason: meta.started ? 'La partida siguió sin vos.' : 'El anfitrión te sacó de la sala.' } satisfies ServerMessage))
           other.close(1000, 'afuera')
         }
+        if (!meta.started) await this.broadcast()
         return
       }
       case 'signal': {
@@ -366,8 +406,8 @@ export class Room extends DurableObject<Env> {
   }
 
   /**
-   * Si se va el anfitrión, la sala se cierra para todos; si no, los demás ven que se fue. En plena partida, si se le cortó
-   * (no salió con Salir), se lo espera un rato: puede reconectarse.
+   * Si a un invitado se le corta, los demás ven que se fue. Al anfitrión se lo espera un rato, en la sala o en plena
+   * partida: puede reconectarse (si sale con Salir, la sala se cierra en el acto: ver `leave` en los mensajes).
    */
   private async leave(ws: WebSocket): Promise<void> {
     const seat = ws.deserializeAttachment() as Seat | null
@@ -375,14 +415,10 @@ export class Room extends DurableObject<Env> {
     const meta = await this.ctx.storage.get<Meta>('meta')
     if (!meta) return
     if (seat?.host && !rest.some(({ seat: s }) => s.host)) {
-      if (!meta.started) {
-        await this.closeRoom('El anfitrión cerró la sala.', ws)
-        return
-      }
       meta.hostGoneAt = Date.now()
       await this.ctx.storage.put('meta', meta)
       await this.ctx.storage.setAlarm(Date.now() + HOST_GRACE_MS)
-    } else if (!rest.length && !meta.started) {
+    } else if (!rest.length && !meta.started && !meta.hostGoneAt) {
       await this.ctx.storage.deleteAll()
       return
     }
@@ -421,9 +457,6 @@ export class Room extends DurableObject<Env> {
   }
 }
 
-/** Se guardan hasta tantos tiempos por mapa y modo (el resto se borra) */
-const RANKING_KEEP = 100
-
 /**
  * Ranking de tiempos de todo el juego (un solo Durable Object, con SQLite). El juego manda el tiempo al terminar una
  * partida que cuenta (sin teclas de desarrollo y sin invitados); acá solo se revisa que tenga sentido.
@@ -450,9 +483,9 @@ export class Ranking extends DurableObject<Env> {
   }
 
   /** Con la referencia al perfil de cada jugador (los tiempos de antes no la tienen); los ids no se muestran */
-  private async list(map: string, mode: RankingMode): Promise<RankingEntry[]> {
+  private async list(map: string, mode: RankingMode, limit = RANKING_SIZE): Promise<RankingEntry[]> {
     const rows = this.ctx.storage.sql
-      .exec<{ time: number; players: string; at: number; ids: string }>('SELECT time, players, at, ids FROM runs WHERE map = ? AND mode = ? ORDER BY time DESC, at ASC LIMIT ?', map, mode, RANKING_SIZE)
+      .exec<{ time: number; players: string; at: number; ids: string }>('SELECT time, players, at, ids FROM runs WHERE map = ? AND mode = ? ORDER BY time DESC, at ASC LIMIT ?', map, mode, limit)
       .toArray()
     return Promise.all(
       rows.map(async (row) => {
@@ -470,7 +503,7 @@ export class Ranking extends DurableObject<Env> {
   /** El mejor tiempo de esa cuenta y su puesto (los tiempos viejos, que no guardaban ids, no se encuentran) */
   async standing(map: string, id: string): Promise<RankingStanding> {
     const find = (mode: RankingMode) => {
-      const rows = this.ctx.storage.sql.exec<{ time: number; ids: string }>('SELECT time, ids FROM runs WHERE map = ? AND mode = ? ORDER BY time DESC, at ASC LIMIT ?', map, mode, RANKING_KEEP).toArray()
+      const rows = this.ctx.storage.sql.exec<{ time: number; ids: string }>('SELECT time, ids FROM runs WHERE map = ? AND mode = ? ORDER BY time DESC, at ASC LIMIT ?', map, mode, RANKING_SIZE).toArray()
       const index = rows.findIndex((row) => (JSON.parse(row.ids) as string[]).includes(id))
       return index < 0 ? null : { position: index + 1, time: rows[index].time }
     }
@@ -491,8 +524,8 @@ export class Ranking extends DurableObject<Env> {
     const better = this.ctx.storage.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM runs WHERE map = ? AND mode = ? AND (time > ? OR (time = ? AND at < ?))', run.map, mode, time, time, at).one().n
     this.ctx.storage.sql.exec(
       'DELETE FROM runs WHERE map = ? AND mode = ? AND id NOT IN (SELECT id FROM runs WHERE map = ? AND mode = ? ORDER BY time DESC, at ASC LIMIT ?)',
-      run.map, mode, run.map, mode, RANKING_KEEP,
+      run.map, mode, run.map, mode, RANKING_SIZE,
     )
-    return { position: better < RANKING_SIZE ? better + 1 : null, top: await this.list(run.map, mode) }
+    return { position: better < RANKING_SIZE ? better + 1 : null, top: await this.list(run.map, mode, RANKING_PAGE) }
   }
 }

@@ -1,8 +1,9 @@
 // Ranking de tiempos (lo comparten el Worker y el juego). Sin dependencias.
 import { ROOM_MAPS, type RoomMapId } from './room'
 
-/** Puestos que se muestran por mapa y modo */
-export const RANKING_SIZE = 10
+/** Puestos que se guardan (y se mandan) por mapa y modo, y de a cuántos se muestran */
+export const RANKING_SIZE = 100
+export const RANKING_PAGE = 10
 /** Solo: un jugador. Grupo: partida en red (2 a 4) */
 export type RankingMode = 'solo' | 'grupo'
 /** Tope de tiempo que se acepta (10 horas) */
@@ -38,7 +39,7 @@ export interface RankingSubmit {
   players: (RankingPlayer & { id: string })[]
 }
 
-/** Respuesta al mandar un tiempo: el puesto que sacó (null si quedó fuera del top) y el top de su mapa y modo */
+/** Respuesta al mandar un tiempo: el puesto que sacó (null si quedó fuera de los guardados) y el top de su mapa y modo */
 export interface RankingResult {
   position: number | null
   top: RankingEntry[]

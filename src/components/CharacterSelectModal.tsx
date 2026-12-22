@@ -97,6 +97,9 @@ export default function CharacterSelectModal({ accountId, currentCharacter, onCo
   const owns = useOwned(accountId)
   const locked = !owns(selected.id)
   const dialog = useDialog()
+  const [filter, setFilter] = useState<'todos' | 'tengo' | 'faltan'>('todos')
+  const owned = CHARACTERS.filter((c) => owns(c.id)).length
+  const shown = CHARACTERS.filter((c) => filter === 'todos' || owns(c.id) === (filter === 'tengo'))
   /** Tarjeta con el mouse encima: su personaje camina */
   const [hover, setHover] = useState<string | null>(null)
 
@@ -120,9 +123,16 @@ export default function CharacterSelectModal({ accountId, currentCharacter, onCo
           <button type="button" className="st-close" aria-label="Volver" onClick={onCancel}>✕</button>
         </div>
 
+        {owned < CHARACTERS.length && (
+          <div className="st-choices achievement-filters" role="radiogroup" aria-label="Qué personajes ver">
+            {([['todos', `Todos (${CHARACTERS.length})`], ['tengo', `Desbloqueados (${owned})`], ['faltan', `Bloqueados (${CHARACTERS.length - owned})`]] as const).map(([id, label]) => (
+              <button key={id} type="button" role="radio" aria-checked={filter === id} className={`st-choice${filter === id ? ' on' : ''}`} onClick={() => setFilter(id)}>{label}</button>
+            ))}
+          </div>
+        )}
         <div className="character-select-body">
         <div className="character-roster" role="group" aria-label="Personajes disponibles">
-          {CHARACTERS.map((character) => (
+          {shown.map((character) => (
             <button
               key={character.id}
               type="button"

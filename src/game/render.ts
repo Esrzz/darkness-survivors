@@ -1780,13 +1780,14 @@ function drawDots(ctx: CanvasRenderingContext2D, enemies: Game['enemies'], size:
   ctx.drawImage(dots.canvas, 0, 0, size, size)
 }
 
-export function drawMinimap(ctx: CanvasRenderingContext2D, game: Game, size: number, dpr: number, square = false): void {
+/** `zoom`: cuánto se acerca (1: de fábrica) */
+export function drawMinimap(ctx: CanvasRenderingContext2D, game: Game, size: number, dpr: number, square = false, zoom = 1): void {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
   ctx.clearRect(0, 0, size, size)
   const r = size / 2
   const p = game.player
   const view = p.view
-  const scale = r / (view.width * MINIMAP_REACH)
+  const scale = (r * zoom) / (view.width * MINIMAP_REACH)
   ctx.save()
   ctx.beginPath()
   // Redondo de fábrica; cuadrado si se eligió en Move anything (el redondeo de las esquinas lo pone el CSS)
@@ -1907,10 +1908,10 @@ export function drawMinimap(ctx: CanvasRenderingContext2D, game: Game, size: num
 }
 
 /** El lugar del mapa que se ve en el punto (`mx`, `my`) del minimapa de lado `size` */
-export function minimapToWorld(game: Game, size: number, mx: number, my: number): { x: number; y: number } {
+export function minimapToWorld(game: Game, size: number, mx: number, my: number, zoom = 1): { x: number; y: number } {
   const r = size / 2
   const p = game.player
-  const scale = r / (p.view.width * MINIMAP_REACH)
+  const scale = (r * zoom) / (p.view.width * MINIMAP_REACH)
   return { x: p.x + (mx - r) / scale, y: p.y + (my - r) / scale }
 }
 

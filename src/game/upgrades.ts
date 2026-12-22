@@ -1,6 +1,6 @@
 // Mejoras que se eligen al subir de nivel: armas (nuevas o subir una que ya se tiene) y pasivas.
 // Para agregar otra arma o pasiva: su entrada en WEAPONS / PASSIVES y el efecto donde se usa.
-import type { Game, Player } from './engine'
+import { heal, maxHealth, type Game, type Player } from './engine'
 import { sound } from './sound'
 import { createWeapon, ESPINAS, espinasStats, orbitalStats, alabardaStats, hachaStats, calaveraStats, guindaStats, caminoStats, antorchaStats, pentagramaStats, arcoStats, kunaiStats, rayoStats, sigiloStats, slashStats, type WeaponId } from './weapons'
 
@@ -567,12 +567,20 @@ export function buildChoices(game: Game, player: Player, all = false): Choice[] 
   return [...evolutions, ...pool].slice(0, Math.max(count, evolutions.length))
 }
 
-/** Ofrece las opciones del próximo nivel pendiente; si no queda nada para ofrecer, descarta los niveles que faltan. */
+/** Con todo al máximo, lo que da cada nivel: monedas y qué parte de la vida cura */
+export const MAXED_LEVEL = { coins: 10, heal: 0.1 }
+
+/** Ofrece las opciones del próximo nivel pendiente; si no queda nada para ofrecer, cada nivel da monedas y vida. */
 export function offerChoices(game: Game, player: Player): void {
   if (player.choices || player.pendingLevels <= 0) return
   const choices = buildChoices(game, player)
   if (choices.length === 0) {
+    const levels = player.pendingLevels
     player.pendingLevels = 0
+    player.maxedLevels += levels
+    player.coins += MAXED_LEVEL.coins * levels
+    if (!player.down) heal(player, maxHealth(player) * MAXED_LEVEL.heal * levels)
+    sound(player, 'moneda')
     return
   }
   player.choices = choices
@@ -597,7 +605,7 @@ export function banishChoice(game: Game, player: Player, index: number): void {
   const extra = buildChoices(game, player, true).find((c) => !rest.some((r) => r.id === c.id))
   if (extra) rest.splice(index, 0, extra)
   player.choices = rest.length ? rest : null
-  if (!rest.length) player.pendingLevels = 0
+  if (!rest.length) offerChoices(game, player)
 }
 
 /** Un número que cambia al subir de nivel: «Daño 12 → 15» */

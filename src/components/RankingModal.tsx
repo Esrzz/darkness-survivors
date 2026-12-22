@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ROOM_MAPS } from '../../shared/room'
-import { RANKING_SIZE, type RankingBoard, type RankingMode, type RankingStanding } from '../../shared/ranking'
-import { defaultColorOf } from '../game/sprite'
+import { RANKING_PAGE, RANKING_SIZE, type RankingBoard, type RankingMode, type RankingStanding } from '../../shared/ranking'
+import { CHARACTERS, defaultColorOf } from '../game/sprite'
 import { fetchRanking, fetchStanding, formatTime, readBest } from '../lib/ranking'
 import { Portrait } from './CharacterSelectModal'
 import { PlayerLink } from './ProfileModal'
@@ -24,13 +24,17 @@ const MODES: { id: RankingMode; label: string }[] = [
 
 const date = (at: number) => new Date(at).toLocaleDateString('es-AR', { day: 'numeric', month: 'short', year: 'numeric' })
 
-/** Los 10 tiempos más largos de cada mapa, jugando solo y en grupo (los guarda el Worker para todos). */
+/** Los tiempos más largos de cada mapa (de a diez, y se pueden ver solo los de un personaje), jugando solo y en grupo (los guarda el Worker para todos). */
 export default function RankingModal({ accountId, map: initialMap, mode: initialMode, highlight, onClose }: Props) {
   const dialog = useDialog()
   const [map, setMap] = useState(initialMap ?? ROOM_MAPS[0].id)
   const [mode, setMode] = useState<RankingMode>(initialMode ?? 'solo')
   const [board, setBoard] = useState<RankingBoard | null | undefined>(undefined)
   const [standing, setStanding] = useState<RankingStanding | null>(null)
+  /** Cuántos se ven, y solo los de qué personaje («»: todos) */
+  const [size, setSize] = useState(RANKING_PAGE)
+  const [character, setCharacter] = useState('')
+  useEffect(() => setSize(RANKING_PAGE), [map, mode, character])
   const mine = standing?.[mode] ?? null
   const own = Math.max(mine?.time ?? 0, readBest(accountId, map, mode) ?? 0)
   const showHighlight = highlight && map === initialMap && mode === initialMode
@@ -61,7 +65,14 @@ export default function RankingModal({ accountId, map: initialMap, mode: initial
     return () => window.removeEventListener('keydown', onKey, true)
   }, [onClose])
 
-  const rows = board?.[mode] ?? []
+  // Cada uno con su puesto de verdad, también al ver un solo personaje
+  const all = (board?.[mode] ?? []).map((entry, i) => ({ entry, position: i + 1 }))
+  const played = CHARACTERS.filter((c) => c.id === character || all.some(({ entry }) => entry.players.some((p) => p.character === c.id)))
+  const rows = all.filter(({ entry }) => !character || entry.players.some((p) => p.character === character))
+  const marked = (showHighlight ? highlight : mine?.position) ?? 0
+  const at = rows.findIndex((r) => r.position === marked)
+  // El propio se ve siempre, aunque esté más abajo
+  const shown = rows.filter((_, i) => i < size || i === at)
 
   return (
     <div ref={dialog} className="modal-backdrop ranking-backdrop" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -86,12 +97,21 @@ export default function RankingModal({ accountId, map: initialMap, mode: initial
         </div>
         {board === undefined && <p className="st-hint ranking-empty">Cargando…</p>}
         {board === null && <p className="err ranking-empty">No se pudo cargar el ranking. Probá de nuevo en un rato.</p>}
-        {board && !rows.length && <p className="st-hint ranking-empty">Todavía no hay tiempos.</p>}
+        {board && all.length > 0 && (
+          <label className="ranking-filter">
+            <span>Personaje</span>
+            <select className="input" value={character} onChange={(e) => setCharacter(e.target.value)}>
+              <option value="">Todos</option>
+              {played.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </label>
+        )}
+        {board && !rows.length && <p className="st-hint ranking-empty">{character ? 'Todavía no hay tiempos con este personaje.' : 'Todavía no hay tiempos.'}</p>}
         {board && rows.length > 0 && (
           <ol className="ranking-list">
-            {rows.map((entry, i) => (
-              <li key={`${entry.at}-${i}`} className={`${i < 3 ? `top${i + 1}` : ''}${(showHighlight ? highlight : mine?.position) === i + 1 ? ' mine' : ''}`}>
-                <span className="ranking-pos">{i + 1}</span>
+            {shown.map(({ entry, position }) => (
+              <li key={`${entry.at}-${position}`} className={`${position < 4 ? `top${position}` : ''}${marked === position ? ' mine' : ''}`}>
+                <span className="ranking-pos">{position}</span>
                 <span className="ranking-who">
                   {entry.players.map((p, j) => (
                     <PlayerLink key={j} className="ranking-player" target={{ name: p.name, ref: p.ref }}>
@@ -108,12 +128,13 @@ export default function RankingModal({ accountId, map: initialMap, mode: initial
             ))}
           </ol>
         )}
+        {rows.length > size && <button type="button" className="btn ghost ranking-more" onClick={() => setSize((n) => n + RANKING_PAGE * 2)}>Ver más puestos</button>}
         <p className="ranking-own">
           <span>Tu mejor tiempo</span>
           <strong>{own ? formatTime(own) : '—'}</strong>
           <span>{mine ? `Puesto ${mine.position}` : accountId.startsWith('guest-') ? 'Los invitados no entran al ranking' : 'Sin puesto'}</span>
         </p>
-        <p className="st-hint ranking-note">Los {RANKING_SIZE} tiempos más largos. No cuentan las partidas con teclas de desarrollo ni las de invitados.</p>
+        <p className="st-hint ranking-note">Se guardan los {RANKING_SIZE} tiempos más largos. No cuentan las partidas con teclas de desarrollo ni las de invitados.</p>
       </section>
     </div>
   )

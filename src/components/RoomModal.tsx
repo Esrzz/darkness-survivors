@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ROOM_CODE_LENGTH, ROOM_CODE_LETTERS, ROOM_MAPS, ROOM_MAX_PLAYERS, startProblem, type RoomMapId, type RoomState } from '../../shared/room'
 import { CHARACTERS, defaultColorOf } from '../game/sprite'
 import { lookText, readLook } from '../lib/look'
-import { createRoom, RoomLink, type RoomHandlers } from '../net/room'
+import { createRoom, RoomLink, type LastRoom, type RoomHandlers } from '../net/room'
 import { Mesh } from '../net/peers'
 import { Portrait } from './CharacterSelectModal'
 import UnlockCharacter, { useOwned } from './UnlockCharacter'
@@ -10,6 +10,7 @@ import { difficultyText, MAPS } from '../game/maps'
 import { PlayerLink } from './ProfileModal'
 import { inviteLink } from '../lib/invite'
 import { useDialog } from '../lib/dialog'
+import ConfirmModal from './ConfirmModal'
 
 /** Lo que queda armado al comenzar: la sala y las conexiones directas, que pasan a la partida */
 export interface NetSession {
@@ -27,6 +28,8 @@ interface Props {
   resume?: NetSession
   /** Lo invitaron con un link: entra a esa sala apenas se abre */
   invite?: string
+  /** Se le había cerrado la pestaña: vuelve a la sala donde estaba, con lo que había elegido */
+  rejoin?: LastRoom
   onClose: () => void
   onStart: (session: NetSession) => void
 }
@@ -39,13 +42,13 @@ const colorFor = (accountId: string, character: string): string => lookText(read
  * su código. Cada uno elige personaje y vota el mapa; el anfitrión decide la pausa compartida y comienza cuando todos
  * eligieron, el mapa no está empatado y las conexiones directas están listas.
  */
-export default function RoomModal({ accountId, name, resume, invite, onClose, onStart }: Props) {
+export default function RoomModal({ accountId, name, resume, invite, rejoin, onClose, onStart }: Props) {
   const dialog = useDialog()
   const [state, setState] = useState<RoomState | null>(resume?.state ?? null)
   const [error, setError] = useState<string | null>(null)
   /** Primero se elige: crear una sala o entrar a la de otro (al volver de una partida, ya hay sala) */
-  const [step, setStep] = useState<'choose' | 'create' | 'join'>(resume ? 'create' : invite ? 'join' : 'choose')
-  const [joinCode, setJoinCode] = useState(invite ?? '')
+  const [step, setStep] = useState<'choose' | 'create' | 'join'>(resume ? 'create' : invite || rejoin ? 'join' : 'choose')
+  const [joinCode, setJoinCode] = useState(invite ?? rejoin?.code ?? '')
   const [copied, setCopied] = useState<'code' | 'link' | null>(null)
   const [, setTick] = useState(0)
   const linkRef = useRef<RoomLink | null>(resume?.link ?? null)
@@ -55,6 +58,11 @@ export default function RoomModal({ accountId, name, resume, invite, onClose, on
   const mountedRef = useRef(false)
   const onStartRef = useRef(onStart)
   onStartRef.current = onStart
+
+  /** Lo que había elegido antes de que se le cerrara la pestaña (se manda una sola vez) */
+  const restoreRef = useRef(rejoin)
+  /** Anfitrión: a quién está por sacar de la sala */
+  const [kicking, setKicking] = useState<{ id: string; name: string } | null>(null)
 
   const leave = () => {
     meshRef.current?.close()
@@ -73,7 +81,16 @@ export default function RoomModal({ accountId, name, resume, invite, onClose, on
           }
           meshRef.current.sync(next.players.map((p) => p.id))
           setState(next)
+          const before = restoreRef.current
+          const seat = next.players.find((p) => p.id === accountId)
+          if (before && seat) {
+            restoreRef.current = undefined
+            if (before.character && !seat.character) link.send({ t: 'pick', character: before.character, color: before.color })
+            if (before.vote && !seat.vote) link.send({ t: 'vote', map: before.vote })
+          }
         },
+        // Entró cuando la partida ya había terminado, y los demás vuelven a la sala
+        onLobby: (next) => link.handlers.onState(next),
         onSignal: (from, data) => {
           if (linkRef.current === link) void meshRef.current?.signal(from, data)
         },
@@ -127,7 +144,8 @@ export default function RoomModal({ accountId, name, resume, invite, onClose, on
         }, 0)
       }
     }
-    if (invite) connect(invite)
+    if (rejoin) connect(rejoin.code, rejoin.key)
+    else if (invite) connect(invite)
     return () => {
       if (!handedRef.current) leave()
     }
@@ -200,6 +218,7 @@ export default function RoomModal({ accountId, name, resume, invite, onClose, on
           )}
         </header>
 
+        {state && !state.players.some((p) => p.id === state.hostId) && <p className="room-note" role="status">Al anfitrión se le cortó la conexión. Lo esperamos un minuto.</p>}
         {error && <p className="room-error" role="alert">{error}</p>}
         {!state && !error && step === 'create' && <p className="room-note">Creando sala…</p>}
 
@@ -230,6 +249,7 @@ export default function RoomModal({ accountId, name, resume, invite, onClose, on
                       {p.id === state.hostId && <small className="room-tag">Anfitrión</small>}
                       {p.id !== state.hostId && p.ready && <small className="room-tag ready">Listo</small>}
                       {!linked && <small className="room-tag pending">Conectando…</small>}
+                      {isHost && p.id !== accountId && <button type="button" className="link room-kick" aria-label={`Expulsar a ${p.name} de la sala`} onClick={() => setKicking({ id: p.id, name: p.name })}>Expulsar</button>}
                     </div>
                   </li>
                 )
@@ -343,6 +363,18 @@ export default function RoomModal({ accountId, name, resume, invite, onClose, on
           <button type="button" className="btn room-close" onClick={onClose}>Salir</button>
         </div>
       </section>
+      {kicking && (
+        <ConfirmModal
+          title={`¿Expulsar a ${kicking.name}?`}
+          text="Sale de la sala y no puede volver a entrar."
+          confirm="Expulsar"
+          onConfirm={() => {
+            linkRef.current?.send({ t: 'kick', id: kicking.id })
+            setKicking(null)
+          }}
+          onCancel={() => setKicking(null)}
+        />
+      )}
     </div>
   )
 }

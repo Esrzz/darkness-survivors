@@ -5,7 +5,7 @@
 
 import { isSongId, type SongId } from './songs'
 
-export type ActionId = 'up' | 'down' | 'left' | 'right' | 'board' | 'players' | 'minimap' | 'talk' | 'pick' | 'reroll' | 'banish' | 'mark' | 'msgHelp' | 'msgCome' | 'msgCare'
+export type ActionId = 'up' | 'down' | 'left' | 'right' | 'board' | 'players' | 'minimap' | 'talk' | 'pick' | 'reroll' | 'banish' | 'mark' | 'msgHelp' | 'msgCome' | 'msgCare' | 'mapZoom' | 'hideHud'
 /** Las que mueven al personaje */
 export type MoveId = 'up' | 'down' | 'left' | 'right'
 
@@ -24,6 +24,8 @@ export const ACTIONS: ActionInfo[] = [
   { id: 'board', label: 'Mapa y estadísticas', group: 'Partida' },
   { id: 'players', label: 'Ver jugadores (mantener)', group: 'Partida' },
   { id: 'minimap', label: 'Mostrar u ocultar el minimapa', group: 'Partida' },
+  { id: 'mapZoom', label: 'Acercar o alejar el minimapa', group: 'Partida' },
+  { id: 'hideHud', label: 'Ocultar toda la interfaz (para capturas)', group: 'Partida' },
   { id: 'talk', label: 'Hablar con la Criatura', group: 'Partida' },
   { id: 'pick', label: 'Elegir la mejora seleccionada', group: 'Partida' },
   { id: 'reroll', label: 'Volver a sortear las mejoras', group: 'Partida' },
@@ -36,18 +38,19 @@ export const ACTIONS: ActionInfo[] = [
 
 export type KeyBinds = Record<ActionId, string>
 
-export const DEFAULT_KEYS: KeyBinds = { up: 'KeyW', left: 'KeyA', down: 'KeyS', right: 'KeyD', board: 'KeyM', players: 'Tab', minimap: 'KeyV', talk: 'KeyE', pick: 'Space', reroll: 'KeyR', banish: 'KeyQ', mark: 'Mouse1', msgHelp: 'KeyZ', msgCome: 'KeyX', msgCare: 'KeyC' }
+export const DEFAULT_KEYS: KeyBinds = { up: 'KeyW', left: 'KeyA', down: 'KeyS', right: 'KeyD', board: 'KeyM', players: 'Tab', minimap: 'KeyV', talk: 'KeyE', pick: 'Space', reroll: 'KeyR', banish: 'KeyQ', mark: 'Mouse1', msgHelp: 'KeyZ', msgCome: 'KeyX', msgCare: 'KeyC', mapZoom: 'KeyB', hideHud: 'KeyH' }
 
 /** Teclas que no se cambian, para mostrarlas con las demás */
 export const FIXED_KEYS: { label: string; keys: string }[] = [
   { label: 'Pausa, o cerrar lo que esté abierto', keys: 'Esc' },
   { label: 'Moverse (además de las de arriba)', keys: '← ↑ ↓ →' },
   { label: 'Elegir una mejora por su número', keys: '1 a 9' },
+  { label: 'Acercar o alejar el minimapa', keys: 'Rueda sobre él' },
   { label: 'Marcar en el mapa (multijugador)', keys: 'Alt + clic' },
 ]
 
 // Joystick (ver lib/gamepad.ts). Los botones son los números del mapeo estándar de los navegadores.
-export type PadActionId = 'pick' | 'back' | 'pause' | 'talk' | 'board' | 'minimap' | 'reroll' | 'banish' | 'tabPrev' | 'tabNext'
+export type PadActionId = 'pick' | 'back' | 'pause' | 'talk' | 'board' | 'minimap' | 'reroll' | 'banish' | 'tabPrev' | 'tabNext' | 'mapZoom' | 'msgHelp' | 'msgCome' | 'msgCare' | 'mark'
 /** `where`: dónde se usa. Dos acciones pueden compartir botón si nunca se usan a la vez (una en la partida y otra en los menús) */
 export const PAD_ACTIONS: { id: PadActionId; label: string; where: 'siempre' | 'partida' | 'menus' }[] = [
   { id: 'pick', label: 'Elegir', where: 'siempre' },
@@ -56,13 +59,18 @@ export const PAD_ACTIONS: { id: PadActionId; label: string; where: 'siempre' | '
   { id: 'talk', label: 'Hablar con la Criatura', where: 'partida' },
   { id: 'board', label: 'Mapa y estadísticas', where: 'partida' },
   { id: 'minimap', label: 'Mostrar u ocultar el minimapa', where: 'partida' },
+  { id: 'mapZoom', label: 'Acercar o alejar el minimapa', where: 'partida' },
+  { id: 'msgHelp', label: 'Decir «¡Ayuda!» (multijugador)', where: 'partida' },
+  { id: 'msgCome', label: 'Decir «¡Vení!» (multijugador)', where: 'partida' },
+  { id: 'msgCare', label: 'Decir «¡Cuidado!» (multijugador)', where: 'partida' },
+  { id: 'mark', label: 'Marcar en el mapa (multijugador)', where: 'partida' },
   { id: 'reroll', label: 'Volver a sortear las mejoras', where: 'menus' },
   { id: 'banish', label: 'Descartar la mejora seleccionada', where: 'menus' },
   { id: 'tabPrev', label: 'Pestaña anterior', where: 'menus' },
   { id: 'tabNext', label: 'Pestaña siguiente', where: 'menus' },
 ]
 export type PadBinds = Record<PadActionId, number>
-export const DEFAULT_PAD: PadBinds = { pick: 0, back: 1, pause: 9, talk: 2, board: 3, minimap: 8, reroll: 2, banish: 3, tabPrev: 4, tabNext: 5 }
+export const DEFAULT_PAD: PadBinds = { pick: 0, back: 1, pause: 9, talk: 2, board: 3, minimap: 8, reroll: 2, banish: 3, tabPrev: 4, tabNext: 5, mapZoom: 11, msgHelp: 4, msgCome: 5, msgCare: 6, mark: 7 }
 
 export type PadStyle = 'ps' | 'xbox'
 export const PAD_STYLES: { id: PadStyle; label: string }[] = [
@@ -94,7 +102,7 @@ export function bindPad(pad: PadBinds, action: PadActionId, button: number): Pad
 }
 
 /** Si la tecla de fábrica de una acción nueva ya la usa otra (con los atajos guardados de antes), toma la primera libre de acá */
-const SPARE_KEYS = ['KeyV', 'KeyE', 'KeyR', 'KeyF', 'KeyT', 'KeyG', 'KeyB', 'KeyN', 'KeyC', 'KeyX', 'KeyZ', 'KeyQ']
+const SPARE_KEYS = ['KeyH', 'KeyV', 'KeyE', 'KeyR', 'KeyF', 'KeyT', 'KeyG', 'KeyB', 'KeyN', 'KeyC', 'KeyX', 'KeyZ', 'KeyQ']
 
 /** Botones del mouse que se pueden asignar (el izquierdo camina y el derecho queda libre): rueda y laterales */
 export const MOUSE_BUTTONS = [1, 3, 4]
@@ -131,8 +139,11 @@ export interface Settings {
   /** `autoPause`: pausar al salir de la ventana (jugando solo); `attackAlpha`: opacidad de los ataques propios, en %; `numberSize`: tamaño de los números de daño, en % */
   /** `calm`: sin destellos ni movimiento de más; `colorblind`: colores para daltonismo; `shake`: la cámara tiembla con los golpes fuertes */
   /** `outline`: borde claro alrededor del personaje propio; `padStyle`: con qué nombres se muestran los botones del joystick */
+  /** `rumble`: el joystick vibra con los golpes; `mapZoom`: acercamiento del minimapa, en % (ver MAP_ZOOMS) */
   other: {
     outline: boolean
+    rumble: boolean
+    mapZoom: number
     padStyle: PadStyle
     textSize: number
     partyCharacters: boolean
@@ -166,7 +177,7 @@ export const CURSORS: { id: CursorId; label: string }[] = [
 ]
 
 /** Partes del HUD que se pueden mover y agrandar con Move anything. */
-export type HudPart = 'armas' | 'experiencia' | 'minimapa' | 'reloj' | 'fps' | 'grupo'
+export type HudPart = 'armas' | 'experiencia' | 'minimapa' | 'reloj' | 'fps' | 'grupo' | 'jefe'
 export const HUD_PARTS: { id: HudPart; label: string }[] = [
   { id: 'armas', label: 'Armas y pasivas' },
   { id: 'experiencia', label: 'Experiencia' },
@@ -174,6 +185,7 @@ export const HUD_PARTS: { id: HudPart; label: string }[] = [
   { id: 'reloj', label: 'Reloj' },
   { id: 'fps', label: 'Métricas' },
   { id: 'grupo', label: 'Grupo' },
+  { id: 'jefe', label: 'Barra del jefe' },
 ]
 /** Lugar de una parte del HUD: su centro, en fracción del ancho y del alto de la pantalla (0 a 1), y su escala. */
 export interface HudSpot {
@@ -196,11 +208,44 @@ export interface HudLook {
   pad?: number
   stack?: 'filas' | 'columnas'
   shape?: 'redondo' | 'cuadrado'
+  /** No se muestra */
+  hidden?: boolean
+  /** Opacidad de toda la parte, 0.2 a 1 */
+  alpha?: number
+  // Casilleros (Armas y pasivas, y los del Grupo)
+  /** Casilleros por fila (o por columna); sin elegir, todos en una */
+  perLine?: number
+  /** Lado de cada casillero, separación entre ellos y entre armas y pasivas, en px */
+  slot?: number
+  gap?: number
+  groupGap?: number
+  /** Las pasivas, debajo de las armas o al lado */
+  side?: 'abajo' | 'lado'
+  order?: 'armas' | 'pasivas'
+  only?: 'ambas' | 'armas' | 'pasivas'
+  /** Mostrar los casilleros vacíos, el número de nivel, los puntitos y la sombra del próximo ataque */
+  empty?: boolean
+  level?: boolean
+  pips?: boolean
+  wait?: boolean
+  // Barras (Experiencia y Jefe): ancho en fracción de la pantalla, alto en px, y si llevan texto
+  width?: number
+  height?: number
+  text?: boolean
+  // Reloj
+  next?: boolean
+  coins?: boolean
+  speed?: boolean
+  /** Grupo: un marco debajo del otro o al lado */
+  flow?: 'columna' | 'fila'
 }
+/** Opciones con número: de cuánto a cuánto */
+export const HUD_NUMBERS = {
+  bgAlpha: [0, 1], borderWidth: [0, 6], radius: [0, 24], pad: [0, 24], alpha: [0.2, 1], perLine: [1, 10], slot: [18, 80], gap: [0, 20], groupGap: [0, 80], width: [0.1, 1], height: [6, 48],
+} as const satisfies Partial<Record<keyof HudLook, readonly [number, number]>>
+const HUD_SWITCHES = ['hidden', 'empty', 'level', 'pips', 'wait', 'text', 'next', 'coins', 'speed'] as const
+const HUD_WORDS = { stack: ['filas', 'columnas'], shape: ['redondo', 'cuadrado'], side: ['abajo', 'lado'], order: ['armas', 'pasivas'], only: ['ambas', 'armas', 'pasivas'], flow: ['columna', 'fila'] } as const
 export type HudLooks = Partial<Record<HudPart, HudLook>>
-export const HUD_BORDER_MAX = 6
-export const HUD_RADIUS_MAX = 24
-export const HUD_PAD_MAX = 24
 export const HUD_SCALE_MIN = 0.5
 export const HUD_SCALE_MAX = 2
 
@@ -211,6 +256,14 @@ export const TEXT_SIZES: { id: number; label: string }[] = [
   { id: 100, label: 'Normal' },
   { id: 112, label: 'Grande' },
   { id: 125, label: 'Muy grande' },
+]
+
+/** Cuánto se acerca el minimapa, en % */
+export const MAP_ZOOMS: { id: number; label: string }[] = [
+  { id: 60, label: 'Lejos' },
+  { id: 100, label: 'Normal' },
+  { id: 170, label: 'Cerca' },
+  { id: 260, label: 'Muy cerca' },
 ]
 
 export const ATTACK_ALPHAS = [100, 75, 50, 30]
@@ -228,7 +281,7 @@ export const DEFAULT_SETTINGS: Settings = {
   audio: { master: 100, music: 60, effects: 80, mute: false },
   hud: {},
   hudLook: {},
-  other: { outline: true, padStyle: 'ps', textSize: 100, partyCharacters: false, damageNumbers: true, numberSize: 100, lowHealth: true, autoPause: true, attackAlpha: 100, calm: false, colorblind: false, shake: true, cursor: 'ds', menuMusic: 'main-menu' },
+  other: { outline: true, rumble: true, mapZoom: 100, padStyle: 'ps', textSize: 100, partyCharacters: false, damageNumbers: true, numberSize: 100, lowHealth: true, autoPause: true, attackAlpha: 100, calm: false, colorblind: false, shake: true, cursor: 'ds', menuMusic: 'main-menu' },
 }
 
 export const cloneSettings = (s: Settings): Settings => ({ keys: { ...s.keys }, pad: { ...s.pad }, video: { ...s.video }, audio: { ...s.audio }, hud: cloneHud(s.hud), hudLook: cloneHud(s.hudLook as HudLayout) as HudLooks, other: { ...s.other } })
@@ -259,7 +312,13 @@ export function sanitizeSettings(data: unknown): Settings {
   if (new Set(Object.values(s.keys)).size !== ACTIONS.length) s.keys = { ...DEFAULT_KEYS }
   const pad = { ...s.pad }
   for (const a of PAD_ACTIONS) if (isPadButton(d.pad?.[a.id])) pad[a.id] = d.pad![a.id] as number
-  if (padValid(pad)) s.pad = pad
+  // Las que no estaban guardadas (acciones nuevas) no le sacan el botón a otra: toman uno libre
+  const fresh = PAD_ACTIONS.filter((a) => !isPadButton(d.pad?.[a.id]))
+  for (const a of fresh) {
+    const taken = (button: number) => PAD_ACTIONS.some((b) => padClash(a.id, b.id) && pad[b.id] === button && (!fresh.includes(b) || fresh.indexOf(b) < fresh.indexOf(a)))
+    if (taken(pad[a.id])) pad[a.id] = PAD_NAMES.ps.findIndex((_, button) => !taken(button))
+  }
+  if (padValid(pad) && Object.values(pad).every(isPadButton)) s.pad = pad
   if (PAD_STYLES.some((p) => p.id === d.other?.padStyle)) s.other.padStyle = d.other!.padStyle as PadStyle
   const fps = Number(d.video?.fpsCap)
   if ((FPS_CAPS as readonly number[]).includes(fps)) s.video.fpsCap = fps
@@ -273,8 +332,9 @@ export function sanitizeSettings(data: unknown): Settings {
     const v = Number(d.audio?.[k])
     if (Number.isInteger(v) && v >= 0 && v <= 100 && v % VOLUME_STEP === 0) s.audio[k] = v
   }
-  for (const k of ['partyCharacters', 'damageNumbers', 'lowHealth', 'autoPause', 'calm', 'colorblind', 'shake', 'outline'] as const) if (typeof d.other?.[k] === 'boolean') s.other[k] = d.other[k] as boolean
+  for (const k of ['partyCharacters', 'damageNumbers', 'lowHealth', 'autoPause', 'calm', 'colorblind', 'shake', 'outline', 'rumble'] as const) if (typeof d.other?.[k] === 'boolean') s.other[k] = d.other[k] as boolean
   if (TEXT_SIZES.some((t) => t.id === d.other?.textSize)) s.other.textSize = d.other!.textSize as number
+  if (MAP_ZOOMS.some((z) => z.id === d.other?.mapZoom)) s.other.mapZoom = d.other!.mapZoom as number
   if (ATTACK_ALPHAS.includes(d.other?.attackAlpha as number)) s.other.attackAlpha = d.other!.attackAlpha as number
   if (NUMBER_SIZES.some((n) => n.id === d.other?.numberSize)) s.other.numberSize = d.other!.numberSize as number
   const cursor = CURSORS.find((c) => c.id === d.other?.cursor)
@@ -289,23 +349,16 @@ export function sanitizeSettings(data: unknown): Settings {
     if ([x, y, scale].every(Number.isFinite) && x >= 0 && x <= 1 && y >= 0 && y <= 1 && scale >= HUD_SCALE_MIN && scale <= HUD_SCALE_MAX) s.hud[id] = { x, y, scale }
   }
   const color = (v: unknown) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : undefined)
-  const num = (v: unknown, max: number) => {
-    const n = Number(v)
-    return v !== undefined && Number.isFinite(n) && n >= 0 && n <= max ? Math.round(n * 100) / 100 : undefined
-  }
   for (const { id } of HUD_PARTS) {
     const v = (d.hudLook as Record<string, Record<string, unknown>> | undefined)?.[id]
     if (!v || typeof v !== 'object') continue
-    const look: HudLook = {
-      bg: color(v.bg),
-      bgAlpha: num(v.bgAlpha, 1),
-      border: color(v.border),
-      borderWidth: num(v.borderWidth, HUD_BORDER_MAX),
-      radius: num(v.radius, HUD_RADIUS_MAX),
-      pad: num(v.pad, HUD_PAD_MAX),
-      stack: v.stack === 'filas' || v.stack === 'columnas' ? v.stack : undefined,
-      shape: v.shape === 'redondo' || v.shape === 'cuadrado' ? v.shape : undefined,
+    const look: Record<string, unknown> = { bg: color(v.bg), border: color(v.border) }
+    for (const [key, [min, max]] of Object.entries(HUD_NUMBERS)) {
+      const n = v[key]
+      if (typeof n === 'number' && n >= min && n <= max) look[key] = Math.round(n * 100) / 100
     }
+    for (const key of HUD_SWITCHES) if (typeof v[key] === 'boolean') look[key] = v[key]
+    for (const [key, words] of Object.entries(HUD_WORDS)) if ((words as readonly unknown[]).includes(v[key])) look[key] = v[key]
     const kept = Object.fromEntries(Object.entries(look).filter(([, x]) => x !== undefined)) as HudLook
     if (Object.keys(kept).length) s.hudLook[id] = kept
   }

@@ -8,6 +8,14 @@ export const SUPPORT_MESSAGE_MAX = 2000
 /** Tickets por hora de un mismo jugador o conexión */
 export const SUPPORT_PER_HOUR = 5
 
+export type TicketKind = 'error' | 'idea' | 'otro'
+export const TICKET_KINDS: { id: TicketKind; label: string }[] = [
+  { id: 'error', label: 'Un error' },
+  { id: 'idea', label: 'Una idea' },
+  { id: 'otro', label: 'Otra cosa' },
+]
+export const SUPPORT_INFO_MAX = 300
+
 export interface Ticket {
   id: number
   /** Id de la cuenta, o vacío si es un invitado */
@@ -16,6 +24,10 @@ export interface Ticket {
   email: string
   subject: string
   message: string
+  /** Los de antes no lo tienen */
+  kind: TicketKind | ''
+  /** Versión del juego, calidad gráfica, navegador y pantalla */
+  info: string
   at: number
   done: boolean
 }

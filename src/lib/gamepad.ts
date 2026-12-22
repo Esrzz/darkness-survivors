@@ -31,6 +31,17 @@ export function capturePad(take: (button: number) => void): () => void {
 
 /** Hacia dónde empuja la palanca (o la cruceta) en la partida: −1 a 1. Lo lee GameScreen en cada cuadro. */
 export const pad = { dx: 0, dy: 0 }
+/** Hacia dónde apunta la otra palanca en la partida (para marcar en el mapa) */
+export const padAim = { x: 0, y: 0 }
+export const padInUse = (): boolean => active
+
+/** Hace vibrar el joystick (`force` de 0 a 1), si es con lo que se está jugando y no se apagó en Configuración. `test`: aunque lo último usado sea el mouse */
+export function rumble(force: number, time: number, test = false): void {
+  if ((!active && !test) || !getSettings().other.rumble) return
+  const gp = [...(navigator.getGamepads?.() ?? [])].find((g) => g?.connected)
+  const strong = Math.min(1, Math.max(0, force))
+  void gp?.vibrationActuator?.playEffect('dual-rumble', { duration: time, strongMagnitude: strong, weakMagnitude: strong * 0.7 }).catch(() => undefined)
+}
 
 const DEAD = 0.35
 /** Al mantener una dirección en un menú: espera para empezar a repetir y ritmo (ms) */
@@ -131,13 +142,15 @@ export function installGamepad(): void {
       return
     }
     const btn = getSettings().pad
-    const [ax = 0, ay = 0, , ry = 0] = gp.axes
+    const [ax = 0, ay = 0, rx = 0, ry = 0] = gp.axes
     const dx = down.has(BTN.right) ? 1 : down.has(BTN.left) ? -1 : Math.abs(ax) > DEAD ? ax : 0
     const dy = down.has(BTN.down) ? 1 : down.has(BTN.up) ? -1 : Math.abs(ay) > DEAD ? ay : 0
     const dialog = topDialog()
     const playing = !dialog && !!document.querySelector('.game-field') && !document.querySelector('.hud-editor')
     pad.dx = playing ? dx : 0
     pad.dy = playing ? dy : 0
+    padAim.x = playing && Math.hypot(rx, ry) > DEAD ? rx : 0
+    padAim.y = playing && Math.hypot(rx, ry) > DEAD ? ry : 0
     const binds = getSettings().keys
     if (playing) {
       if (hit(btn.pause) || hit(btn.back)) press('Escape')
@@ -145,6 +158,8 @@ export function installGamepad(): void {
       if (hit(btn.board)) press(binds.board)
       if (hit(btn.talk)) press(binds.talk)
       if (hit(btn.minimap)) press(binds.minimap)
+      if (hit(btn.mapZoom)) press(binds.mapZoom)
+      for (const a of ['msgHelp', 'msgCome', 'msgCare', 'mark'] as const) if (hit(btn[a])) press(binds[a])
     } else {
       const root = dialog ?? document
       const now4 = !dx && !dy ? '' : Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'r' : 'l') : dy > 0 ? 'd' : 'u'

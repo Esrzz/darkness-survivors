@@ -11,6 +11,15 @@ interface Props {
   onClose: () => void
 }
 
+type Filter = 'todas' | 'puedo' | 'faltan'
+const FILTERS: { id: Filter; label: string }[] = [
+  { id: 'todas', label: 'Todas' },
+  { id: 'puedo', label: 'Puedo comprar' },
+  { id: 'faltan', label: 'Sin completar' },
+]
+/** Para buscar sin fijarse en mayúsculas ni tildes */
+const plain = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+
 const number = (n: number) => n.toLocaleString('es-AR')
 
 /** Precio con el ícono de la moneda */
@@ -31,6 +40,14 @@ export default function ShopModal({ accountId, onClose }: Props) {
   /** Se pregunta antes de devolver todo */
   const [refunding, setRefunding] = useState(false)
   const spent = shopSpent(progress)
+  const [filter, setFilter] = useState<Filter>('todas')
+  const [search, setSearch] = useState('')
+  const shown = (Object.keys(PASSIVES) as PassiveId[]).filter((id) => {
+    const level = progress.shop[id] ?? 0
+    if (filter !== 'todas' && level >= shopMax(id)) return false
+    if (filter === 'puedo' && progress.coins < shopPrice(id, level + 1)) return false
+    return plain(`${PASSIVES[id].name} ${shopIntroOf(id)}`).includes(plain(search.trim()))
+  })
   useEffect(() => onProgress(() => setProgress(readProgress(accountId))), [accountId])
 
   useEffect(() => {
@@ -93,8 +110,17 @@ export default function ShopModal({ accountId, onClose }: Props) {
 
         <h3 className="shop-section">Pasivas</h3>
         <p className="st-hint shop-hint">Las tienen todos tus personajes desde el principio de cada partida, sin ocupar casillero.</p>
+        <div className="shop-filters">
+          <div className="st-choices" role="radiogroup" aria-label="Qué pasivas ver">
+            {FILTERS.map((f) => (
+              <button key={f.id} type="button" role="radio" aria-checked={filter === f.id} className={`st-choice${filter === f.id ? ' on' : ''}`} onClick={() => setFilter(f.id)}>{f.label}</button>
+            ))}
+          </div>
+          <input className="input" type="search" placeholder="Buscar" aria-label="Buscar una pasiva" value={search} onChange={(e) => setSearch(e.target.value)} />
+        </div>
+        {!shown.length && <p className="st-hint">{search.trim() ? 'Ninguna pasiva coincide.' : filter === 'puedo' ? 'No te alcanza para ninguna todavía.' : 'Ya las tenés todas al máximo.'}</p>}
         <div className="shop-grid">
-          {(Object.keys(PASSIVES) as PassiveId[]).map((id) => {
+          {shown.map((id) => {
             const level = progress.shop[id] ?? 0
             const max = shopMax(id)
             const full = level >= max

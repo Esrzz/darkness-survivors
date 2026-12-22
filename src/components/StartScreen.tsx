@@ -10,6 +10,13 @@ import { onProgress, readProgress } from '../lib/progress'
 import { formatTime } from '../lib/ranking'
 
 interface Props {
+  /** Partidas que se habían cortado al cerrar la pestaña y se acaban de sumar a la cuenta */
+  /** Sala en la que estaba cuando se le cerró la pestaña */
+  lastRoom: { code: string; playing: boolean } | null
+  onRejoin: () => void
+  onForgetRoom: () => void
+  recovered: { runs: number; coins: number } | null
+  onRecovered: () => void
   accountId: string
   /** Personaje y mapa de la última vez que jugó solo */
   character: string
@@ -35,7 +42,7 @@ interface Props {
 }
 
 /** Primera pantalla después del login: Jugar y Multijugador (la sala para jugar en red) bien a la vista; después Colección (bestiario, logros, desbloqueados y personalizar), Tienda y Ranking; abajo, las notas del parche (miembros del Discord), Soporte y, para los desarrolladores, los tickets. */
-export default function StartScreen({ accountId, character, map, onRepeat, news, onPlay, onCollection, onInvite, onRanking, onShop, onPatchNotes, onSupport, onTickets, openTickets = 0, onDevMenu }: Props) {
+export default function StartScreen({ lastRoom, onRejoin, onForgetRoom, recovered, onRecovered, accountId, character, map, onRepeat, news, onPlay, onCollection, onInvite, onRanking, onShop, onPatchNotes, onSupport, onTickets, openTickets = 0, onDevMenu }: Props) {
   const [progress, setProgress] = useState(() => readProgress(accountId))
   useEffect(() => {
     setProgress(readProgress(accountId))
@@ -51,6 +58,19 @@ export default function StartScreen({ accountId, character, map, onRepeat, news,
   const show = (v: number) => (goal && isTimeMetric(goal) ? formatTime(v) : v.toLocaleString('es-AR'))
   return (
     <main className="stage mode-select">
+      {lastRoom && (
+        <p className="start-recovered" role="status">
+          {lastRoom.playing ? 'Tu partida en red sigue sin vos' : 'Tu sala sigue abierta'} (<b>{lastRoom.code}</b>).
+          <button type="button" className="btn small" onClick={onRejoin}>{lastRoom.playing ? 'Volver a la partida' : 'Volver a la sala'}</button>
+          <button type="button" className="link" onClick={onForgetRoom}>Cerrar</button>
+        </p>
+      )}
+      {recovered && (
+        <p className="start-recovered" role="status">
+          Se había cortado tu partida: guardamos lo que ganaste{recovered.coins > 0 && <> (<b>+{recovered.coins.toLocaleString('es-AR')} monedas</b>)</>}.
+          <button type="button" className="link" onClick={onRecovered}>Cerrar</button>
+        </p>
+      )}
       <div className="mode-cards">
         <button type="button" className="mode-card survivors" onClick={onPlay} autoFocus>
           {/* Antorchas que titilan a los costados y tu personaje caminando */}

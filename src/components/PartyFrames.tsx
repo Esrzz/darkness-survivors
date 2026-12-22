@@ -3,7 +3,8 @@ import { clothOf, COLORS } from '../lib/color'
 import { useMembers } from '../lib/members'
 import { useSettings } from '../lib/settingsStore'
 import Avatar from './Avatar'
-import { SlotRows, slotsOf, type Slots } from './GameSlots'
+import type { HudLook } from '../lib/settings'
+import { slotClass, SlotRows, slotsOf, slotVars, type Slots } from './GameSlots'
 import { Portrait } from './CharacterSelectModal'
 
 /** Lo que muestra el marco de un jugador (se actualiza solo cuando algo de esto cambia) */
@@ -50,6 +51,7 @@ interface Props {
   party: PartyMember[]
   meId: string
   style?: React.CSSProperties
+  look?: HudLook
   /** En red: las armas y pasivas de cada uno van en su marco (jugando solo quedan en su barra de siempre) */
   showSlots?: boolean
   /** En pausa: los casilleros muestran su info al pasar el mouse */
@@ -61,11 +63,11 @@ interface Props {
  * borde de su color, nombre con su nivel y barra de vida; caído, en gris con lo que lleva de revivir. Los invitados sin Discord
  * muestran su personaje.
  */
-export default function PartyFrames({ party, meId, style, showSlots = false, inspect = false }: Props) {
+export default function PartyFrames({ party, meId, style, look = {}, showSlots = false, inspect = false }: Props) {
   const characters = useSettings().other.partyCharacters
   const { members } = useMembers()
   return (
-    <div className={`party${inspect ? ' inspect' : ''}`} data-hud="grupo" style={style} aria-label="Grupo">
+    <div className={`party${look.flow === 'fila' ? ' row' : ''}${inspect ? ' inspect' : ''}`} data-hud="grupo" style={style} aria-label="Grupo">
       {party.map((m) => {
         const swatch = COLORS.find((c) => c.id === clothOf(m.color))?.swatch ?? '#c9b98f'
         const ratio = m.max > 0 ? Math.min(1, m.health / m.max) : 0
@@ -84,8 +86,8 @@ export default function PartyFrames({ party, meId, style, showSlots = false, ins
                 <span>{m.down ? `Caído · ${Math.round(m.revive * 100)} % · ${Math.floor(m.autoIn / 60)}:${String(m.autoIn % 60).padStart(2, '0')}` : `${m.health} / ${m.max}`}</span>
               </div>
               {showSlots && (
-                <div className="party-slots">
-                  <SlotRows weapons={m.slots.weapons} passives={m.slots.passives} compact cd={m.id === meId} />
+                <div className={`party-slots${slotClass(look)}${look.perLine ? ' lines' : ''}`} style={slotVars(look)}>
+                  <SlotRows weapons={m.slots.weapons} passives={m.slots.passives} compact cd={m.id === meId} look={look} />
                 </div>
               )}
             </div>

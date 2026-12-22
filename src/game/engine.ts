@@ -490,6 +490,11 @@ export interface Player {
   revive: number
   /** Reloj del juego en que cayó (a los `AUTO_REVIVE` segundos se levanta solo) */
   downAt: number
+  /** Vida que le sacó cada tipo de enemigo y el último golpe que recibió (para el final de partida) */
+  takenByKind: Partial<Record<EnemyKind, number>>
+  lastHit: { kind: EnemyKind; damage: number } | null
+  /** Niveles subidos sin nada para elegir (todo al máximo): dan monedas y vida (ver `offerChoices`) */
+  maxedLevels: number
   /** Sonidos de este jugador en este paso (sus armas, sus golpes, su daño): solo los escucha él */
   sounds: SoundId[]
 }
@@ -655,6 +660,9 @@ function createPlayer(seed: PlayerSeed, x: number, y: number, width: number, hei
     damageDone: 0,
     weaponDamage: {},
     killsByKind: {},
+    takenByKind: {},
+    lastHit: null,
+    maxedLevels: 0,
     revives: 0,
     healed: 0,
     critDamage: 0,
@@ -2538,7 +2546,13 @@ export function step(game: Game, dt: number): void {
       e.y += (ey / distance) * speed * dt
     } else if (e.hitCooldown <= 0 && game.clock >= p.shieldUntil) {
       // Armadura: resta parte del daño
-      p.health = Math.max(0, p.health - damage * (isBoss(e.kind) ? BOSS.damage : e.kind === 'cerco' ? BOSS.wallDamage : 1) * p.mods.armor)
+      const before = p.health
+      const hit = damage * (isBoss(e.kind) ? BOSS.damage : e.kind === 'cerco' ? BOSS.wallDamage : 1) * p.mods.armor
+      p.health = Math.max(0, p.health - hit)
+      if (before > 0) {
+        p.takenByKind[e.kind] = (p.takenByKind[e.kind] ?? 0) + before - p.health
+        p.lastHit = { kind: e.kind, damage: hit }
+      }
       p.calmBest = calmNow(p, game.clock)
       p.hurtAt = game.clock
       sound(p, statsOf(p.character).voice === 'mujer' ? 'jugadora-herida' : 'jugador-herido')

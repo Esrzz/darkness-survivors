@@ -3,6 +3,7 @@
  * logros, récords, personaje y configuración) se sube unos segundos después de cada cambio. Al entrar desde otra
  * computadora, se baja lo del servidor y la página se vuelve a cargar con eso. Los invitados no se guardan.
  */
+import { PROFILES_KEY } from './settingProfiles'
 import { SAVE_MAX, type SaveData } from '../../shared/account'
 
 /** Se resuelve cuando lo del servidor ya se bajó (lo que manda el desarrollador espera a eso: si no, se pisaría) */
@@ -21,8 +22,8 @@ interface SyncState {
   last: string
 }
 
-/** Claves de la cuenta: las que llevan su id, más la configuración */
-const keysFor = (id: string) => Object.keys(localStorage).filter((k) => (k.includes(id) && !k.startsWith('ds-sync:')) || k === 'ds-settings')
+/** Claves de la cuenta: las que llevan su id, más la configuración y sus perfiles */
+const keysFor = (id: string) => Object.keys(localStorage).filter((k) => (k.includes(id) && !k.startsWith('ds-sync:')) || k === 'ds-settings' || k === PROFILES_KEY)
 
 /** Lo de la cuenta en este navegador, con el id reemplazado (así no depende de él) */
 function snapshot(id: string): string {

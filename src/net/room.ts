@@ -1,6 +1,6 @@
 // Conexión con la sala (el Worker): crear, entrar, elegir personaje, votar y comenzar. También pasa los mensajes para
 // que los navegadores se conecten directo entre ellos (ver peers.ts).
-import type { ClientMessage, RoomState, ServerMessage } from '../../shared/room'
+import type { ClientMessage, RoomMapId, RoomState, ServerMessage } from '../../shared/room'
 
 export interface RoomMe {
   id: string
@@ -13,6 +13,43 @@ export async function createRoom(): Promise<{ code: string; key: string }> {
   const res = await fetch('/api/rooms', { method: 'POST' })
   if (!res.ok) throw new Error('No se pudo crear la sala.')
   return (await res.json()) as { code: string; key: string }
+}
+
+/** La sala en la que se está, por si se cierra la pestaña: con esto se puede volver */
+export interface LastRoom {
+  code: string
+  account: string
+  /** Solo el anfitrión */
+  key?: string
+  character: string | null
+  color: string
+  vote: RoomMapId | null
+}
+/** Sin el id de la cuenta en la clave: no viaja al servidor (ver cloud.ts) */
+const LAST_ROOM = 'ds-room'
+function storeLastRoom(room: LastRoom | null): void {
+  try {
+    if (room) localStorage.setItem(LAST_ROOM, JSON.stringify(room))
+    else localStorage.removeItem(LAST_ROOM)
+  } catch {
+    /* sin almacenamiento: no se recuerda */
+  }
+}
+
+/** La sala de la que se cortó, si todavía existe y se puede volver. `playing`: la partida sigue y tiene su lugar. */
+export async function findLastRoom(account: string): Promise<(LastRoom & { playing: boolean }) | null> {
+  try {
+    const last = JSON.parse(localStorage.getItem(LAST_ROOM) ?? 'null') as LastRoom | null
+    if (!last || last.account !== account || typeof last.code !== 'string') return null
+    const res = await fetch(`/api/rooms/${encodeURIComponent(last.code)}?id=${encodeURIComponent(account)}`, { cache: 'no-store' })
+    if (!res.ok) return null
+    const { open, playing, here } = (await res.json()) as { open: boolean; playing: boolean; here: boolean }
+    if (!open) storeLastRoom(null)
+    // `here`: sigue conectado desde otra pestaña
+    return open && !here ? { ...last, playing } : null
+  } catch {
+    return null
+  }
 }
 
 export interface RoomHandlers {
@@ -74,6 +111,7 @@ export class RoomLink {
       } catch {
         return
       }
+      if (msg.t === 'state' || msg.t === 'start' || msg.t === 'lobby') this.remember(msg.state)
       if (msg.t === 'state') this.handlers.onState(msg.state)
       else if (msg.t === 'signal') this.handlers.onSignal(msg.from, msg.data)
       else if (msg.t === 'start') this.handlers.onStart(msg.map, msg.state)
@@ -81,6 +119,7 @@ export class RoomLink {
       else if (msg.t === 'left') this.handlers.onLeft?.(msg.id)
       else if (msg.t === 'closed') {
         this.gotClosed = true
+        storeLastRoom(null)
         this.handlers.onClosed(msg.reason)
       }
     }
@@ -101,6 +140,12 @@ export class RoomLink {
     }
   }
 
+  private remember(state: RoomState): void {
+    const id = this.params.get('id')
+    const me = state.players.find((p) => p.id === id)
+    if (me && id && !this.closedByMe) storeLastRoom({ code: this.code, account: id, key: this.params.get('key') ?? undefined, character: me.character, color: me.color, vote: me.vote })
+  }
+
   send(msg: ClientMessage): void {
     if (this.ws.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(msg))
   }
@@ -108,6 +153,7 @@ export class RoomLink {
   /** Sale de la sala a propósito (los demás no lo esperan) */
   close(): void {
     this.closedByMe = true
+    storeLastRoom(null)
     window.clearTimeout(this.retryTimer)
     this.send({ t: 'leave' })
     this.ws.close()

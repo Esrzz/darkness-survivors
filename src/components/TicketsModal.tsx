@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { Ticket } from '../../shared/support'
+import { TICKET_KINDS, type Ticket } from '../../shared/support'
 import { ACCOUNT_ERRORS, listTickets, resolveTicket } from '../lib/account'
 import { useDialog } from '../lib/dialog'
 
@@ -70,7 +70,7 @@ export default function TicketsModal({ token, onUser, onClose }: Props) {
           {shown.map((t) => (
             <article key={t.id} className={`ticket${t.done ? ' done' : ''}`}>
               <header className="ticket-head">
-                <strong>{t.subject}</strong>
+                <strong>{t.kind && <span className={`ticket-kind ${t.kind}`}>{TICKET_KINDS.find((k) => k.id === t.kind)?.label}</span>}{t.subject}</strong>
                 <small>#{t.id} · {when(t.at)}</small>
               </header>
               <p className="ticket-from">
@@ -82,6 +82,7 @@ export default function TicketsModal({ token, onUser, onClose }: Props) {
                 {!t.user && <small> (invitado)</small>} · <a href={`mailto:${t.email}?subject=${encodeURIComponent('Re: ' + t.subject)}`}>{t.email}</a>
               </p>
               <p className="ticket-message">{t.message}</p>
+              {t.info && <small className="muted">{t.info}</small>}
               <button type="button" className="btn ghost" onClick={() => toggle(t)}>{t.done ? 'Reabrir' : 'Marcar resuelto'}</button>
             </article>
           ))}

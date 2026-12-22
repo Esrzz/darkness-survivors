@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react'
 import { SONG_IDS, SONGS } from '../lib/songs'
 import type { StoredAccount } from '../lib/account'
 import EmailPanel from './EmailPanel'
+import SettingProfiles from './SettingProfiles'
 import RegisterForm from './RegisterForm'
 import { ACTIONS, ATTACK_ALPHAS, NUMBER_SIZES, QUALITIES, bindKey, CURSORS, DEFAULT_KEYS, DEFAULT_SETTINGS, FIXED_KEYS, bindPad, DEFAULT_PAD, PAD_ACTIONS, PAD_STYLES, padLabel, TEXT_SIZES, VOLUME_STEP, FPS_CAPS, keyLabel, MOUSE_BUTTONS, mouseCode, RESERVED_KEYS } from '../lib/settings'
 import type { ActionId, ActionInfo, PadActionId } from '../lib/settings'
-import { capturePad } from '../lib/gamepad'
+import { capturePad, rumble } from '../lib/gamepad'
 import { resetSettings, updateSettings, useSettings } from '../lib/settingsStore'
 import { useFullscreen } from '../lib/useFullscreen'
 import { useDialog } from '../lib/dialog'
@@ -92,6 +93,8 @@ export default function SettingsModal({ initialTab = 'video', onClose, onPasswor
       take(mouseCode(e.button))
     }
     const onKey = (e: KeyboardEvent) => {
+      // Con una pregunta abierta encima (perfiles), el Esc es de ella
+      if (dialog.current?.querySelector('.confirm-backdrop')) return
       e.stopPropagation()
       if (padCapturing && e.code === 'Escape') {
         e.preventDefault()
@@ -443,7 +446,23 @@ export default function SettingsModal({ initialTab = 'video', onClose, onPasswor
                   ))}
                 </div>
                 <p className="st-hint">Con el joystick conectado, hacé clic en un botón y apretá el nuevo. Un mismo botón puede servir para una cosa en la partida y otra en los menús.</p>
+                <div className="st-label">
+                  <span>Vibración</span>
+                  <Toggle
+                    on={settings.other.rumble}
+                    label="Vibración"
+                    onChange={() => {
+                      updateSettings((s) => void (s.other.rumble = !s.other.rumble))
+                      rumble(0.6, 200, true)
+                    }}
+                  />
+                </div>
+                <p className="st-hint">El joystick vibra cuando te pegan y cuando te eliminan, si el tuyo puede.</p>
                 <ul className="st-keys">
+                  <li>
+                    <span>Apuntar la marca (multijugador)</span>
+                    <kbd className="st-fixed">Palanca derecha</kbd>
+                  </li>
                   <li>
                     <span>Moverse</span>
                     <kbd className="st-fixed">Palanca o cruceta</kbd>
@@ -486,6 +505,7 @@ export default function SettingsModal({ initialTab = 'video', onClose, onPasswor
             </>
           )}
 
+          {tab === 'otros' && <SettingProfiles />}
           {tab === 'otros' && (
             <div className="st-row">
               <div className="st-label">

@@ -55,7 +55,8 @@ export default function MapSelectModal({ accountId, current, onChoose, onCancel 
         </div>
         <div className="map-cards">
           {ROOM_MAPS.map((m) => {
-            const best = readBest(accountId, m.id, 'solo')
+            const solo = readBest(accountId, m.id, 'solo')
+            const group = readBest(accountId, m.id, 'grupo')
             const enemies = MAP_RULES[m.id].enemies.map((k) => PLURAL[k])
             return (
               <button
@@ -69,7 +70,8 @@ export default function MapSelectModal({ accountId, current, onChoose, onCancel 
                 <em className="map-difficulty">Dificultad: {difficultyText(m.id)}</em>
                 <strong>{m.name}</strong>
                 <span>Enemigos: {list(enemies)}</span>
-                <small>{best ? `Tu récord: ${formatTime(best)}` : 'Sin récord todavía'}</small>
+                <small>Tu récord solo: <b>{solo ? formatTime(solo) : '—'}</b></small>
+                <small>En grupo: <b>{group ? formatTime(group) : '—'}</b></small>
               </button>
             )
           })}

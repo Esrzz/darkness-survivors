@@ -12,7 +12,7 @@ import {
   type AccountError,
   type AccountInfo,
 } from '../shared/account'
-import { SUPPORT_DEVS, SUPPORT_MESSAGE_MAX, SUPPORT_PER_HOUR, SUPPORT_SUBJECT_MAX, type Ticket } from '../shared/support'
+import { SUPPORT_DEVS, SUPPORT_INFO_MAX, SUPPORT_MESSAGE_MAX, SUPPORT_PER_HOUR, SUPPORT_SUBJECT_MAX, TICKET_KINDS, type Ticket } from '../shared/support'
 import type { Gold } from './gold'
 import { profileOf, profileRef, type PublicProfile } from '../shared/profile'
 import { clean, gzMember, gzWho, type GzEnv } from './gz'
@@ -67,6 +67,8 @@ export class Accounts extends DurableObject<AccountsEnv> {
     sql.exec('CREATE TABLE IF NOT EXISTS saves (id TEXT PRIMARY KEY, data TEXT NOT NULL, version INTEGER NOT NULL, at INTEGER NOT NULL)')
     sql.exec('CREATE TABLE IF NOT EXISTS fails (key TEXT PRIMARY KEY, count INTEGER NOT NULL, until INTEGER NOT NULL)')
     sql.exec('CREATE TABLE IF NOT EXISTS tickets (id INTEGER PRIMARY KEY AUTOINCREMENT, user TEXT NOT NULL, name TEXT NOT NULL, email TEXT NOT NULL, subject TEXT NOT NULL, message TEXT NOT NULL, ip TEXT NOT NULL, at INTEGER NOT NULL, done INTEGER NOT NULL DEFAULT 0)')
+    const columns = sql.exec<{ name: string }>('PRAGMA table_info(tickets)').toArray().map((c) => c.name)
+    for (const column of ['kind', 'info']) if (!columns.includes(column)) sql.exec(`ALTER TABLE tickets ADD COLUMN ${column} TEXT NOT NULL DEFAULT ''`)
   }
 
   async register(name: unknown, password: unknown, email: unknown): Promise<Result<{ token: string; account: AccountInfo }>> {
@@ -190,7 +192,7 @@ export class Accounts extends DurableObject<AccountsEnv> {
   }
 
   /** Un pedido de soporte. Sin sesión, va como invitado con el nombre que mande. */
-  async sendTicket(token: unknown, guestName: unknown, email: unknown, subject: unknown, message: unknown, ip: string): Promise<Result<{ id: number }>> {
+  async sendTicket(token: unknown, guestName: unknown, email: unknown, subject: unknown, message: unknown, kind: unknown, info: unknown, ip: string): Promise<Result<{ id: number }>> {
     const who = token ? await this.whoami(token) : null
     if (who && !who.ok) return who
     const user = who?.value.id ?? ''
@@ -205,7 +207,7 @@ export class Accounts extends DurableObject<AccountsEnv> {
       .one().n
     if (recent >= SUPPORT_PER_HOUR) return { ok: false, error: 'locked' }
     const id = this.ctx.storage.sql
-      .exec<{ id: number }>('INSERT INTO tickets (user, name, email, subject, message, ip, at) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id', user, name, mail, title, text, ip, Date.now())
+      .exec<{ id: number }>('INSERT INTO tickets (user, name, email, subject, message, ip, at, kind, info) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id', user, name, mail, title, text, ip, Date.now(), TICKET_KINDS.some((k) => k.id === kind) ? String(kind) : '', clean(info, SUPPORT_INFO_MAX))
       .one().id
     return { ok: true, value: { id } }
   }
@@ -215,7 +217,7 @@ export class Accounts extends DurableObject<AccountsEnv> {
     const dev = await this.dev(token)
     if (!dev.ok) return dev
     const rows = this.ctx.storage.sql
-      .exec<Omit<Ticket, 'done'> & { done: number }>('SELECT id, user, name, email, subject, message, at, done FROM tickets ORDER BY done ASC, id DESC LIMIT 300')
+      .exec<Omit<Ticket, 'done'> & { done: number }>('SELECT id, user, name, email, subject, message, kind, info, at, done FROM tickets ORDER BY done ASC, id DESC LIMIT 300')
       .toArray()
     return { ok: true, value: rows.map((r) => ({ ...r, done: !!r.done })) }
   }

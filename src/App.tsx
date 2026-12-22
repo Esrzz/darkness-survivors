@@ -39,7 +39,9 @@ import { pwHasPassword } from './lib/password'
 import { playMusic } from './lib/audio'
 import { useSettings } from './lib/settingsStore'
 import { ACCOUNT_ERRORS, accountMe, listTickets, logoutAccount, moveLocalData, readAccount, storeAccount, type StoredAccount } from './lib/account'
-import { startCloud } from './lib/cloud'
+import { cloudSettled, startCloud } from './lib/cloud'
+import { recoverRuns } from './lib/runSave'
+import { findLastRoom } from './net/room'
 import { newAchievements } from './lib/news'
 import { connectGold, useGold } from './lib/gold'
 import { GOLD_ADMIN, type Role } from '../shared/gold'
@@ -139,6 +141,27 @@ export default function App() {
       setLoginError(ACCOUNT_ERRORS.session)
     })
   }, [accountId, authToken])
+
+  // Partidas que quedaron cortadas (se cerró la pestaña): lo ganado se suma a la cuenta, después de bajar lo del servidor
+  /** Sala en la que estaba cuando se le cerró la pestaña (si todavía puede volver) */
+  const [lastRoom, setLastRoom] = useState<Awaited<ReturnType<typeof findLastRoom>>>(null)
+  const [rejoining, setRejoining] = useState(false)
+  const [recovered, setRecovered] = useState<{ runs: number; coins: number } | null>(null)
+  useEffect(() => {
+    setRecovered(null)
+    if (!accountId) return
+    let off = false
+    setLastRoom(null)
+    void Promise.all([findLastRoom(accountId), cloudSettled()]).then(([room]) => {
+      if (off) return
+      setLastRoom(room)
+      const found = recoverRuns(accountId, room?.playing ? room.code : undefined)
+      if (found.runs) setRecovered(found)
+    })
+    return () => {
+      off = true
+    }
+  }, [accountId])
 
   // La sesión de una cuenta del juego puede haber vencido
   useEffect(() => {
@@ -272,7 +295,7 @@ export default function App() {
         <>
           {!playing && <Header accountId={session.id} name={name} avatar={member?.avatar ?? null} onLogout={guest ? () => setLeavingGuest(true) : logout} onSettings={() => (setSettingsTab(undefined), setSettingsOpen(true))} onGold={isDev ? () => setGoldOpen(true) : undefined} role={role} />}
           {!playing ? (
-            <StartScreen accountId={session.id} character={character} map={soloMap} onRepeat={ownsCharacter(session.id, character) ? () => setPlaying(true) : undefined} news={collection ? 0 : newAchievements(session.id).length} onPlay={() => setMapSelectOpen(true)} onCollection={setCollection} onInvite={() => setRoomOpen(true)} onRanking={() => setRankingOpen(true)} onShop={() => setShopOpen(true)} onPatchNotes={token ? () => setPatchNotesOpen(true) : undefined} onSupport={() => setSupportOpen(true)} onTickets={ticketDev ? () => setTicketsOpen(true) : undefined} openTickets={openTickets} onDevMenu={isDev ? () => setGoldOpen(true) : undefined} />
+            <StartScreen lastRoom={roomOpen ? null : lastRoom} onRejoin={() => (setRejoining(true), setRoomOpen(true))} onForgetRoom={() => setLastRoom(null)} recovered={recovered} onRecovered={() => setRecovered(null)} accountId={session.id} character={character} map={soloMap} onRepeat={ownsCharacter(session.id, character) ? () => setPlaying(true) : undefined} news={collection ? 0 : newAchievements(session.id).length} onPlay={() => setMapSelectOpen(true)} onCollection={setCollection} onInvite={() => setRoomOpen(true)} onRanking={() => setRankingOpen(true)} onShop={() => setShopOpen(true)} onPatchNotes={token ? () => setPatchNotesOpen(true) : undefined} onSupport={() => setSupportOpen(true)} onTickets={ticketDev ? () => setTicketsOpen(true) : undefined} openTickets={openTickets} onDevMenu={isDev ? () => setGoldOpen(true) : undefined} />
           ) : (
             <GameScreen
               key={netRound}
@@ -287,7 +310,13 @@ export default function App() {
               editingHud={hudEditing}
               onEditHudDone={() => setHudEditing(false)}
               onSettings={() => (setSettingsTab(undefined), setSettingsOpen(true))}
-              onRetry={() => setNetRound((n) => n + 1)}
+              onRetry={(map) => {
+                if (map) {
+                  setSoloMap(map)
+                  storeLastMap(map)
+                }
+                setNetRound((n) => n + 1)
+              }}
               onNetStart={(map, state) => {
                 if (!net) return
                 setNet({ ...net, map, state })
@@ -348,13 +377,18 @@ export default function App() {
               name={name}
               resume={lobby ?? undefined}
               invite={invite ?? undefined}
+              rejoin={rejoining ? (lastRoom ?? undefined) : undefined}
               onClose={() => {
+                setRejoining(false)
+                setLastRoom(null)
                 clearInvite()
                 setInvite(null)
                 setRoomOpen(false)
                 setLobby(null)
               }}
               onStart={(started) => {
+                setRejoining(false)
+                setLastRoom(null)
                 clearInvite()
                 setInvite(null)
                 setLobby(null)

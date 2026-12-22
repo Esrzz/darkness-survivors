@@ -101,7 +101,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'criatura-10', group: 'criatura', name: 'El negocio es mío', description: 'Sobreviví 10 minutos con Criatura.', metric: 'timeByCharacter', goal: 10 * 60, character: 'criatura' },
   { id: 'criatura-nivel-50', group: 'criatura', name: 'Monopolio', description: 'Llegá a nivel 50 con Criatura.', metric: 'levelByCharacter', goal: 50, character: 'criatura' },
   { id: 'camino-danio', group: 'armas', name: 'Tierra quemada', description: 'Hacé 100.000 de daño con Camino infernal en una partida.', metric: 'damageByWeapon', goal: 100000, of: 'camino' },
-  { id: 'evo-luna', group: 'evoluciones', name: 'Luna llena', description: 'Conseguí la Luna.', metric: 'evolutions', goal: 1, item: 'luna' },
+  { id: 'evo-luna', group: 'evoluciones', name: 'Luna llena', description: 'Conseguí la Profecía sangrienta.', metric: 'evolutions', goal: 1, item: 'luna' },
   { id: 'evo-eclipse', group: 'evoluciones', name: 'Eclipse total', description: 'Conseguí el Eclipse.', metric: 'evolutions', goal: 1, item: 'eclipse' },
   { id: 'evo-compuesto', group: 'evoluciones', name: 'Ojo certero', description: 'Conseguí el Arco compuesto.', metric: 'evolutions', goal: 1, item: 'compuesto' },
   { id: 'evo-gemelos', group: 'evoluciones', name: 'Sombras gemelas', description: 'Conseguí los Kunais gemelos.', metric: 'evolutions', goal: 1, item: 'gemelos' },

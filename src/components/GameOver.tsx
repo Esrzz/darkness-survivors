@@ -1,13 +1,18 @@
+import { useState } from 'react'
 import { ENEMY_INFO, type EnemyKind } from '../game/engine'
+import type { PassiveId } from '../game/upgrades'
 import { WEAPONS } from '../game/upgrades'
 import type { WeaponId } from '../game/weapons'
 import { clothOf, COLORS } from '../lib/color'
 import { formatTime } from '../lib/ranking'
 import { Portrait } from './CharacterSelectModal'
-import { ACHIEVEMENT_GROUPS, type Achievement } from '../lib/achievements'
+import { ACHIEVEMENT_REWARD, achievementIcon, claimAchievements, unclaimed, type Achievement } from '../lib/achievements'
 import type { RunRecord } from '../../shared/profile'
 import { PlayerLink } from './ProfileModal'
 import { useDialog } from '../lib/dialog'
+import { playSound } from '../lib/audio'
+import { purchaseFx } from '../lib/fx'
+import { readProgress } from '../lib/progress'
 import Count from './Count'
 
 /** Cómo le fue a un jugador (se arma al terminar, con lo que llevó el motor) */
@@ -21,6 +26,11 @@ export interface PlayerSummary {
   killsByKind: Partial<Record<EnemyKind, number>>
   damage: number
   weapons: { id: WeaponId; level: number; damage: number }[]
+  passives: { id: PassiveId; level: number }[]
+  /** Último golpe recibido, si terminó caído */
+  killer: { kind: EnemyKind; damage: number } | null
+  /** Daño recibido de cada tipo de enemigo */
+  taken: Partial<Record<EnemyKind, number>>
 }
 
 /** Récord: el propio y el del mapa, y si el tiempo entró al ranking */
@@ -36,6 +46,7 @@ export interface RecordInfo {
 }
 
 interface Props {
+  accountId: string
   /** Aviso arriba (alguien se fue de la partida) */
   note: string
   time: number
@@ -56,11 +67,16 @@ interface Props {
   onExit: () => void
   /** Jugando solo: otra partida con el mismo mapa y personaje */
   onRetry?: () => void
+  /** Jugando solo: elegir otro mapa y volver a jugar con el mismo personaje */
+  onMap?: () => void
+  /** Muestra la imagen para compartir */
+  onShare: () => void
   /** En red: otra partida con los mismos personajes y mapa, y volver a la sala (sin volver a poner el código) */
   net?: { onAgain: () => void; onLobby: () => void; againProblem: string | null; closed: string | null }
 }
 
 const KINDS: Exclude<EnemyKind, 'cerco'>[] = ['cuervo', 'zombie', 'ghost', 'esqueleto', 'sepulturero', 'rey']
+const enemyName = (kind: EnemyKind): string => (kind === 'cerco' ? 'El cerco' : ENEMY_INFO[kind].name)
 const number = (v: number) => Math.round(v).toLocaleString('es-AR')
 const swatchOf = (color: string) => COLORS.find((c) => c.id === clothOf(color))?.swatch ?? '#c9b98f'
 /** El negro no se ve sobre el fondo oscuro del gráfico */
@@ -97,12 +113,25 @@ function DamageChart({ players, history }: { players: PlayerSummary[]; history: 
 }
 
 /** Final de partida: tiempo, récord, nivel, enemigos, armas y (en red) cómo le fue a cada uno. */
-export default function GameOver({ note, time, mapName, me, players, history, record, achievements, coins, previous, onRanking, onExit, onRetry, net }: Props) {
+export default function GameOver({ accountId, note, time, mapName, me, players, history, record, achievements, coins, previous, onRanking, onExit, onRetry, onMap, onShare, net }: Props) {
   const dialog = useDialog()
   const killsTotal = players.reduce((sum, p) => sum + p.kills, 0)
   const byKind = (kind: EnemyKind) => players.reduce((sum, p) => sum + (p.killsByKind[kind] ?? 0), 0)
   const group = players.length > 1
   const weaponTotal = Math.max(1, me.weapons.reduce((sum, w) => sum + w.damage, 0))
+  const weapons = [...me.weapons].sort((a, b) => b.damage - a.damage)
+  const taken = (Object.entries(me.taken) as [EnemyKind, number][]).filter(([, v]) => v >= 1).sort((a, b) => b[1] - a[1])
+  /** Monedas cobradas acá por los logros de esta partida */
+  const [claimed, setClaimed] = useState(0)
+  const pending = unclaimed(readProgress(accountId)).map((a) => a.id)
+  const toClaim = achievements.filter((a) => pending.includes(a.id))
+  const claim = (button: HTMLElement) => {
+    const got = claimAchievements(accountId, toClaim.map((a) => a.id))
+    if (!got) return
+    playSound('compra')
+    purchaseFx(button)
+    setClaimed((n) => n + got)
+  }
   const teamDamage = Math.max(1, players.reduce((sum, p) => sum + p.damage, 0))
 
   return (
@@ -131,19 +160,48 @@ export default function GameOver({ note, time, mapName, me, players, history, re
           </div>
         </div>
 
-        {achievements.length > 0 && (
-          <div className="over-achievements">
-            <h3 className="over-section">Logros ganados</h3>
-            <ul>
-              {achievements.map((a) => (
-                <li key={a.id}>
-                  <img src={a.item && a.item in WEAPONS ? WEAPONS[a.item as WeaponId].icon : ACHIEVEMENT_GROUPS.find((g) => g.id === a.group)?.icon} alt="" draggable={false} />
-                  <span><b>{a.name}</b> <small>{a.description}</small></span>
-                </li>
+        <div className="over-grid">
+          <div className="over-box">
+            <h3>Nivel alcanzado</h3>
+            <strong className="over-big"><Count to={me.level} format={number} /></strong>
+          </div>
+          <div className="over-box">
+            <h3>Monedas{group ? ' (grupo)' : ''}</h3>
+            <strong className="over-big over-coins"><img src="/game/icons/moneda.png" alt="" draggable={false} /><Count to={coins} format={number} /></strong>
+          </div>
+          <div className="over-box">
+            <h3>Enemigos eliminados{group ? ' (grupo)' : ''}</h3>
+            <strong className="over-big"><Count to={killsTotal} format={number} /></strong>
+            <ul className="over-kinds">
+              {KINDS.map((kind) => (
+                <li key={kind}><span>{ENEMY_INFO[kind].name}</span><b>{number(byKind(kind))}</b></li>
               ))}
             </ul>
           </div>
+        </div>
+
+        {(me.killer || taken.length > 0) && (
+          <div className="over-taken">
+            {me.killer && <span>Te eliminó: <b>{enemyName(me.killer.kind)}</b> <small>(un golpe de {number(Math.max(1, me.killer.damage))})</small></span>}
+            {taken.length > 0 && (
+              <span>
+                Daño recibido: <b>{number(taken.reduce((sum, [, v]) => sum + v, 0))}</b> <small>({taken.map(([kind, v]) => `${enemyName(kind)} ${number(v)}`).join(' · ')})</small>
+              </span>
+            )}
+          </div>
         )}
+
+        <h3 className="over-section">{group ? 'Tus armas' : 'Armas'}</h3>
+        <ul className="over-weapons">
+          {weapons.map((w) => (
+            <li key={w.id}>
+              <img src={WEAPONS[w.id].icon} alt="" draggable={false} />
+              <span className="over-weapon-name">{WEAPONS[w.id].name} <small>Nv. {w.level}</small></span>
+              <span className="over-weapon-bar"><i style={{ width: `${(w.damage / weaponTotal) * 100}%` }} /></span>
+              <b>{number(w.damage)} <small>{Math.round((w.damage / weaponTotal) * 100)} %</small></b>
+            </li>
+          ))}
+        </ul>
 
         {previous && (
           <div className="over-versus">
@@ -169,37 +227,27 @@ export default function GameOver({ note, time, mapName, me, players, history, re
           </div>
         )}
 
-        <div className="over-grid">
-          <div className="over-box">
-            <h3>Nivel alcanzado</h3>
-            <strong className="over-big"><Count to={me.level} format={number} /></strong>
-          </div>
-          <div className="over-box">
-            <h3>Monedas{group ? ' (grupo)' : ''}</h3>
-            <strong className="over-big over-coins"><img src="/game/icons/moneda.png" alt="" draggable={false} /><Count to={coins} format={number} /></strong>
-          </div>
-          <div className="over-box">
-            <h3>Enemigos eliminados{group ? ' (grupo)' : ''}</h3>
-            <strong className="over-big"><Count to={killsTotal} format={number} /></strong>
-            <ul className="over-kinds">
-              {KINDS.map((kind) => (
-                <li key={kind}><span>{ENEMY_INFO[kind].name}</span><b>{number(byKind(kind))}</b></li>
+        {achievements.length > 0 && (
+          <div className="over-achievements">
+            <div className="over-achievements-head">
+              <h3 className="over-section">Logros ganados</h3>
+              {toClaim.length > 0 && (
+                <button type="button" className="btn over-claim" onClick={(e) => claim(e.currentTarget)}>
+                  Cobrar <img src="/game/icons/moneda.png" alt="" draggable={false} />{toClaim.length * ACHIEVEMENT_REWARD}
+                </button>
+              )}
+              {claimed > 0 && <span className="over-badge gold">+{claimed} monedas cobradas</span>}
+            </div>
+            <ul>
+              {achievements.map((a) => (
+                <li key={a.id}>
+                  <img src={achievementIcon(a)} alt="" draggable={false} />
+                  <span><b>{a.name}</b> <small>{a.description}</small></span>
+                </li>
               ))}
             </ul>
           </div>
-        </div>
-
-        <h3 className="over-section">{group ? 'Tus armas' : 'Armas'}</h3>
-        <ul className="over-weapons">
-          {me.weapons.map((w) => (
-            <li key={w.id}>
-              <img src={WEAPONS[w.id].icon} alt="" draggable={false} />
-              <span className="over-weapon-name">{WEAPONS[w.id].name} <small>Nv. {w.level}</small></span>
-              <span className="over-weapon-bar"><i style={{ width: `${(w.damage / weaponTotal) * 100}%` }} /></span>
-              <b>{number(w.damage)}</b>
-            </li>
-          ))}
-        </ul>
+        )}
 
         {group && (
           <>
@@ -224,6 +272,8 @@ export default function GameOver({ note, time, mapName, me, players, history, re
         {net && (net.closed ?? net.againProblem) && <p className="room-note over-net-note">{net.closed ?? net.againProblem}</p>}
         <div className="over-actions">
           <button type="button" className="btn" onClick={onRanking}>Ranking</button>
+          <button type="button" className="btn" onClick={onShare}>Compartir</button>
+          {onMap && !net && <button type="button" className="btn" onClick={onMap}>Otro mapa</button>}
           {net && (
             <>
               <button type="button" className="btn" disabled={!!net.closed} onClick={net.onLobby}>Volver a sala</button>

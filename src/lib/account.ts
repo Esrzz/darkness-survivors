@@ -4,7 +4,7 @@
  */
 import type { AccountError, AccountInfo } from '../../shared/account'
 import type { Session } from './auth'
-import type { Ticket } from '../../shared/support'
+import type { Ticket, TicketKind } from '../../shared/support'
 
 const KEY = 'ds-account'
 
@@ -54,7 +54,7 @@ export const logoutAccount = (token: string) => call<null>('POST', '/api/account
 export const accountMe = (token: string) => call<AccountInfo>('GET', '/api/account/me', undefined, token)
 export const setAccountEmail = (token: string, email: string) => call<AccountInfo>('POST', '/api/account/email', { email }, token)
 
-export const sendTicket = (token: string | null, ticket: { name: string; email: string; subject: string; message: string }) =>
+export const sendTicket = (token: string | null, ticket: { name: string; email: string; subject: string; message: string; kind: TicketKind; info: string }) =>
   call<{ id: number }>('POST', '/api/support', ticket, token ?? undefined)
 export const listTickets = (token: string) => call<Ticket[]>('GET', '/api/support/tickets', undefined, token)
 export const resolveTicket = (token: string, id: number, done: boolean) => call<null>('POST', '/api/support/resolve', { id, done }, token)
