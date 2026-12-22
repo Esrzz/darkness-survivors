@@ -7,12 +7,15 @@ import {
   GOLD_ADMIN,
   GOLD_MAX,
   GOLD_MIN,
+  GOLD_NOTE_MAX,
   isDiscordId,
   type Role,
   type AdminOp,
   type GoldClientMessage,
   type GoldServerMessage,
   type GoldUser,
+  type LogAction,
+  type LogEntry,
   type RunOp,
   type UserState,
 } from '../shared/gold'
@@ -36,7 +39,16 @@ interface Seat {
   joined: number
   /** Solo el desarrollador: el usuario que está mirando */
   watch?: string | null
+  /** Está en una partida */
+  playing?: boolean
 }
+
+/** Cuánto historial se guarda, y cuánto se junta lo que se le toca seguido a una partida */
+const LOG_MAX = 1000
+const LOG_SHOWN = 300
+const LOG_RUN_MS = 10 * 60 * 1000
+
+const nobody = (id: string): GoldUser => ({ id, name: '', coins: null, online: false, playing: false, seen: null, pending: 0, banned: false, role: null })
 
 const clean = (value: unknown, max: number) => String(value ?? '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, max)
 const validCoins = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= GOLD_MIN && value <= Number.MAX_SAFE_INTEGER
@@ -96,6 +108,8 @@ export class Gold extends DurableObject<GoldEnv> {
     sql.exec('CREATE TABLE IF NOT EXISTS bans (user TEXT PRIMARY KEY, at INTEGER NOT NULL)')
     sql.exec('CREATE TABLE IF NOT EXISTS states (user TEXT PRIMARY KEY, state TEXT NOT NULL, at INTEGER NOT NULL)')
     sql.exec('CREATE TABLE IF NOT EXISTS devs (user TEXT PRIMARY KEY, at INTEGER NOT NULL)')
+    sql.exec('CREATE TABLE IF NOT EXISTS log (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, by TEXT NOT NULL, byName TEXT NOT NULL, user TEXT NOT NULL, name TEXT NOT NULL, what TEXT NOT NULL)')
+    if (!sql.exec<{ name: string }>('PRAGMA table_info(grants)').toArray().some((c) => c.name === 'note')) sql.exec("ALTER TABLE grants ADD COLUMN note TEXT NOT NULL DEFAULT ''")
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'))
   }
 
@@ -129,6 +143,11 @@ export class Gold extends DurableObject<GoldEnv> {
       this.ctx.storage.sql.exec('INSERT OR REPLACE INTO states (user, state, at) VALUES (?, ?, ?)', seat.id, JSON.stringify(msg.state), Date.now())
       this.setCoins(ws, seat, msg.state.coins)
       this.tellWatchers(seat.id)
+    } else if (msg.t === 'playing') {
+      if (!!seat.playing === !!msg.on) return
+      seat.playing = !!msg.on
+      ws.serializeAttachment(seat)
+      this.tellAdmin()
     } else if (this.isAdmin(seat)) await this.admin(ws, seat, msg)
   }
 
@@ -182,11 +201,12 @@ export class Gold extends DurableObject<GoldEnv> {
   }
 
   private async admin(ws: WebSocket, seat: Seat, msg: GoldClientMessage): Promise<void> {
-    if ((msg.t === 'give' || msg.t === 'op' || msg.t === 'run' || msg.t === 'ban' || msg.t === 'role') && (typeof msg.to !== 'string' || !this.canTouch(seat, msg.to))) return
+    if ((msg.t === 'give' || msg.t === 'undo' || msg.t === 'op' || msg.t === 'run' || msg.t === 'ban' || msg.t === 'role') && (typeof msg.to !== 'string' || !this.canTouch(seat, msg.to))) return
     if (msg.t === 'role') {
       if (this.role(seat.id) !== 'owner' || !isDiscordId(msg.to) || msg.to === GOLD_ADMIN) return
       if (msg.dev) this.ctx.storage.sql.exec('INSERT OR REPLACE INTO devs (user, at) VALUES (?, ?)', msg.to, Date.now())
       else this.ctx.storage.sql.exec('DELETE FROM devs WHERE user = ?', msg.to)
+      this.note(seat, msg.to, { k: 'role', dev: !!msg.dev })
       const role = this.role(msg.to)
       for (const s of this.seats().filter((s) => s.seat.id === msg.to && !s.seat.guest)) {
         this.send(s.ws, { t: 'role', role })
@@ -205,9 +225,22 @@ export class Gold extends DurableObject<GoldEnv> {
     if (msg.t === 'give') {
       const { to, amount } = msg
       if (!this.reachable(to) || !Number.isSafeInteger(amount) || !amount || Math.abs(amount) > GOLD_MAX) return
-      const { id } = this.ctx.storage.sql.exec<{ id: number }>('INSERT INTO grants (user, amount, at) VALUES (?, ?, ?) RETURNING id', to, amount, Date.now()).one()
-      this.deliver(to, id)
+      const why = clean(msg.note, GOLD_NOTE_MAX)
+      this.grant(to, amount, why)
+      this.note(seat, to, { k: 'give', amount, ...(why ? { note: why } : {}) })
       this.tellAdmin()
+    } else if (msg.t === 'undo') {
+      const { to, amount } = msg
+      if (!this.reachable(to) || !Number.isSafeInteger(amount) || !amount || Math.abs(amount) > GOLD_MAX) return
+      const last = this.ctx.storage.sql.exec<{ id: number; amount: number }>('SELECT id, amount FROM grants WHERE user = ? ORDER BY id DESC LIMIT 1', to).toArray()[0]
+      // Si todavía no le llegó, se borra; si no, se manda lo contrario
+      if (last?.amount === amount && !this.newest(to)) this.ctx.storage.sql.exec('DELETE FROM grants WHERE id = ?', last.id)
+      else this.grant(to, -amount, '')
+      this.note(seat, to, { k: 'undo', amount })
+      this.tellAdmin()
+    } else if (msg.t === 'log') {
+      const rows = this.ctx.storage.sql.exec<{ id: number; at: number; by: string; byName: string; user: string; name: string; what: string }>('SELECT * FROM log ORDER BY id DESC LIMIT ?', LOG_SHOWN).toArray()
+      this.send(ws, { t: 'log', rows: rows.map(({ user, name, what, ...r }): LogEntry => ({ ...r, to: user, toName: name, what: JSON.parse(what) as LogAction })) })
     } else if (msg.t === 'op') {
       if (!this.reachable(msg.to) || !validOp(msg.op)) return
       if (msg.op.k === 'records') await this.dropRecords(msg.to)
@@ -219,17 +252,21 @@ export class Gold extends DurableObject<GoldEnv> {
       }
       const { id } = this.ctx.storage.sql.exec<{ id: number }>('INSERT INTO ops (user, op, at) VALUES (?, ?, ?) RETURNING id', msg.to, JSON.stringify(msg.op), Date.now()).one()
       this.deliver(msg.to, id)
+      this.note(seat, msg.to, { k: 'op', op: msg.op })
       this.tellAdmin()
     } else if (msg.t === 'run') {
       if (typeof msg.to !== 'string' || !validRun(msg.op)) return
       const to = this.newest(msg.to)
-      if (to) this.send(to.ws, { t: 'run', op: msg.op })
+      if (!to) return
+      this.send(to.ws, { t: 'run', op: msg.op })
+      this.note(seat, msg.to, { k: 'run' })
     } else if (msg.t === 'ban') {
       if (!this.reachable(msg.to) || msg.to === GOLD_ADMIN) return
       if (msg.on) {
         this.ctx.storage.sql.exec('INSERT OR REPLACE INTO bans (user, at) VALUES (?, ?)', msg.to, Date.now())
         for (const s of this.seats().filter((s) => s.seat.id === msg.to)) this.kick(s.ws)
       } else this.ctx.storage.sql.exec('DELETE FROM bans WHERE user = ?', msg.to)
+      this.note(seat, msg.to, { k: 'ban', on: !!msg.on })
       this.tellAdmin()
     } else if (msg.t === 'watch') {
       const before = seat.watch
@@ -243,6 +280,32 @@ export class Gold extends DurableObject<GoldEnv> {
     }
   }
 
+  private grant(to: string, amount: number, why: string): void {
+    const { id } = this.ctx.storage.sql.exec<{ id: number }>('INSERT INTO grants (user, amount, at, note) VALUES (?, ?, ?, ?) RETURNING id', to, amount, Date.now(), why).one()
+    this.deliver(to, id)
+  }
+
+  /** Anota en el historial lo que hizo `seat` */
+  private note(seat: Seat, to: string, what: LogAction): void {
+    const sql = this.ctx.storage.sql
+    if (what.k === 'run') {
+      const last = sql.exec<{ by: string; user: string; what: string; at: number }>('SELECT by, user, what, at FROM log ORDER BY id DESC LIMIT 1').toArray()[0]
+      if (last && last.by === seat.id && last.user === to && last.what === '{"k":"run"}' && Date.now() - last.at < LOG_RUN_MS) return
+    }
+    const { id } = sql.exec<{ id: number }>('INSERT INTO log (at, by, byName, user, name, what) VALUES (?, ?, ?, ?, ?, ?) RETURNING id', Date.now(), seat.id, seat.name, to, this.nameOf(to), JSON.stringify(what)).one()
+    sql.exec('DELETE FROM log WHERE id <= ?', id - LOG_MAX)
+  }
+
+  private nameOf(user: string): string {
+    return this.seats().find((s) => s.seat.id === user)?.seat.name ?? this.ctx.storage.sql.exec<{ name: string }>('SELECT name FROM users WHERE id = ?', user).toArray()[0]?.name ?? ''
+  }
+
+  /** Anota cuándo se lo vio por última vez */
+  private see(seat: Seat): void {
+    if (seat.guest) return
+    this.ctx.storage.sql.exec('INSERT INTO users (id, name, coins, at) VALUES (?, ?, NULL, ?) ON CONFLICT (id) DO UPDATE SET name = excluded.name, at = excluded.at', seat.id, seat.name, Date.now())
+  }
+
   /** Le avisa al usuario si algún desarrollador lo está mirando */
   private tellWatching(user: string, except?: WebSocket): void {
     const seats = this.seats(except)
@@ -252,7 +315,7 @@ export class Gold extends DurableObject<GoldEnv> {
 
   /** Saca sus tiempos del ranking */
   private async dropRecords(user: string): Promise<void> {
-    const name = this.ctx.storage.sql.exec<{ name: string }>('SELECT name FROM users WHERE id = ?', user).toArray()[0]?.name ?? this.seats().find((s) => s.seat.id === user)?.seat.name ?? ''
+    const name = this.nameOf(user)
     await this.env.RANKING.get(this.env.RANKING.idFromName('global')).removePlayer(user, name)
   }
 
@@ -286,6 +349,7 @@ export class Gold extends DurableObject<GoldEnv> {
     const seat: Seat = { ...who, coins: null, joined: Date.now() }
     ws.serializeAttachment(seat)
     this.send(ws, { t: 'ready', role: who.guest ? null : this.role(who.id) })
+    this.see(seat)
     this.deliver(seat.id)
     this.tellAdmin()
     this.tellWatchers(seat.id)
@@ -297,6 +361,7 @@ export class Gold extends DurableObject<GoldEnv> {
   private left(ws: WebSocket): void {
     const seat = ws.deserializeAttachment() as Seat | null
     if (!seat) return
+    this.see(seat)
     const still = this.seats(ws).some((s) => s.seat.id === seat.id)
     // Lo de un invitado que se fue no lo recibe nadie: cada entrada es un invitado nuevo
     if (still) this.deliver(seat.id, undefined, ws)
@@ -332,8 +397,8 @@ export class Gold extends DurableObject<GoldEnv> {
   private deliver(user: string, grant?: number, except?: WebSocket): void {
     const to = this.newest(user, except)
     if (!to) return
-    const grants = this.ctx.storage.sql.exec<{ id: number; amount: number }>('SELECT id, amount FROM grants WHERE user = ? ORDER BY id', user).toArray()
-    for (const g of grants) if (grant === undefined || g.id === grant) this.send(to.ws, { t: 'grant', id: g.id, amount: g.amount })
+    const grants = this.ctx.storage.sql.exec<{ id: number; amount: number; note: string }>('SELECT id, amount, note FROM grants WHERE user = ? ORDER BY id', user).toArray()
+    for (const g of grants) if (grant === undefined || g.id === grant) this.send(to.ws, { t: 'grant', id: g.id, amount: g.amount, ...(g.note ? { note: g.note } : {}) })
     // Los cambios de cuenta van siempre todos, en orden (reenviar uno ya aplicado no hace nada)
     const ops = this.ctx.storage.sql.exec<{ id: number; op: string }>('SELECT id, op FROM ops WHERE user = ? ORDER BY id', user).toArray()
     for (const o of ops) this.send(to.ws, { t: 'op', id: o.id, op: JSON.parse(o.op) as AdminOp })
@@ -354,20 +419,23 @@ export class Gold extends DurableObject<GoldEnv> {
     const admins = seats.filter((s) => this.isAdmin(s.seat))
     if (!admins.length) return
     const users = new Map<string, GoldUser>()
-    const saved = this.ctx.storage.sql.exec<{ id: string; name: string; coins: number | null }>('SELECT id, name, coins FROM users ORDER BY at DESC LIMIT 300').toArray()
-    for (const row of saved) users.set(row.id, { ...row, online: false, pending: 0, banned: false, role: null })
-    for (const { seat } of seats) users.set(seat.id, { id: seat.id, name: seat.name, coins: users.get(seat.id)?.coins ?? seat.coins, online: true, pending: 0, banned: false, role: null })
+    const saved = this.ctx.storage.sql.exec<{ id: string; name: string; coins: number | null; seen: number }>('SELECT id, name, coins, at AS seen FROM users ORDER BY at DESC LIMIT 300').toArray()
+    for (const row of saved) users.set(row.id, { ...nobody(row.id), ...row })
+    for (const { seat } of seats) {
+      const u = users.get(seat.id) ?? nobody(seat.id)
+      users.set(seat.id, { ...u, name: seat.name, coins: u.coins ?? seat.coins, online: true, playing: u.playing || !!seat.playing })
+    }
     const waiting = this.ctx.storage.sql.exec<{ user: string; total: number }>('SELECT user, SUM(amount) AS total FROM grants GROUP BY user').toArray()
     for (const row of waiting) {
-      const user = users.get(row.user) ?? { id: row.user, name: '', coins: null, online: false, pending: 0, banned: false, role: null }
+      const user = users.get(row.user) ?? nobody(row.user)
       users.set(row.user, { ...user, pending: row.total })
     }
     for (const { user } of this.ctx.storage.sql.exec<{ user: string }>('SELECT user FROM bans').toArray()) {
-      const u = users.get(user) ?? { id: user, name: '', coins: null, online: false, pending: 0, banned: false, role: null }
+      const u = users.get(user) ?? nobody(user)
       users.set(user, { ...u, banned: true })
     }
     for (const user of [GOLD_ADMIN, ...this.ctx.storage.sql.exec<{ user: string }>('SELECT user FROM devs').toArray().map((r) => r.user)]) {
-      const u = users.get(user) ?? { id: user, name: '', coins: null, online: false, pending: 0, banned: false, role: null }
+      const u = users.get(user) ?? nobody(user)
       users.set(user, { ...u, role: this.role(user) })
     }
     for (const { ws } of admins) this.send(ws, { t: 'users', users: [...users.values()] })

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { validEmail } from '../../shared/account'
-import { SUPPORT_MESSAGE_MAX, SUPPORT_SUBJECT_MAX, TICKET_KINDS, type TicketKind } from '../../shared/support'
-import { ACCOUNT_ERRORS, accountMe, sendTicket } from '../lib/account'
+import { SUPPORT_MESSAGE_MAX, SUPPORT_SUBJECT_MAX, TICKET_KINDS, type MyTicket, type TicketKind } from '../../shared/support'
+import { ACCOUNT_ERRORS, accountMe, myTickets, seeTickets, sendTicket } from '../lib/account'
+import { ago } from '../lib/ago'
 import { useDialog } from '../lib/dialog'
 import { getSettings } from '../lib/settingsStore'
 import { QUALITIES } from '../lib/settings'
@@ -24,9 +25,28 @@ function browserName(): string {
 /** Lo que se manda solo con el mensaje (se muestra antes de enviar) */
 const techInfo = () => `Versión ${__VERSION__} · calidad ${QUALITIES.find((q) => q.id === getSettings().video.quality)?.label ?? '?'} · ${browserName()} · ventana de ${window.innerWidth}×${window.innerHeight}`
 
-/** Soporte: un mensaje para los desarrolladores, que llega como ticket. Responden por correo. */
+/** Soporte: un mensaje para los desarrolladores, que llega como ticket. La respuesta se lee acá (con cuenta) o llega por correo. */
 export default function SupportModal({ token, name, onClose }: Props) {
   const dialog = useDialog()
+  const [mine, setMine] = useState<MyTicket[]>([])
+  const [reading, setReading] = useState(false)
+  // Los mensajes que ya mandó: si hay una respuesta sin leer, se abre ahí
+  useEffect(() => {
+    if (!token) return
+    let off = false
+    void myTickets(token).then((r) => {
+      if (off || !r.ok) return
+      setMine(r.value)
+      if (r.value.some((t) => t.unread)) setReading(true)
+    })
+    return () => {
+      off = true
+    }
+  }, [token])
+  const unread = mine.some((t) => t.unread)
+  useEffect(() => {
+    if (token && reading && unread) void seeTickets(token)
+  }, [token, reading, unread])
   const [email, setEmail] = useState('')
   const [kind, setKind] = useState<TicketKind | null>(null)
   const [info] = useState(techInfo)
@@ -80,14 +100,39 @@ export default function SupportModal({ token, name, onClose }: Props) {
           <h2 id="support-title">Soporte</h2>
           <button type="button" className="st-close" aria-label="Cerrar" onClick={onClose}>✕</button>
         </div>
-        {sent ? (
+        {mine.length > 0 && (
+          <div className="tickets-tabs" role="tablist">
+            <button type="button" role="tab" aria-selected={!reading} className={`st-tab${!reading ? ' on' : ''}`} onClick={() => setReading(false)}>Escribir</button>
+            <button type="button" role="tab" aria-selected={reading} className={`st-tab${reading ? ' on' : ''}`} onClick={() => setReading(true)}>Mis mensajes ({mine.length})</button>
+          </div>
+        )}
+        {reading ? (
+          <div className="tickets-list support-mine">
+            {mine.map((t) => (
+              <article key={t.id} className="ticket">
+                <header className="ticket-head">
+                  <strong>{t.unread && <span className="new-tag">Nuevo</span>}{t.subject}</strong>
+                  <small>{ago(t.at)}</small>
+                </header>
+                <p className="ticket-message">{t.message}</p>
+                {t.replies.map((r) => (
+                  <div key={r.id} className="ticket-reply">
+                    <small>Respuesta de Soporte · {ago(r.at)}</small>
+                    <p className="ticket-message">{r.text}</p>
+                  </div>
+                ))}
+                {!t.replies.length && <small className="muted">{t.done ? 'Resuelto.' : 'Todavía sin respuesta.'}</small>}
+              </article>
+            ))}
+          </div>
+        ) : sent ? (
           <>
-            <p>Recibimos tu mensaje. Te vamos a responder a {mail}.</p>
+            <p>Recibimos tu mensaje. {token ? `Te respondemos acá, en Soporte, o a ${mail}.` : `Te vamos a responder a ${mail}.`}</p>
             <button type="button" className="btn primary" onClick={onClose}>Cerrar</button>
           </>
         ) : (
           <form className="support-form" onSubmit={submit}>
-            <p className="muted">Contanos y te respondemos por correo. ¿Qué nos querés mandar?</p>
+            <p className="muted">Contanos y te respondemos {token ? 'acá mismo o por correo' : 'por correo'}. ¿Qué nos querés mandar?</p>
             <div className="st-choices" role="radiogroup" aria-label="Qué nos querés mandar">
               {TICKET_KINDS.map((k) => (
                 <button key={k.id} type="button" role="radio" aria-checked={kind === k.id} className={`st-choice${kind === k.id ? ' on' : ''}`} onClick={() => setKind(k.id)}>{k.label}</button>

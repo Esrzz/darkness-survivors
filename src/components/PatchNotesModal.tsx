@@ -5,10 +5,15 @@ import Avatar from './Avatar'
 import { useDialog } from '../lib/dialog'
 
 interface Props {
+  /** Versión que ya había visto: lo de arriba de ella va como nuevo (null: solo la última) */
+  seen: string | null
   onClose: () => void
 }
 
 const date = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('es-AR', { day: 'numeric', month: 'short', year: 'numeric' })
+
+/** Cada oración de la nota es un cambio, en su renglón */
+const changes = (title: string): string[] => title.split(/(?<=[.!?…»)])\s+(?=[«¿¡]*[A-ZÁÉÍÓÚÑ0-9])/)
 
 /** Firmas de IA y programas: si la firma nombra uno, va su ícono (`public/game/ia/<id>.png`; si falta, su inicial) */
 const AI = [
@@ -52,7 +57,7 @@ function NoteIcons({ author }: { author: string }) {
 }
 
 /** Notas del parche: cada commit del repo (título, firma, fecha y el ícono de quién lo hizo), del más nuevo al más viejo. Salen de `git log` al compilar. */
-export default function PatchNotesModal({ onClose }: Props) {
+export default function PatchNotesModal({ seen, onClose }: Props) {
   const dialog = useDialog()
   const [notes, setNotes] = useState<PatchNote[] | null>(null)
 
@@ -72,6 +77,9 @@ export default function PatchNotesModal({ onClose }: Props) {
     return () => window.removeEventListener('keydown', onKey, true)
   }, [onClose])
 
+  const at = seen === null || !notes ? 1 : notes.findIndex((n) => n.hash === seen)
+  const fresh = at < 0 ? 1 : at
+
   return (
     <div ref={dialog} className="modal-backdrop" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <section className="modal patch-modal" role="dialog" aria-modal="true" aria-labelledby="patch-title">
@@ -83,11 +91,16 @@ export default function PatchNotesModal({ onClose }: Props) {
         {notes?.length === 0 && <p className="st-hint">No hay notas.</p>}
         {!!notes?.length && (
           <ol className="patch-list">
-            {notes.map((note) => (
+            {notes.map((note, i) => (
               <li key={note.hash}>
                 <NoteIcons author={note.author} />
                 <div>
-                  <p className="patch-title">{note.title}</p>
+                  {i < fresh && <span className="new-tag">Nuevo</span>}
+                  {changes(note.title).length > 1 ? (
+                    <ul className="patch-changes">{changes(note.title).map((text) => <li key={text}>{text}</li>)}</ul>
+                  ) : (
+                    <p className="patch-title">{note.title}</p>
+                  )}
                   <span className="patch-meta">{note.author} · {date(note.date)}</span>
                 </div>
               </li>

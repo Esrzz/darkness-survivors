@@ -61,6 +61,26 @@ export function createMerchant(game: Game): Merchant {
   return { x, y, facing: 1, moving: true, along, way: game.rng() < 0.5 ? 1 : -1, rest: 0, walk: 6, greet: -1, shopper: null, bought: [], gone: -1 }
 }
 
+/** Menú de desarrollo: la Criatura aparece al lado de `p`, aunque ya se haya ido o el mapa no la tenga */
+export function callMerchant(game: Game, p: Player): void {
+  if (shopperOf(game)) return
+  const m = createMerchant(game)
+  // Sigue desde el punto del contorno que le queda más cerca
+  const { length } = onEdge(game, 0)
+  let best = Infinity
+  for (let along = 0; along < length; along += 60) {
+    const at = onEdge(game, along)
+    const d = Math.hypot(at.x - p.x, at.y - p.y)
+    if (d < best) {
+      best = d
+      m.along = along
+    }
+  }
+  m.x = Math.max(MARGIN, Math.min(game.worldWidth - MARGIN, p.x + 90))
+  m.y = Math.max(MARGIN, Math.min(game.worldHeight - MARGIN, p.y))
+  game.merchant = m
+}
+
 export function updateMerchant(game: Game, dt: number): void {
   const m = game.merchant
   if (!m) return

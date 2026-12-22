@@ -20,6 +20,7 @@ import StartScreen from './components/StartScreen'
 import ProfileHost from './components/ProfileModal'
 import SupportModal from './components/SupportModal'
 import TicketsModal from './components/TicketsModal'
+import { PATCH, readSeenPatch, storeSeenPatch } from './lib/patchSeen'
 import {
   checkSession,
   consumeLoginFragment,
@@ -38,7 +39,7 @@ import { useMembers } from './lib/members'
 import { pwHasPassword } from './lib/password'
 import { playMusic } from './lib/audio'
 import { useSettings } from './lib/settingsStore'
-import { ACCOUNT_ERRORS, accountMe, listTickets, logoutAccount, moveLocalData, readAccount, storeAccount, type StoredAccount } from './lib/account'
+import { ACCOUNT_ERRORS, accountMe, listTickets, logoutAccount, moveLocalData, readAccount, storeAccount, type StoredAccount, myTickets } from './lib/account'
 import { cloudSettled, startCloud } from './lib/cloud'
 import { recoverRuns } from './lib/runSave'
 import { findLastRoom } from './net/room'
@@ -46,7 +47,7 @@ import { newAchievements } from './lib/news'
 import { connectGold, useGold } from './lib/gold'
 import { GOLD_ADMIN, type Role } from '../shared/gold'
 import { openProfile } from './lib/profileView'
-import { ownsCharacter } from './lib/progress'
+import { ownsCharacter, seeShop } from './lib/progress'
 import { clearInvite, takeInvite } from './lib/invite'
 
 export default function App() {
@@ -88,6 +89,8 @@ export default function App() {
   const [openTickets, setOpenTickets] = useState(0)
   const [supportOpen, setSupportOpen] = useState(false)
   const [ticketsOpen, setTicketsOpen] = useState(false)
+  /** Ticket desde el que se abrió el panel de usuarios: al cerrarlo se vuelve ahí */
+  const [backToTicket, setBackToTicket] = useState<number | null>(null)
   // Tickets sin resolver, para el número al lado de Tickets: al entrar, cada 2 minutos y al cerrar la ventana de tickets
   useEffect(() => {
     if (!ticketDev || !token || ticketsOpen) return
@@ -99,12 +102,27 @@ export default function App() {
     const timer = window.setInterval(count, 120_000)
     return () => window.clearInterval(timer)
   }, [ticketDev, token, ticketsOpen])
+  // Respuestas de soporte sin leer: al entrar, al volver de una partida y al cerrar Soporte
+  useEffect(() => {
+    setReplies(0)
+    if (!authToken || playing || supportOpen) return
+    let off = false
+    void myTickets(authToken).then((r) => {
+      if (!off && r.ok) setReplies(r.value.filter((t) => t.unread).length)
+    })
+    return () => {
+      off = true
+    }
+  }, [authToken, playing, supportOpen])
   // Jugar con amigos: la sala abierta y, al comenzar, la partida en red
   const [roomOpen, setRoomOpen] = useState(false)
   /** Código de la sala a la que lo invitaron con un link: se abre apenas entra a su cuenta */
   const [invite, setInvite] = useState<string | null>(takeInvite)
   const [rankingOpen, setRankingOpen] = useState(false)
   const [patchNotesOpen, setPatchNotesOpen] = useState(false)
+  /** Última versión cuyas notas vio en este navegador (el que recién llega arranca en esta) */
+  const [seenPatch, setSeenPatch] = useState(readSeenPatch)
+  const [replies, setReplies] = useState(0)
   const [net, setNet] = useState<NetSession | null>(null)
   // Cada partida en red de la misma sala es una pantalla nueva; al volver a la sala, esta sigue abierta
   const [netRound, setNetRound] = useState(0)
@@ -293,9 +311,9 @@ export default function App() {
         <LoginScreen members={members} error={loginError} onToken={takeToken} onAccount={takeAccount} onGuest={enterAsGuest} />
       ) : (
         <>
-          {!playing && <Header accountId={session.id} name={name} avatar={member?.avatar ?? null} onLogout={guest ? () => setLeavingGuest(true) : logout} onSettings={() => (setSettingsTab(undefined), setSettingsOpen(true))} onGold={isDev ? () => setGoldOpen(true) : undefined} role={role} />}
+          {!playing && <Header accountId={session.id} name={name} avatar={member?.avatar ?? null} onLogout={guest ? () => setLeavingGuest(true) : logout} onSettings={() => (setSettingsTab(undefined), setSettingsOpen(true))} onSave={guest ? () => (setSettingsTab('cuenta'), setSettingsOpen(true)) : undefined} onGold={isDev ? () => setGoldOpen(true) : undefined} role={role} />}
           {!playing ? (
-            <StartScreen lastRoom={roomOpen ? null : lastRoom} onRejoin={() => (setRejoining(true), setRoomOpen(true))} onForgetRoom={() => setLastRoom(null)} recovered={recovered} onRecovered={() => setRecovered(null)} accountId={session.id} character={character} map={soloMap} onRepeat={ownsCharacter(session.id, character) ? () => setPlaying(true) : undefined} news={collection ? 0 : newAchievements(session.id).length} onPlay={() => setMapSelectOpen(true)} onCollection={setCollection} onInvite={() => setRoomOpen(true)} onRanking={() => setRankingOpen(true)} onShop={() => setShopOpen(true)} onPatchNotes={token ? () => setPatchNotesOpen(true) : undefined} onSupport={() => setSupportOpen(true)} onTickets={ticketDev ? () => setTicketsOpen(true) : undefined} openTickets={openTickets} onDevMenu={isDev ? () => setGoldOpen(true) : undefined} />
+            <StartScreen lastRoom={roomOpen ? null : lastRoom} onRejoin={() => (setRejoining(true), setRoomOpen(true))} onForgetRoom={() => setLastRoom(null)} recovered={recovered} onRecovered={() => setRecovered(null)} accountId={session.id} character={character} map={soloMap} onRepeat={ownsCharacter(session.id, character) ? () => setPlaying(true) : undefined} news={collection ? 0 : newAchievements(session.id).length} onPlay={() => setMapSelectOpen(true)} onCollection={setCollection} onInvite={() => setRoomOpen(true)} onRanking={() => setRankingOpen(true)} onShop={() => setShopOpen(true)} onPatchNotes={() => setPatchNotesOpen(true)} newPatch={seenPatch !== PATCH} onSupport={() => setSupportOpen(true)} replies={replies} onTickets={ticketDev ? () => setTicketsOpen(true) : undefined} openTickets={openTickets} onDevMenu={isDev ? () => setGoldOpen(true) : undefined} />
           ) : (
             <GameScreen
               key={netRound}
@@ -400,15 +418,19 @@ export default function App() {
             />
           )}
           {rankingOpen && !playing && <RankingModal accountId={session.id} onClose={() => setRankingOpen(false)} />}
-          {patchNotesOpen && !playing && token && <PatchNotesModal onClose={() => setPatchNotesOpen(false)} />}
-          {goldOpen && !playing && <UsersModal members={members} viewer={role ?? 'dev'} initial={goldOpen === true ? undefined : goldOpen} onClose={() => setGoldOpen(false)} />}
+          {patchNotesOpen && !playing && <PatchNotesModal seen={seenPatch} onClose={() => (setPatchNotesOpen(false), storeSeenPatch(), setSeenPatch(PATCH))} />}
+          {goldOpen && !playing && <UsersModal members={members} viewer={role ?? 'dev'} initial={goldOpen === true ? undefined : goldOpen} onClose={() => {
+                setGoldOpen(false)
+                if (backToTicket !== null) setTicketsOpen(true)
+              }} />}
           {supportOpen && !playing && <SupportModal token={authToken} name={session.name} onClose={() => setSupportOpen(false)} />}
           {ticketsOpen && !playing && token && <TicketsModal
               token={token}
-              onUser={isDev ? (u) => (setTicketsOpen(false), setGoldOpen(u)) : undefined}
-              onClose={() => setTicketsOpen(false)}
+              focus={backToTicket}
+              onUser={isDev ? (u, ticket) => (setBackToTicket(ticket), setTicketsOpen(false), setGoldOpen(u)) : undefined}
+              onClose={() => (setBackToTicket(null), setTicketsOpen(false))}
             />}
-          {shopOpen && !playing && <ShopModal accountId={session.id} onClose={() => setShopOpen(false)} />}
+          {shopOpen && !playing && <ShopModal accountId={session.id} onClose={() => (seeShop(session.id), setShopOpen(false))} />}
           {collection && !playing && <CollectionModal accountId={session.id} tab={collection} onClose={() => setCollection(null)} />}
           {mapSelectOpen && !playing && (
             <MapSelectModal

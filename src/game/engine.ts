@@ -1,11 +1,11 @@
 // Simulación del juego: sin React ni DOM, solo datos y reglas. El tiempo del juego (`clock`) solo avanza dentro de
 // `step`, así que pausar (no llamar a `step`) congela también los cooldowns.
-import { wisdomOf, evolvedAway, LUCKY_CHEST, luckyExtras, MAX_PASSIVES, MAX_WEAPONS, offerChoices, PASSIVES, passiveBonus, withShop, WEAPONS, type Choice, type Passive, type PassiveBonus, type PassiveId } from './upgrades'
+import { wisdomOf, evolutionOf, evolvedAway, EVOLUTIONS, LUCKY_CHEST, luckyExtras, MAX_PASSIVES, MAX_WEAPONS, offerChoices, PASSIVES, passiveBonus, withShop, WEAPONS, type Choice, type Passive, type PassiveBonus, type PassiveId } from './upgrades'
 import { attackSpeedAt, growthAt, statsOf } from './characters'
 import { MAP_RULES, type MapId } from './maps'
 import type { SoundId } from '../lib/audio'
 import { sound } from './sound'
-import { createMerchant, leaveMerchant, shopperOf, updateMerchant, type Merchant } from './merchant'
+import { callMerchant, createMerchant, leaveMerchant, shopperOf, updateMerchant, type Merchant } from './merchant'
 import { Grid, hypot } from './grid'
 import { ANTORCHA, antorchaStats, CAMINO, caminoStats, type Flame, espinasStats, fireHits, type Fire, type Torch, createWeapon, KNOCKBACK, ARCO, arcoStats, KUNAI, kunaiStats, LEVEL_FLASH_TIME, RAYO_DELAY, RAYO_TIME, rayoStats, sigilHits, SIGILO, sigiloStats, SLASH, slashStats, swingHits, ALABARDA, alabardaStats, HACHA, hachaStats, VERDUGO, verdugoStats, REY, reyStats, REY_ECHO, MAX_ECHOES, reyEchoPoints, echoRadius, type Axe, CALAVERA, calaveraStats, CORO, JURAMENTO, juramentoStats, AVERNO, moveSkull, GUINDA, guindaStats, type Ball, type Skull, echoHits, type Echo, eraseDelay, ERASER_RELOJ_PER_LEVEL, LUNA, pentagramaStats, SWING_DELAY, ECLIPSE_BURN, isOrbital, COMPUESTO, compuestoStats, gemelosStats, VAMPIRICA, TORMENTA, STORM_FIRST, STORM_SECOND, STORM_TIME, ORBIT_HIT_EVERY, ORBIT_OFFSET_Y, ENEMY_HEAD, ORBITALS, orbHits, orbitalStats, orbPosition, orbScale, type OrbitalId, type Kunai, type LevelFlash, type Sigil, type Strike, type Weapon, type WeaponId } from './weapons'
 
@@ -455,6 +455,8 @@ export interface Player {
   gravesUsed: number
   /** Reloj hasta el que no recibe daño (al resucitar) */
   shieldUntil: number
+  /** Menú de desarrollo: no recibe daño */
+  god?: boolean
   /** Enemigos que mató y daño que hizo (sin contar lo que sobra al matar: sirve para el DPS) */
   kills: number
   damageDone: number
@@ -2284,6 +2286,18 @@ export type DevAction =
   | { k: 'passive'; slot: number; id: PassiveId | null; level: number }
   | { k: 'level'; level: number }
   | { k: 'clock'; seconds: number }
+  /** No recibir daño */
+  | { k: 'god'; on: boolean }
+  /** Llega un jefe con su cerco */
+  | { k: 'boss'; kind: 'sepulturero' | 'rey' }
+  | { k: 'merchant' }
+  /** Mata a todos los enemigos */
+  | { k: 'killAll' }
+  | { k: 'coins'; amount: number }
+  /** El arma del casillero pasa a ser su evolución, sin pedir nada */
+  | { k: 'evolve'; slot: number }
+  /** Cambia todas las armas y pasivas por estas */
+  | { k: 'build'; weapons: { id: string; level: number }[]; passives: { id: string; level: number }[] }
 
 /** Aplica un cambio del menú de desarrollo al jugador `p`: la partida queda de prueba (no cuenta para nada). */
 export function devApply(game: Game, p: Player, action: DevAction): void {
@@ -2345,6 +2359,31 @@ export function devApply(game: Game, p: Player, action: DevAction): void {
       q.hurtAt = -Infinity
       q.shieldUntil = 0
     }
+  } else if (action.k === 'god') {
+    p.god = !!action.on
+  } else if (action.k === 'boss') {
+    if (p.down || (action.kind !== 'sepulturero' && action.kind !== 'rey')) return
+    spawnBoss(game, [p], action.kind)
+  } else if (action.k === 'merchant') {
+    callMerchant(game, p)
+  } else if (action.k === 'killAll') {
+    for (const e of game.enemies) if (e.kind !== 'cerco') e.hp = 0
+    reap(game, p)
+  } else if (action.k === 'coins') {
+    p.coins += Math.max(0, Math.min(100_000, Math.floor(Number(action.amount) || 0)))
+  } else if (action.k === 'evolve') {
+    const from = p.weapons[Math.floor(Number(action.slot))]
+    const evolution = from && evolutionOf(from.id)
+    if (!from || !evolution) return
+    p.weapons[p.weapons.indexOf(from)] = createWeapon(evolution)
+    p.weapons = p.weapons.filter((w) => !EVOLUTIONS[evolution]!.from.includes(w.id))
+    p.flashes.push({ weapon: evolution, at: game.clock })
+  } else if (action.k === 'build') {
+    if (!Array.isArray(action.weapons) || !Array.isArray(action.passives)) return
+    const once = <T extends { id: string }>(list: T[]) => list.filter((x, i) => x && list.findIndex((y) => y?.id === x.id) === i)
+    p.weapons = once(action.weapons).filter((w) => w.id in WEAPONS).slice(0, MAX_WEAPONS).map((w) => ({ ...createWeapon(w.id as WeaponId), level: clampLevel(w.level, WEAPONS[w.id as WeaponId].maxLevel) }))
+    p.passives = once(action.passives).filter((x) => x.id in PASSIVES).slice(0, MAX_PASSIVES).map((x) => ({ id: x.id as PassiveId, level: clampLevel(x.level, PASSIVES[x.id as PassiveId].maxLevel) }))
+    p.health = Math.min(p.health, maxHealth(p))
   } else return
   game.dev = true
 }
@@ -2556,7 +2595,7 @@ export function step(game: Game, dt: number): void {
       const speed = speeds[e.kind] * (slowed ? 1 - (1 - e.slow!) * (1 - (e.resist ?? 0)) : 1)
       e.x += (ex / distance) * speed * dt
       e.y += (ey / distance) * speed * dt
-    } else if (e.hitCooldown <= 0 && game.clock >= p.shieldUntil) {
+    } else if (e.hitCooldown <= 0 && game.clock >= p.shieldUntil && !p.god) {
       // Armadura: resta parte del daño
       const before = p.health
       const hit = damage * (isBoss(e.kind) ? BOSS.damage : e.kind === 'cerco' ? BOSS.wallDamage : 1) * p.mods.armor

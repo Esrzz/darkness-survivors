@@ -10,6 +10,8 @@ interface Props {
   avatar: string | null
   onLogout: () => void
   onSettings: () => void
+  /** Solo invitados: crear la cuenta que guarda lo jugado */
+  onSave?: () => void
   /** Solo Owner y Developer: abre el panel de usuarios */
   onGold?: () => void
   /** Rango, para la insignia al lado del nombre */
@@ -24,7 +26,7 @@ const Gear = () => (
   </svg>
 )
 
-export default function Header({ accountId, name, avatar, onLogout, onSettings, onGold, role }: Props) {
+export default function Header({ accountId, name, avatar, onLogout, onSettings, onSave, onGold, role }: Props) {
   const [coins, setCoins] = useState(() => readProgress(accountId).coins)
   useEffect(() => {
     setCoins(readProgress(accountId).coins)
@@ -48,6 +50,7 @@ export default function Header({ accountId, name, avatar, onLogout, onSettings, 
           <span className="user-name">{name}</span>
         </button>
         {role && <span className={`role-badge ${role}`}>{ROLE_LABEL[role]}</span>}
+        {onSave && <button type="button" className="btn small" title="Como invitado, tu progreso está solo en este navegador" onClick={onSave}>Guardar mi progreso</button>}
         <button type="button" className="link with-icon" onClick={onSettings}>
           <Gear />
           Configuración

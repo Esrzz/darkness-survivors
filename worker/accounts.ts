@@ -12,7 +12,7 @@ import {
   type AccountError,
   type AccountInfo,
 } from '../shared/account'
-import { SUPPORT_DEVS, SUPPORT_INFO_MAX, SUPPORT_MESSAGE_MAX, SUPPORT_PER_HOUR, SUPPORT_SUBJECT_MAX, TICKET_KINDS, type Ticket } from '../shared/support'
+import { SUPPORT_DEVS, SUPPORT_INFO_MAX, SUPPORT_MESSAGE_MAX, SUPPORT_NOTE_MAX, SUPPORT_PER_HOUR, SUPPORT_SUBJECT_MAX, TICKET_KINDS, type MyTicket, type Ticket, type TicketReply } from '../shared/support'
 import type { Gold } from './gold'
 import { profileOf, profileRef, type PublicProfile } from '../shared/profile'
 import { clean, gzMember, gzWho, type GzEnv } from './gz'
@@ -68,7 +68,9 @@ export class Accounts extends DurableObject<AccountsEnv> {
     sql.exec('CREATE TABLE IF NOT EXISTS fails (key TEXT PRIMARY KEY, count INTEGER NOT NULL, until INTEGER NOT NULL)')
     sql.exec('CREATE TABLE IF NOT EXISTS tickets (id INTEGER PRIMARY KEY AUTOINCREMENT, user TEXT NOT NULL, name TEXT NOT NULL, email TEXT NOT NULL, subject TEXT NOT NULL, message TEXT NOT NULL, ip TEXT NOT NULL, at INTEGER NOT NULL, done INTEGER NOT NULL DEFAULT 0)')
     const columns = sql.exec<{ name: string }>('PRAGMA table_info(tickets)').toArray().map((c) => c.name)
-    for (const column of ['kind', 'info']) if (!columns.includes(column)) sql.exec(`ALTER TABLE tickets ADD COLUMN ${column} TEXT NOT NULL DEFAULT ''`)
+    if (!columns.includes('seen')) sql.exec('ALTER TABLE tickets ADD COLUMN seen INTEGER NOT NULL DEFAULT 0')
+    sql.exec('CREATE TABLE IF NOT EXISTS replies (id INTEGER PRIMARY KEY AUTOINCREMENT, ticket INTEGER NOT NULL, by TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL)')
+    for (const column of ['kind', 'info', 'note']) if (!columns.includes(column)) sql.exec(`ALTER TABLE tickets ADD COLUMN ${column} TEXT NOT NULL DEFAULT ''`)
   }
 
   async register(name: unknown, password: unknown, email: unknown): Promise<Result<{ token: string; account: AccountInfo }>> {
@@ -217,9 +219,65 @@ export class Accounts extends DurableObject<AccountsEnv> {
     const dev = await this.dev(token)
     if (!dev.ok) return dev
     const rows = this.ctx.storage.sql
-      .exec<Omit<Ticket, 'done'> & { done: number }>('SELECT id, user, name, email, subject, message, kind, info, at, done FROM tickets ORDER BY done ASC, id DESC LIMIT 300')
+      .exec<Omit<Ticket, 'done' | 'replies'> & { done: number }>('SELECT id, user, name, email, subject, message, kind, info, note, at, done FROM tickets ORDER BY done ASC, id DESC LIMIT 300')
       .toArray()
-    return { ok: true, value: rows.map((r) => ({ ...r, done: !!r.done })) }
+    const replies = this.repliesOf(rows.map((r) => r.id))
+    return { ok: true, value: rows.map((r) => ({ ...r, done: !!r.done, replies: replies.get(r.id) ?? [] })) }
+  }
+
+  private repliesOf(tickets: number[]): Map<number, TicketReply[]> {
+    const out = new Map<number, TicketReply[]>()
+    if (!tickets.length) return out
+    const wanted = new Set(tickets)
+    for (const { ticket, ...r } of this.ctx.storage.sql.exec<{ id: number; ticket: number; by: string; text: string; at: number }>('SELECT id, ticket, by, text, at FROM replies WHERE ticket >= ? ORDER BY id', Math.min(...tickets)).toArray()) {
+      if (wanted.has(ticket)) out.set(ticket, [...(out.get(ticket) ?? []), r])
+    }
+    return out
+  }
+
+  /** Responde un ticket: el jugador lo lee en Soporte. A un invitado no se puede (no hay cuenta donde dejarlo). */
+  async replyTicket(token: unknown, id: unknown, text: unknown, done: unknown): Promise<Result<TicketReply>> {
+    const dev = await this.dev(token)
+    if (!dev.ok) return dev
+    const said = String(text ?? '').trim().slice(0, SUPPORT_MESSAGE_MAX)
+    const ticket = Math.floor(Number(id))
+    if (!said || !this.ctx.storage.sql.exec("SELECT 1 FROM tickets WHERE id = ? AND user != ''", ticket).toArray().length) return { ok: false, error: 'invalid' }
+    const reply = { by: dev.value.name, text: said, at: Date.now() }
+    const row = this.ctx.storage.sql.exec<{ id: number }>('INSERT INTO replies (ticket, by, text, at) VALUES (?, ?, ?, ?) RETURNING id', ticket, reply.by, reply.text, reply.at).one()
+    if (done) this.ctx.storage.sql.exec('UPDATE tickets SET done = 1 WHERE id = ?', ticket)
+    return { ok: true, value: { id: row.id, ...reply } }
+  }
+
+  async noteTicket(token: unknown, id: unknown, note: unknown): Promise<Result<null>> {
+    const dev = await this.dev(token)
+    if (!dev.ok) return dev
+    this.ctx.storage.sql.exec('UPDATE tickets SET note = ? WHERE id = ?', String(note ?? '').trim().slice(0, SUPPORT_NOTE_MAX), Math.floor(Number(id)))
+    return { ok: true, value: null }
+  }
+
+  /** Los mensajes de soporte de la propia cuenta, con sus respuestas */
+  async myTickets(token: unknown): Promise<Result<MyTicket[]>> {
+    const who = await this.whoami(token)
+    if (!who.ok) return who
+    const rows = this.ctx.storage.sql
+      .exec<{ id: number; subject: string; message: string; at: number; done: number; seen: number }>('SELECT id, subject, message, at, done, seen FROM tickets WHERE user = ? ORDER BY id DESC LIMIT 30', who.value.id)
+      .toArray()
+    const replies = this.repliesOf(rows.map((r) => r.id))
+    return {
+      ok: true,
+      value: rows.map(({ seen, ...r }) => {
+        const mine = (replies.get(r.id) ?? []).map(({ by: _by, ...reply }) => reply)
+        return { ...r, done: !!r.done, replies: mine, unread: mine.some((reply) => reply.at > seen) }
+      }),
+    }
+  }
+
+  /** Vio las respuestas */
+  async seeTickets(token: unknown): Promise<Result<null>> {
+    const who = await this.whoami(token)
+    if (!who.ok) return who
+    this.ctx.storage.sql.exec('UPDATE tickets SET seen = ? WHERE user = ?', Date.now(), who.value.id)
+    return { ok: true, value: null }
   }
 
   async resolveTicket(token: unknown, id: unknown, done: unknown): Promise<Result<null>> {

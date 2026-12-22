@@ -19,6 +19,10 @@ export interface GoldUser {
   /** Lo último que informó su navegador; null si nunca entró desde que existe esto */
   coins: number | null
   online: boolean
+  /** Está en una partida */
+  playing: boolean
+  /** Última vez que entró o salió (null si no se sabe) */
+  seen: number | null
   /** Suma de los envíos de oro que todavía no recibió */
   pending: number
   banned: boolean
@@ -77,6 +81,30 @@ export type RunOp =
   | { k: 'level'; level: number }
   | { k: 'clock'; seconds: number }
 
+/** Lo que hizo un Owner o Developer desde el panel, para el historial */
+export type LogAction =
+  | { k: 'give'; amount: number; note?: string }
+  /** Deshizo un envío de `amount` monedas */
+  | { k: 'undo'; amount: number }
+  | { k: 'op'; op: AdminOp }
+  /** Tocó su partida (varios cambios seguidos cuentan como uno) */
+  | { k: 'run' }
+  | { k: 'ban'; on: boolean }
+  | { k: 'role'; dev: boolean }
+export interface LogEntry {
+  id: number
+  at: number
+  /** Quién lo hizo */
+  by: string
+  byName: string
+  /** A quién */
+  to: string
+  toName: string
+  what: LogAction
+}
+/** Largo máximo del motivo de un envío de monedas */
+export const GOLD_NOTE_MAX = 120
+
 export type GoldClientMessage =
   /** Primer mensaje: la sesión o, sin ella, el invitado */
   | { t: 'hello'; token: string }
@@ -88,9 +116,15 @@ export type GoldClientMessage =
   | { t: 'done'; id: number }
   /** Cómo está su cuenta y su partida */
   | { t: 'state'; state: UserState }
+  /** Entró a una partida o salió */
+  | { t: 'playing'; on: boolean }
   // Solo el desarrollador:
-  /** Negativo quita */
-  | { t: 'give'; to: string; amount: number }
+  /** Negativo quita. `note`: el motivo, que le llega al jugador */
+  | { t: 'give'; to: string; amount: number; note?: string }
+  /** Deshace un envío de `amount` */
+  | { t: 'undo'; to: string; amount: number }
+  /** Pide el historial */
+  | { t: 'log' }
   | { t: 'op'; to: string; op: AdminOp }
   | { t: 'run'; to: string; op: RunOp }
   | { t: 'ban'; to: string; on: boolean }
@@ -106,12 +140,14 @@ export type GoldServerMessage =
   | { t: 'role'; role: Role | null }
   | { t: 'denied' }
   | { t: 'banned' }
-  | { t: 'grant'; id: number; amount: number }
+  | { t: 'grant'; id: number; amount: number; note?: string }
   | { t: 'op'; id: number; op: AdminOp }
   | { t: 'run'; op: RunOp }
   /** El desarrollador lo está mirando: mientras tanto informa su partida seguido (si no, el Worker podría dormirse) */
   | { t: 'watching'; on: boolean }
   /** Solo al desarrollador, cada vez que algo cambia */
   | { t: 'users'; users: GoldUser[] }
+  /** Solo al desarrollador: el historial, de lo más nuevo a lo más viejo */
+  | { t: 'log'; rows: LogEntry[] }
   /** Solo al desarrollador: el usuario que mira; state null si nunca informó */
   | { t: 'watched'; id: string; state: UserState | null; online: boolean; at: number | null }

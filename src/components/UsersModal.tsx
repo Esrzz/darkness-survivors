@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
-import { GOLD_ADMIN, GOLD_MAX, isDiscordId, ROLE_LABEL, type GoldUser, type Role, type RunOp, type UserState } from '../../shared/gold'
+import { GOLD_ADMIN, GOLD_MAX, GOLD_NOTE_MAX, isDiscordId, ROLE_LABEL, type AdminOp, type GoldUser, type LogAction, type Role, type RunOp, type UserState } from '../../shared/gold'
 import { ROOM_MAPS } from '../../shared/room'
 import { CHARACTERS, defaultColorOf } from '../game/sprite'
 import { EVOLUTIONS, MAX_PASSIVES, MAX_WEAPONS, PASSIVES, WEAPONS, type PassiveId } from '../game/upgrades'
 import type { WeaponId } from '../game/weapons'
 import { ACHIEVEMENTS } from '../lib/achievements'
 import { COLORS } from '../lib/color'
-import { banUser, giveGold, sendAdminOp, sendRunOp, setDevRole, useGold, watchUser } from '../lib/gold'
+import { ago } from '../lib/ago'
+import { askLog, banUser, giveGold, sendAdminOp, sendRunOp, setDevRole, undoGold, useGold, watchUser } from '../lib/gold'
 import { normalizeName, type DiscordAvatar } from '../lib/profile'
 import { shopMax } from '../lib/progress'
 import Avatar from './Avatar'
@@ -22,7 +23,7 @@ interface Props {
   onClose: () => void
 }
 
-type Tab = 'oro' | 'cuenta' | 'logros' | 'pasivas' | 'partida' | 'moderacion'
+type Tab = 'oro' | 'cuenta' | 'logros' | 'pasivas' | 'partida' | 'moderacion' | 'historial'
 const TABS: { id: Tab; label: string }[] = [
   { id: 'oro', label: 'Monedas' },
   { id: 'cuenta', label: 'Cuenta' },
@@ -30,7 +31,33 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'pasivas', label: 'Pasivas' },
   { id: 'partida', label: 'Partida' },
   { id: 'moderacion', label: 'Moderación' },
+  { id: 'historial', label: 'Historial' },
 ]
+
+type Show = 'todos' | 'conectados' | 'jugando' | 'bloqueados' | 'devs'
+const SHOWS: { id: Show; label: string; has: (u: GoldUser) => boolean }[] = [
+  { id: 'todos', label: 'Todos', has: () => true },
+  { id: 'conectados', label: 'Conectados', has: (u) => u.online },
+  { id: 'jugando', label: 'Jugando', has: (u) => u.online && u.playing },
+  { id: 'bloqueados', label: 'Bloqueados', has: (u) => u.banned },
+  { id: 'devs', label: 'Developers', has: (u) => u.role !== null },
+]
+type Order = 'nombre' | 'visita' | 'mas' | 'menos'
+const ORDERS: { id: Order; label: string }[] = [
+  { id: 'nombre', label: 'Por nombre' },
+  { id: 'visita', label: 'Última visita' },
+  { id: 'mas', label: 'Más monedas' },
+  { id: 'menos', label: 'Menos monedas' },
+]
+const sorter: Record<Order, (a: GoldUser, b: GoldUser) => number> = {
+  nombre: (a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name, 'es'),
+  visita: (a, b) => Number(b.online) - Number(a.online) || (b.seen ?? 0) - (a.seen ?? 0) || a.name.localeCompare(b.name, 'es'),
+  mas: (a, b) => (b.coins ?? -Infinity) - (a.coins ?? -Infinity) || a.name.localeCompare(b.name, 'es'),
+  // Los que no se sabe cuánto tienen, siempre al final
+  menos: (a, b) => (a.coins ?? Infinity) - (b.coins ?? Infinity) || a.name.localeCompare(b.name, 'es'),
+}
+/** Cantidades para dar de un clic */
+const AMOUNTS = [100, 500, 1000, 5000]
 
 const number = (n: number) => n.toLocaleString('es-AR')
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`
@@ -71,6 +98,10 @@ export default function UsersModal({ members, viewer, initial, onClose }: Props)
   const [chosen, setChosen] = useState<string | null>(initial?.id ?? null)
   const [tab, setTab] = useState<Tab>('oro')
   const [note, setNote] = useState<string | null>(null)
+  const [show, setShow] = useState<Show>('todos')
+  const [order, setOrder] = useState<Order>('nombre')
+  /** El historial de todos, en lugar de un usuario */
+  const [history, setHistory] = useState(false)
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -94,18 +125,19 @@ export default function UsersModal({ members, viewer, initial, onClose }: Props)
 
   const list = useMemo(() => {
     const rows = new Map<string, GoldUser & { avatar: DiscordAvatar['avatar'] | null }>(
-      members.map((m) => [m.id, { id: m.id, name: m.name, avatar: m.avatar, coins: null, online: false, pending: 0, banned: false, role: null }]),
+      members.map((m) => [m.id, { id: m.id, name: m.name, avatar: m.avatar, coins: null, online: false, playing: false, seen: null, pending: 0, banned: false, role: null }]),
     )
     for (const u of users) {
       const member = rows.get(u.id)
       rows.set(u.id, { ...u, name: member?.name ?? (u.name || u.id), avatar: member?.avatar ?? null })
     }
     // El que se abrió desde afuera, aunque nunca se haya conectado
-    if (initial && !rows.has(initial.id)) rows.set(initial.id, { id: initial.id, name: initial.name, avatar: null, coins: null, online: false, pending: 0, banned: false, role: null })
-    return [...rows.values()].sort((a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name, 'es'))
-  }, [members, users, initial])
+    if (initial && !rows.has(initial.id)) rows.set(initial.id, { id: initial.id, name: initial.name, avatar: null, coins: null, online: false, playing: false, seen: null, pending: 0, banned: false, role: null })
+    return [...rows.values()].sort(sorter[order])
+  }, [members, users, initial, order])
   const wanted = normalizeName(search)
-  const shown = wanted ? list.filter((u) => normalizeName(u.name).includes(wanted)) : list
+  const filter = SHOWS.find((s) => s.id === show)!
+  const shown = list.filter((u) => filter.has(u) && (!wanted || normalizeName(u.name).includes(wanted)))
   const user = list.find((u) => u.id === chosen)
   const info = watched?.id === chosen ? watched : null
   const st: UserState | null = info?.state ?? null
@@ -121,24 +153,36 @@ export default function UsersModal({ members, viewer, initial, onClose }: Props)
         <div className="users-body">
           <div className="users-side">
             <input className="input" type="search" placeholder="Buscar usuario" aria-label="Buscar usuario" value={search} onChange={(e) => setSearch(e.target.value)} />
+            <div className="users-filters">
+              <select className="users-select" aria-label="Mostrar" value={show} onChange={(e) => setShow(e.target.value as Show)}>
+                {SHOWS.map((s) => <option key={s.id} value={s.id}>{s.label} ({list.filter(s.has).length})</option>)}
+              </select>
+              <select className="users-select" aria-label="Orden" value={order} onChange={(e) => setOrder(e.target.value as Order)}>
+                {ORDERS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+              </select>
+            </div>
+            <button type="button" className={`st-choice users-history${history ? ' on' : ''}`} aria-pressed={history} onClick={() => setHistory(!history)}>Historial de cambios</button>
             <div className="gold-list users-list" role="radiogroup" aria-label="Usuario">
               {shown.map((u) => (
                 <button
                   key={u.id}
                   type="button"
                   role="radio"
-                  aria-checked={u.id === chosen}
-                  className={`st-choice gold-user${u.id === chosen ? ' on' : ''}`}
+                  aria-checked={!history && u.id === chosen}
+                  className={`st-choice gold-user${!history && u.id === chosen ? ' on' : ''}`}
                   onClick={() => {
                     setChosen(u.id)
+                    setHistory(false)
                     setNote(null)
                   }}
                 >
-                  <Avatar name={u.name} src={u.avatar} size={28} />
+                  <span className={`users-face${u.online ? (u.playing ? ' playing' : ' online') : ''}`} title={u.online ? (u.playing ? 'Jugando' : 'Conectado') : u.seen ? `Entró ${ago(u.seen)}` : 'Desconectado'}>
+                    <Avatar name={u.name} src={u.avatar} size={28} />
+                  </span>
                   <span className="gold-name">
-                    {u.name}
+                    <span className="users-name">{u.name}</span>
                     {u.role && <span className={`role-badge ${u.role}`}>{ROLE_LABEL[u.role]}</span>}
-                    {u.banned ? <small className="users-banned">Bloqueado</small> : u.online && <small>Conectado</small>}
+                    {u.banned && <small className="users-banned">Bloqueado</small>}
                   </span>
                   <span className={`shop-price${u.coins !== null && u.coins < 0 ? ' coins-debt' : ''}`}>
                     <img src="/game/icons/moneda.png" alt="" draggable={false} />
@@ -146,13 +190,15 @@ export default function UsersModal({ members, viewer, initial, onClose }: Props)
                   </span>
                 </button>
               ))}
-              {!shown.length && <p className="st-hint">Nadie con ese nombre.</p>}
+              {!shown.length && <p className="st-hint">{wanted ? 'Nadie con ese nombre.' : 'Nadie por ahora.'}</p>}
             </div>
           </div>
 
           <div className="users-detail">
             {!connected ? (
               <p className="st-hint">Conectando…</p>
+            ) : history ? (
+              <LogPane onUser={(id) => (setChosen(id), setHistory(false), setNote(null))} known={(id) => list.some((u) => u.id === id)} />
             ) : !user ? (
               <p className="st-hint">Elegí un usuario.</p>
             ) : (
@@ -165,7 +211,7 @@ export default function UsersModal({ members, viewer, initial, onClose }: Props)
                       {user.role && <span className={`role-badge ${user.role}`}>{ROLE_LABEL[user.role]}</span>}
                     </strong>
                     <small className="muted">
-                      {user.banned ? 'Bloqueado' : user.online ? (st?.run ? `Jugando en ${mapName(st.run.map)} · ${clock(st.run.clock)}` : 'Conectado, en el menú') : 'Desconectado'}
+                      {user.banned ? 'Bloqueado' : user.online ? (st?.run ? `Jugando en ${mapName(st.run.map)} · ${clock(st.run.clock)}` : user.playing ? 'Jugando' : 'Conectado, en el menú') : user.seen ? `Desconectado · Última vez ${ago(user.seen)}` : 'Desconectado'}
                       {user.pending !== 0 && ` · Monedas pendientes ${user.pending > 0 ? '+' : '−'}${number(Math.abs(user.pending))}`}
                     </small>
                   </div>
@@ -182,9 +228,10 @@ export default function UsersModal({ members, viewer, initial, onClose }: Props)
                     </button>
                   ))}
                 </div>
-                {!st && tab !== 'oro' && tab !== 'moderacion' && <p className="st-hint">Todavía no sabemos cómo está su cuenta (no entró desde que existe esto). Los cambios le llegan cuando entre.</p>}
+                {!st && tab !== 'oro' && tab !== 'moderacion' && tab !== 'historial' && <p className="st-hint">Todavía no sabemos cómo está su cuenta (no entró desde que existe esto). Los cambios le llegan cuando entre.</p>}
                 <div className="users-pane">
-                  {tab === 'oro' && <GoldPane user={user} st={st} onNote={setNote} later={later} />}
+                  {tab === 'historial' && <LogPane user={user.id} />}
+                  {tab === 'oro' && <GoldPane key={user.id} user={user} st={st} onNote={setNote} later={later} />}
                   {tab === 'cuenta' && <AccountPane id={user.id} st={st} onNote={(n) => setNote(n + later)} />}
                   {tab === 'logros' && <AchievementsPane id={user.id} st={st} onNote={(n) => setNote(n + later)} />}
                   {tab === 'pasivas' && <PassivesPane id={user.id} st={st} onNote={(n) => setNote(n + later)} />}
@@ -205,25 +252,112 @@ export default function UsersModal({ members, viewer, initial, onClose }: Props)
 
 function GoldPane({ user, st, onNote, later }: { user: GoldUser; st: UserState | null; onNote: (n: string) => void; later: string }) {
   const [amountText, setAmountText] = useState('100')
+  const [reason, setReason] = useState('')
+  /** El último envío, por si fue un error */
+  const [last, setLast] = useState<number | null>(null)
   const amount = Number(amountText)
   const valid = Number.isInteger(amount) && amount > 0 && amount <= GOLD_MAX
   const coins = st?.coins ?? user.coins
   const give = (sign: 1 | -1) => {
     if (!valid) return
-    if (!giveGold(user.id, sign * amount)) return onNote('Sin conexión. Probá de nuevo en un momento.')
+    if (!giveGold(user.id, sign * amount, reason.trim())) return onNote('Sin conexión. Probá de nuevo en un momento.')
     onNote(`${sign > 0 ? 'Le diste' : 'Le quitaste'} ${number(amount)} a ${user.name}.${later}`)
+    setLast(sign * amount)
+    setReason('')
+  }
+  const undo = () => {
+    if (last === null) return
+    if (!undoGold(user.id, last)) return onNote('Sin conexión. Probá de nuevo en un momento.')
+    onNote(`Deshecho: ${last > 0 ? '+' : '−'}${number(Math.abs(last))}.`)
+    setLast(null)
   }
   return (
     <>
       <p>
         Tiene <b className={coins !== null && coins < 0 ? 'coins-debt' : undefined}>{coins === null ? '—' : number(coins)}</b> de oro.
       </p>
+      <div className="dev-quick gold-amounts">
+        {AMOUNTS.map((n) => (
+          <button key={n} type="button" className={`dev-btn${amount === n ? ' on' : ''}`} onClick={() => setAmountText(String(n))}>{number(n)}</button>
+        ))}
+      </div>
+      <input className="input" maxLength={GOLD_NOTE_MAX} placeholder="Motivo (opcional, le aparece en el menú)" aria-label="Motivo" value={reason} onChange={(e) => setReason(e.target.value)} />
       <div className="gold-give">
         <input className="input" type="number" min={1} max={GOLD_MAX} step={1} aria-label="Cantidad de oro" value={amountText} onChange={(e) => setAmountText(e.target.value)} />
         <button type="button" className="btn" disabled={!valid} onClick={() => give(1)}>Dar</button>
         <button type="button" className="btn ghost" disabled={!valid} onClick={() => give(-1)}>Quitar</button>
       </div>
+      {last !== null && <button type="button" className="btn small ghost" onClick={undo}>Deshacer {last > 0 ? '+' : '−'}{number(Math.abs(last))}</button>}
       <p className="st-hint">Se puede quitar más de lo que tiene: queda en negativo y no puede comprar hasta pagarlo jugando.</p>
+    </>
+  )
+}
+
+const nameOf = (names: Record<string, { name: string } | undefined>, id: string) => names[id]?.name ?? id
+const characterName = (id: string) => CHARACTERS.find((c) => c.id === id)?.name ?? id
+
+function opText(op: AdminOp): string {
+  switch (op.k) {
+    case 'achievement':
+      return `${op.on ? 'Dio' : 'Sacó'} el logro «${ACHIEVEMENTS.find((a) => a.id === op.id)?.name ?? op.id}»`
+    case 'passive':
+      return `${nameOf(PASSIVES, op.id)} de la tienda a nivel ${op.level}`
+    case 'character':
+      return `${op.on ? 'Dio' : 'Sacó'} el personaje ${characterName(op.id)}`
+    case 'color':
+      return `${op.on ? 'Dio' : 'Sacó'} el color ${COLORS.find((c) => c.id === op.color)?.label ?? op.color} de ${characterName(op.character)}`
+    case 'rerolls':
+      return `Nuevos sorteos: ${number(op.value)}`
+    case 'banishes':
+      return `Descartes: ${number(op.value)}`
+    case 'records':
+      return 'Borró sus récords'
+    case 'reset':
+      return 'Reinició la cuenta'
+  }
+}
+const coinsText = (n: number) => `${n > 0 ? '+' : '−'}${number(Math.abs(n))} monedas`
+function logText(what: LogAction): string {
+  switch (what.k) {
+    case 'give':
+      return coinsText(what.amount) + (what.note ? `: ${what.note}` : '')
+    case 'undo':
+      return `Deshizo ${coinsText(what.amount)}`
+    case 'op':
+      return opText(what.op)
+    case 'run':
+      return 'Tocó su partida'
+    case 'ban':
+      return what.on ? 'Bloqueó la cuenta' : 'Desbloqueó la cuenta'
+    case 'role':
+      return what.dev ? 'Le dio el rango Developer' : 'Le sacó el rango Developer'
+  }
+}
+
+/** Quién hizo qué desde este panel, de lo más nuevo a lo más viejo: de todos, o solo lo de `user` */
+function LogPane({ user, known, onUser }: { user?: string; known?: (id: string) => boolean; onUser?: (id: string) => void }) {
+  const { log } = useGold()
+  useEffect(() => void askLog(), [])
+  const rows = (log ?? []).filter((r) => !user || r.to === user)
+  return (
+    <>
+      {!user && <h3 className="dev-section users-log-title">Historial de cambios</h3>}
+      <div className={`users-rows${user ? '' : ' users-log'}`}>
+        {log === null && <p className="st-hint">Cargando…</p>}
+        {log !== null && !rows.length && <p className="st-hint">Todavía no hay cambios anotados.</p>}
+        {rows.map((r) => (
+          <div key={r.id} className="users-item">
+            <span>
+              {logText(r.what)}
+              <small className="muted">
+                {!user && <>A {onUser && known?.(r.to) ? <button type="button" className="link ticket-user" onClick={() => onUser(r.to)}>{r.toName || r.to}</button> : r.toName || r.to} · </>}
+                Por {r.byName}
+              </small>
+            </span>
+            <small className="muted" title={new Date(r.at).toLocaleString('es-AR')}>{ago(r.at)}</small>
+          </div>
+        ))}
+      </div>
     </>
   )
 }

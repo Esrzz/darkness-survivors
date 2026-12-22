@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import type { DevAction, Game } from '../game/engine'
-import { EVOLUTIONS, MAX_PASSIVES, MAX_WEAPONS, PASSIVES, WEAPONS, type PassiveId } from '../game/upgrades'
+import { ENEMY_INFO, type DevAction, type Game } from '../game/engine'
+import { BUILD_NAME_MAX, dropBuild, readBuilds, saveBuild } from '../lib/devBuilds'
+import { EVOLUTIONS, evolutionOf, MAX_PASSIVES, MAX_WEAPONS, PASSIVES, WEAPONS, type PassiveId } from '../game/upgrades'
 import type { WeaponId } from '../game/weapons'
 import { useDialog } from '../lib/dialog'
 
@@ -64,6 +65,14 @@ export default function DevMenu({ game, onAction, onClose }: Props) {
     onAction(action)
     setTick((n) => n + 1)
   }
+  const [builds, setBuilds] = useState(readBuilds)
+  const [buildName, setBuildName] = useState('')
+  const keep = () => {
+    const name = buildName.trim()
+    if (!name) return
+    setBuilds(saveBuild({ name, weapons: me.weapons.map((w) => ({ id: w.id, level: w.level })), passives: me.passives.map((x) => ({ id: x.id, level: x.level })) }))
+    setBuildName('')
+  }
   const [minute, setMinute] = useState(() => Math.floor(game.clock / 60))
 
   return (
@@ -91,6 +100,39 @@ export default function DevMenu({ game, onAction, onClose }: Props) {
           <button type="button" className="dev-btn" onClick={() => act({ k: 'clock', seconds: minute * 60 })}>Ir al minuto {minute}</button>
         </div>
 
+        <div className="dev-row">
+          <span className="dev-label">Llamar</span>
+          <span className="dev-quick">
+            <button type="button" className="dev-btn" disabled={game.arenas.length > 0} title={game.arenas.length ? 'Ya hay un jefe' : undefined} onClick={() => act({ k: 'boss', kind: 'sepulturero' })}>{ENEMY_INFO.sepulturero.name}</button>
+            <button type="button" className="dev-btn" disabled={game.arenas.length > 0} title={game.arenas.length ? 'Ya hay un jefe' : undefined} onClick={() => act({ k: 'boss', kind: 'rey' })}>{ENEMY_INFO.rey.name}</button>
+            <button type="button" className="dev-btn" onClick={() => act({ k: 'merchant' })}>La Criatura</button>
+          </span>
+        </div>
+        <div className="dev-row">
+          <span className="dev-label">Partida</span>
+          <span className="dev-quick">
+            <button type="button" className={`dev-btn${me.god ? ' on' : ''}`} aria-pressed={!!me.god} onClick={() => act({ k: 'god', on: !me.god })}>No recibir daño: {me.god ? 'sí' : 'no'}</button>
+            <button type="button" className="dev-btn" onClick={() => act({ k: 'killAll' })}>Matar a todos</button>
+            <button type="button" className="dev-btn" onClick={() => act({ k: 'coins', amount: 100 })}>+100 monedas</button>
+            <button type="button" className="dev-btn" onClick={() => act({ k: 'coins', amount: 1000 })}>+1.000</button>
+          </span>
+        </div>
+
+        <h3 className="dev-section">Equipos guardados</h3>
+        <div className="dev-row">
+          <input className="input dev-build-name" maxLength={BUILD_NAME_MAX} placeholder="Nombre" aria-label="Nombre del equipo" value={buildName} onChange={(e) => setBuildName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && keep()} />
+          <button type="button" className="dev-btn" disabled={!buildName.trim() || (!me.weapons.length && !me.passives.length)} onClick={keep}>{builds.some((b) => b.name === buildName.trim()) ? 'Reemplazar' : 'Guardar el actual'}</button>
+          {builds.map((b) => (
+            <span key={b.name} className="dev-build">
+              <button type="button" className="dev-btn" title="Cargar" onClick={() => act({ k: 'build', weapons: b.weapons, passives: b.passives })}>
+                {b.name}
+                {b.weapons.slice(0, 8).map((w) => w.id in WEAPONS && <img key={w.id} src={WEAPONS[w.id as WeaponId].icon} alt="" draggable={false} />)}
+              </button>
+              <button type="button" className="dev-btn dev-remove" aria-label={`Borrar ${b.name}`} title="Borrar" onClick={() => setBuilds(dropBuild(b.name))}>×</button>
+            </span>
+          ))}
+        </div>
+
         <h3 className="dev-section">Armas</h3>
         <div className="dev-slots">
           {Array.from({ length: MAX_WEAPONS }, (_, slot) => {
@@ -111,6 +153,7 @@ export default function DevMenu({ game, onAction, onClose }: Props) {
                   </optgroup>
                 </select>
                 {weapon && max > 1 && <Stepper label="nivel del arma" value={weapon.level} min={1} max={max} onChange={(level) => act({ k: 'weapon', slot, id: weapon.id, level })} />}
+                {weapon && evolutionOf(weapon.id) && <button type="button" className="dev-btn dev-evolve" title={`Evolucionar a ${WEAPONS[evolutionOf(weapon.id)!].name}`} aria-label={`Evolucionar a ${WEAPONS[evolutionOf(weapon.id)!].name}`} onClick={() => act({ k: 'evolve', slot })}>▲</button>}
                 {weapon && <button type="button" className="dev-btn dev-remove" aria-label="Sacar" title="Sacar" onClick={() => act({ k: 'weapon', slot, id: null, level: 1 })}>×</button>}
               </div>
             )

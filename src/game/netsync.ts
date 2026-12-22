@@ -140,6 +140,7 @@ function snapPlayer(p: Player, near: (x: number, y: number) => boolean): PlayerS
     calmBest: r1(p.calmBest),
     gravesUsed: p.gravesUsed,
     shieldUntil: r2(p.shieldUntil),
+    ...(p.god === undefined ? {} : { god: p.god }),
     down: p.down,
     revive: r2(p.revive),
     downAt: r2(p.downAt),

@@ -130,6 +130,10 @@ async function account(request: Request, url: URL, env: Env): Promise<Response> 
     return answer(await accounts.sendTicket(token, body.name, body.email, body.subject, body.message, body.kind, body.info, request.headers.get('CF-Connecting-IP') ?? ''))
   if (path === '/api/support/tickets' && request.method === 'GET') return answer(await accounts.listTickets(token))
   if (path === '/api/support/resolve' && request.method === 'POST') return answer(await accounts.resolveTicket(token, body.id, body.done))
+  if (path === '/api/support/reply' && request.method === 'POST') return answer(await accounts.replyTicket(token, body.id, body.text, body.done))
+  if (path === '/api/support/note' && request.method === 'POST') return answer(await accounts.noteTicket(token, body.id, body.note))
+  if (path === '/api/support/mine' && request.method === 'GET') return answer(await accounts.myTickets(token))
+  if (path === '/api/support/seen' && request.method === 'POST') return answer(await accounts.seeTickets(token))
   return new Response('No existe', { status: 404 })
 }
 

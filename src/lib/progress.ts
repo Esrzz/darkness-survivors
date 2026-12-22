@@ -454,6 +454,31 @@ export function refundPassive(accountId: string, id: PassiveId): boolean {
   return true
 }
 
+const shopSeenKey = (accountId: string) => `ds-tienda-vista:${accountId}`
+/** Pasivas que ahora puede comprar y no podía la última vez que miró la Tienda */
+export function shopNews(accountId: string, progress: Progress): PassiveId[] {
+  let seen: string[] = []
+  try {
+    seen = JSON.parse(localStorage.getItem(shopSeenKey(accountId)) ?? '[]') as string[]
+  } catch {
+    /* sin almacenamiento */
+  }
+  return affordable(progress).filter((id) => !seen.includes(id))
+}
+const affordable = (progress: Progress): PassiveId[] =>
+  (Object.keys(PASSIVES) as PassiveId[]).filter((id) => {
+    const next = (progress.shop[id] ?? 0) + 1
+    return next <= shopMax(id) && progress.coins >= shopPrice(id, next)
+  })
+/** Miró la Tienda: lo que ya le alcanza no se avisa más */
+export function seeShop(accountId: string): void {
+  try {
+    localStorage.setItem(shopSeenKey(accountId), JSON.stringify(affordable(readProgress(accountId))))
+  } catch {
+    /* sin almacenamiento */
+  }
+}
+
 /** Lo que se lleva gastado en pasivas (lo que volvería al devolver todo) */
 export function shopSpent(progress: Progress): number {
   let total = 0

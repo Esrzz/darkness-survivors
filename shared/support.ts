@@ -15,6 +15,28 @@ export const TICKET_KINDS: { id: TicketKind; label: string }[] = [
   { id: 'otro', label: 'Otra cosa' },
 ]
 export const SUPPORT_INFO_MAX = 300
+/** Largo máximo de una nota interna */
+export const SUPPORT_NOTE_MAX = 500
+
+export interface TicketReply {
+  id: number
+  text: string
+  at: number
+  /** Quién respondió (solo lo ven los desarrolladores) */
+  by?: string
+}
+
+/** Un mensaje de soporte propio, como lo ve el jugador */
+export interface MyTicket {
+  id: number
+  subject: string
+  message: string
+  at: number
+  done: boolean
+  replies: TicketReply[]
+  /** Tiene una respuesta que todavía no vio */
+  unread: boolean
+}
 
 export interface Ticket {
   id: number
@@ -28,6 +50,9 @@ export interface Ticket {
   kind: TicketKind | ''
   /** Versión del juego, calidad gráfica, navegador y pantalla */
   info: string
+  /** Nota interna: el jugador no la ve */
+  note: string
+  replies: TicketReply[]
   at: number
   done: boolean
 }

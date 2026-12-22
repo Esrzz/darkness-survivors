@@ -4,9 +4,10 @@
  * usuarios y el estado del que mira (ver worker/gold.ts).
  */
 import { useSyncExternalStore } from 'react'
-import type { AdminOp, GoldClientMessage, GoldServerMessage, GoldUser, Role, RunOp, UserState } from '../../shared/gold'
-import { applyAdminOp, applyRunOp, currentRun } from './admin'
+import type { AdminOp, GoldClientMessage, GoldServerMessage, GoldUser, LogEntry, Role, RunOp, UserState } from '../../shared/gold'
+import { applyAdminOp, applyRunOp, currentRun, onRunSource } from './admin'
 import { cloudSettled } from './cloud'
+import { addNotice } from './notices'
 import { applyGrant, onProgress, readProgress } from './progress'
 
 const RETRY = [1000, 2000, 5000, 15000, 30000]
@@ -31,8 +32,10 @@ interface GoldState {
   role: Role | null
   /** Solo el desarrollador: el usuario que mira */
   watched: Watched | null
+  /** Solo el desarrollador: el historial (null hasta que llega) */
+  log: LogEntry[] | null
 }
-let state: GoldState = { connected: false, users: [], banned: false, role: null, watched: null }
+let state: GoldState = { connected: false, users: [], banned: false, role: null, watched: null, log: null }
 let current: WebSocket | null = null
 const listeners = new Set<() => void>()
 const setState = (change: Partial<GoldState>) => {
@@ -51,7 +54,11 @@ function adminSend(msg: GoldClientMessage): boolean {
   return true
 }
 /** Da (o quita, en negativo) oro a un usuario; false si no hay conexión */
-export const giveGold = (to: string, amount: number) => adminSend({ t: 'give', to, amount })
+export const giveGold = (to: string, amount: number, note = '') => adminSend({ t: 'give', to, amount, ...(note ? { note } : {}) })
+/** Deshace un envío de `amount` */
+export const undoGold = (to: string, amount: number) => adminSend({ t: 'undo', to, amount })
+/** Pide el historial (llega a `log`) */
+export const askLog = () => adminSend({ t: 'log' })
 /** Cambia algo de la cuenta de un usuario */
 export const sendAdminOp = (to: string, op: AdminOp) => adminSend({ t: 'op', to, op })
 /** Cambia algo de la partida que está jugando */
@@ -134,11 +141,13 @@ export function connectGold(account: { id: string; name: string }, token: string
         current = socket
         setState({ connected: true, role: msg.role })
         tellState()
+        if (currentRun()) send({ t: 'playing', on: true })
       } else if (msg.t === 'grant') {
         // Primero se baja lo guardado en el servidor: si no, lo pisaría
         void cloudSettled().then(() => {
           if (stopped) return
           reported = applyGrant(account.id, msg.id, msg.amount)
+          if (msg.note) addNotice(account.id, { id: msg.id, amount: msg.amount, note: msg.note })
           send({ t: 'ack', id: msg.id, coins: reported })
         })
       } else if (msg.t === 'op') {
@@ -154,7 +163,8 @@ export function connectGold(account: { id: string; name: string }, token: string
       } else if (msg.t === 'watching') {
         watched = msg.on
         if (watched) tellState()
-      } else if (msg.t === 'role') setState(msg.role ? { role: msg.role } : { role: null, users: [], watched: null })
+      } else if (msg.t === 'role') setState(msg.role ? { role: msg.role } : { role: null, users: [], watched: null, log: null })
+      else if (msg.t === 'log') setState({ log: msg.rows })
       else if (msg.t === 'users') setState({ users: msg.users })
       else if (msg.t === 'watched') setState({ watched: { id: msg.id, state: msg.state, online: msg.online, at: msg.at } })
       else if (msg.t === 'banned') {
@@ -177,6 +187,9 @@ export function connectGold(account: { id: string; name: string }, token: string
     window.clearTimeout(report)
     report = window.setTimeout(tellState, REPORT_AFTER)
   })
+  const offRun = onRunSource((on) => {
+    if (state.connected && current === ws) send({ t: 'playing', on })
+  })
   // La partida cambia sola (nivel, armas, minuto): se informa seguido solo mientras el desarrollador mira
   runTimer = window.setInterval(() => {
     if (watched) tellState()
@@ -185,12 +198,13 @@ export function connectGold(account: { id: string; name: string }, token: string
   return () => {
     stopped = true
     off()
+    offRun()
     window.clearTimeout(retry)
     window.clearTimeout(report)
     window.clearInterval(ping)
     window.clearInterval(runTimer)
     ws?.close()
     if (current === ws) current = null
-    setState({ connected: false, users: [], watched: null, role: null })
+    setState({ connected: false, users: [], watched: null, role: null, log: null })
   }
 }

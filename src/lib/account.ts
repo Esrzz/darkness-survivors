@@ -4,7 +4,7 @@
  */
 import type { AccountError, AccountInfo } from '../../shared/account'
 import type { Session } from './auth'
-import type { Ticket, TicketKind } from '../../shared/support'
+import type { MyTicket, Ticket, TicketKind, TicketReply } from '../../shared/support'
 
 const KEY = 'ds-account'
 
@@ -58,6 +58,12 @@ export const sendTicket = (token: string | null, ticket: { name: string; email: 
   call<{ id: number }>('POST', '/api/support', ticket, token ?? undefined)
 export const listTickets = (token: string) => call<Ticket[]>('GET', '/api/support/tickets', undefined, token)
 export const resolveTicket = (token: string, id: number, done: boolean) => call<null>('POST', '/api/support/resolve', { id, done }, token)
+/** Le responde dentro del juego (y, con `done`, lo marca resuelto) */
+export const replyTicket = (token: string, id: number, text: string, done: boolean) => call<TicketReply>('POST', '/api/support/reply', { id, text, done }, token)
+export const noteTicket = (token: string, id: number, note: string) => call<null>('POST', '/api/support/note', { id, note }, token)
+/** Los mensajes de soporte de esta cuenta, con las respuestas */
+export const myTickets = (token: string) => call<MyTicket[]>('GET', '/api/support/mine', undefined, token)
+export const seeTickets = (token: string) => call<null>('POST', '/api/support/seen', {}, token)
 
 export const ACCOUNT_ERRORS: Record<AccountError, string> = {
   'name-taken': 'Ese nombre ya está en uso. Probá con otro.',

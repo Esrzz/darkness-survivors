@@ -13,9 +13,17 @@ import { readProgress, saveProgress, shopMax, unlockByAchievement } from './prog
 let runSource: (() => RunState | null) | null = null
 const runListeners = new Set<(op: RunOp) => void>()
 
+const sourceListeners = new Set<(playing: boolean) => void>()
+/** Avisa al empezar y al salir de una partida */
+export function onRunSource(listener: (playing: boolean) => void): () => void {
+  sourceListeners.add(listener)
+  return () => void sourceListeners.delete(listener)
+}
 /** La pantalla de juego dice cómo está la partida mientras dura (null al salir) */
 export function setRunSource(source: (() => RunState | null) | null): void {
+  const was = !!runSource
   runSource = source
+  if (was !== !!source) sourceListeners.forEach((l) => l(!!source))
 }
 export const currentRun = (): RunState | null => runSource?.() ?? null
 

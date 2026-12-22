@@ -72,6 +72,8 @@ export const evolvedAway = (weapons: { id: WeaponId }[], id: WeaponId): boolean 
   weapons.some((w) => EVOLUTIONS[w.id]?.from.includes(id))
 
 /** Armas que se consiguen sin evolucionar */
+/** En qué evoluciona el arma, si evoluciona */
+export const evolutionOf = (id: WeaponId): WeaponId | undefined => (Object.keys(EVOLUTIONS) as WeaponId[]).find((evo) => EVOLUTIONS[evo]!.from.includes(id))
 export const BASE_WEAPONS = (Object.keys(WEAPONS) as WeaponId[]).filter((id) => !EVOLUTIONS[id])
 
 export const PASSIVES: Record<PassiveId, { name: string; maxLevel: number; icon: string }> = {

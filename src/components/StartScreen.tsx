@@ -6,15 +6,16 @@ import { CHARACTERS } from '../game/sprite'
 import type { MapId } from '../game/maps'
 import { ROOM_MAPS } from '../../shared/room'
 import { ACHIEVEMENT_REWARD, achievementIcon, isTimeMetric, metricValue, nearest, unclaimed } from '../lib/achievements'
-import { onProgress, readProgress } from '../lib/progress'
-import { formatTime } from '../lib/ranking'
+import { onProgress, readProgress, shopNews } from '../lib/progress'
+import { formatTime, readBest } from '../lib/ranking'
+import { clearNotices, onNotices, readNotices } from '../lib/notices'
 
 interface Props {
-  /** Partidas que se habían cortado al cerrar la pestaña y se acaban de sumar a la cuenta */
   /** Sala en la que estaba cuando se le cerró la pestaña */
   lastRoom: { code: string; playing: boolean } | null
   onRejoin: () => void
   onForgetRoom: () => void
+  /** Partidas que se habían cortado al cerrar la pestaña y se acaban de sumar a la cuenta */
   recovered: { runs: number; coins: number } | null
   onRecovered: () => void
   accountId: string
@@ -30,9 +31,12 @@ interface Props {
   onInvite: () => void
   onRanking: () => void
   onShop: () => void
-  /** Solo los miembros del Discord: si no se pasa, no aparece */
-  onPatchNotes?: () => void
+  onPatchNotes: () => void
+  /** Hay una versión cuyas notas no vio */
+  newPatch: boolean
   onSupport: () => void
+  /** Respuestas de soporte sin leer */
+  replies: number
   /** Solo los desarrolladores: los tickets de soporte */
   onTickets?: () => void
   /** Tickets sin resolver (el número al lado de Tickets) */
@@ -41,14 +45,21 @@ interface Props {
   onDevMenu?: () => void
 }
 
-/** Primera pantalla después del login: Jugar y Multijugador (la sala para jugar en red) bien a la vista; después Colección (bestiario, logros, desbloqueados y personalizar), Tienda y Ranking; abajo, las notas del parche (miembros del Discord), Soporte y, para los desarrolladores, los tickets. */
-export default function StartScreen({ lastRoom, onRejoin, onForgetRoom, recovered, onRecovered, accountId, character, map, onRepeat, news, onPlay, onCollection, onInvite, onRanking, onShop, onPatchNotes, onSupport, onTickets, openTickets = 0, onDevMenu }: Props) {
+/** Primera pantalla después del login: Jugar y Multijugador (la sala para jugar en red) bien a la vista; después Colección (bestiario, logros, desbloqueados y personalizar), Tienda y Ranking; abajo, las notas del parche, Soporte y, para los desarrolladores, los tickets. */
+export default function StartScreen({ lastRoom, onRejoin, onForgetRoom, recovered, onRecovered, accountId, character, map, onRepeat, news, onPlay, onCollection, onInvite, onRanking, onShop, onPatchNotes, newPatch, onSupport, replies, onTickets, openTickets = 0, onDevMenu }: Props) {
   const [progress, setProgress] = useState(() => readProgress(accountId))
   useEffect(() => {
     setProgress(readProgress(accountId))
     return onProgress(() => setProgress(readProgress(accountId)))
   }, [accountId])
+  const [notices, setNotices] = useState(() => readNotices(accountId))
+  useEffect(() => {
+    setNotices(readNotices(accountId))
+    return onNotices(() => setNotices(readNotices(accountId)))
+  }, [accountId])
+  const best = readBest(accountId, map, 'solo')
   const look = useLook(accountId, character)
+  const affordable = shopNews(accountId, progress).length > 0
   const goal = nearest(progress)[0]
   const toClaim = unclaimed(progress).length
   const badge = Math.max(news, toClaim)
@@ -71,6 +82,16 @@ export default function StartScreen({ lastRoom, onRejoin, onForgetRoom, recovere
           <button type="button" className="link" onClick={onRecovered}>Cerrar</button>
         </p>
       )}
+      {notices.length > 0 && (
+        <div className="start-recovered" role="status">
+          {notices.map((n) => (
+            <p key={n.id}>
+              {n.amount > 0 ? 'Te dieron' : 'Te quitaron'} <b>{Math.abs(n.amount).toLocaleString('es-AR')} monedas</b>: {n.note}
+            </p>
+          ))}
+          <button type="button" className="link" onClick={() => clearNotices(accountId)}>Cerrar</button>
+        </div>
+      )}
       <div className="mode-cards">
         <button type="button" className="mode-card survivors" onClick={onPlay} autoFocus>
           {/* Antorchas que titilan a los costados y tu personaje caminando */}
@@ -82,7 +103,7 @@ export default function StartScreen({ lastRoom, onRejoin, onForgetRoom, recovere
         {onRepeat && played && (
           <button type="button" className="btn framed mode-repeat" onClick={onRepeat}>
             Repetir
-            <small>{CHARACTERS.find((c) => c.id === character)?.name} · {ROOM_MAPS.find((m) => m.id === map)?.name}</small>
+            <small>{CHARACTERS.find((c) => c.id === character)?.name} · {ROOM_MAPS.find((m) => m.id === map)?.name}{best !== null && <> · Mejor tiempo {formatTime(best)}</>}</small>
           </button>
         )}
         <div className="mode-extras">
@@ -91,7 +112,10 @@ export default function StartScreen({ lastRoom, onRejoin, onForgetRoom, recovere
             Colección
             {badge > 0 && <span className="ticket-count">{badge}</span>}
           </button>
-          <button type="button" className="btn framed" onClick={onShop}>Tienda</button>
+          <button type="button" className="btn framed" onClick={onShop} aria-label={affordable ? 'Tienda: te alcanza para una pasiva' : 'Tienda'}>
+            Tienda
+            {affordable && <span className="new-dot" />}
+          </button>
           <button type="button" className="btn framed" onClick={onRanking}>Ranking</button>
         </div>
         {(toClaim > 0 || goal) && (
@@ -116,8 +140,14 @@ export default function StartScreen({ lastRoom, onRejoin, onForgetRoom, recovere
         )}
       </div>
       <footer className="start-footer">
-        {onPatchNotes && <button type="button" className="link start-patch" onClick={onPatchNotes}>Notas del parche</button>}
-        <button type="button" className="link" onClick={onSupport}>Soporte</button>
+        <button type="button" className="link start-patch" onClick={onPatchNotes}>
+          Notas del parche
+          {newPatch && <span className="new-tag">Nuevo</span>}
+        </button>
+        <button type="button" className="link" onClick={onSupport} aria-label={replies ? `Soporte: ${replies === 1 ? '1 respuesta nueva' : `${replies} respuestas nuevas`}` : 'Soporte'}>
+          Soporte
+          {replies > 0 && <span className="ticket-count">{replies}</span>}
+        </button>
         {onTickets && (
           <button type="button" className="link start-tickets" onClick={onTickets} aria-label={openTickets ? `Tickets: ${openTickets} sin resolver` : 'Tickets'}>
             Tickets
