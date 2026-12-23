@@ -3001,12 +3001,13 @@ function movePlayer(game: Game, p: Player, speed: number, dt: number, local = fa
     }
   }
   p.moving = !p.down && (dx !== 0 || dy !== 0) && drinkingFor(p, game.clock) < 0
-  // Borracho: va para el lado contrario, haciendo eses y a los tirones
+  // Borracho: va para el lado contrario, haciendo eses y a los tirones (cada vez menos, según el nivel)
   if (p.moving && drunkLeft(p, game.clock) > 0) {
-    const angle = Math.atan2(-dy, -dx) + 0.85 * Math.sin(game.clock * 2.9) + 0.45 * Math.sin(game.clock * 6.7 + 1)
+    const sway = 1 - growthAt(p.character, p.level).steady
+    const angle = Math.atan2(-dy, -dx) + sway * (0.85 * Math.sin(game.clock * 2.9) + 0.45 * Math.sin(game.clock * 6.7 + 1))
     dx = Math.cos(angle)
     dy = Math.sin(angle)
-    speed *= 1 + 0.3 * Math.sin(game.clock * 4.3)
+    speed *= 1 + 0.3 * sway * Math.sin(game.clock * 4.3)
   }
   if (p.moving) {
     const length = hypot(dx, dy)
