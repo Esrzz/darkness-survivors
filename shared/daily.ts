@@ -15,7 +15,7 @@ const CHARACTERS = ['kirian', 'luna', 'miles', 'aaron', 'olgrim', 'eldric', 'lil
 /** Desde qué día puede tocar cada personaje agregado después (los días anteriores no cambian de personaje) */
 const CHARACTER_SINCE: Record<string, string> = { manatitood: '2026-12-25' }
 /** Desde qué día puede tocar cada mapa agregado después (los días anteriores no cambian de mapa) */
-const MAP_SINCE: Partial<Record<RoomMapId, string>> = { bosque: '2026-12-24' }
+const MAP_SINCE: Partial<Record<RoomMapId, string>> = { bosque: '2026-12-24', pantano: '2026-12-26' }
 /** Con qué se juega en la demo */
 export const DEMO_CHARACTER = CHARACTERS[0]
 

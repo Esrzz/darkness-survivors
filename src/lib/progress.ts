@@ -5,7 +5,7 @@
 import { CHARACTERS, defaultColorOf } from '../game/sprite'
 import type { EnemyKind } from '../game/engine'
 import type { WeaponId } from '../game/weapons'
-import { PASSIVES, WEAPONS, type Passive, type PassiveId } from '../game/upgrades'
+import { MASTERY_IDS, masteryTotal, PASSIVES, WEAPONS, type Mastery, type Passive, type PassiveId } from '../game/upgrades'
 import { COLORS } from './color'
 import { oldPrice, SHOP_FIRST, SHOP_MAX, SHOP_STEP } from '../../shared/shop'
 import { cleanRun, HISTORY_MAX, type RunRecord } from '../../shared/profile'
@@ -38,7 +38,7 @@ export const COLOR_TASKS: Record<string, { stat: keyof CharacterStats; goal: num
   naranja: { stat: 'crit', goal: 600000, text: 'Hacé 600.000 de daño crítico' },
   violeta: { stat: 'time', goal: 180 * 60, text: 'Sobreviví 180 minutos', unit: 'time' },
   rosa: { stat: 'apples', goal: 60, text: 'Comé 60 manzanas' },
-  plateado: { stat: 'chests', goal: 36, text: 'Abrí 36 signos de pregunta' },
+  plateado: { stat: 'chests', goal: 10, text: 'Abrí 10 signos de pregunta' },
   negro: { stat: 'ghosts', goal: 10000, text: 'Matá 10.000 fantasmas' },
 }
 
@@ -85,6 +85,8 @@ export interface Progress {
   shop: Partial<Record<PassiveId, number>>
   /** Lo que se pagó por cada uno de esos niveles, para devolver lo mismo (ver `refundOf`) */
   shopPaid: Partial<Record<PassiveId, number[]>>
+  /** Maestría que juntó con cada personaje, sumando sus partidas (ver `MASTERY_IDS`) */
+  mastery: Record<string, Mastery>
 }
 
 /** Lo que miran los logros: mejores marcas de una partida, sumas de todas y cosas que pasaron alguna vez */
@@ -145,11 +147,13 @@ export interface AchievementStats {
   runs: number
   damageTotal: number
   weaponDamageTotal: Record<string, number>
+  /** Maestría de cada personaje, en total: sale siempre de `Progress.mastery` */
+  masteryByCharacter: Record<string, number>
 }
 
-const emptyStats = (): AchievementStats => ({ bestTime: 0, killsTotal: 0, bestKills: 0, bestLevel: 0, weaponMax: 0, bestWeapons: 0, characters: [], groupGames: 0, revives: 0, bestGroupTime: 0, colorsUnlocked: 0, bestCharacterColors: 0, evolutions: [], bestEvolutions: 0, bestStolen: 0, stolenTotal: 0, bestHealed: 0, bestCalm: 0, bestCoins: 0, coinsTotal: 0, bestDamage: 0, timeByCharacter: {}, levelByCharacter: {}, evolutionsByCharacter: {}, critByCharacter: {}, killsByKind: {}, timeByMap: {}, damageByWeapon: {}, merchantMet: 0, merchantBought: 0, bestVisit: 0, bestPassives: 0, runs: 0, damageTotal: 0, weaponDamageTotal: {} })
+const emptyStats = (): AchievementStats => ({ bestTime: 0, killsTotal: 0, bestKills: 0, bestLevel: 0, weaponMax: 0, bestWeapons: 0, characters: [], groupGames: 0, revives: 0, bestGroupTime: 0, colorsUnlocked: 0, bestCharacterColors: 0, evolutions: [], bestEvolutions: 0, bestStolen: 0, stolenTotal: 0, bestHealed: 0, bestCalm: 0, bestCoins: 0, coinsTotal: 0, bestDamage: 0, timeByCharacter: {}, levelByCharacter: {}, evolutionsByCharacter: {}, critByCharacter: {}, killsByKind: {}, timeByMap: {}, damageByWeapon: {}, merchantMet: 0, merchantBought: 0, bestVisit: 0, bestPassives: 0, runs: 0, damageTotal: 0, weaponDamageTotal: {}, masteryByCharacter: {} })
 
-const KINDS: EnemyKind[] = ['cuervo', 'zombie', 'ghost', 'esqueleto', 'cazador', 'sepulturero', 'rey', 'arbol']
+const KINDS: EnemyKind[] = ['cuervo', 'zombie', 'ghost', 'esqueleto', 'cazador', 'sepulturero', 'rey', 'arbol', 'ahogado', 'llorona']
 const key = (accountId: string) => `ds-progress:${accountId}`
 const listeners = new Set<() => void>()
 
@@ -168,8 +172,13 @@ function restart(accountId: string, saved: string): void {
   localStorage.setItem(key(accountId), JSON.stringify({ season: SEASON }))
 }
 
+/** Cuánta Maestría tiene cada personaje, en total */
+export const masteryTotals = (mastery: Record<string, Mastery>): Record<string, number> => Object.fromEntries(Object.entries(mastery).map(([id, own]) => [id, masteryTotal(own)]))
+/** La Maestría de un personaje, para empezar la partida con ella */
+export const masteryOf = (accountId: string, character: string): Mastery => readProgress(accountId).mastery[character] ?? {}
+
 export function readProgress(accountId: string): Progress {
-  const progress: Progress = { colors: {}, bestiary: [], weapons: [], achievements: {}, claimed: [], missions: { day: '', values: {}, paid: [] }, monthly: { day: '', values: {}, paid: [] }, history: [], bestRuns: {}, stats: emptyStats(), characterStats: {}, coins: 0, rerolls: 0, banishes: 0, characters: [], season: SEASON, shop: {}, shopPaid: {} }
+  const progress: Progress = { colors: {}, bestiary: [], weapons: [], achievements: {}, claimed: [], missions: { day: '', values: {}, paid: [] }, monthly: { day: '', values: {}, paid: [] }, history: [], bestRuns: {}, stats: emptyStats(), characterStats: {}, coins: 0, rerolls: 0, banishes: 0, characters: [], season: SEASON, shop: {}, shopPaid: {}, mastery: {} }
   try {
     const saved = localStorage.getItem(key(accountId))
     const data = JSON.parse(saved ?? '{}') as Partial<Progress>
@@ -192,6 +201,14 @@ export function readProgress(accountId: string): Progress {
         const stats = emptyCharacterStats()
         for (const k of Object.keys(stats) as (keyof CharacterStats)[]) if (Number.isFinite(saved[k])) stats[k] = Math.max(0, Number(saved[k]))
         progress.characterStats[character] = stats
+      }
+    }
+    if (data.mastery && typeof data.mastery === 'object') {
+      for (const [character, saved] of Object.entries(data.mastery)) {
+        if (!CHARACTERS.some((c) => c.id === character) || !saved || typeof saved !== 'object') continue
+        const own: Mastery = {}
+        for (const id of MASTERY_IDS) if (Number.isFinite(saved[id]) && saved[id]! >= 1) own[id] = Math.floor(saved[id]!)
+        progress.mastery[character] = own
       }
     }
     // Puede quedar en negativo: el desarrollador puede quitar más de lo que hay (deuda)
@@ -239,9 +256,10 @@ export function readProgress(accountId: string): Progress {
           for (const [c, v] of Object.entries(st[k] ?? {})) if (Number.isFinite(v)) progress.stats[k][c] = Math.max(0, Number(v))
         } else if (k === 'evolutionsByCharacter') {
           for (const [c, v] of Object.entries(st[k] ?? {})) if (CHARACTERS.some((x) => x.id === c) && Array.isArray(v)) progress.stats[k][c] = v.filter((id) => id in WEAPONS)
-        } else if (Number.isFinite(st[k])) progress.stats[k] = Math.max(0, Number(st[k]))
+        } else if (k !== 'masteryByCharacter' && Number.isFinite(st[k])) progress.stats[k] = Math.max(0, Number(st[k]))
       }
     }
+    progress.stats.masteryByCharacter = masteryTotals(progress.mastery)
   } catch {
     /* guardado roto o sin almacenamiento: se empieza de cero */
   }

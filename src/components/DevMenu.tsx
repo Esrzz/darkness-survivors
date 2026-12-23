@@ -106,6 +106,7 @@ export default function DevMenu({ game, onAction, onClose }: Props) {
             <button type="button" className="dev-btn" disabled={game.arenas.length > 0} title={game.arenas.length ? 'Ya hay un jefe' : undefined} onClick={() => act({ k: 'boss', kind: 'sepulturero' })}>{ENEMY_INFO.sepulturero.name}</button>
             <button type="button" className="dev-btn" disabled={game.arenas.length > 0} title={game.arenas.length ? 'Ya hay un jefe' : undefined} onClick={() => act({ k: 'boss', kind: 'rey' })}>{ENEMY_INFO.rey.name}</button>
             <button type="button" className="dev-btn" disabled={game.arenas.length > 0} title={game.arenas.length ? 'Ya hay un jefe' : undefined} onClick={() => act({ k: 'boss', kind: 'arbol' })}>{ENEMY_INFO.arbol.name}</button>
+            <button type="button" className="dev-btn" disabled={game.arenas.length > 0} title={game.arenas.length ? 'Ya hay un jefe' : undefined} onClick={() => act({ k: 'boss', kind: 'llorona' })}>{ENEMY_INFO.llorona.name}</button>
             <button type="button" className="dev-btn" onClick={() => act({ k: 'merchant' })}>La Criatura</button>
           </span>
         </div>

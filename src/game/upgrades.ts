@@ -15,6 +15,26 @@ export interface Passive {
 
 /** Cada jugador puede tener hasta esto */
 export const MAX_WEAPONS = 8
+
+/**
+ * Maestría: las pasivas que se juntan caminando por el mapa. Quedan en el personaje, partida a partida y sin tope, y cada una vale
+ * 1/`MASTERY_PARTS` de un nivel. No ocupan casillero ni cuentan para evolucionar.
+ */
+export const MASTERY_IDS = ['guantelete', 'botas', 'corazon', 'armadura'] as const
+export type MasteryId = (typeof MASTERY_IDS)[number]
+export type Mastery = Partial<Record<MasteryId, number>>
+export const MASTERY_PARTS = 50
+export const masteryPassives = (mastery: Mastery | undefined): Passive[] => MASTERY_IDS.flatMap((id) => (mastery?.[id] ? [{ id, level: mastery[id]! / MASTERY_PARTS }] : []))
+/** Lo que suma esa cantidad a la próxima partida, en corto («+0,8 %») */
+export function masteryText(id: MasteryId, count: number): string {
+  const level = count / MASTERY_PARTS
+  const n = (v: number) => v.toLocaleString('es-AR', { maximumFractionDigits: 2 })
+  if (id === 'guantelete') return `+${n(DAMAGE_PER_LEVEL * 100 * level)} % de daño`
+  if (id === 'botas') return `+${n(SPEED_PER_LEVEL * 100 * level)} % de velocidad`
+  if (id === 'corazon') return `+${n(HEALTH_PER_LEVEL * level)} de vida`
+  return `−${n((1 - armorAt(level)) * 100)} % de daño recibido`
+}
+export const masteryTotal = (mastery: Mastery | undefined): number => MASTERY_IDS.reduce((sum, id) => sum + (mastery?.[id] ?? 0), 0)
 export const MAX_PASSIVES = 8
 /** Cuántas opciones se ofrecen al subir de nivel (salen menos si no alcanzan) */
 export const CHOICES_PER_LEVEL = 3
@@ -218,7 +238,7 @@ const INTRO: Record<WeaponId | PassiveId, string> = {
   sigilo: 'Santifica el suelo a tu alrededor durante unos segundos y daña a los enemigos que lo pisan.',
   antorcha: 'Arroja una antorcha al enemigo más cercano que, al caer, estalla y prende fuego el suelo.',
   alabarda: 'Barre hacia donde mirás y suelta un eco que sigue de largo y atraviesa enemigos hasta gastar su daño.',
-  pentagrama: 'Cada cierto tiempo borra a todos los enemigos de la pantalla y junta las monedas del mapa; a veces también se lleva las gemas y los signos de pregunta.',
+  pentagrama: 'Cada cierto tiempo borra a todos los enemigos de la pantalla y junta las monedas del mapa; a veces también se lleva las gemas.',
   luna: 'Evolución del Pentagrama: mata a todos los enemigos de la pantalla y atrae toda la experiencia y las monedas del mapa.',
   sol: 'Un sol sale a girar a tu alrededor y quema a los enemigos que toca.',
   lunar: 'Una luna gira a tu alrededor, más cerca que el Sol, y golpea a los enemigos que toca.',
@@ -385,7 +405,7 @@ function upgradeText(id: WeaponId | PassiveId, level: number): string {
     const after = pentagramaStats(level)
     const parts: string[] = []
     if (after.interval < before.interval) parts.push(`Se activa ${before.interval - after.interval} segundos antes.`)
-    if (after.spare > before.spare) parts.push(`Las gemas y los signos de pregunta se salvan un ${Math.round(after.spare * 100)} % de las veces.`)
+    if (after.spare > before.spare) parts.push(`Las gemas se salvan un ${Math.round(after.spare * 100)} % de las veces.`)
     return parts.join(' ')
   }
   if (id === 'codicia') return `Un ${pc(GOLD_PER_LEVEL)} % más de monedas (en total, ${pc(GOLD_PER_LEVEL * level)} %).`
@@ -475,10 +495,11 @@ export interface PassiveBonus {
  * Las pasivas que cuentan para los bonos: las de la partida más las compradas en la tienda (estas no ocupan casillero y
  * se suman a la misma pasiva; para evolucionar cuenta solo la de la partida)
  */
-export function withShop(p: { passives: Passive[]; shop?: Passive[] }): Passive[] {
-  if (!p.shop?.length) return p.passives
+export function withShop(p: { passives: Passive[]; shop?: Passive[]; mastery?: Mastery }): Passive[] {
+  const extra = [...(p.shop ?? []), ...masteryPassives(p.mastery)]
+  if (!extra.length) return p.passives
   const out = p.passives.map((x) => ({ ...x }))
-  for (const s of p.shop) {
+  for (const s of extra) {
     const same = out.find((x) => x.id === s.id)
     if (same) same.level += s.level
     else out.push({ ...s })
@@ -486,9 +507,13 @@ export function withShop(p: { passives: Passive[]; shop?: Passive[] }): Passive[
   return out
 }
 
+/** Qué parte del daño pasa con esos niveles de Armadura */
+const armorAt = (level: number): number => (level <= 10 ? 1 - ARMOR_PER_LEVEL * level : (1 - ARMOR_PER_LEVEL * 10) * 0.6 ** ((level - 10) / 10))
+
 export function passiveBonus(passives: Passive[]): PassiveBonus {
   return {
-    armor: 1 - ARMOR_PER_LEVEL * passiveLevel(passives, 'armadura'),
+    // (hasta 10 niveles, partida más Tienda, resta parejo; lo que sume la Maestría de ahí en más rinde cada vez menos y nunca llega a cero)
+    armor: armorAt(passiveLevel(passives, 'armadura')),
     steal: STEAL_PER_LEVEL * passiveLevel(passives, 'colmillo'),
     pierce: passiveLevel(passives, 'obsidiana'),
     crit: CRIT_PER_LEVEL * passiveLevel(passives, 'ojo'),

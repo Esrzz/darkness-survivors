@@ -70,6 +70,8 @@ export interface UserState {
   characters: string[]
   /** Colores desbloqueados por personaje (sin el de siempre) */
   colors: Record<string, string[]>
+  /** Maestría de cada personaje (las versiones viejas no la mandan) */
+  mastery?: Record<string, Record<string, number>>
   run: RunState | null
 }
 
@@ -79,6 +81,8 @@ export type AdminOp =
   | { k: 'passive'; id: string; level: number }
   | { k: 'character'; id: string; on: boolean }
   | { k: 'color'; character: string; color: string; on: boolean }
+  /** Cuánta Maestría de esa pasiva tiene ese personaje */
+  | { k: 'mastery'; character: string; id: string; value: number }
   | { k: 'rerolls'; value: number }
   | { k: 'banishes'; value: number }
   /** Borra sus récords guardados (los del ranking los borra el Worker) */

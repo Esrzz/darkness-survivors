@@ -42,6 +42,9 @@ export type SoundId =
   | 'flecha-maldita'
   | 'raices-aviso'
   | 'raices'
+  | 'ahogado'
+  | 'llorona-aviso'
+  | 'llorona'
   // Jugador
   | 'jugador-herido'
   | 'jugadora-herida'
@@ -68,6 +71,7 @@ export type SoundId =
   | 'cambiar'
   | 'descartar'
   | 'cofre'
+  | 'maestria'
   | 'criatura'
   | 'logro'
   | 'mision'
@@ -144,6 +148,9 @@ export const SOUNDS: Record<SoundId, SoundDef> = {
   'flecha-maldita': { files: sfx('flecha-maldita'), volume: 0.3, gap: 0.12, voices: 3, pitch: 0.08 },
   'raices-aviso': { files: sfx('raices-aviso'), volume: 0.4, voices: 1, pitch: 0.05 },
   raices: { files: sfx('raices'), volume: 0.55, voices: 1, pitch: 0.06 },
+  ahogado: { files: sfx('ahogado', 2), volume: 0.22, gap: 0.5, voices: 2, pitch: 0.1 },
+  'llorona-aviso': { files: sfx('llorona-aviso'), volume: 0.42, voices: 1, pitch: 0.04 },
+  llorona: { files: sfx('llorona'), volume: 0.6, voices: 1, pitch: 0.04 },
   'jefe-muere': { files: sfx('jefe-muere'), volume: 0.75, voices: 1 },
   'jugador-herido': { files: sfx('herido-hombre', 3), volume: 0.5, gap: 1.7, voices: 1 },
   'jugadora-herida': { files: sfx('herida-mujer', 3), volume: 0.5, gap: 1.7, voices: 1 },
@@ -169,6 +176,7 @@ export const SOUNDS: Record<SoundId, SoundDef> = {
   descartar: { files: sfx('descartar'), volume: 0.25, voices: 1 },
   criatura: { files: sfx('criatura', 3), volume: 0.8, voices: 1 },
   cofre: { files: sfx('cofre'), volume: 0.7 },
+  maestria: { files: sfx('maestria'), volume: 0.5, voices: 2 },
   logro: { files: sfx('logro'), volume: 0.8 },
   mision: { files: sfx('mision'), volume: 0.6, voices: 1 },
   // Un arma evoluciona (el golpe cae cuando aparece la nueva), una compra con monedas y un personaje nuevo

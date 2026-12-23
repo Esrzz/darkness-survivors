@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { GOLD_ADMIN, GOLD_MAX, GOLD_NOTE_MAX, isDiscordId, ROLE_LABEL, type AdminOp, type GoldUser, type LogAction, type Role, type RunOp, type UserState } from '../../shared/gold'
 import { ROOM_MAPS } from '../../shared/room'
 import { CHARACTERS, defaultColorOf } from '../game/sprite'
-import { EVOLUTIONS, MAX_PASSIVES, MAX_WEAPONS, PASSIVES, WEAPONS, type PassiveId } from '../game/upgrades'
+import { MASTERY_IDS, MASTERY_PARTS, type MasteryId, EVOLUTIONS, MAX_PASSIVES, MAX_WEAPONS, PASSIVES, WEAPONS, type PassiveId } from '../game/upgrades'
 import type { WeaponId } from '../game/weapons'
 import { ACHIEVEMENTS } from '../lib/achievements'
 import { COLORS } from '../lib/color'
@@ -23,12 +23,13 @@ interface Props {
   onClose: () => void
 }
 
-type Tab = 'oro' | 'cuenta' | 'logros' | 'pasivas' | 'partida' | 'moderacion' | 'historial'
+type Tab = 'oro' | 'cuenta' | 'logros' | 'pasivas' | 'maestria' | 'partida' | 'moderacion' | 'historial'
 const TABS: { id: Tab; label: string }[] = [
   { id: 'oro', label: 'Monedas' },
   { id: 'cuenta', label: 'Cuenta' },
   { id: 'logros', label: 'Logros' },
   { id: 'pasivas', label: 'Pasivas' },
+  { id: 'maestria', label: 'Maestría' },
   { id: 'partida', label: 'Partida' },
   { id: 'moderacion', label: 'Moderación' },
   { id: 'historial', label: 'Historial' },
@@ -252,6 +253,7 @@ export default function UsersModal({ members, viewer, initial, onClose }: Props)
                   {tab === 'cuenta' && <AccountPane id={user.id} full={user.id.startsWith('guest-') || user.role ? null : user.full} name={user.name} st={st} onNote={(n) => setNote(n + later)} />}
                   {tab === 'logros' && <AchievementsPane id={user.id} st={st} onNote={(n) => setNote(n + later)} />}
                   {tab === 'pasivas' && <PassivesPane id={user.id} st={st} onNote={(n) => setNote(n + later)} />}
+                  {tab === 'maestria' && <MasteryPane id={user.id} st={st} onNote={(n) => setNote(n + later)} />}
                   {tab === 'partida' && <RunPane id={user.id} online={user.online} st={st} />}
                   {tab === 'moderacion' && <ModerationPane user={user} owner={viewer === 'owner'} onNote={setNote} />}
                 </div>
@@ -325,6 +327,8 @@ function opText(op: AdminOp): string {
       return `${op.on ? 'Dio' : 'Sacó'} el color ${COLORS.find((c) => c.id === op.color)?.label ?? op.color} de ${characterName(op.character)}`
     case 'rerolls':
       return `Nuevos sorteos: ${number(op.value)}`
+    case 'mastery':
+      return `Maestría de ${CHARACTERS.find((c) => c.id === op.character)?.name ?? op.character}: ${PASSIVES[op.id as PassiveId]?.name ?? op.id}, ${number(op.value)}`
     case 'banishes':
       return `Descartes: ${number(op.value)}`
     case 'records':
@@ -500,6 +504,52 @@ function PassivesPane({ id, st, onNote }: { id: string; st: UserState | null; on
         })}
       </div>
       <p className="st-hint">Las pasivas de la tienda, sin cobrarle. Lo regalado, si lo devuelve, no le da oro.</p>
+    </>
+  )
+}
+
+/** Maestría de cada personaje: sacarle, agregarle o ponerle una cantidad */
+function MasteryPane({ id, st, onNote }: { id: string; st: UserState | null; onNote: (n: string) => void }) {
+  const [character, setCharacter] = useState<string>(CHARACTERS[0].id)
+  const [text, setText] = useState('50')
+  const amount = Number(text)
+  const valid = Number.isInteger(amount) && amount >= 0 && amount <= 1_000_000
+  const name = CHARACTERS.find((c) => c.id === character)!.name
+  const own = st ? (st.mastery?.[character] ?? {}) : null
+  const set = (pid: MasteryId, value: number) => {
+    const next = Math.max(0, Math.min(1_000_000, value))
+    if (sendAdminOp(id, { k: 'mastery', character, id: pid, value: next })) onNote(`${PASSIVES[pid].name} de ${name}: ${number(next)} de Maestría.`)
+  }
+  return (
+    <>
+      <div className="dev-row">
+        <select className="users-select" aria-label="Personaje" value={character} onChange={(e) => setCharacter(e.target.value)}>
+          {CHARACTERS.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
+        <span className="dev-label" style={{ width: 'auto' }}>Cantidad</span>
+        <input className="input users-small" type="number" min={0} max={1000000} aria-label="Cantidad" value={text} onChange={(e) => setText(e.target.value)} />
+      </div>
+      <div className="users-rows">
+        {MASTERY_IDS.map((pid) => {
+          const has = own ? (own[pid] ?? 0) : null
+          return (
+            <div key={pid} className="users-item">
+              <span className="users-passive">
+                <img src={PASSIVES[pid].icon} alt="" draggable={false} />
+                {PASSIVES[pid].name}
+              </span>
+              <span className="dev-stepper wide" aria-label={`Maestría de ${PASSIVES[pid].name}`}>
+                <button type="button" className="dev-btn" disabled={!valid || !has} onClick={() => has !== null && set(pid, has - amount)}>Sacar</button>
+                <b>{has === null ? '—' : number(has)}</b>
+                <button type="button" className="dev-btn" disabled={!valid || has === null} onClick={() => has !== null && set(pid, has + amount)}>Agregar</button>
+                <button type="button" className="dev-btn" disabled={!valid} onClick={() => set(pid, amount)}>Poner</button>
+                <button type="button" className="dev-btn" onClick={() => set(pid, 0)}>0</button>
+              </span>
+            </div>
+          )
+        })}
+      </div>
+      <p className="st-hint">Cuenta desde su próxima partida. {MASTERY_PARTS} de una pasiva valen un nivel.</p>
     </>
   )
 }

@@ -1,7 +1,8 @@
 // Simulación del juego: sin React ni DOM, solo datos y reglas. El tiempo del juego (`clock`) solo avanza dentro de
 // `step`, así que pausar (no llamar a `step`) congela también los cooldowns.
-import { wisdomOf, evolutionOf, evolvedAway, EVOLUTIONS, LUCKY_CHEST, luckyExtras, MAX_PASSIVES, MAX_WEAPONS, offerChoices, PASSIVES, passiveBonus, withShop, WEAPONS, type Choice, type Passive, type PassiveBonus, type PassiveId } from './upgrades'
+import { wisdomOf, evolutionOf, addPassive, EVOLUTIONS, buildChoices, LUCKY_CHEST, luckyExtras, MASTERY_IDS, MAX_PASSIVES, MAX_WEAPONS, MAXED_LEVEL, offerChoices, PASSIVES, passiveBonus, withShop, WEAPONS, type Choice, type Mastery, type MasteryId, type Passive, type PassiveBonus, type PassiveId } from './upgrades'
 import { attackSpeedAt, BEER, beerPeriod, growthAt, statsOf } from './characters'
+import { ashore, inWater, pondsIn, shoreOf } from './ponds'
 import { MAP_RULES, type BossKind, type MapId, type WaveKind } from './maps'
 import type { SoundId } from '../lib/audio'
 import { sound } from './sound'
@@ -85,7 +86,25 @@ export const TREE = { every: 30 * 60, hp: 2.6, xp: 2.6, speed: 0.75, radius: 62 
  * adentro (`damage`, en golpes de enemigo común). Quedan a la vista `stay` segundos.
  */
 export const ROOTS = { every: 5, fury: 3.4, first: 3, warn: 1.15, stay: 0.95, rx: 85, ry: 38, reach: 1000, extra: 4, furyExtra: 7, near: 120, far: 340, damage: 1.6 }
-const bossTimesOf: Record<BossKind, { hp: number; xp: number }> = { sepulturero: { hp: 1, xp: 1 }, rey: KING, arbol: TREE }
+/** La Llorona: el jefe del Pantano de las Ánimas (lo mismo que `KING`). Flota sobre el agua. Además grita, ver `WAIL`; con menos de `fade` de su vida se vuelve transparente y corre `rush` veces más */
+export const LLORONA = { every: 30 * 60, hp: 3.4, xp: 3.4, speed: 0.85, radius: 55, fade: 0.35, rush: 1.45 }
+/**
+ * Grito de La Llorona: con alguien a menos de `range`, cada `every` segundos (`fury` ya transparente) se planta y marca un óvalo de `rx` × `ry`
+ * a sus pies; a los `warn` segundos grita: lastima a quien siga adentro (`damage`, en golpes de enemigo común) y lo deja caminando a `slow` de su
+ * velocidad por `slowFor` segundos. Se ve `stay` segundos. Cada `call` segundos llama a `drowned` Ahogados (`callFury` ya transparente).
+ */
+export const WAIL = { every: 7, fury: 4.8, first: 3, range: 480, warn: 1.4, stay: 0.8, rx: 360, ry: 235, damage: 1.5, slow: 0.5, slowFor: 3, call: 9, callFury: 6, drowned: 6, most: 40 }
+const bossTimesOf: Record<BossKind, { hp: number; xp: number }> = { sepulturero: { hp: 1, xp: 1 }, rey: KING, arbol: TREE, llorona: LLORONA }
+/**
+ * Ahogado: sale del agua de una laguna que se vea, cerca de un jugador (nunca a menos de `near`), y tarda `emerge` segundos en salir: mientras
+ * tanto no camina ni pega. Es el único que camina por el agua, más lento (`wade`). `hp`: en veces la de un zombi; `max`: cuántos hay a la vez.
+ */
+export const DROWNED = { start: 60, hp: 1.6, speed: 0.92, wade: 0.6, emerge: 1.3, near: 170, far: 1100, max: 90 }
+/** Los que caminan rodean las lagunas; estos no: vuelan, flotan o son del agua */
+const overWater = (kind: EnemyKind): boolean => kind === 'cuervo' || kind === 'ghost' || kind === 'llorona' || kind === 'ahogado' || kind === 'cerco'
+/** Los pies, a esta distancia del centro: con eso se mide si alguien pisa el agua; y a cuánto de la orilla queda */
+export const FEET = 24
+const SHORE = 6
 /**
  * Cazador maldito: enemigo a distancia. Camina como los demás, pero a menos de `range` se planta, apunta `aim` segundos y
  * tira una flecha hacia donde está el jugador en ese momento; queda quieto `rest` y sigue. `every`: entre un tiro y otro;
@@ -97,11 +116,11 @@ export const HUNTER = { start: 2 * 60, hp: 1.5, speed: 0.85, range: 580, aim: 0.
  * si sigue encerrado, uno `shrink` veces más chico (hasta `min`). Cada jugador tiene como mucho `max` a la vez: el más viejo se deshace.
  */
 export const RING = { every: 30, shrink: 0.85, min: 0.62, max: 3 }
-export const isBoss = (kind: EnemyKind): boolean => kind === 'sepulturero' || kind === 'rey' || kind === 'arbol'
+export const isBoss = (kind: EnemyKind): boolean => kind === 'sepulturero' || kind === 'rey' || kind === 'arbol' || kind === 'llorona'
 /** Separación entre los esqueletos del cerco: menos que el ancho del jugador más el de uno, así no se pasa entre medio */
 const WALL_GAP = 46
 /** Radio del cuerpo de cada tipo */
-export const radiusOf = (kind: EnemyKind): number => (kind === 'sepulturero' ? BOSS.radius : kind === 'rey' ? KING.radius : kind === 'arbol' ? TREE.radius : ENEMY_RADIUS)
+export const radiusOf = (kind: EnemyKind): number => (kind === 'sepulturero' ? BOSS.radius : kind === 'rey' ? KING.radius : kind === 'arbol' ? TREE.radius : kind === 'llorona' ? LLORONA.radius : ENEMY_RADIUS)
 /** Distancia a la que cada tipo toca al jugador */
 export const contactOf = (kind: EnemyKind): number => PLAYER_RADIUS + radiusOf(kind)
 /** No los mueve nada: ni empujones ni la atracción de la Tormenta */
@@ -111,7 +130,7 @@ export const walkSpeedOf = (kind: EnemyKind, clock: number): number => {
   if (kind === 'cerco') return 0
   const base = enemySpeed(clock)
   if (kind === 'cuervo') return base + ravenExtraSpeed(clock)
-  return kind === 'esqueleto' ? base * SKELETON.speed : kind === 'sepulturero' ? base * BOSS.speed : kind === 'rey' ? base * KING.speed : kind === 'arbol' ? base * TREE.speed : kind === 'cazador' ? base * HUNTER.speed : base
+  return kind === 'esqueleto' ? base * SKELETON.speed : kind === 'sepulturero' ? base * BOSS.speed : kind === 'rey' ? base * KING.speed : kind === 'arbol' ? base * TREE.speed : kind === 'cazador' ? base * HUNTER.speed : kind === 'ahogado' ? base * DROWNED.speed : kind === 'llorona' ? base * LLORONA.speed : base
 }
 export const SPAWN_INTERVAL = 1
 /**
@@ -194,7 +213,7 @@ export const ENEMY_INFO: Record<Exclude<EnemyKind, 'cerco'>, { name: string; hp:
     speed: Math.round(ENEMY_SPEED * KING.speed),
     hpPerMinute: 0,
     speedPerMinute: ENEMY_SPEED_PER_MINUTE * KING.speed,
-    note: `Jefe del Salón del Castillo. Esa es su vida en el minuto ${KING.every / 60}: el doble que la del Sepulturero. Llega cada ${KING.every / 60} minutos en su lugar, con sus mismos cercos; en el Bosque maldito aparece antes. Suelta un signo de pregunta.`,
+    note: `Jefe del Salón del Castillo. Esa es su vida en el minuto ${KING.every / 60}: el doble que la del Sepulturero. Llega cada ${KING.every / 60} minutos en su lugar, con sus mismos cercos; en el Bosque maldito y en el Pantano de las Ánimas aparece antes. Suelta un signo de pregunta.`,
   },
   cazador: {
     name: 'Cazador maldito',
@@ -213,6 +232,24 @@ export const ENEMY_INFO: Record<Exclude<EnemyKind, 'cerco'>, { name: string; hp:
     hpPerMinute: 0,
     speedPerMinute: ENEMY_SPEED_PER_MINUTE * TREE.speed,
     note: `Jefe del Bosque maldito. Esa es su vida en el minuto ${TREE.every / 60}. Marca óvalos en el suelo: salí antes de que broten las raíces. Con menos de media vida ataca más seguido. Trae los mismos cercos que los demás jefes y suelta un signo de pregunta.`,
+  },
+  ahogado: {
+    name: 'Ahogado',
+    hp: ENEMY_HP * DROWNED.hp,
+    damage: ENEMY_DAMAGE,
+    speed: Math.round(ENEMY_SPEED * DROWNED.speed),
+    hpPerMinute: HP_PER_MINUTE * DROWNED.hp,
+    speedPerMinute: ENEMY_SPEED_PER_MINUTE * DROWNED.speed,
+    note: `Sale del agua de las lagunas, cerca tuyo. Es el único que camina por el agua, aunque ahí va más lento.`,
+  },
+  llorona: {
+    name: 'La Llorona',
+    hp: enemyHp(LLORONA.every) * Math.round(bossTimes(LLORONA.every) * LLORONA.hp),
+    damage: ENEMY_DAMAGE * BOSS.damage,
+    speed: Math.round(ENEMY_SPEED * LLORONA.speed),
+    hpPerMinute: 0,
+    speedPerMinute: ENEMY_SPEED_PER_MINUTE * LLORONA.speed,
+    note: `Jefa del Pantano de las Ánimas. Esa es su vida en el minuto ${LLORONA.every / 60}. Marca un círculo y grita: si te agarra adentro, te lastima y caminás más lento ${WAIL.slowFor} segundos. Llama a los Ahogados y, con poca vida, se vuelve transparente y corre más. Trae los mismos cercos que los demás jefes y suelta un signo de pregunta.`,
   },
 }
 
@@ -292,17 +329,43 @@ const RAGE_BELOW = 0.5
 const GRAVE_HEALTH = 0.5
 const GRAVE_SHIELD = 2
 
-/** Signos de pregunta lejos en el mapa: al tocarlos dan un nivel de un arma del mapa (o el arma, si no se tenía) */
-export const CHEST_COUNT = 6
+/** Signos de pregunta: los sueltan los jefes. Dan un nivel de un arma o pasiva que ya se tenga en la partida (ver `openChest`) */
 export const CHEST_PICKUP = PLAYER_RADIUS + 22
-/** Distancia al centro del mapa, en fracción del lado más corto del mapa (el jugador empieza en el centro) */
-const CHEST_NEAR = 0.26
-const CHEST_FAR = 0.44
+/** Cuánto se ve sobre el jugador lo que le dio un signo de pregunta, y cuánto se ve la primera parte (el signo que gira y se abre) */
+export const FIND_TIME = 2.6
+export const FIND_OPEN = 0.7
 
 export interface Chest {
   x: number
   y: number
 }
+
+/** Lo que dio un signo de pregunta: un arma o pasiva y a qué nivel llegó, o monedas si ya no quedaba nada para subir */
+export interface Find {
+  id: WeaponId | PassiveId | 'monedas'
+  level: number
+  at: number
+  /** Es una de Maestría recién juntada (`level`: cuántas de esa lleva en la partida) */
+  mastery?: boolean
+}
+/** Cuánto se ve el aviso de una de Maestría */
+export const MASTERY_FIND = 1.3
+
+/**
+ * Maestría: siempre hay `RELICS` pasivas repartidas por el mapa. Se juntan solo tocándolas (ni el Imán ni ningún arma las acerca), no
+ * cambian la partida en curso y quedan guardadas en el personaje: cada una vale 1/50 de un nivel (ver `withShop`).
+ */
+export const RELICS = 10
+export const RELIC_PICKUP = PLAYER_RADIUS + 20
+export interface Relic {
+  x: number
+  y: number
+  id: MasteryId
+}
+/** La nueva cae lejos de los jugadores y de las demás, si encuentra lugar */
+const RELIC_AWAY = 1300
+const RELIC_APART = 1000
+const RELIC_EDGE = 140
 
 export interface Gem {
   x: number
@@ -361,7 +424,7 @@ export interface Projectile {
 }
 
 /** `cerco`: los esqueletos que encierran al jugador mientras vive el jefe; no caminan y no tienen ficha en el Bestiario */
-export type EnemyKind = 'zombie' | 'ghost' | 'cuervo' | 'esqueleto' | 'sepulturero' | 'cerco' | 'rey' | 'cazador' | 'arbol'
+export type EnemyKind = 'zombie' | 'ghost' | 'cuervo' | 'esqueleto' | 'sepulturero' | 'cerco' | 'rey' | 'cazador' | 'arbol' | 'ahogado' | 'llorona'
 
 /** Cerco del jefe: una elipse alrededor de los jugadores encerrados */
 export interface Arena {
@@ -409,12 +472,13 @@ export interface Enemy {
    * en paz, así nadie queda encerrado para siempre. Empujes y frenos rinden `1 - resist` (no viaja en red).
    */
   resist?: number
-  /** Cazador: cuándo empezó a apuntar (viaja en red), si ya soltó esa flecha y desde cuándo puede volver a tirar */
+  /** Ahogado: cuándo empezó a salir del agua. La Llorona: cuándo empezó a gritar. Cazador: cuándo empezó a apuntar (viaja en red), si ya soltó esa flecha y desde cuándo puede volver a tirar */
   aimAt?: number
   loosed?: boolean
   nextShot?: number
-  /** Árbol maldito: cuándo vuelve a llamar a las raíces */
+  /** Árbol maldito y La Llorona: cuándo vuelven a atacar; y ella, cuándo llama a los Ahogados */
   castAt?: number
+  callAt?: number
   /** Kunais clavados (viajan en red sin el dueño) */
   stuck?: Stuck[]
 }
@@ -436,6 +500,9 @@ export interface Root {
   at: number
   done?: boolean
 }
+
+/** Grito de La Llorona: el centro del óvalo y cuándo suena */
+export type Wail = Root
 
 /** Resistencia a empujones y frenados: cuánto sube por segundo bajo control, cuánto baja por segundo libre, y su tope */
 const RESIST = { gain: 0.12, fade: 0.08, max: 0.8 }
@@ -463,6 +530,8 @@ export interface PlayerSeed {
   color: string
   /** Pasivas compradas en la tienda (ver `withShop`) */
   shop?: Passive[]
+  /** Pasivas de maestría que juntó con ese personaje en otras partidas */
+  mastery?: Mastery
 }
 
 /** Valor de `beerAt` de quien todavía no tomó ninguna: muy atrás, para que no cuente como borrachera */
@@ -568,6 +637,13 @@ export interface Player {
   calmBest: number
   /** Pasivas compradas en la tienda: no ocupan casillero y se suman a las de la partida (ver `withShop`) */
   shop: Passive[]
+  /** Maestría con la que empezó, y la que juntó en esta partida (recién cuenta en la próxima) */
+  mastery: Mastery
+  relics: Mastery
+  /** Lo que le dieron los signos de pregunta hace un momento (para mostrarlo) */
+  finds: Find[]
+  /** Hasta cuándo camina más lento, por el grito de La Llorona */
+  slowUntil: number
   /** Caído: sin vida, quieto y sin atacar hasta que un compañero lo reviva */
   down: boolean
   /** Cuánto lleva de revivir (0 a 1); no baja si el compañero se aleja */
@@ -673,6 +749,9 @@ export interface Game {
   /** Flechas de los cazadores y raíces del Árbol maldito */
   shots: Shot[]
   roots: Root[]
+  wails: Wail[]
+  /** Pasivas de maestría repartidas por el mapa */
+  relics: Relic[]
   /** Golpes recientes, del más viejo al más nuevo (ver `HIT_TIME`) */
   hits: Hit[]
   /** Marcas en el mapa de los jugadores (multijugador) */
@@ -716,6 +795,10 @@ function createPlayer(seed: PlayerSeed, x: number, y: number, width: number, hei
     weapons: stats.weapon ? [createWeapon(stats.weapon)] : [],
     passives: stats.passive ? [{ id: stats.passive, level: 1 }] : [],
     shop: seed.shop ?? [],
+    mastery: seed.mastery ?? {},
+    relics: {},
+    finds: [],
+    slowUntil: 0,
     coins: 0,
     stolen: 0,
     calmBest: 0,
@@ -809,6 +892,8 @@ export function createGame(seeds: PlayerSeed[], width: number, height: number, r
     dying: [],
     shots: [],
     roots: [],
+    wails: [],
+    relics: [],
     hits: [],
     marks: [],
     says: [],
@@ -821,7 +906,9 @@ export function createGame(seeds: PlayerSeed[], width: number, height: number, r
     dev: false,
     rng,
   }
-  placeChests(game)
+  // Quien no tiene arma propia (Criatura) empieza con una de estas dos, al azar
+  for (const p of players) if (!p.weapons.length) p.weapons.push(createWeapon(STARTERS[Math.floor(game.rng() * STARTERS.length)]))
+  fillRelics(game)
   game.waveEdge = Math.floor(rng() * 4)
   if (MAP_RULES[map].merchant) game.merchant = createMerchant(game)
   for (const p of players) {
@@ -841,47 +928,79 @@ export function removePlayer(game: Game, id: string): void {
   if (game.players.every((p) => p.down)) game.over = true
 }
 
-/** Reparte los signos de pregunta lejos del centro, uno por sector para que no queden todos del mismo lado. */
-function placeChests(game: Game): void {
-  const cx = game.worldWidth / 2
-  const cy = game.worldHeight / 2
-  const side = Math.min(game.worldWidth, game.worldHeight)
-  const turn = game.rng() * Math.PI * 2
-  for (let i = 0; i < CHEST_COUNT; i++) {
-    const angle = turn + ((i + 0.2 + 0.6 * game.rng()) / CHEST_COUNT) * Math.PI * 2
-    const r = side * (CHEST_NEAR + (CHEST_FAR - CHEST_NEAR) * game.rng())
-    const x = Math.max(60, Math.min(game.worldWidth - 60, cx + Math.cos(angle) * r * (game.worldWidth / side)))
-    const y = Math.max(60, Math.min(game.worldHeight - 60, cy + Math.sin(angle) * r * (game.worldHeight / side)))
-    game.chests.push({ x, y })
+const STARTERS: WeaponId[] = ['kunai', 'sigilo']
+
+/** Completa las pasivas de maestría del mapa: siempre hay `RELICS`. Nunca en el agua, y lejos de los jugadores y de las otras */
+function fillRelics(game: Game): void {
+  while (game.relics.length < RELICS) {
+    let best: Relic | null = null
+    let most = -Infinity
+    for (let i = 0; i < 40; i++) {
+      const x = RELIC_EDGE + game.rng() * (game.worldWidth - RELIC_EDGE * 2)
+      const y = RELIC_EDGE + game.rng() * (game.worldHeight - RELIC_EDGE * 2)
+      if (inWater(game, x, y, 70)) continue
+      const away = Math.min(...game.players.map((p) => hypot(p.x - x, p.y - y))) / RELIC_AWAY
+      const apart = game.relics.reduce((min, r) => Math.min(min, hypot(r.x - x, r.y - y)), Infinity) / RELIC_APART
+      const room = Math.min(1, away, apart)
+      if (room <= most) continue
+      most = room
+      best = { x, y, id: MASTERY_IDS[Math.floor(game.rng() * MASTERY_IDS.length)] }
+      if (room >= 1) break
+    }
+    if (!best) return
+    game.relics.push(best)
   }
 }
 
-/** Da un nivel de un arma del mapa al azar entre las que todavía pueden subir (si no se tenía, la agrega aunque los casilleros estén llenos). */
+/** Las junta quien las toca, y en su lugar aparece otra en otra parte */
+function pickRelics(game: Game, alive: Player[]): void {
+  for (let i = game.relics.length - 1; i >= 0; i--) {
+    const relic = game.relics[i]
+    const p = alive.find((q) => hypot(q.x - relic.x, q.y - relic.y) <= RELIC_PICKUP)
+    if (!p) continue
+    game.relics.splice(i, 1)
+    p.relics[relic.id] = (p.relics[relic.id] ?? 0) + 1
+    p.finds.push({ id: relic.id, level: p.relics[relic.id]!, at: game.clock, mastery: true })
+    sound(p, 'maestria')
+  }
+  fillRelics(game)
+}
+
+/**
+ * Signo de pregunta: sube un nivel de un arma o pasiva que ya se tenga en la partida. Solo si todo lo que tiene está al máximo y le queda
+ * un casillero, le da algo nuevo; y si no hay nada para subir, monedas.
+ */
 function openChest(game: Game, p: Player): void {
   // Trébol: con suerte, da hasta LUCKY_CHEST mejoras más
   p.chests++
   const times = 1 + luckyExtras(p.mods.luck, LUCKY_CHEST, game.rng)
-  for (let i = 0; i < times; i++) openChestOnce(game, p)
+  for (let i = 0; i < times; i++) openChestOnce(game, p, game.clock + i * FIND_TIME)
+  sound(p, 'cofre')
 }
 
-function openChestOnce(game: Game, p: Player): void {
-  const pool = MAP_RULES[game.map].floorWeapons.filter((id) => {
-    if (evolvedAway(p.weapons, id)) return false
-    const owned = p.weapons.find((w) => w.id === id)
-    return !owned || owned.level < WEAPONS[id].maxLevel
-  })
-  // Todas al máximo: más adelante, acá va la evolución
-  if (!pool.length) return
-  const id = pool[Math.floor(game.rng() * pool.length)]
-  const owned = p.weapons.find((w) => w.id === id)
-  if (owned) {
-    owned.level++
-    // El Pentagrama, al subir de nivel, se activa en el momento
-    if (owned.id === 'pentagrama') owned.firedAt = -Infinity
-  } else p.weapons.push(createWeapon(id))
-  p.flashes.push({ weapon: id, at: game.clock })
+function openChestOnce(game: Game, p: Player, at: number): void {
+  const owned = [...p.weapons.filter((w) => w.level < WEAPONS[w.id].maxLevel), ...p.passives.filter((x) => x.level < PASSIVES[x.id].maxLevel)]
+  const fresh = owned.length ? [] : buildChoices(game, p, true).filter((c) => !(c.id in EVOLUTIONS))
+  const id = owned.length ? owned[Math.floor(game.rng() * owned.length)].id : fresh[Math.floor(game.rng() * fresh.length)]?.id
+  let level = 1
+  if (!id) {
+    p.coins += MAXED_LEVEL.coins * 5
+    p.finds.push({ id: 'monedas', level: MAXED_LEVEL.coins * 5, at })
+    return
+  }
+  if (id in PASSIVES) {
+    addPassive(p, id as PassiveId)
+    level = p.passives.find((x) => x.id === id)!.level
+  } else {
+    const weapon = p.weapons.find((w) => w.id === id)
+    if (weapon) {
+      level = ++weapon.level
+      // El Pentagrama, al subir de nivel, se activa en el momento
+      if (weapon.id === 'pentagrama') weapon.firedAt = -Infinity
+    } else p.weapons.push(createWeapon(id as WeaponId))
+  }
+  p.finds.push({ id: id as Find['id'], level, at })
   game.revision++
-  sound(p, 'cofre')
 }
 
 /**
@@ -942,6 +1061,7 @@ export function resizeGame(game: Game, p: Player, width: number, height: number)
 function clampPlayer(game: Game, p: Player): void {
   p.x = Math.max(PLAYER_RADIUS, Math.min(game.worldWidth - PLAYER_RADIUS, p.x))
   p.y = Math.max(PLAYER_TOP, Math.min(game.worldHeight - PLAYER_BOTTOM, p.y))
+  ashore(game, p, FEET, SHORE)
 }
 
 /** Recentra la cámara de un jugador (en red, el invitado la sigue mientras suaviza el movimiento). */
@@ -964,7 +1084,10 @@ function spawnEnemy(game: Game, p: Player): void {
     const x = edge < 2 ? (edge === 0 ? cx - m : cx + p.view.width + m) : cx + game.rng() * p.view.width
     const y = edge >= 2 ? (edge === 2 ? cy - m : cy + p.view.height + m) : cy + game.rng() * p.view.height
     if (x < 0 || y < 0 || x > game.worldWidth || y > game.worldHeight) continue
-    addEnemy(game, pickKind(game), x, y)
+    const kind = pickKind(game)
+    // Los Ahogados salen del agua: si no hay ninguna laguna a la vista, va un zombi
+    if (kind !== 'ahogado') addEnemy(game, kind, x, y)
+    else if (!surface(game, p)) addEnemy(game, 'zombie', x, y)
     return
   }
 }
@@ -989,13 +1112,41 @@ function pickKind(game: Game): EnemyKind {
   return others[Math.floor(game.rng() * others.length)] ?? 'cuervo'
 }
 
+/** Un Ahogado empieza a salir de una de las lagunas que ve ese jugador, cerca de la orilla de su lado. Devuelve si encontró dónde */
+function surface(game: Game, p: Player): boolean {
+  if (game.enemies.reduce((n, e) => n + (e.kind === 'ahogado' ? 1 : 0), 0) >= DROWNED.max) return false
+  const v = p.view
+  const ponds = pondsIn(game, v.x, v.y, v.width, v.height)
+  for (let i = 0; i < 6 && ponds.length; i++) {
+    const pond = ponds[Math.floor(game.rng() * ponds.length)]
+    const angle = Math.atan2(p.y - pond.y, p.x - pond.x) + (game.rng() - 0.5) * 2.2
+    const r = shoreOf(pond, angle) - 30 - game.rng() * 40
+    const x = pond.x + Math.cos(angle) * r
+    const y = pond.y + Math.sin(angle) * r - FEET
+    const far = hypot(p.x - x, p.y - y)
+    if (far < DROWNED.near || far > DROWNED.far || x < v.x || y < v.y || x > v.x + v.width || y > v.y + v.height) continue
+    emerge(game, x, y)
+    return true
+  }
+  return false
+}
+
+function emerge(game: Game, x: number, y: number): void {
+  addEnemy(game, 'ahogado', x, y)
+  game.enemies[game.enemies.length - 1].aimAt = game.clock
+  sound(game, 'ahogado')
+}
+
 /** Factor de dificultad del mapa: multiplica la vida, el golpe y la cantidad de enemigos */
 const factorOf = (game: Game): number => MAP_RULES[game.map].difficulty.factor
 
 function addEnemy(game: Game, kind: EnemyKind, x: number, y: number, times = 1, arena?: number): void {
   const own = kind === 'cuervo' ? RAVEN_HP + Math.floor(hpGrowth(game.clock) / 2) : enemyHp(game.clock)
-  const hp = Math.round(own * times * factorOf(game) * (kind === 'esqueleto' ? SKELETON.hp : kind === 'cazador' ? HUNTER.hp : 1))
-  game.enemies.push({ id: game.nextEnemyId++, kind, x, y, hp, maxHp: hp, hitCooldown: 0, phase: game.rng(), kx: 0, ky: 0, hurtAt: -Infinity, ...(arena === undefined ? {} : { arena }) })
+  const hp = Math.round(own * times * factorOf(game) * (kind === 'esqueleto' ? SKELETON.hp : kind === 'cazador' ? HUNTER.hp : kind === 'ahogado' ? DROWNED.hp : 1))
+  // Los que caminan no aparecen en el agua
+  const at = { x, y }
+  if (!overWater(kind)) ashore(game, at, FEET, SHORE)
+  game.enemies.push({ id: game.nextEnemyId++, kind, x: at.x, y: at.y, hp, maxHp: hp, hitCooldown: 0, phase: game.rng(), kx: 0, ky: 0, hurtAt: -Infinity, ...(arena === undefined ? {} : { arena }) })
   if (kind !== 'cerco') game.seen.add(kind)
 }
 
@@ -1019,6 +1170,10 @@ function spawnBoss(game: Game, alive: Player[], kind: BossKind): void {
     addEnemy(game, kind, x, p.y, bossTimes(game.clock) * bossTimesOf[kind].hp * inside, boss)
     const added = game.enemies[game.enemies.length - 1]
     if (kind === 'arbol') added.castAt = game.clock + ROOTS.first
+    if (kind === 'llorona') {
+      added.castAt = game.clock + WAIL.first
+      added.callAt = game.clock + WAIL.first * 2
+    }
     added.coins = kind !== 'sepulturero' || Math.floor(game.clock / BOSS.every) % (KING.every / BOSS.every) === 0 ? KING_COINS : BOSS_COINS
   }
 }
@@ -1039,6 +1194,8 @@ function placeRing(game: Game, p: Player, boss: number, scale: number): Arena {
     if (walked < WALL_GAP) continue
     walked = 0
     if (point.x < 0 || point.y < 0 || point.x > game.worldWidth || point.y > game.worldHeight) continue
+    // Agua adentro no hacen falta: la laguna ya cierra el paso
+    if (inWater(game, point.x, point.y + FEET, -WALL_GAP)) continue
     addEnemy(game, 'cerco', point.x, point.y, BOSS.wall, arena.id)
   }
   return arena
@@ -1161,6 +1318,54 @@ function updateRoots(game: Game, alive: Player[], damage: number): void {
   if (burst) sound(game, 'raices')
 }
 
+/** ¿La Llorona ya está transparente? (también para dibujarla) */
+export const faded = (e: Enemy): boolean => e.kind === 'llorona' && e.hp < e.maxHp * LLORONA.fade
+
+/** La Llorona grita y llama a los Ahogados (ver `WAIL`). Devuelve si está plantada */
+function weep(game: Game, e: Enemy, alive: Player[], distance: number): boolean {
+  const { clock } = game
+  const fury = faded(e)
+  if (clock >= (e.callAt ??= clock + WAIL.first)) {
+    e.callAt = clock + (fury ? WAIL.callFury : WAIL.call)
+    const p = alive[Math.floor(game.rng() * alive.length)]
+    const room = Math.min(WAIL.drowned, WAIL.most - game.enemies.reduce((n, x) => n + (x.kind === 'ahogado' ? 1 : 0), 0))
+    for (let i = 0; i < room; i++) {
+      // Sin una laguna a la vista, salen de la tierra mojada a su alrededor
+      if (p && surface(game, p)) continue
+      const angle = ((i + game.rng() * 0.7) / WAIL.drowned) * Math.PI * 2
+      emerge(game, Math.max(40, Math.min(game.worldWidth - 40, e.x + Math.cos(angle) * 190)), Math.max(60, Math.min(game.worldHeight - 40, e.y + Math.sin(angle) * 130)))
+    }
+  }
+  if (e.aimAt === undefined) {
+    if (clock < (e.castAt ??= clock + WAIL.first) || distance > WAIL.range) return false
+    e.aimAt = clock
+    game.wails.push({ x: e.x, y: e.y + ROOT_FEET, at: clock + WAIL.warn })
+    sound(game, 'llorona-aviso')
+    return true
+  }
+  if (clock < e.aimAt + WAIL.warn + WAIL.stay) return true
+  e.aimAt = undefined
+  e.castAt = clock + (fury ? WAIL.fury : WAIL.every)
+  return false
+}
+
+function updateWails(game: Game, alive: Player[], damage: number): void {
+  if (!game.wails.length) return
+  // Muerta La Llorona, el grito que no llegó a salir se deshace
+  const alone = !game.enemies.some((e) => e.kind === 'llorona' && e.hp > 0)
+  game.wails = game.wails.filter((w) => game.clock < w.at + WAIL.stay && (w.done || !alone))
+  for (const w of game.wails) {
+    if (w.done || game.clock < w.at) continue
+    w.done = true
+    sound(game, 'llorona')
+    for (const p of alive) {
+      if (untouchable(p, game.clock) || ((p.x - w.x) / WAIL.rx) ** 2 + ((p.y + ROOT_FEET - w.y) / WAIL.ry) ** 2 > 1) continue
+      p.slowUntil = game.clock + WAIL.slowFor
+      wound(game, p, 'llorona', damage * WAIL.damage)
+    }
+  }
+}
+
 /** Por dónde cae la próxima oleada en la pantalla de ese jugador: el borde que tocó o, si cae fuera del mapa, el siguiente */
 export function waveSide(game: Game, p: Player): { edge: number; line: number } | null {
   const { x: cx, y: cy } = p.view
@@ -1206,9 +1411,16 @@ function outOfView(p: Player, x: number, y: number): boolean {
 }
 
 /** Deja una manzana o un imán; si ya hay `max` en el mapa, se va el más viejo */
-function dropPickup(list: Apple[], x: number, y: number, max: number): void {
+function dropPickup(game: Game, list: Apple[], x: number, y: number, max: number): void {
   if (list.length >= max) list.splice(0, list.length - max + 1)
-  list.push({ x, y })
+  list.push(dry(game, x, y))
+}
+
+/** Lo que se suelta no puede quedar en el agua: ahí nadie lo alcanza */
+function dry(game: Game, x: number, y: number): { x: number; y: number } {
+  const at = { x, y }
+  ashore(game, at, FEET, 20)
+  return at
 }
 
 /** ¿La manzana toca el cuerpo de algún jugador en pie (de la cabeza a los pies)? */
@@ -1277,12 +1489,12 @@ function reap(game: Game, p: Player): void {
     if (enemy.hp > 0 || !isBoss(enemy.kind)) continue
     game.arenas = game.arenas.filter((a) => a.boss !== enemy.arena)
     for (const q of game.players) q.bosses[enemy.kind] = (q.bosses[enemy.kind] ?? 0) + 1
-    game.chests.push({ x: enemy.x, y: enemy.y })
+    game.chests.push(dry(game, enemy.x, enemy.y))
     // Sus monedas quedan desparramadas alrededor
     for (let i = 0; i < (enemy.coins ?? BOSS_COINS); i++) {
       const angle = game.rng() * Math.PI * 2
       const far = 50 + Math.sqrt(game.rng()) * 170
-      game.coins.push({ x: Math.min(game.worldWidth - 20, Math.max(20, enemy.x + Math.cos(angle) * far)), y: Math.min(game.worldHeight - 20, Math.max(20, enemy.y + Math.sin(angle) * far * 0.7)) })
+      game.coins.push(dry(game, Math.min(game.worldWidth - 20, Math.max(20, enemy.x + Math.cos(angle) * far)), Math.min(game.worldHeight - 20, Math.max(20, enemy.y + Math.sin(angle) * far * 0.7))))
     }
     sound(game, 'jefe-muere')
   }
@@ -1300,14 +1512,14 @@ function reap(game: Game, p: Player): void {
       dropGem(game, enemy.x, enemy.y, (GEM_VALUE * (isBoss(enemy.kind) ? enemyHp(game.clock) * BOSS.xp * bossTimesOf[enemy.kind as BossKind].xp : enemy.kind === 'cerco' ? enemyHp(game.clock) : enemy.maxHp / factorOf(game))) / game.players.length)
       if (game.rng() < APPLE_CHANCE) {
         if (game.clock - game.appleAt >= APPLE_EVERY) {
-          dropPickup(game.apples, enemy.x, enemy.y, MAX_APPLES)
+          dropPickup(game, game.apples, enemy.x, enemy.y, MAX_APPLES)
           game.appleAt = game.clock
         }
       } else if (game.rng() < MAGNET_CHANCE && game.clock - game.magnetAt >= MAGNET_EVERY) {
-        dropPickup(game.magnets, enemy.x, enemy.y, MAX_MAGNETS)
+        dropPickup(game, game.magnets, enemy.x, enemy.y, MAX_MAGNETS)
         game.magnetAt = game.clock
       }
-      if (game.rng() < COIN_CHANCE) game.coins.push({ x: enemy.x + 8, y: enemy.y + 4 })
+      if (game.rng() < COIN_CHANCE) game.coins.push(dry(game, enemy.x + 8, enemy.y + 4))
       game.dying.push({ kind: enemy.kind, x: enemy.x, y: enemy.y, phase: enemy.phase, at: game.clock })
     }
   }
@@ -1319,7 +1531,8 @@ function reap(game: Game, p: Player): void {
  * pantalla (o nace una). Si en el mapa ya hay demasiadas, absorbe el valor de la más vieja que nadie tiene en pantalla.
  * La experiencia nunca se pierde.
  */
-function dropGem(game: Game, x: number, y: number, value: number): void {
+function dropGem(game: Game, deadX: number, deadY: number, value: number): void {
+  const { x, y } = dry(game, deadX, deadY)
   const gems = game.gems
   for (const q of game.players) {
     if (!onScreen(q, x, y)) continue
@@ -1765,8 +1978,8 @@ const inView = (p: Player, x: number, y: number) => x >= p.view.x && x <= p.view
 
 /**
  * Pentagrama y Profecía sangrienta, al llegar al cuadro más brillante: los dos matan a los enemigos de la
- * pantalla, que sueltan sus gemas. Antes de eso, el Pentagrama puede borrar lo que ya estaba en el suelo: las gemas, con una
- * sola tirada para todas, y cada signo de pregunta con la suya. La Luna, en cambio, atrae toda la experiencia del mapa.
+ * pantalla, que sueltan sus gemas. Antes de eso, el Pentagrama puede borrar las gemas que ya estaban en el suelo, con una
+ * sola tirada para todas (los signos de pregunta y la maestría, nunca). La Luna, en cambio, atrae toda la experiencia del mapa.
  * Los dos juntan todas las monedas del mapa.
  */
 function updateErasers(game: Game, p: Player): void {
@@ -1790,7 +2003,6 @@ function updateErasers(game: Game, p: Player): void {
     }
     const { spare } = pentagramaStats(weapon.level)
     if (game.rng() >= spare) game.gems = game.gems.filter((gem) => !inView(p, gem.x, gem.y))
-    game.chests = game.chests.filter((chest) => !inView(p, chest.x, chest.y) || game.rng() < spare)
     // Recién ahora caen las gemas de los muertos, así no las borra
     reap(game, p)
   }
@@ -2581,7 +2793,8 @@ export function devApply(game: Game, p: Player, action: DevAction): void {
     game.dying = []
     game.shots = []
     game.roots = []
-    for (const e of game.enemies) e.aimAt = e.nextShot = e.castAt = undefined
+    game.wails = []
+    for (const e of game.enemies) e.aimAt = e.nextShot = e.castAt = e.callAt = undefined
     for (const q of game.players) {
       for (const w of q.weapons) Object.assign(w, { cooldown: 0, firedAt: -Infinity, swings: [], queue: [], sigil: null, erased: true, orbit: null })
       q.strikes = []
@@ -2591,6 +2804,8 @@ export function devApply(game: Game, p: Player, action: DevAction): void {
       q.flashes = []
       q.hurtAt = -Infinity
       q.shieldUntil = 0
+      q.slowUntil = 0
+      q.finds = []
     }
   } else if (action.k === 'god') {
     p.god = !!action.on
@@ -2686,6 +2901,7 @@ function movePlayer(game: Game, p: Player, speed: number, dt: number, local = fa
     updateCamera(game, p)
     return
   }
+  if (p.slowUntil > game.clock) speed *= WAIL.slow
   let { dx, dy } = p.input
   if (!dx && !dy && p.target) {
     dx = p.target.x - p.x
@@ -2720,6 +2936,11 @@ function movePlayer(game: Game, p: Player, speed: number, dt: number, local = fa
       if (d >= ENEMY_CONTACT || d < 0.01) continue
       p.x = e.x + (wx / d) * ENEMY_CONTACT
       p.y = e.y + (wy / d) * ENEMY_CONTACT
+    }
+    // Yendo hacia un clic, rodea la laguna; con el teclado, resbala por la orilla
+    if (!p.input.dx && !p.input.dy && p.target) {
+      ashore(game, p.target, FEET, SHORE + 4)
+      ashore(game, p, FEET, SHORE, p.target, PLAYER_SPEED * speed * dt)
     }
   }
   clampPlayer(game, p)
@@ -2792,6 +3013,7 @@ export function step(game: Game, dt: number): void {
     bonuses.set(p, bonus)
     // Los destellos ya terminados se descartan (están ordenados, así que alcanza con mirar el primero)
     while (p.flashes.length && game.clock - p.flashes[0].at >= LEVEL_FLASH_TIME) p.flashes.shift()
+    if (p.finds.length) p.finds = p.finds.filter((f) => game.clock - f.at < (f.mastery ? MASTERY_FIND : FIND_TIME))
     movePlayer(game, p, bonus.speed, dt)
   }
   const alive = game.players.filter((p) => !p.down)
@@ -2828,7 +3050,7 @@ export function step(game: Game, dt: number): void {
 
   // Enemigos: persiguen al jugador en pie más cercano y, al tocarlo, golpean con su propio cooldown
   const enemies = game.enemies
-  const speeds = Object.fromEntries((['cuervo', 'zombie', 'ghost', 'esqueleto', 'sepulturero', 'cerco', 'rey', 'cazador', 'arbol'] as const).map((kind) => [kind, walkSpeedOf(kind, game.clock)])) as Record<EnemyKind, number>
+  const speeds = Object.fromEntries((['cuervo', 'zombie', 'ghost', 'esqueleto', 'sepulturero', 'cerco', 'rey', 'cazador', 'arbol', 'ahogado', 'llorona'] as const).map((kind) => [kind, walkSpeedOf(kind, game.clock)])) as Record<EnemyKind, number>
   const damage = enemyDamage(game.clock) * factorOf(game)
   const knockFade = Math.exp(-KNOCK_DECAY * dt)
   let kept = 0
@@ -2869,14 +3091,31 @@ export function step(game: Game, dt: number): void {
     }
     const ex = p.x - e.x
     const ey = p.y - e.y
-    const still = e.kind === 'cazador' && hunt(game, e, p, distance)
+    let still = e.kind === 'cazador' && hunt(game, e, p, distance)
+    let own = 1
+    if (e.kind === 'ahogado') {
+      if (e.aimAt !== undefined) {
+        // Todavía está saliendo: ni camina ni pega
+        if (game.clock < e.aimAt + DROWNED.emerge) continue
+        e.aimAt = undefined
+      }
+      if (inWater(game, e.x, e.y + FEET)) own = DROWNED.wade
+    }
+    if (e.kind === 'llorona') {
+      still = weep(game, e, alive, distance)
+      if (faded(e)) own = LLORONA.rush
+    }
     if (e.kind === 'arbol') callRoots(game, e, alive)
     // El cerco empuja al jugador justo hasta el borde: se le da un margen para que tocarlo duela
-    if (still && distance > contactOf(e.kind)) continue
+    if (still && distance > contactOf(e.kind)) {
+      if (!overWater(e.kind)) ashore(game, e, FEET, SHORE)
+      continue
+    }
     if (distance > contactOf(e.kind) + (e.kind === 'cerco' ? 2 : 0)) {
-      const speed = speeds[e.kind] * (slowed ? 1 - (1 - e.slow!) * (1 - (e.resist ?? 0)) : 1)
+      const speed = own * speeds[e.kind] * (slowed ? 1 - (1 - e.slow!) * (1 - (e.resist ?? 0)) : 1)
       e.x += (ex / distance) * speed * dt
       e.y += (ey / distance) * speed * dt
+      if (!overWater(e.kind)) ashore(game, e, FEET, SHORE, p, speed * dt, e.id % 2 ? 1 : -1)
     } else if (e.hitCooldown <= 0 && !untouchable(p, game.clock)) {
       wound(game, p, e.kind, damage * (isBoss(e.kind) ? BOSS.damage : e.kind === 'cerco' ? BOSS.wallDamage : 1))
       e.hitCooldown = ENEMY_HIT_INTERVAL
@@ -2893,6 +3132,7 @@ export function step(game: Game, dt: number): void {
   enemies.length = kept
   updateShots(game, alive, damage)
   updateRoots(game, alive, damage)
+  updateWails(game, alive, damage)
   // Los que mataron las espinas (no se sacan en medio del recorrido de arriba)
   for (const p of thornKills) reap(game, p)
   let grid = enemyGrids.get(game)
@@ -2995,6 +3235,7 @@ export function step(game: Game, dt: number): void {
     chests.splice(i, 1)
     openChest(game, near.player)
   }
+  pickRelics(game, alive)
 
   // Caídos y revividos: un compañero en pie, quieto y cerca, lo va levantando; si se aleja, se pierde de a poco
   for (const p of game.players) {

@@ -37,6 +37,8 @@ export interface MapLook {
   /** Color (r, g, b) del resplandor de los adornos con luz; de fuego si no se pone */
   glow?: string
   /** Alfombras que cruzan el mapa a lo largo y a lo ancho (la hoja: tramo vertical, tramo acostado y cruce, de `side` px cada uno) */
+  /** Lagunas por las que no se camina (ver ponds.ts) */
+  ponds?: true
   carpet?: { src: string; side: number; width: number; everyX: number; everyY: number }
 }
 
@@ -161,13 +163,40 @@ export const MAPS = {
       { source: [680, 460, 214, 196], weight: 1 }, // Piedra con runas
     ],
   },
+  pantano: {
+    color: '#3b3f34',
+    ground: '/game/maps/5/suelo.webp',
+    tile: 640,
+    atlas: '/game/maps/5/adornos.webp',
+    scale: 0.44,
+    cell: 235,
+    density: 0.42,
+    noRepeat: true,
+    mirror: true,
+    dim: 0.34,
+    glow: '90, 255, 200',
+    ponds: true,
+    decorations: [
+      { source: [0, 0, 212, 219], weight: 2, size: 1.5 }, // Sauce muerto
+      { source: [214, 0, 195, 216], weight: 3, size: 0.8 }, // Juncos
+      { source: [411, 0, 177, 220], weight: 3, size: 0.8 }, // Totoras
+      { source: [590, 0, 226, 168], weight: 2 }, // Tronco caído
+      { source: [818, 0, 127, 228], weight: 1, light: { x: 0.27, y: 0.42, size: 210 } }, // Farol verde
+      { source: [947, 0, 153, 224], weight: 1 }, // Cruz con un trapo
+      { source: [0, 230, 214, 192], weight: 1, size: 0.75 }, // Cráneo de vaca
+      { source: [216, 230, 157, 216], weight: 0.8, size: 0.9 }, // Cartel
+      { source: [375, 230, 228, 159], weight: 2, size: 0.85 }, // Piedras con musgo
+      { source: [605, 230, 216, 196], weight: 3, size: 0.75 }, // Pasto alto
+      { source: [823, 230, 224, 202], weight: 0.6, size: 0.9, light: { y: 0.2, size: 170 } }, // Altar con velas
+      { source: [1049, 230, 238, 190], weight: 1.5 }, // Raíces de mangle
+    ],
+  },
 } satisfies Record<string, MapLook>
 
 export type MapId = keyof typeof MAPS
 
 /**
- * Reglas de cada mapa (aparte del dibujo): qué enemigos aparecen y qué armas pueden salir de los signos de pregunta que
- * hay lejos en el mapa. `difficulty.factor` multiplica la vida, el golpe y la cantidad de enemigos (apariciones y oleadas);
+ * Reglas de cada mapa (aparte del dibujo): qué enemigos aparecen y qué jefes llegan. `difficulty.factor` multiplica la vida, el golpe y la cantidad de enemigos (apariciones y oleadas);
  * la velocidad no (con 1,5 los cuervos serían más rápidos que el jugador) ni la experiencia que da cada uno.
  */
 /** «Fácil-media · ×1,50» */
@@ -184,18 +213,17 @@ export type WaveKind = 'cuervo' | 'zombie' | 'ghost' | 'esqueleto'
 export const WAVE_NAMES: Record<WaveKind, string> = { cuervo: 'Cuervos', zombie: 'Zombis', ghost: 'Fantasmas', esqueleto: 'Esqueletos' }
 
 /** Los jefes, del más fácil al más difícil */
-export type BossKind = 'sepulturero' | 'rey' | 'arbol'
-export const BOSS_ORDER: readonly BossKind[] = ['sepulturero', 'rey', 'arbol']
+export type BossKind = 'sepulturero' | 'rey' | 'arbol' | 'llorona'
+export const BOSS_ORDER: readonly BossKind[] = ['sepulturero', 'rey', 'arbol', 'llorona']
 
 interface MapRules {
-  enemies: readonly (WaveKind | 'cazador' | BossKind)[]
+  enemies: readonly (WaveKind | 'cazador' | 'ahogado' | BossKind)[]
   /** Qué jefe llega en cada visita (a los 10, 20 y 30 minutos…); al terminar la lista, vuelve a empezar */
   bosses: readonly BossKind[]
   /** Cuánto sale cada enemigo comparado con los demás, sin contar cuervos ni esqueletos (si no se pone, zombis y fantasmas por igual) */
-  mix?: Partial<Record<'zombie' | 'ghost' | 'cazador', number>>
+  mix?: Partial<Record<'zombie' | 'ghost' | 'cazador' | 'ahogado', number>>
   /** De qué es cada oleada, en orden (al terminar la lista, vuelve a empezar) */
   waves: readonly WaveKind[]
-  floorWeapons: readonly ('kunai' | 'sigilo')[]
   difficulty: { label: string; factor: number }
   /** Su música (ver src/lib/songs.ts) */
   song: SongId
@@ -213,7 +241,6 @@ export const MAP_RULES: Record<MapId, MapRules> = {
     enemies: ['cuervo', 'zombie', 'esqueleto', 'sepulturero'],
     bosses: ['sepulturero'],
     waves: ['cuervo', 'zombie', 'cuervo', 'esqueleto', 'zombie'],
-    floorWeapons: ['kunai', 'sigilo'],
     difficulty: { label: 'Fácil', factor: 1 },
     song: 'umbral-tranquilo',
   },
@@ -221,7 +248,6 @@ export const MAP_RULES: Record<MapId, MapRules> = {
     enemies: ['cuervo', 'zombie', 'ghost', 'esqueleto', 'sepulturero'],
     bosses: ['sepulturero'],
     waves: ['cuervo', 'zombie', 'ghost', 'esqueleto', 'ghost'],
-    floorWeapons: ['kunai', 'sigilo'],
     difficulty: { label: 'Fácil-media', factor: 1.5 },
     song: 'graveyard-vigil',
   },
@@ -229,7 +255,6 @@ export const MAP_RULES: Record<MapId, MapRules> = {
     enemies: ['cuervo', 'zombie', 'ghost', 'esqueleto', 'sepulturero', 'rey'],
     bosses: ['sepulturero', 'sepulturero', 'rey'],
     waves: ['cuervo', 'esqueleto', 'ghost', 'zombie', 'esqueleto'],
-    floorWeapons: ['kunai', 'sigilo'],
     difficulty: { label: 'Media', factor: 2 },
     song: 'tomb-of-mist',
     merchant: true,
@@ -240,8 +265,16 @@ export const MAP_RULES: Record<MapId, MapRules> = {
     bosses: ['sepulturero', 'rey', 'arbol'],
     mix: { ghost: 5, zombie: 3, cazador: 1.5 },
     waves: ['cuervo', 'ghost', 'zombie', 'ghost', 'esqueleto'],
-    floorWeapons: ['kunai', 'sigilo'],
     difficulty: { label: 'Media-difícil', factor: 2.5 },
+    song: 'cursed-woods',
+    merchant: true,
+  },
+  pantano: {
+    enemies: ['cuervo', 'zombie', 'ghost', 'ahogado', 'esqueleto', 'sepulturero', 'rey', 'llorona'],
+    bosses: ['sepulturero', 'rey', 'llorona'],
+    mix: { ahogado: 5, ghost: 3, zombie: 2.5 },
+    waves: ['cuervo', 'zombie', 'ghost', 'esqueleto', 'ghost'],
+    difficulty: { label: 'Difícil', factor: 3 },
     song: 'cursed-woods',
     merchant: true,
   },

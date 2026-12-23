@@ -92,6 +92,8 @@ function validOp(op: AdminOp): boolean {
       return word(op.id) && int(op.level, 0, 99)
     case 'color':
       return word(op.character) && word(op.color) && typeof op.on === 'boolean'
+    case 'mastery':
+      return word(op.character) && word(op.id) && int(op.value, 0, 1_000_000)
     case 'rerolls':
     case 'banishes':
       return int(op.value, 0, 100_000)

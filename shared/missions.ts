@@ -3,7 +3,7 @@
 import { hash } from './daily'
 
 /** Qué se cuenta */
-export const METRICS = ['matar', 'jefes', 'nivel', 'tiempo', 'monedas', 'signos', 'curar', 'robar', 'evoluciones', 'danio', 'partidas'] as const
+export const METRICS = ['matar', 'jefes', 'nivel', 'tiempo', 'monedas', 'signos', 'curar', 'robar', 'evoluciones', 'danio', 'partidas', 'maestria'] as const
 export type Metric = (typeof METRICS)[number]
 /** Las del día: una de cada rotación, más las de todos los días y las de esa fecha. Las del mes: siempre, o solo ese mes */
 export type MissionWhen = 'facil' | 'media' | 'dificil' | 'siempre' | 'fecha'
@@ -46,7 +46,8 @@ export const BASE_MISSIONS: MissionDef[] = [
   day('monedas-20', 'facil', 'monedas', 20, 20),
   day('matar-1000', 'media', 'matar', 1000, 40),
   day('nivel-18', 'media', 'nivel', 18, 40, true),
-  day('signos-2', 'media', 'signos', 2, 40),
+  // (ocupa el lugar de la de los signos de pregunta, que ahora solo sueltan los jefes)
+  day('maestria-5', 'media', 'maestria', 5, 40),
   day('curar-150', 'media', 'curar', 150, 40),
   day('jugar-12', 'media', 'tiempo', 12 * 60, 40),
   day('evolucion', 'dificil', 'evoluciones', 1, 80),

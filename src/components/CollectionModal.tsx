@@ -37,7 +37,7 @@ interface Props {
 
 /** Dibujo de cada enemigo para su ficha: su hoja, con 11 cuadros en fila salvo que diga otra cosa. */
 type Listed = Exclude<EnemyKind, 'cerco'>
-const ENEMY_ART: Record<Listed, { src: string; frameWidth: number; frameHeight: number; frames?: number }> = {
+const ENEMY_ART: Record<Listed, { src: string; frameWidth: number; frameHeight: number; frames?: number; walk?: number }> = {
   cuervo: { src: '/game/raven.webp', frameWidth: 132, frameHeight: 182 },
   zombie: { src: '/game/zombie-cartoon.webp', frameWidth: 256, frameHeight: 352 },
   ghost: { src: '/game/ghost.webp', frameWidth: 132, frameHeight: 173 },
@@ -46,18 +46,23 @@ const ENEMY_ART: Record<Listed, { src: string; frameWidth: number; frameHeight: 
   rey: { src: '/game/rey-esqueleto.webp', frameWidth: 254, frameHeight: 300, frames: 12 },
   arbol: { src: '/game/arbol-maldito.webp', frameWidth: 227, frameHeight: 300, frames: 12 },
   cazador: { src: '/game/cazador-maldito.webp', frameWidth: 208, frameHeight: 240, frames: 12 },
+  // (la hoja sigue con otros cuadros: en la ficha solo camina)
+  ahogado: { src: '/game/ahogado.webp', frameWidth: 226, frameHeight: 240, frames: 9, walk: 5 },
+  llorona: { src: '/game/llorona.webp', frameWidth: 278, frameHeight: 300, frames: 12, walk: 8 },
 }
-const ORDER: Listed[] = ['cuervo', 'zombie', 'ghost', 'esqueleto', 'cazador', 'sepulturero', 'rey', 'arbol']
+const ORDER: Listed[] = ['cuervo', 'zombie', 'ghost', 'esqueleto', 'cazador', 'ahogado', 'sepulturero', 'rey', 'arbol', 'llorona']
 /** Dónde buscar a cada enemigo que todavía no se encontró */
 const WHERE: Record<Listed, string> = {
   cuervo: 'Llega volando, en bandadas, en cualquier mapa.',
   zombie: 'Camina por todos los mapas desde el primer minuto.',
-  ghost: 'Ronda Teodelina fúnebre, el Salón del Castillo y el Bosque maldito.',
+  ghost: 'Ronda Teodelina fúnebre, el Salón del Castillo, el Bosque maldito y el Pantano de las Ánimas.',
   esqueleto: 'Sale en todos los mapas; cuanto más aguantes, más hay.',
   sepulturero: 'Es un jefe: aparece si aguantás lo suficiente, en cualquier mapa.',
   cazador: 'Acecha entre los árboles del Bosque maldito y ataca de lejos.',
-  rey: 'Es un jefe: vive en el Salón del Castillo y también cruza el Bosque maldito.',
-  arbol: 'El jefe más duro. Despierta en lo profundo del Bosque maldito.',
+  rey: 'Es un jefe: vive en el Salón del Castillo y también cruza el Bosque maldito y el Pantano de las Ánimas.',
+  arbol: 'Es un jefe muy duro: despierta en lo profundo del Bosque maldito.',
+  ahogado: 'Sale del agua en las lagunas del Pantano de las Ánimas.',
+  llorona: 'Es el jefe más duro: se la oye llorar en el Pantano de las Ánimas.',
 }
 const PORTRAIT_HEIGHT = 84
 
@@ -67,6 +72,7 @@ function EnemyPortrait({ kind, known }: { kind: Listed; known: boolean }) {
   const art = ENEMY_ART[kind]
   const scale = PORTRAIT_HEIGHT / art.frameHeight
   const frames = art.frames ?? 11
+  const walk = art.walk ?? frames
   // Los descubiertos se mueven: el fondo salta de cuadro en cuadro
   const moving = known && !isCalm()
   return (
@@ -77,7 +83,7 @@ function EnemyPortrait({ kind, known }: { kind: Listed; known: boolean }) {
         height: PORTRAIT_HEIGHT,
         backgroundImage: `url('${art.src}')`,
         backgroundSize: `${art.frameWidth * frames * scale}px ${PORTRAIT_HEIGHT}px`,
-        ...(moving ? { '--sheet': `${-art.frameWidth * frames * scale}px`, animationDuration: `${frames / 10}s`, animationTimingFunction: `steps(${frames})` } : {}),
+        ...(moving ? { '--sheet': `${-art.frameWidth * walk * scale}px`, animationDuration: `${walk / 10}s`, animationTimingFunction: `steps(${walk})` } : {}),
       } as React.CSSProperties}
       aria-hidden="true"
     />

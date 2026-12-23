@@ -6,7 +6,7 @@ import { DEMO_MAP } from '../../shared/full'
 import { BASE_MISSIONS, cleanMission, missionsFor, type Metric, type MissionDef } from '../../shared/missions'
 import { ROOM_MAPS } from '../../shared/room'
 import { CHARACTERS } from '../game/sprite'
-import { WEAPONS } from '../game/upgrades'
+import { masteryTotal, WEAPONS } from '../game/upgrades'
 import type { WeaponId } from '../game/weapons'
 import type { RunStats } from './achievements'
 import type { MissionLog, Progress } from './progress'
@@ -43,8 +43,10 @@ export const ENEMY_WORDS: Record<string, [one: string, many: string]> = {
   sepulturero: ['al Sepulturero', 'veces al Sepulturero'],
   rey: ['al Rey esqueleto', 'veces al Rey esqueleto'],
   arbol: ['al Árbol maldito', 'veces al Árbol maldito'],
+  ahogado: ['un ahogado', 'ahogados'],
+  llorona: ['a La Llorona', 'veces a La Llorona'],
 }
-const ICONS: Record<Metric, string> = { matar: 'guantelete', jefes: 'tumba', nivel: 'tajo', tiempo: 'reloj', monedas: 'moneda', signos: 'trebol', curar: 'corazon', robar: 'colmillo', evoluciones: 'eclipse', danio: 'ojo', partidas: 'reloj' }
+const ICONS: Record<Metric, string> = { matar: 'guantelete', jefes: 'tumba', nivel: 'tajo', tiempo: 'reloj', monedas: 'moneda', signos: 'trebol', curar: 'corazon', robar: 'colmillo', evoluciones: 'eclipse', danio: 'ojo', partidas: 'reloj', maestria: 'armadura' }
 export const iconOf = (m: MissionDef): string => (m.weapon && m.weapon in WEAPONS ? WEAPONS[m.weapon as WeaponId].icon : `/game/icons/${ICONS[m.metric]}.png`)
 
 const number = (n: number) => n.toLocaleString('es-AR')
@@ -67,6 +69,7 @@ export function textOf(m: MissionDef): string {
     evoluciones: n === 1 ? 'Conseguí una evolución' : `Conseguí ${number(n)} evoluciones`,
     danio: `Hacé ${number(n)} de daño`,
     partidas: n === 1 ? 'Jugá una partida' : `Jugá ${number(n)} partidas`,
+    maestria: `Juntá ${number(n)} de Maestría`,
   }
   const weapon = m.weapon && m.weapon in WEAPONS ? ` con ${WEAPONS[m.weapon as WeaponId].name}` : ''
   const character = CHARACTERS.find((c) => c.id === m.character)
@@ -85,7 +88,7 @@ function valueOf(m: MissionDef, run: RunStats): number {
     case 'matar':
       return m.enemy ? (run.killsByKind[m.enemy] ?? 0) : run.kills
     case 'jefes':
-      return (run.killsByKind.sepulturero ?? 0) + (run.killsByKind.rey ?? 0) + (run.killsByKind.arbol ?? 0)
+      return (run.killsByKind.sepulturero ?? 0) + (run.killsByKind.rey ?? 0) + (run.killsByKind.arbol ?? 0) + (run.killsByKind.llorona ?? 0)
     case 'nivel':
       return run.level
     case 'tiempo':
@@ -104,6 +107,8 @@ function valueOf(m: MissionDef, run: RunStats): number {
       return m.weapon ? (run.weaponDamage[m.weapon] ?? 0) : run.damage
     case 'partidas':
       return run.quit ? 0 : 1
+    case 'maestria':
+      return masteryTotal(run.relics)
   }
 }
 

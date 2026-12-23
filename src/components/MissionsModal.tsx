@@ -22,6 +22,7 @@ const METRIC_LABELS: Record<Metric, string> = {
   evoluciones: 'Evoluciones conseguidas',
   danio: 'Daño hecho',
   partidas: 'Partidas jugadas',
+  maestria: 'Maestría juntada',
 }
 const WHEN: Record<'dia' | 'mes', { id: MissionWhen; label: string }[]> = {
   dia: [

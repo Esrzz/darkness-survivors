@@ -43,7 +43,11 @@ export default function GuideModal({ first, net = false, onClose }: { first: boo
           </li>
           <li>
             <span className="guide-icon guide-mark">?</span>
-            <span><b>Buscá los signos de pregunta.</b> Dan mejoras gratis y se ven en el minimapa.</span>
+            <span><b>Los jefes sueltan signos de pregunta.</b> Suben un nivel de un arma o pasiva que ya tengas.</span>
+          </li>
+          <li>
+            <span className="guide-icon guide-relic"><img src="/game/icons/guantelete.png" alt="" draggable={false} /></span>
+            <span><b>Recorré el mapa y juntá Maestría.</b> Las pasivas con borde dorado quedan guardadas en tu personaje y lo hacen más fuerte desde la próxima partida.</span>
           </li>
           {!touch && <li>
             <span className="guide-keys"><Key code={keys.board} /><Key code={keys.minimap} /><kbd>Esc</kbd></span>

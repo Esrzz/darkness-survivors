@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ENEMY_INFO, type EnemyKind } from '../game/engine'
 import type { PassiveId } from '../game/upgrades'
-import { describeUpgrade, PASSIVES, WEAPONS } from '../game/upgrades'
+import { describeUpgrade, MASTERY_IDS, masteryTotal, PASSIVES, WEAPONS, type Mastery } from '../game/upgrades'
 import type { WeaponId } from '../game/weapons'
 import { clothOf, COLORS } from '../lib/color'
 import { formatTime } from '../lib/ranking'
@@ -38,6 +38,8 @@ export interface PlayerSummary {
   killer: { kind: EnemyKind; damage: number } | null
   /** Daño recibido de cada tipo de enemigo */
   taken: Partial<Record<EnemyKind, number>>
+  /** Maestría que juntó */
+  relics: Mastery
 }
 
 /** Récord: el propio y el del mapa, y si el tiempo entró al ranking */
@@ -78,8 +80,8 @@ interface Props {
   onFull?: () => void
   /** Monedas que se sumaron a la cuenta (las de todo el grupo) */
   coins: number
-  /** Con qué partida anterior de este mapa y modo se compara: la mejor, o la mejor de las últimas */
-  previous: { run: RunRecord; best: boolean } | null
+  /** Con qué partidas anteriores de este mapa y modo se puede comparar */
+  previous: { last: RunRecord; best: RunRecord } | null
   onRanking: () => void
   onExit: () => void
   /** Jugando solo: otra partida con el mismo mapa y personaje */
@@ -93,7 +95,7 @@ interface Props {
   net?: { host: boolean; onAgain: () => void; onLobby: () => void; againProblem: string | null; closed: string | null }
 }
 
-const KINDS: Exclude<EnemyKind, 'cerco'>[] = ['cuervo', 'zombie', 'ghost', 'esqueleto', 'cazador', 'sepulturero', 'rey', 'arbol']
+const KINDS: Exclude<EnemyKind, 'cerco'>[] = ['cuervo', 'zombie', 'ghost', 'esqueleto', 'cazador', 'ahogado', 'sepulturero', 'rey', 'arbol', 'llorona']
 const enemyName = (kind: EnemyKind): string => (kind === 'cerco' ? 'El cerco' : ENEMY_INFO[kind].name)
 const number = (v: number) => Math.round(v).toLocaleString('es-AR')
 const swatchOf = (color: string) => COLORS.find((c) => c.id === clothOf(color))?.swatch ?? '#c9b98f'
@@ -149,6 +151,17 @@ function FullOffer({ onFull }: { onFull: () => void }) {
   )
 }
 
+/** Con qué se compara el final: se recuerda la elección */
+type Versus = 'last' | 'best'
+const VERSUS_KEY = 'ds-comparar'
+const readVersus = (): Versus => {
+  try {
+    return localStorage.getItem(VERSUS_KEY) === 'last' ? 'last' : 'best'
+  } catch {
+    return 'best'
+  }
+}
+
 /** Final de partida: tiempo, récord, nivel, enemigos, armas y (en red) cómo le fue a cada uno. */
 export default function GameOver({ accountId, note, time, mapName, me, players, history, record, achievements, missions, daily, onFull, coins, previous, onRanking, onExit, onRetry, onMap, onShare, net }: Props) {
   const dialog = useDialog()
@@ -162,6 +175,15 @@ export default function GameOver({ accountId, note, time, mapName, me, players, 
   const weaponTotal = Math.max(1, me.weapons.reduce((sum, w) => sum + w.damage, 0))
   const weapons = [...me.weapons].sort((a, b) => b.damage - a.damage)
   const taken = (Object.entries(me.taken) as [EnemyKind, number][]).filter(([, v]) => v >= 1).sort((a, b) => b[1] - a[1])
+  const [versus, setVersus] = useState<Versus>(readVersus)
+  const compare = (to: Versus) => {
+    setVersus(to)
+    try {
+      localStorage.setItem(VERSUS_KEY, to)
+    } catch {
+      /* sin almacenamiento: dura hasta cerrar */
+    }
+  }
   /** Monedas cobradas acá por los logros de esta partida */
   const [claimed, setClaimed] = useState(0)
   const pending = unclaimed(readProgress(accountId)).map((a) => a.id)
@@ -231,10 +253,21 @@ export default function GameOver({ accountId, note, time, mapName, me, players, 
             <strong className="over-big over-coins"><img src="/game/icons/moneda.png" alt="" draggable={false} /><Count to={coins} format={number} /></strong>
           </div>
           <div className="over-box">
+            <h3>Maestría</h3>
+            <strong className="over-big"><Count to={masteryTotal(me.relics)} format={(v) => `+${number(v)}`} /></strong>
+            {masteryTotal(me.relics) > 0 && (
+              <ul className="over-relics">
+                {MASTERY_IDS.filter((id) => me.relics[id]).map((id) => (
+                  <li key={id} title={PASSIVES[id].name}><img src={PASSIVES[id].icon} alt={PASSIVES[id].name} draggable={false} />{me.relics[id]}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <div className="over-box">
             <h3>Enemigos eliminados{group ? ' (grupo)' : ''}</h3>
             <strong className="over-big"><Count to={killsTotal} format={number} /></strong>
             <ul className="over-kinds">
-              {KINDS.map((kind) => (
+              {KINDS.filter((kind) => byKind(kind) > 0).map((kind) => (
                 <li key={kind}><span>{ENEMY_INFO[kind].name}</span><b>{number(byKind(kind))}</b></li>
               ))}
             </ul>
@@ -284,13 +317,17 @@ export default function GameOver({ accountId, note, time, mapName, me, players, 
         </>)}
         {on('resumen') && previous && (
           <div className="over-versus">
-            <h3 className="over-section">Comparado con {previous.best ? 'tu mejor partida' : 'la mejor de tus últimas partidas'} acá</h3>
+            <div className="st-choices over-versus-pick" role="radiogroup" aria-label="Con qué partida comparar">
+              {([['last', 'Comparar con última partida'], ['best', 'Comparar con mejor partida']] as const).map(([id, label]) => (
+                <button key={id} type="button" role="radio" aria-checked={versus === id} className={`st-choice${versus === id ? ' on' : ''}`} onClick={() => compare(id)}>{label}</button>
+              ))}
+            </div>
             <ul>
               {([
-                ['Tiempo', time, previous.run.time, formatTime],
-                ['Nivel', me.level, previous.run.level, number],
-                ['Enemigos', me.kills, previous.run.kills, number],
-                ['Daño', me.damage, previous.run.damage, number],
+                ['Tiempo', time, previous[versus].time, formatTime],
+                ['Nivel', me.level, previous[versus].level, number],
+                ['Enemigos', me.kills, previous[versus].kills, number],
+                ['Daño', me.damage, previous[versus].damage, number],
               ] as [string, number, number, (v: number) => string][]).map(([label, now, before, show]) => {
                 const diff = Math.floor(now) - Math.floor(before)
                 return (

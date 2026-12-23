@@ -26,7 +26,11 @@ que va creciendo de a poco (primero con armas). Viene de _Into the darkness_, de
   experiencia, subida de nivel con 8 armas (las 4 iniciales más Rayo, Antorcha, Alabarda, que barre hacia donde mirás y suelta un eco, Pentagrama, que borra la pantalla y evoluciona en Profecía sangrienta con Sabiduría, Camino infernal, que deja fuego por donde corrés, y Sol y Luna, que giran alrededor y evolucionan juntos en Eclipse con Imán; evoluciones en `EVOLUTIONS` de `upgrades.ts`) (más Espinas, que responde a los golpes, y Calavera, que atraviesa a todos y rebota en los bordes de la pantalla) y 20 pasivas; manzanas que curan, signos de pregunta, HUD con
   minimapa y reloj, pausa y derrota. Movimiento con los atajos de Configuración (WASD de fábrica) y las flechas.
 - Mapas (`src/game/maps.ts`, imágenes en `public/game/maps/<n>/`): «Llanuras pampeanas» (cuervos y zombis; dificultad ×1) y «Teodelina
-  fúnebre» (cuervos, zombis y fantasmas; cementerio; dificultad ×1,5: vida, golpe y cantidad de enemigos, ver `MAP_RULES`) y «Salón del Castillo de Teodelina» (mayoría de esqueletos, alfombras rojas, dificultad ×2; en el minuto 30 el jefe es el Rey esqueleto, `KING`) y «Bosque maldito» (dificultad ×2,5; cazadores que tiran flechas, `HUNTER`, y el Árbol maldito, que hace brotar raíces donde avisó, `TREE` y `ROOTS`). Por los bordes del castillo y del bosque deambula la Criatura (`merchant`). Los jefes salen en el orden de `MAP_RULES[mapa].bosses` (minutos 10, 20 y 30, y vuelta a empezar): cada mapa nuevo corre la lista un lugar y suma uno propio (el próximo: Rey esqueleto, Árbol maldito y uno nuevo). `mix` da el peso de cada enemigo común. Jugando solo se elige en `MapSelectModal` antes del personaje.
+  fúnebre» (cuervos, zombis y fantasmas; cementerio; dificultad ×1,5: vida, golpe y cantidad de enemigos, ver `MAP_RULES`) y «Salón del Castillo de Teodelina» (mayoría de esqueletos, alfombras rojas, dificultad ×2; en el minuto 30 el jefe es el Rey esqueleto, `KING`) y «Bosque maldito» (dificultad ×2,5; cazadores que tiran flechas, `HUNTER`, y el Árbol maldito, que hace brotar raíces donde avisó, `TREE` y `ROOTS`). «Pantano de las Ánimas» (dificultad ×3; lagunas donde no se camina, `ponds.ts`, de donde salen los Ahogados, `DROWNED`, y La Llorona, que avisa un círculo y grita, `LLORONA` y `WAIL`). Por los bordes del castillo, del bosque y del pantano deambula la Criatura (`merchant`). Los jefes salen en el orden de `MAP_RULES[mapa].bosses` (minutos 10, 20 y 30, y vuelta a empezar): cada mapa nuevo corre la lista un lugar y suma uno propio (el próximo: Árbol maldito, La Llorona y uno nuevo). `mix` da el peso de cada enemigo común. Jugando solo se elige en `MapSelectModal` antes del personaje.
+- Signos de pregunta: solo los sueltan los jefes. Suben un nivel de un arma o pasiva que ya se tiene (`openChest`); si está todo al máximo dan algo
+  nuevo solo con casilleros libres, y si no, monedas.
+- Maestría (`RELICS` en `engine.ts`, `MASTERY_IDS` en `upgrades.ts`): siempre hay 10 pasivas con borde dorado repartidas por el mapa. No ocupan casillero, no las
+  atrae nada y no cuentan en esa partida: cada una vale 1/50 de nivel, se guarda en el personaje (`Progress.mastery`) y suma desde la próxima.
 - Final de partida (`GameOver`): tiempo sobrevivido, récord propio (en este navegador) y del mapa, puesto en el ranking,
   nivel, enemigos eliminados (total y por tipo), daño de cada arma y, en red, un gráfico del daño de cada jugador.
   Las teclas de desarrollo (0 sube un nivel, 9 adelanta un minuto) marcan la partida como de prueba: no cuenta.
@@ -169,6 +173,9 @@ en `src/lib/audio.ts`. Los efectos se recortan para que arranquen al instante, s
 | `music/pradera.ogg` | Música de la pradera (en bucle) |
 | `music/teodelina.ogg` | Música de Teodelina fúnebre (en bucle) |
 | `music/castillo.ogg` | Música del Salón del Castillo de Teodelina (en bucle) |
+| `sfx/ahogado-1.ogg`, `sfx/ahogado-2.ogg` | Un Ahogado sale del agua |
+| `sfx/llorona-aviso.ogg`, `sfx/llorona.ogg` | La Llorona toma aire, y grita |
+| `sfx/maestria.ogg` | Juntar una pasiva de Maestría |
 | `music/bosque.ogg` | Música del Bosque maldito (en bucle) |
 
 ## Demo y versión completa

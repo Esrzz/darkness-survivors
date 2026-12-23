@@ -2,10 +2,11 @@ import { Batch, type Cell } from './batch'
 import { createGround, drawGround, type Ground } from './ground'
 import { MAP_RULES, MAPS, type MapId } from './maps'
 import { BEER, growthAt } from './characters'
-import { passiveBonus, withShop } from './upgrades'
+import { inWater, pondsIn, shoreOf, type Pond } from './ponds'
+import { PASSIVES, passiveBonus, WEAPONS, withShop, type PassiveId } from './upgrades'
 import { drawSigil } from './sigil'
 import { drawFires, drawTorches, drawFlames } from './torch'
-import { CHEST_PICKUP, isBoss, BURST_TIME, DEATH_TIME, HIT_TIME, MARK_TIME, SAY_TIME, SAYINGS, maxHealth, PLAYER_HURT_TIME, type EnemyKind, type Game, type Player, drinkingFor, drunkLeft, radiusOf, ENEMY_SPEED, ENEMY_SPEED_PER_MINUTE, HUNTER, ROOTS, shotAt } from './engine'
+import { CHEST_PICKUP, isBoss, BURST_TIME, DEATH_TIME, HIT_TIME, MARK_TIME, SAY_TIME, SAYINGS, maxHealth, PLAYER_HURT_TIME, type EnemyKind, type Game, type Player, drinkingFor, drunkLeft, radiusOf, ENEMY_SPEED, ENEMY_SPEED_PER_MINUTE, HUNTER, ROOTS, shotAt, DROWNED, faded, FEET, FIND_OPEN, FIND_TIME, MASTERY_FIND, WAIL, type Enemy } from './engine'
 import { TALK_RADIUS } from './merchant'
 import { actionLabel } from '../lib/gamepad'
 import { touchInUse } from '../lib/touch'
@@ -47,14 +48,22 @@ const ENEMY_LOOKS: Record<EnemyKind, { frameWidth: number; frameHeight: number; 
   arbol: { frameWidth: 227, frameHeight: 300, width: 200, height: 264, feet: 62, frames: 12 },
   // Cazador: 8 cuadros de caminata y 4 del disparo (levanta el arco, tensa, tensión máxima y suelta)
   cazador: { frameWidth: 208, frameHeight: 240, width: 75, height: 87, feet: 30, frames: 12 },
+  // Ahogado: 5 cuadros de caminata y 4 saliendo del agua (la mano, los brazos, hasta la cintura y hasta las rodillas)
+  ahogado: { frameWidth: 226, frameHeight: 240, width: 80, height: 85, feet: 31, frames: 9 },
+  // La Llorona: 8 cuadros flotando y 4 del grito (se tapa la cara, la levanta y grita)
+  llorona: { frameWidth: 278, frameHeight: 300, width: 222, height: 240, feet: 58, frames: 12 },
 }
+const DROWNED_WALK = 5
+const LLORONA_FLOAT = 8
+/** Cuántos cuadros del principio de la hoja son su caminata */
+const walkFrames = (kind: EnemyKind): number => (kind === 'cazador' ? HUNTER_WALK : kind === 'ahogado' ? DROWNED_WALK : kind === 'llorona' ? LLORONA_FLOAT : framesOf(kind))
 const HUNTER_WALK = 8
 const framesOf = (kind: EnemyKind): number => ENEMY_LOOKS[kind].frames ?? ENEMY_FRAMES
 /** Corrimiento del cuerpo del zombi en cada cuadro de su hoja (px de la hoja): se descuenta para que no tiemble */
 const ZOMBIE_SHIFT = [0, 0, 0, 2.3, 0.9, 1.7, 2.2, 2.9, 4.4, 2.6, 0]
 
 /** Cuadros por segundo de cada enemigo: el cuervo aletea rápido; el zombi arrastra los pies */
-const ENEMY_FPS: Record<EnemyKind, number> = { zombie: 9, ghost: 9, cuervo: 17, esqueleto: 8, sepulturero: 5, cerco: 0, rey: 6, cazador: 9, arbol: 7 }
+const ENEMY_FPS: Record<EnemyKind, number> = { zombie: 9, ghost: 9, cuervo: 17, esqueleto: 8, sepulturero: 5, cerco: 0, rey: 6, cazador: 9, arbol: 7, ahogado: 6, llorona: 6 }
 /** Altura de la barra de vida de un enemigo, arriba de su cabeza (que queda a unos 44 px sobre el centro de colisión) */
 const ENEMY_BAR_Y = -49
 /** La del jefe: más grande, arriba de la lápida */
@@ -63,6 +72,8 @@ const BOSS_BAR = { y: -186, width: 150, height: 10 }
 const KING_BAR = { y: -208, width: 190, height: 12 }
 /** La del Árbol maldito, arriba de las ramas */
 const TREE_BAR = { y: -218, width: 200, height: 12 }
+/** La de La Llorona, arriba de la cabeza */
+const WEEPER_BAR = { y: -200, width: 200, height: 12 }
 
 export interface Sprites {
   dpr: number
@@ -76,6 +87,9 @@ export interface Sprites {
   tree: HTMLImageElement
   hunter: HTMLImageElement
   /** Flecha del cazador (punta a la derecha) y raíces del Árbol maldito: 4 cuadros cuadrados (grietas, brotan, altas, marchitas) */
+  drowned: HTMLImageElement
+  weeper: HTMLImageElement
+  wisp: HTMLImageElement
   curse: HTMLImageElement
   roots: HTMLImageElement
   /** Ícono del Camino infernal, para el destello al mejorarlo */
@@ -291,6 +305,9 @@ export function createSprites(dpr: number, map: MapId = 'pradera'): Sprites {
     king: later('/game/rey-esqueleto.webp'),
     tree: later('/game/arbol-maldito.webp'),
     hunter: later('/game/cazador-maldito.webp'),
+    drowned: later('/game/ahogado.webp'),
+    weeper: later('/game/llorona.webp'),
+    wisp: later('/game/maps/5/fatuo.webp'),
     curse: later('/game/flecha-maldita.png'),
     roots: later('/game/raices.webp'),
     trailIcon: image('/game/icons/camino.png'),
@@ -302,7 +319,7 @@ export function createSprites(dpr: number, map: MapId = 'pradera'): Sprites {
     avernoIcon: image('/game/icons/averno.png'),
   }
   const rules = MAP_RULES[map]
-  const soon = [skeleton, kunai, fire, boss, ...(rules.enemies.includes('ghost') ? [ghost] : []), ...(rules.enemies.includes('rey') ? [evolved.king] : []), ...(rules.enemies.includes('cazador') ? [evolved.hunter, evolved.curse] : []), ...(rules.enemies.includes('arbol') ? [evolved.tree, evolved.roots] : []), ...(rules.merchant ? [evolved.merchant] : [])]
+  const soon = [skeleton, kunai, fire, boss, ...(rules.enemies.includes('ghost') ? [ghost] : []), ...(rules.enemies.includes('rey') ? [evolved.king] : []), ...(rules.enemies.includes('cazador') ? [evolved.hunter, evolved.curse] : []), ...(rules.enemies.includes('arbol') ? [evolved.tree, evolved.roots] : []), ...(rules.enemies.includes('ahogado') ? [evolved.drowned, evolved.weeper, evolved.wisp] : []), ...(rules.merchant ? [evolved.merchant] : [])]
   window.setTimeout(() => soon.forEach(wake), WAKE_AFTER)
   return { ...evolved, dpr, zombie, ghost, raven, skeleton, boss, gem, redGem, arrow, kunai, rayo, rayoIcon, sigil, sigilIcon, thornsIcon, orbs, apple, magnet, coin, torch, fire, torchIcon, player: null, others: {}, sword, halberd, pentagram, moon, pentagramIcon, moonIcon, ground: createGround(MAPS[map], dpr), batch: new Batch(dpr), playerHurt: new Map(), chest: makeChest(dpr) }
 }
@@ -945,7 +962,7 @@ function flashOf(id: number, hurtAt: number, clock: number): number {
 function enemyFrames(sprites: Sprites, kind: EnemyKind): Cell[] | null {
   const cached = sprites.batch.memo.get(kind) as Cell[] | undefined
   if (cached) return cached
-  const image = { ghost: sprites.ghost, cuervo: sprites.raven, zombie: sprites.zombie, esqueleto: sprites.skeleton, cerco: sprites.skeleton, sepulturero: sprites.boss, rey: sprites.king, arbol: sprites.tree, cazador: sprites.hunter }[kind]
+  const image = { ghost: sprites.ghost, cuervo: sprites.raven, zombie: sprites.zombie, esqueleto: sprites.skeleton, cerco: sprites.skeleton, sepulturero: sprites.boss, rey: sprites.king, arbol: sprites.tree, cazador: sprites.hunter, ahogado: sprites.drowned, llorona: sprites.weeper }[kind]
   wake(image)
   if (!image.complete || !image.naturalWidth) return null
   const frames = buildEnemyFrames(sprites.batch, image, kind)
@@ -1031,6 +1048,7 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   const camX = still ? Math.round(wantX * dpr) / dpr : wantX
   const camY = still ? Math.round(wantY * dpr) / dpr : wantY
   ctx.translate(-camX, -camY)
+  sprites.ground.world = game
   drawGround(ctx, sprites.ground, camX, camY, view.width, view.height, !still)
   const players = game.players
 
@@ -1063,6 +1081,7 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   if (decor) {
     if (game.map === 'teodelina') drawFog(batch, game.clock, camX, camY, view.width, view.height)
     if (game.map === 'bosque') drawFog(batch, game.clock, camX, camY, view.width, view.height, '120, 190, 165')
+    if (game.map === 'pantano') drawFog(batch, game.clock, camX, camY, view.width, view.height, '130, 190, 170')
     drawLights(batch, sprites.ground.look.glow, sprites.ground.lights, game.clock, camX, camY, view.width, view.height)
     drawDust(batch, game)
   }
@@ -1071,6 +1090,10 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
     const me = game.player
     batch.rect(glowCell(batch, 'luz-propia', '255, 232, 180'), me.x - 95, me.y + PLAYER_FEET - 50, 190, 96, 0.6, 1)
   }
+
+  if (!low && sprites.ground.ponds) drawShimmer(batch, pondsIn(game, camX, camY, view.width, view.height), game.clock)
+  // Lento por el grito de La Llorona: un charco de luz fría a los pies
+  for (const q of players) if (q.slowUntil > game.clock && !q.down) batch.rect(glowCell(batch, 'lento', '110, 190, 255'), q.x - 52, q.y + PLAYER_FEET - 24, 104, 48, Math.min(1, (q.slowUntil - game.clock) * 2), 1)
 
   // Gemas de experiencia, por debajo de los enemigos
   const gems = game.gems
@@ -1105,14 +1128,25 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
     sparks.length = 0
   }
 
-  // Manzanas, imanes y monedas: flotando apenas (las monedas, más chicas)
+  // Maestría: quieta en el suelo, con su contorno
+  for (const relic of game.relics) {
+    if (relic.x < gemLeft - 20 || relic.x > gemRight + 20 || relic.y < gemTop - 20 || relic.y > gemBottom + 20) continue
+    const art = outlinedIcon(batch, iconImage(PASSIVES[relic.id].icon), RELIC_SIZE, '#ffdf7e')
+    if (!art) continue
+    const side = RELIC_SIZE + ICON_OUTLINE * 2
+    batch.rect(shadowCell(batch), relic.x - SHADOW.width / 2, relic.y + RELIC_SIZE * 0.45 - SHADOW.height / 2, SHADOW.width, SHADOW.height)
+    batch.rect(art, relic.x - side / 2, relic.y - side / 2, side, side)
+  }
+
+  // Manzanas, imanes y monedas: flotando apenas (las monedas, más chicas; el imán, con contorno)
+  const outlined = APPLE_SIZE + ICON_OUTLINE * 2
   const pickups = [
     [sprites.apple, game.apples, APPLE_SIZE],
-    [sprites.magnet, game.magnets, APPLE_SIZE],
+    [sprites.magnet, game.magnets, outlined],
     [sprites.coin, game.coins, COIN_SIZE],
   ] as const
   for (const [image, list, size] of pickups) {
-    const art = list.length ? imageCell(batch, image, size, size) : null
+    const art = !list.length ? null : image === sprites.magnet ? outlinedIcon(batch, image, APPLE_SIZE, '#fff6dc') : imageCell(batch, image, size, size)
     if (!art) continue
     const shadow = shadowCell(batch)
     for (const a of list) {
@@ -1124,6 +1158,7 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   }
 
   drawRoots(batch, game, sprites)
+  drawWails(batch, game)
 
   // Enemigos: cuerpos y después sus barras de vida
   const enemies = game.enemies
@@ -1161,13 +1196,19 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
       continue
     }
     // El cerco está parado: siempre el primer cuadro
-    let frame = e.kind === 'cerco' ? 0 : Math.floor(game.clock * ENEMY_FPS[e.kind] + e.phase * framesOf(e.kind)) % (e.kind === 'cazador' ? HUNTER_WALK : framesOf(e.kind))
-    if (e.aimAt !== undefined) {
+    let frame = e.kind === 'cerco' ? 0 : Math.floor(game.clock * ENEMY_FPS[e.kind] + e.phase * framesOf(e.kind)) % walkFrames(e.kind)
+    if (e.kind === 'ahogado') {
+      frame = drownedFrame(game, e, frame)
+    } else if (e.kind === 'llorona') {
+      if (e.aimAt !== undefined) frame = LLORONA_FLOAT + weepFrame(game.clock - e.aimAt)
+    } else if (e.aimAt !== undefined) {
       const aim = (game.clock - e.aimAt) / HUNTER.aim
       frame = HUNTER_WALK + (aim < 0.25 ? 0 : aim < 0.6 ? 1 : aim < 1 ? 2 : 3)
     }
     // Al jefe le pegan sin parar: el destello va suave
-    batch.sprite(cells[frame], e.x, e.y + look.feet, 1, 0, mirror, -look.width / 2 - g, -look.height - g, cw, ch, 1, isBoss(e.kind) ? hurt * 0.4 : hurt)
+    // La Llorona flota, y con poca vida se transparenta
+    const float = e.kind === 'llorona' ? Math.sin(game.clock * 1.8 + e.phase * 6) * 5 - 5 : 0
+    batch.sprite(cells[frame], e.x, e.y + look.feet + float, 1, 0, mirror, -look.width / 2 - g, -look.height - g, cw, ch, faded(e) ? 0.45 : 1, isBoss(e.kind) ? hurt * 0.4 : hurt)
   }
   // Kunais clavados: entran por donde venían y asoman del cuerpo
   for (const e of enemies) {
@@ -1193,7 +1234,7 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
     const cells = enemyFrames(sprites, d.kind)
     if (!cells) continue
     const look = ENEMY_LOOKS[d.kind]
-    const frame = d.kind === 'cerco' ? 0 : Math.floor(d.at * ENEMY_FPS[d.kind] + d.phase * framesOf(d.kind)) % (d.kind === 'cazador' ? HUNTER_WALK : framesOf(d.kind))
+    const frame = d.kind === 'cerco' ? 0 : Math.floor(d.at * ENEMY_FPS[d.kind] + d.phase * framesOf(d.kind)) % walkFrames(d.kind)
     const mirror = chasedX(players, d.x, d.y) < d.x ? -1 : 1
     batch.sprite(cells[frame], d.x, d.y + look.feet, 1, 0, mirror, -look.width / 2 - g, -look.height - g, look.width + g * 2, look.height + g * 2, Math.max(0, 1 - (game.clock - d.at) / DEATH_TIME), Math.max(0, 1 - (game.clock - d.at) / FLASH_TIME) * (calm ? 0.35 : 1))
   }
@@ -1216,7 +1257,7 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   const crowns = enemies.reduce((n, e) => n + (isBoss(e.kind) ? 1 : 0), 0)
   if (crowns > 1) for (const e of enemies) {
     if (!isBoss(e.kind)) continue
-    const { y, width, height } = e.kind === 'rey' ? KING_BAR : e.kind === 'arbol' ? TREE_BAR : BOSS_BAR
+    const { y, width, height } = e.kind === 'rey' ? KING_BAR : e.kind === 'arbol' ? TREE_BAR : e.kind === 'llorona' ? WEEPER_BAR : BOSS_BAR
     batch.rect(barEdge, e.x - width / 2 - 2, e.y + y - 2, width + 4, height + 4)
     batch.rect(batch.solid('#4a3d38'), e.x - width / 2, e.y + y, width, height)
     batch.rect(barFill, e.x - width / 2, e.y + y, (width * Math.max(0, e.hp)) / e.maxHp, height)
@@ -1258,6 +1299,7 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   }
   if (decor && !calm) {
     if (game.map === 'pradera') drawLeaves(batch, game.clock, camX, camY, view.width, view.height)
+    if (game.map === 'pantano') drawWisps(batch, wake(sprites.wisp), game.clock, camX, camY, view.width, view.height)
     if (game.map === 'bosque') drawFireflies(batch, game.clock, camX, camY, view.width, view.height)
     if (game.map === 'castillo') drawMotes(batch, sprites.ground.lights, game.clock, camX, camY, view.width, view.height)
   }
@@ -1301,6 +1343,7 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   drawMerchant(ctx, game, sprites, camX, camY)
   for (const q of players) if (q !== game.player) drawPlayer(ctx, game, sprites, q, sprites.others[q.id] ?? null, camX, camY, true)
   drawPlayer(ctx, game, sprites, game.player, sprites.player, camX, camY, false)
+  for (const q of players) for (const f of q.finds) drawFind(ctx, f, q.x, q.y, game.clock - f.at, sprites)
   drawHits(ctx, batch, game, camX, camY, view.width, view.height, options.numbers, dpr)
   for (const s of game.says) {
     const q = players.find((p) => p.id === s.by)
@@ -1385,6 +1428,8 @@ const BURST_COLORS: Record<EnemyKind, string[]> = {
   rey: ['226, 214, 184', '201, 156, 62', '120, 18, 28'],
   cazador: ['96, 74, 46', '70, 92, 52', '110, 240, 170'],
   arbol: ['110, 88, 62', '64, 48, 34', '110, 240, 170'],
+  ahogado: ['64, 104, 92', '38, 62, 58', '150, 200, 180'],
+  llorona: ['220, 235, 240', '150, 190, 205', '110, 240, 200'],
 }
 
 /**
@@ -1507,6 +1552,231 @@ function drawFireflies(batch: Batch, clock: number, camX: number, camY: number, 
     const size = 11 + seed * 9
     batch.rect(cell, x - size / 2, y - size / 2, size, size, lit, 1)
   }
+}
+
+/** Fuegos fatuos: llamitas verdes que flotan despacio (Pantano de las Ánimas) */
+const WISPS = 9
+function drawWisps(batch: Batch, image: HTMLImageElement, clock: number, camX: number, camY: number, width: number, height: number): void {
+  if (!image.complete || !image.naturalWidth) return
+  const halo = glowCell(batch, 'fatuo', '90, 255, 190')
+  const w = width + 120
+  const h = height + 160
+  for (let i = 0; i < WISPS; i++) {
+    const seed = fract(Math.sin(i * 41.317 + 3) * 43758.5453)
+    const lit = Math.min(1, 0.35 + Math.sin(clock * (0.35 + seed * 0.3) + i * 1.9))
+    if (lit <= 0) continue
+    const x = camX - 60 + wrap(seed * w * 7 + Math.sin(clock * 0.31 + i * 2.1) * 90 - camX, w)
+    const y = camY - 40 + wrap(i * 233.1 + Math.cos(clock * 0.43 + i) * 50 - camY, h)
+    const frame = Math.floor(clock * 5 + i) % 2
+    const cell = batch.cell(`fatuo${frame}`, 36, 45, (c) => c.drawImage(image, frame * 144, 0, 144, 180, 0, 0, 36, 45))
+    batch.rect(halo, x - 55, y - 50, 110, 110, lit * 0.75, 1)
+    batch.rect(cell, x - 18, y - 24, 36, 45, lit * 0.85)
+  }
+}
+
+/** Reflejos que se prenden y se apagan sobre el agua, siempre lejos de la orilla */
+const SHIMMERS = 9
+function drawShimmer(batch: Batch, ponds: Pond[], clock: number): void {
+  if (!ponds.length) return
+  const cell = batch.cell('reflejo', 90, 10, (c) => {
+    const g = c.createLinearGradient(0, 0, 90, 0)
+    g.addColorStop(0, 'rgba(150, 235, 215, 0)')
+    g.addColorStop(0.5, 'rgba(170, 245, 225, 0.5)')
+    g.addColorStop(1, 'rgba(150, 235, 215, 0)')
+    c.fillStyle = g
+    c.beginPath()
+    c.ellipse(45, 5, 45, 1.8, 0, 0, Math.PI * 2)
+    c.fill()
+  })
+  for (const p of ponds) {
+    for (let i = 0; i < SHIMMERS; i++) {
+      const cycle = clock * 0.23 + i * 0.37 + fract(p.x * 0.013)
+      const turn = Math.floor(cycle)
+      const k = cycle - turn
+      const r1 = fract(Math.sin(p.x + i * 12.9898 + turn * 7.31) * 43758.5453)
+      const r2 = fract(Math.sin(p.y + i * 78.233 + turn * 3.17) * 24634.6345)
+      const angle = r1 * Math.PI * 2
+      const far = shoreOf(p, angle) * 0.7 * Math.sqrt(r2)
+      const wide = 50 + r2 * 50
+      batch.rect(cell, p.x + Math.cos(angle) * far - wide / 2 + k * 10, p.y + Math.sin(angle) * far - 5, wide, 10, Math.sin(k * Math.PI) * 0.8, 1)
+    }
+  }
+}
+
+/** Ahogado: saliendo del agua, metido hasta la cintura o las rodillas, o caminando en tierra */
+function drownedFrame(game: Game, e: Enemy, walk: number): number {
+  if (e.aimAt !== undefined) {
+    const k = (game.clock - e.aimAt) / DROWNED.emerge
+    return DROWNED_WALK + (k < 0.28 ? 0 : k < 0.55 ? 1 : k < 0.8 ? 2 : 3)
+  }
+  if (!inWater(game, e.x, e.y + FEET)) return walk
+  return DROWNED_WALK + (inWater(game, e.x, e.y + FEET, -45) ? 2 : 3)
+}
+
+/** La Llorona: se tapa la cara, la levanta y, cuando suena, grita */
+const weepFrame = (since: number): number => (since < WAIL.warn * 0.45 ? 0 : since < WAIL.warn ? 1 : Math.floor((since - WAIL.warn) * 9) % 2 ? 3 : 2)
+
+/** Grito de La Llorona: el óvalo rojo que se llena mientras avisa y después las ondas. Va debajo de todos */
+function drawWails(batch: Batch, game: Game): void {
+  if (!game.wails.length) return
+  const { rx, ry, warn, stay } = WAIL
+  // (se arman a la mitad y se estiran: son enormes)
+  const oval = (key: string, paint: (c: CanvasRenderingContext2D) => void) =>
+    batch.cell(key, rx + 6, ry + 6, (c) => {
+      c.beginPath()
+      c.ellipse(rx / 2 + 3, ry / 2 + 3, rx / 2, ry / 2, 0, 0, Math.PI * 2)
+      paint(c)
+    })
+  const edge = (key: string, inside: string, line: string) =>
+    oval(key, (c) => {
+      c.fillStyle = inside
+      c.fill()
+      c.lineWidth = 2
+      c.strokeStyle = line
+      c.stroke()
+    })
+  const put = (cell: Cell, x: number, y: number, k: number, alpha: number, glow = 0) => batch.rect(cell, x - (rx + 6) * k, y - (ry + 6) * k, (rx * 2 + 12) * k, (ry * 2 + 12) * k, alpha, glow)
+  for (const w of game.wails) {
+    const t = game.clock - w.at
+    if (t < 0) {
+      const k = Math.min(1, Math.max(0, 1 + t / warn))
+      put(edge('grito-borde', 'rgba(200, 30, 30, 0.2)', '#ff5a3c'), w.x, w.y, 1, Math.min(1, k * 5))
+      put(oval('grito-relleno', (c) => {
+        c.fillStyle = 'rgba(255, 80, 50, 0.34)'
+        c.fill()
+      }), w.x, w.y, k, 1)
+    } else if (t < stay) {
+      const wave = edge('grito-onda', 'rgba(150, 230, 235, 0.12)', '#d8fbff')
+      for (let i = 0; i < (calm ? 1 : 3); i++) {
+        const k = Math.min(1, t / (stay * 0.65) - i * 0.22)
+        if (k > 0) put(wave, w.x, w.y, ease(k), (1 - t / stay) * (1 - i * 0.2), 1)
+      }
+    }
+  }
+}
+
+/** Íconos por su archivo (se bajan recién cuando hacen falta) */
+const icons = new Map<string, HTMLImageElement>()
+function iconImage(src: string): HTMLImageElement {
+  let image = icons.get(src)
+  if (!image) icons.set(src, (image = Object.assign(new Image(), { src })))
+  return image
+}
+
+/** Un ícono con un contorno parejo alrededor; mide `size` más `ICON_OUTLINE` de cada lado */
+const RELIC_SIZE = 34
+const ICON_OUTLINE = 4
+function outlinedIcon(batch: Batch, image: HTMLImageElement, size: number, color: string): Cell | null {
+  if (!image.complete || !image.naturalWidth) return null
+  const full = size + ICON_OUTLINE * 2
+  return batch.cell(`contorno-${image.src}`, full, full, (c) => {
+    const shape = document.createElement('canvas')
+    shape.width = image.naturalWidth
+    shape.height = image.naturalHeight
+    const ink = shape.getContext('2d')!
+    ink.drawImage(image, 0, 0)
+    ink.globalCompositeOperation = 'source-in'
+    ink.fillStyle = color
+    ink.fillRect(0, 0, shape.width, shape.height)
+    c.imageSmoothingQuality = 'high'
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2
+      c.drawImage(shape, ICON_OUTLINE + Math.cos(a) * 2.4, ICON_OUTLINE + Math.sin(a) * 2.4, size, size)
+    }
+    c.drawImage(image, ICON_OUTLINE, ICON_OUTLINE, size, size)
+  })
+}
+
+/**
+ * Lo que dio un signo de pregunta, sobre la cabeza de quien lo juntó: el signo gira cada vez más rápido, se abre con un destello y sube
+ * el arma o la pasiva con el nivel al que llegó.
+ */
+function drawFind(ctx: CanvasRenderingContext2D, find: Player['finds'][number], x: number, y: number, since: number, sprites: Sprites): void {
+  if (since < 0 || since >= FIND_TIME) return
+  if (find.mastery) {
+    // Maestría: solo el ícono que sube y se apaga
+    const k = since / MASTERY_FIND
+    const image = iconImage(PASSIVES[find.id as PassiveId].icon)
+    if (k >= 1 || !image.complete || !image.naturalWidth) return
+    const at = y - (PLAYER_HEIGHT - PLAYER_FEET) - 34 - 26 * ease(k)
+    ctx.save()
+    ctx.globalAlpha = Math.min(1, (1 - k) / 0.4)
+    ctx.imageSmoothingQuality = 'high'
+    ctx.shadowColor = '#ffdf7e'
+    ctx.shadowBlur = 5 * sprites.dpr
+    for (let i = 0; i < 3; i++) ctx.drawImage(image, x - 46, at - 14, 28, 28)
+    ctx.shadowColor = 'transparent'
+    ctx.font = `700 14px Cinzel, 'Times New Roman', serif`
+    ctx.textBaseline = 'middle'
+    ctx.lineWidth = 4
+    ctx.lineJoin = 'round'
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.9)'
+    ctx.fillStyle = '#ffe39a'
+    ctx.strokeText('+1 Maestría', x - 14, at)
+    ctx.fillText('+1 Maestría', x - 14, at)
+    ctx.restore()
+    return
+  }
+  const top = y - (PLAYER_HEIGHT - PLAYER_FEET) - 62
+  ctx.save()
+  const info = find.id === 'monedas' ? null : find.id in PASSIVES ? PASSIVES[find.id as PassiveId] : WEAPONS[find.id as WeaponId]
+  // (se pide ya: mientras gira el «?» termina de bajar)
+  const image = info ? iconImage(info.icon) : sprites.coin
+  if (since < FIND_OPEN) {
+    const k = since / FIND_OPEN
+    const side = (sprites.chest.width / sprites.dpr) * (0.8 + 0.5 * k)
+    ctx.translate(x, y - 8 + (top - y + 8) * ease(Math.min(1, k * 1.6)))
+    ctx.scale(calm ? 1 : Math.cos(k * k * Math.PI * 6), 1)
+    ctx.drawImage(sprites.chest, -side / 2, -side / 2, side, side)
+    ctx.restore()
+    return
+  }
+  const t = (since - FIND_OPEN) / (FIND_TIME - FIND_OPEN)
+  const alpha = Math.min(1, (1 - t) / 0.25)
+  ctx.translate(x, top - 14 * ease(t))
+  // El destello: rayos que giran y un aro que se abre
+  const burst = Math.min(1, t / 0.3)
+  if (!low && !calm) {
+    ctx.save()
+    ctx.globalAlpha = alpha * 0.6
+    ctx.rotate(since * 0.9)
+    ctx.fillStyle = 'rgba(255, 214, 120, 0.5)'
+    for (let i = 0; i < 10; i++) {
+      ctx.rotate((Math.PI * 2) / 10)
+      ctx.beginPath()
+      ctx.moveTo(0, 0)
+      ctx.lineTo(-6, -54 * ease(burst))
+      ctx.lineTo(6, -54 * ease(burst))
+      ctx.fill()
+    }
+    ctx.restore()
+  }
+  if (burst < 1) {
+    ctx.strokeStyle = `rgba(255, 236, 180, ${1 - burst})`
+    ctx.lineWidth = 6 * (1 - burst) + 1
+    ctx.beginPath()
+    ctx.arc(0, 0, 18 + 52 * ease(burst), 0, Math.PI * 2)
+    ctx.stroke()
+  }
+  const coins = find.id === 'monedas'
+  ctx.globalAlpha = alpha
+  // El ícono salta al aparecer
+  const pop = burst < 1 ? 0.4 + 0.6 * ease(burst) + 0.25 * Math.sin(burst * Math.PI) : 1
+  if (image.complete && image.naturalWidth) {
+    const size = (coins ? 38 : 50) * pop
+    ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(image, -size / 2, -size / 2, size, size)
+  }
+  ctx.font = `700 15px Cinzel, 'Times New Roman', serif`
+  ctx.textAlign = 'center'
+  ctx.lineWidth = 4
+  ctx.lineJoin = 'round'
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.9)'
+  ctx.fillStyle = '#ffe39a'
+  const text = info ? `${info.name} · Nv. ${find.level}` : `+${find.level} monedas`
+  ctx.strokeText(text, 0, -36)
+  ctx.fillText(text, 0, -36)
+  ctx.restore()
 }
 
 /** La flecha del cazador en el mapa */
@@ -2083,6 +2353,40 @@ function drawDots(ctx: CanvasRenderingContext2D, enemies: Game['enemies'], size:
   ctx.drawImage(dots.canvas, 0, 0, size, size)
 }
 
+/** El agua de las lagunas en los minimapas */
+function fillPonds(ctx: CanvasRenderingContext2D, game: Game, scale: number, x: number, y: number, width: number, height: number): void {
+  const ponds = pondsIn(game, x, y, width, height)
+  if (!ponds.length) return
+  ctx.fillStyle = 'rgba(70, 140, 135, 0.55)'
+  ctx.beginPath()
+  for (const p of ponds) {
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2
+      const r = shoreOf(p, a)
+      const [px, py] = [(p.x + Math.cos(a) * r) * scale, (p.y + Math.sin(a) * r) * scale]
+      if (i) ctx.lineTo(px, py)
+      else ctx.moveTo(px, py)
+    }
+    ctx.closePath()
+  }
+  ctx.fill()
+}
+
+/** Maestría en los minimapas: un rombo blanco y dorado */
+function drawRelicDot(ctx: CanvasRenderingContext2D, x: number, y: number, size: number): void {
+  ctx.beginPath()
+  ctx.moveTo(x, y - size)
+  ctx.lineTo(x + size * 0.75, y)
+  ctx.lineTo(x, y + size)
+  ctx.lineTo(x - size * 0.75, y)
+  ctx.closePath()
+  ctx.fillStyle = '#fff3c9'
+  ctx.fill()
+  ctx.strokeStyle = '#b5791f'
+  ctx.lineWidth = 1.5
+  ctx.stroke()
+}
+
 /** `zoom`: cuánto se acerca (1: de fábrica) */
 export function drawMinimap(ctx: CanvasRenderingContext2D, game: Game, size: number, dpr: number, square = false, zoom = 1): void {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
@@ -2106,6 +2410,12 @@ export function drawMinimap(ctx: CanvasRenderingContext2D, game: Game, size: num
   // Lo que se ve en pantalla
   ctx.strokeStyle = 'rgba(246, 234, 208, 0.5)'
   ctx.strokeRect(r + (view.x - p.x) * scale, r + (view.y - p.y) * scale, view.width * scale, view.height * scale)
+  ctx.save()
+  ctx.translate(r - p.x * scale, r - p.y * scale)
+  fillPonds(ctx, game, scale, p.x - r / scale, p.y - r / scale, (r * 2) / scale, (r * 2) / scale)
+  ctx.restore()
+  // Maestría: solo la que entra en lo que muestra
+  for (const relic of game.relics) if (Math.max(Math.abs(relic.x - p.x), Math.abs(relic.y - p.y)) * scale < r) drawRelicDot(ctx, r + (relic.x - p.x) * scale, r + (relic.y - p.y) * scale, 5)
   const enemies = game.enemies
   drawDots(ctx, enemies, size, dpr, r - p.x * scale, r - p.y * scale, scale)
   // El jefe, más grande y dorado
@@ -2274,6 +2584,10 @@ export function drawBigMap(ctx: CanvasRenderingContext2D, game: Game, width: num
   ctx.lineWidth = 1
   const view = game.player.view
   ctx.strokeRect(ox + view.x * scale, oy + view.y * scale, view.width * scale, view.height * scale)
+  ctx.save()
+  ctx.translate(ox, oy)
+  fillPonds(ctx, game, scale, 0, 0, game.worldWidth, game.worldHeight)
+  ctx.restore()
   ctx.fillStyle = safeColors ? '#ff8c1f' : '#e0343c'
   const enemies = game.enemies
   for (let i = 0; i < enemies.length; i++) ctx.fillRect(ox + enemies[i].x * scale - 1.5, oy + enemies[i].y * scale - 1.5, 3, 3)
@@ -2283,6 +2597,7 @@ export function drawBigMap(ctx: CanvasRenderingContext2D, game: Game, width: num
     if (!image.complete || !image.naturalWidth) continue
     for (const item of list) ctx.drawImage(image, ox + item.x * scale - 7, oy + item.y * scale - 7, 14, 14)
   }
+  for (const relic of game.relics) drawRelicDot(ctx, ox + relic.x * scale, oy + relic.y * scale, 7)
   ctx.fillStyle = '#ffd36a'
   ctx.strokeStyle = '#3a2410'
   for (const chest of game.chests) {

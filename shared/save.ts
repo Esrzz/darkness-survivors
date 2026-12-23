@@ -26,7 +26,8 @@ const parse = (text: unknown): unknown => {
 function possible(p: Loose): boolean {
   if (!within(p.coins, COINS_MIN, COINS_MAX) || !within(p.rerolls, 0, ITEMS_MAX) || !within(p.banishes, 0, ITEMS_MAX)) return false
   for (const list of [p.characters, p.weapons, p.bestiary, p.claimed, p.history]) if (list !== undefined && (!Array.isArray(list) || list.length > LIST_MAX)) return false
-  for (const map of [p.shop, p.shopPaid, p.colors, p.achievements, p.stats, p.characterStats]) if (map !== undefined && (!isObject(map) || Object.keys(map).length > LIST_MAX)) return false
+  for (const map of [p.shop, p.shopPaid, p.colors, p.achievements, p.stats, p.characterStats, p.mastery]) if (map !== undefined && (!isObject(map) || Object.keys(map).length > LIST_MAX)) return false
+  for (const own of Object.values((p.mastery ?? {}) as Loose)) if (!isObject(own) || Object.keys(own).length > 20 || Object.values(own).some((n) => !Number.isInteger(n) || !within(n, 0, ITEMS_MAX))) return false
   const shop = (p.shop ?? {}) as Loose
   for (const [id, level] of Object.entries(shop)) if (!Number.isInteger(level) || !within(level, 0, SHOP_MAX[id] ?? SHOP_LEVELS)) return false
   for (const [id, paid] of Object.entries((p.shopPaid ?? {}) as Loose)) {

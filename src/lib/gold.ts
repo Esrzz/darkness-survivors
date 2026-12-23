@@ -131,6 +131,7 @@ function userState(accountId: string): UserState {
     shop: Object.fromEntries(Object.entries(p.shop).filter(([, level]) => level)) as Record<string, number>,
     characters: p.characters,
     colors: p.colors,
+    mastery: p.mastery,
     run: currentRun(),
   }
 }

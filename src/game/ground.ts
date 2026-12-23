@@ -1,4 +1,5 @@
-import type { MapLook } from './maps'
+import type { MapId, MapLook } from './maps'
+import { POND_SHAPES, pondBox, pondsIn, type Pond } from './ponds'
 
 // Dibujo del suelo de un mapa: el mosaico repetido y los adornos. Solo se dibuja lo que cae en la pantalla.
 // El mosaico y cada adorno se escalan una sola vez al tamaño real de la pantalla y después se copian tal cual:
@@ -17,17 +18,21 @@ export interface Ground {
   /** Con `noRepeat`: el orden mezclado de los adornos en la grilla (ver `drawGround`) */
   order: number[] | null
   /** Pedazo del suelo ya armado, y dónde empieza (ver `drawGround`) */
-  cache?: { canvas: HTMLCanvasElement; x: number; y: number }
+  cache?: { canvas: HTMLCanvasElement; x: number; y: number; size?: number }
   /** Alfombra del mapa (si tiene): la hoja y sus tres piezas ya escaladas (tramo vertical, acostado y cruce) */
   carpet: HTMLImageElement | null
   /** Llamas de los adornos del pedazo armado (candelabros y braseros del castillo): su resplandor lo dibuja render.ts */
   lights: { x: number; y: number; size: number; seed: number }[]
   scaledCarpet: HTMLCanvasElement[] | null
+  /** Lagunas (si tiene): sus dibujos, ya escalados (derecho y espejado), y el mapa en el que están (lo pone render.ts) */
+  ponds: HTMLImageElement[] | null
+  scaledPonds: { normal: HTMLCanvasElement; mirrored: HTMLCanvasElement }[] | null
+  world: { map: MapId; worldWidth: number; worldHeight: number } | null
 }
 
 export function createGround(look: MapLook, dpr: number): Ground {
   const image = (src: string) => Object.assign(new Image(), { src })
-  return { look, tile: image(look.ground), atlas: image(look.atlas), dpr, scaledTile: null, scaledDecorations: null, order: null, lights: [], carpet: look.carpet ? image(look.carpet.src) : null, scaledCarpet: null }
+  return { look, tile: image(look.ground), atlas: image(look.atlas), dpr, scaledTile: null, scaledDecorations: null, order: null, lights: [], carpet: look.carpet ? image(look.carpet.src) : null, scaledCarpet: null, ponds: look.ponds ? POND_SHAPES.map((s) => image(s.src)) : null, scaledPonds: null, world: null }
 }
 
 function scaled(source: CanvasImageSource, sx: number, sy: number, sw: number, sh: number, width: number, height: number): HTMLCanvasElement {
@@ -99,6 +104,35 @@ function onCarpet(look: MapLook, left: number, top: number, w: number, h: number
   return hits(left, w, c.everyX) || hits(top, h, c.everyY)
 }
 
+/** Las lagunas que asoman en ese pedazo (el muelle y el bote ya vienen en su dibujo, sobre la orilla); las devuelve para no pisarlas con adornos */
+function drawPonds(ctx: CanvasRenderingContext2D, ground: Ground, x: number, y: number, width: number, height: number): Pond[] {
+  const { ponds, dpr, world } = ground
+  if (!ponds || !world) return []
+  if (!ground.scaledPonds && ponds.every((image) => image.complete && image.naturalWidth)) {
+    ground.scaledPonds = ponds.map((image, i) => {
+      const normal = scaled(image, 0, 0, image.naturalWidth, image.naturalHeight, POND_SHAPES[i].w * dpr, POND_SHAPES[i].h * dpr)
+      return { normal, mirrored: mirrorOf(normal) }
+    })
+  }
+  // Con margen: un adorno de afuera puede asomar sobre una laguna que todavía no se ve
+  const list = pondsIn(world, x - 300, y - 300, width + 600, height + 600)
+  if (ground.scaledPonds) {
+    const snap = (v: number) => Math.round(v * dpr) / dpr
+    for (const p of list) {
+      const { left, top } = pondBox(p)
+      const art = ground.scaledPonds[p.shape][p.mirror ? 'mirrored' : 'normal']
+      ctx.drawImage(art, snap(left), snap(top), art.width / dpr, art.height / dpr)
+    }
+  }
+  return list
+}
+
+/** ¿El adorno pisaría el dibujo de la laguna? */
+function overPond(p: Pond, left: number, top: number, w: number, h: number): boolean {
+  const box = pondBox(p)
+  return left + w > box.left && left < box.left + box.w && top + h > box.top && top < box.top + box.h
+}
+
 /** Cuánto más grande que la pantalla es el suelo guardado, de cada lado */
 const CACHE_MARGIN = 256
 
@@ -109,7 +143,7 @@ const CACHE_MARGIN = 256
 export function drawGround(ctx: CanvasRenderingContext2D, ground: Ground, x: number, y: number, width: number, height: number, moving = false): void {
   const { dpr } = ground
   // Mientras no cargaron los dibujos se arma en cada cuadro
-  if (!ground.scaledTile || !ground.scaledDecorations || (ground.carpet && !ground.scaledCarpet)) {
+  if (!ground.scaledTile || !ground.scaledDecorations || (ground.carpet && !ground.scaledCarpet) || (ground.ponds && !ground.scaledPonds)) {
     paintGround(ctx, ground, x, y, width, height)
     return
   }
@@ -122,8 +156,11 @@ export function drawGround(ctx: CanvasRenderingContext2D, ground: Ground, x: num
     canvas.height = h
     cache = ground.cache = { canvas, x: Infinity, y: Infinity }
   }
-  if (Math.abs(x - CACHE_MARGIN - cache.x) > CACHE_MARGIN || Math.abs(y - CACHE_MARGIN - cache.y) > CACHE_MARGIN) {
+  // (si cambió el tamaño del mapa, las lagunas están en otro lado)
+  const size = ground.world?.worldWidth
+  if (cache.size !== size || Math.abs(x - CACHE_MARGIN - cache.x) > CACHE_MARGIN || Math.abs(y - CACHE_MARGIN - cache.y) > CACHE_MARGIN) {
     // En píxeles de pantalla enteros, así se copia sin suavizar
+    cache.size = size
     cache.x = Math.round((x - CACHE_MARGIN) * dpr) / dpr
     cache.y = Math.round((y - CACHE_MARGIN) * dpr) / dpr
     const own = cache.canvas.getContext('2d', { alpha: false })!
@@ -155,6 +192,7 @@ function paintGround(ctx: CanvasRenderingContext2D, ground: Ground, x: number, y
     ctx.fillRect(x, y, width, height)
   }
   drawCarpet(ctx, ground, x, y, width, height)
+  const ponds = drawPonds(ctx, ground, x, y, width, height)
   if (!ground.scaledDecorations && atlas.complete && atlas.naturalWidth) {
     ground.scaledDecorations = look.decorations.map(({ source: [sx, sy, sw, sh], size = 1, light }) => {
       const normal = scaled(atlas, sx, sy, sw, sh, sw * look.scale * size * dpr, sh * look.scale * size * dpr)
@@ -208,7 +246,7 @@ function paintGround(ctx: CanvasRenderingContext2D, ground: Ground, x: number, y
       // En píxeles de pantalla enteros, para que se copie sin suavizado
       const left = Math.round((i * cell + hash(i, j, 3) * (cell - w)) * dpr) / dpr
       const top = Math.round((j * cell + hash(i, j, 4) * (cell - h)) * dpr) / dpr
-      if (onCarpet(look, left, top, w, h)) continue
+      if (onCarpet(look, left, top, w, h) || ponds.some((p) => overPond(p, left, top, w, h))) continue
       ctx.drawImage(sprite, left, top, w, h)
       const light = decorations[index].light
       if (light) ground.lights.push({ x: left + w * (sprite === mirrored ? 1 - (light.x ?? 0.5) : light.x ?? 0.5), y: top + h * light.y, size: light.size, seed: hash(i, j, 12) * 100 })

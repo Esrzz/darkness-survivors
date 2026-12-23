@@ -4,7 +4,7 @@
  */
 import type { AdminOp, RunOp, RunState } from '../../shared/gold'
 import { CHARACTERS } from '../game/sprite'
-import { PASSIVES, type PassiveId } from '../game/upgrades'
+import { MASTERY_IDS, PASSIVES, type PassiveId } from '../game/upgrades'
 import { COLORS } from './color'
 import { readProgress, saveProgress, shopMax, unlockByAchievement } from './progress'
 
@@ -85,6 +85,9 @@ export function applyAdminOp(accountId: string, id: number, op: AdminOp): boolea
   } else if (op.k === 'color' && CHARACTERS.some((c) => c.id === op.character) && COLORS.some((c) => c.id === op.color)) {
     const list = p.colors[op.character] ?? []
     p.colors[op.character] = op.on ? [...new Set([...list, op.color])] : list.filter((c) => c !== op.color)
+  } else if (op.k === 'mastery' && CHARACTERS.some((c) => c.id === op.character)) {
+    const pid = MASTERY_IDS.find((x) => x === op.id)
+    if (pid) p.mastery[op.character] = { ...p.mastery[op.character], [pid]: Math.max(0, Math.floor(op.value)) }
   } else if (op.k === 'rerolls') p.rerolls = Math.max(0, Math.floor(op.value))
   else if (op.k === 'banishes') p.banishes = Math.max(0, Math.floor(op.value))
   remember()

@@ -5,12 +5,12 @@ import { getSettings, isCalm, updateSettings, useSettings } from '../lib/setting
 import type { HudLayout, HudLook, HudLooks, HudPart, PhoneView } from '../lib/settings'
 import HudEditor from './HudEditor'
 import { bigMapToWorld, createSprites, draw, drawBigMap, drawMinimap, minimapToWorld, WALK_FPS } from '../game/render'
-import { addCoins, discoverEnemies, discoverWeapons, onProgress, readProgress, shopMax, shopPassives, spendBanish, spendReroll } from '../lib/progress'
+import { addCoins, discoverEnemies, discoverWeapons, masteryOf, onProgress, readProgress, shopMax, shopPassives, spendBanish, spendReroll } from '../lib/progress'
 import { COLORS } from '../lib/color'
 import { playMusic, playSound, setMusicMood, preloadSounds, type SoundId } from '../lib/audio'
 import { CHARACTERS, FRAME_HEIGHT, FRAME_WIDTH, loadPlayerSheet, PREVIEW_WIDTH, WALK_FRAMES } from '../game/sprite'
 import type { WeaponId } from '../game/weapons'
-import { BASE_WEAPONS, MAX_PASSIVES, MAX_WEAPONS, MAXED_LEVEL, applyChoice, banishChoice, canBanish, changesOf, EVOLUTIONS, evolutionStep, evolvesWith, PASSIVES, relatedTo, rerollChoices, WEAPONS, type Choice, type PassiveId } from '../game/upgrades'
+import { MASTERY_IDS, BASE_WEAPONS, MAX_PASSIVES, MAX_WEAPONS, MAXED_LEVEL, applyChoice, banishChoice, canBanish, changesOf, EVOLUTIONS, evolutionStep, evolvesWith, PASSIVES, relatedTo, rerollChoices, WEAPONS, type Choice, type PassiveId } from '../game/upgrades'
 import type { SnapshotDone, SnapshotJob } from '../game/snapshotWorker'
 import { applySnapshot, decodeSnapshot, encodeRaw, encodeSnapshot, makeSnapshot, Smoother, type GuestMessage, type HostMessage, type Snapshot } from '../game/netsync'
 import type { NetSession } from './RoomModal'
@@ -149,23 +149,23 @@ const summaryOf = (p: Player): PlayerSummary => ({
   passives: p.passives.map((x) => ({ id: x.id, level: x.level })),
   killer: p.down || p.health <= 0 ? p.lastHit : null,
   taken: { ...p.takenByKind },
+  relics: { ...p.relics },
 })
 
 /** Mejoras en dos columnas: con más de cuatro o, en pantallas bajas, con cuatro (en una no entran) */
 const twoColumns = (count: number): boolean => count > 4 || (count === 4 && window.innerHeight < 860)
 
-/** La partida anterior de ese mapa y modo con la que se compara el final: la mejor o, si es de antes de que se anotaran, la mejor de las últimas */
-function previousRun(accountId: string, map: string, mode: 'solo' | 'grupo'): { run: RunRecord; best: boolean } | null {
+/** Contra qué se compara el final: la última partida de ese mapa y modo, y la mejor (o, si es de antes de que se anotara, la mejor de las últimas) */
+function previousRuns(accountId: string, map: string, mode: 'solo' | 'grupo'): { last: RunRecord; best: RunRecord } | null {
   const { bestRuns, history } = readProgress(accountId)
-  const best = bestRuns[`${map}:${mode}`]
-  if (best) return { run: best, best: true }
-  const recent = history.filter((r) => r.map === map && r.mode === mode && !r.quit).sort((a, b) => b.time - a.time)[0]
-  return recent ? { run: recent, best: false } : null
+  const played = history.filter((r) => r.map === map && r.mode === mode && !r.quit)
+  const best = bestRuns[`${map}:${mode}`] ?? [...played].sort((a, b) => b.time - a.time)[0]
+  return best ? { last: played[0] ?? best, best } : null
 }
 
 /** Lo que muestra el final de partida */
 interface Finish {
-  previous: { run: RunRecord; best: boolean } | null
+  previous: { last: RunRecord; best: RunRecord } | null
   /** Misiones del día que se cumplieron en esta */
   missions: MissionDef[]
   time: number
@@ -504,8 +504,8 @@ export default function GameScreen({ accountId, character, color, name: givenNam
     let sprites = createSprites(dpr, mapId)
     let disposed = false
     const seeds: PlayerSeed[] = net
-      ? net.state.players.map((p) => ({ id: p.id, name: p.name, character: p.character ?? CHARACTERS[0].id, color: p.color, ...(p.id === accountId ? { shop: shopPassives(accountId) } : {}) }))
-      : [{ id: accountId, name, character, color, shop: daily ? [] : shopPassives(accountId) }]
+      ? net.state.players.map((p) => ({ id: p.id, name: p.name, character: p.character ?? CHARACTERS[0].id, color: p.color, ...(p.id === accountId ? { shop: shopPassives(accountId), mastery: masteryOf(accountId, p.character ?? CHARACTERS[0].id) } : {}) }))
+      : [{ id: accountId, name, character, color, shop: daily ? [] : shopPassives(accountId), mastery: daily ? {} : masteryOf(accountId, character) }]
     /** Las monedas de la partida ya se sumaron a la cuenta */
     let coinsSaved = false
     /** Con qué nombre se anota mientras dura (ver lib/runSave.ts) */
@@ -776,6 +776,7 @@ export default function GameScreen({ accountId, character, color, name: givenNam
               .filter((x) => x && x.id in PASSIVES && Number.isFinite(x.level))
               .map((x) => ({ id: x.id as PassiveId, level: Math.max(0, Math.min(shopMax(x.id as PassiveId), Math.floor(x.level))) }))
               .filter((x) => x.level > 0)
+            p.mastery = Object.fromEntries(MASTERY_IDS.map((id) => [id, Math.max(0, Math.min(1_000_000, Math.floor(Number(msg.mastery?.[id]) || 0)))]))
             if (full) p.health = maxHealth(p)
           } else if (msg.t === 'menu') {
             if (msg.open) menus.add(from)
@@ -1206,7 +1207,7 @@ export default function GameScreen({ accountId, character, color, name: givenNam
     }
     // El invitado le cuenta al anfitrión qué compró en la tienda (unas veces al empezar, por si el primer aviso se pierde)
     const shopTimers = isGuest
-      ? [0, 1000, 2500, 5000].map((ms) => window.setTimeout(() => net!.mesh.broadcast({ t: 'shop', passives: shopPassives(accountId) } satisfies GuestMessage), ms))
+      ? [0, 1000, 2500, 5000].map((ms) => window.setTimeout(() => net!.mesh.broadcast({ t: 'shop', passives: shopPassives(accountId), mastery: masteryOf(accountId, game.player.character) } satisfies GuestMessage), ms))
       : []
 
     let frame = 0
@@ -1508,7 +1509,7 @@ export default function GameScreen({ accountId, character, color, name: givenNam
         sampleHistory(game.clock)
         const players = game.players.map(summaryOf)
         // Contra qué se compara: hay que mirarlo antes de anotar esta
-        const previous = game.dev || daily ? null : previousRun(accountId, mapId, net ? 'grupo' : 'solo')
+        const previous = game.dev || daily ? null : previousRuns(accountId, mapId, net ? 'grupo' : 'solo')
         // La partida se suma a las cifras de los logros (y se revisan por última vez)
         let missions: MissionDef[] = []
         if (!game.dev) {
@@ -1622,7 +1623,7 @@ export default function GameScreen({ accountId, character, color, name: givenNam
         }
         const wave = Math.floor(game.clock / WAVE_INTERVAL)
         if (wave !== shownWave) {
-          if (wave === shownWave + 1 && !key && !game.over) setBanner({ id: ++bannerId, title: `Oleada ${wave} · ${WAVE_NAMES[waveKind(mapId, wave)]}`, kind: 'wave' })
+          if (wave > 0 && wave === shownWave + 1 && !key && !game.over) setBanner({ id: ++bannerId, title: `Oleada ${wave} · ${WAVE_NAMES[waveKind(mapId, wave)]}`, kind: 'wave' })
           shownWave = wave
         }
         // Últimos segundos: el reloj late y se marca el borde por el que entra
@@ -2268,6 +2269,7 @@ export default function GameScreen({ accountId, character, color, name: givenNam
               <li><i className="foe" />Enemigos</li>
               <li><i className="boss" />Jefe</li>
               <li><i className="mark">?</i>Mejora gratis</li>
+              <li><i className="relic" />Maestría</li>
               <li><img src="/game/manzana.png" alt="" draggable={false} />Manzana</li>
               <li><img src="/game/icons/iman.png" alt="" draggable={false} />Imán</li>
               {MAP_RULES[mapId].merchant && <li><i className="creature" />Criatura</li>}

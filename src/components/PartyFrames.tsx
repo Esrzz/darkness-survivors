@@ -33,7 +33,7 @@ export const partyOf = (players: Player[], meId: string, clock: number): PartyMe
       character: p.character,
       color: p.color,
       level: p.level,
-      health: Math.max(0, Math.ceil(p.health)),
+      health: Math.max(0, Math.min(Math.round(maxHealth(p)), Math.ceil(p.health))),
       max: Math.round(maxHealth(p)),
       down: p.down,
       revive: Math.round(p.revive * 20) / 20,

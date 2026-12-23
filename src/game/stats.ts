@@ -14,7 +14,7 @@ export function playerStats(p: Player, players: Player[], clock: number): [strin
   const bonus = passiveBonus(withShop(p))
   return [
     ['Nivel', String(p.level)],
-    ['Vida', `${Math.ceil(p.health)} / ${maxHealth(p)}`],
+    ['Vida', `${Math.min(Math.round(maxHealth(p)), Math.ceil(p.health))} / ${Math.round(maxHealth(p))}`],
     ['Regeneración', `${num(bonus.regen)} por segundo`],
     ['Velocidad', `${Math.round(PLAYER_SPEED * character.speed * bonus.speed * (1 + growth.speed))}`],
     ['Velocidad de ataque', pct(attackSpeedAt(p.character, p.level, bonus.haste))],

@@ -2,12 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import { CHARACTERS, FRAME_HEIGHT, FRAME_WIDTH, PREVIEW_WIDTH, WALK_FRAMES, loadPlayerSheet } from '../game/sprite'
 import { MAX_HEALTH, PLAYER_SPEED } from '../game/engine'
 import { BEER, growthText, statsOf } from '../game/characters'
-import { introOf, PASSIVES, WEAPONS } from '../game/upgrades'
+import { introOf, MASTERY_IDS, masteryText, masteryTotal, PASSIVES, WEAPONS } from '../game/upgrades'
 import LookEditor, { useLook } from './LookEditor'
 import UnlockCharacter, { CharacterPrice, useOwned } from './UnlockCharacter'
 import { useSmall } from '../lib/touch'
 import { useDialog } from '../lib/dialog'
 import { isCalm } from '../lib/settingsStore'
+import { masteryOf } from '../lib/progress'
 
 interface Props {
   accountId: string
@@ -58,8 +59,27 @@ function CardPortrait({ accountId, character, locked, walking }: { accountId: st
   return <Portrait walking={walking} character={character} color={useLook(accountId, character)} size="card" locked={locked} />
 }
 
+/** Maestría: lo que el personaje lleva juntado en el piso de los mapas, partida a partida, y cuánto le suma */
+function MasteryPanel({ accountId, characterId }: { accountId: string; characterId: string }) {
+  const mastery = masteryOf(accountId, characterId)
+  return (
+    <section className="mastery" aria-label="Maestría">
+      <h3>Maestría <b>{masteryTotal(mastery).toLocaleString('es-AR')}</b></h3>
+      <ul>
+        {MASTERY_IDS.map((id) => (
+          <li key={id} className={mastery[id] ? '' : 'none'} title={PASSIVES[id].name}>
+            <img src={PASSIVES[id].icon} alt="" draggable={false} />
+            <span>{PASSIVES[id].name}<small>{mastery[id] ? masteryText(id, mastery[id]!) : 'Todavía nada'}</small></span>
+            <b>{(mastery[id] ?? 0).toLocaleString('es-AR')}</b>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 /** Panel de estadísticas del personaje elegido (solo texto, a la izquierda del selector). */
-function StatsPanel({ characterId, name }: { characterId: string; name: string }) {
+function StatsPanel({ accountId, characterId, name }: { accountId: string; characterId: string; name: string }) {
   const stats = statsOf(characterId)
   // Las barras comparan con el que más tiene de cada cosa
   const all = CHARACTERS.map((c) => statsOf(c.id))
@@ -69,7 +89,7 @@ function StatsPanel({ characterId, name }: { characterId: string; name: string }
     'Velocidad de ataque': stats.attackSpeed / Math.max(...all.map((s) => s.attackSpeed)),
   }
   const rows: [string, string][] = [
-    ['Arma inicial', stats.weapon ? WEAPONS[stats.weapon].name : 'Ninguna'],
+    ['Arma inicial', stats.weapon ? WEAPONS[stats.weapon].name : 'Kunai o Sigilo sagrado, al azar'],
     ['Vida máxima', String(MAX_HEALTH + stats.health)],
     ['Velocidad', String(Math.round(PLAYER_SPEED * stats.speed))],
     ['Velocidad de ataque', `${Math.round(stats.attackSpeed * 100)} %`],
@@ -97,6 +117,7 @@ function StatsPanel({ characterId, name }: { characterId: string; name: string }
           </div>
         ))}
       </dl>
+      <MasteryPanel accountId={accountId} characterId={characterId} />
     </aside>
   )
 }
@@ -128,7 +149,7 @@ export default function CharacterSelectModal({ accountId, currentCharacter, full
 
   return (
     <div ref={dialog} className="modal-backdrop character-select-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onCancel()}>
-      {!small && <StatsPanel characterId={selected.id} name={selected.name} />}
+      {!small && <StatsPanel accountId={accountId} characterId={selected.id} name={selected.name} />}
       <section className="modal character-select-modal" role="dialog" aria-modal="true" aria-labelledby="character-select-title">
         <div className="character-select-heading">
           <div>
@@ -146,7 +167,7 @@ export default function CharacterSelectModal({ accountId, currentCharacter, full
           </div>
         )}
         <div className="character-select-body">
-        {small && stats ? <StatsPanel characterId={selected.id} name={selected.name} /> : <div className="character-roster" role="group" aria-label="Personajes disponibles">
+        {small && stats ? <StatsPanel accountId={accountId} characterId={selected.id} name={selected.name} /> : <div className="character-roster" role="group" aria-label="Personajes disponibles">
           {shown.map((character) => (
             <button
               key={character.id}

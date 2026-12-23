@@ -2,12 +2,13 @@
 // que necesita para dibujar (los jugadores completos y, de enemigos y gemas, solo lo que está cerca de él). El invitado
 // la vuelca en su propia copia de `Game` y la dibuja igual que si la corriera él.
 import type { SoundId } from '../lib/audio'
-import { contactOf, followCamera, pruneHits, shotAt, walkSpeedOf, type DevAction, type EnemyKind, type Game, type Player, type SayKind } from './engine'
-import { passiveBonus, withShop, type PassiveId } from './upgrades'
+import { ashore } from './ponds'
+import { contactOf, FEET, followCamera, pruneHits, shotAt, walkSpeedOf, type DevAction, type EnemyKind, type Game, type Player, type SayKind } from './engine'
+import { MASTERY_IDS, passiveBonus, withShop, type Mastery, type PassiveId } from './upgrades'
 import { moveSkull, type Echo, type Kunai } from './weapons'
 import { deflateSync, inflateSync } from 'fflate'
 
-const KINDS: EnemyKind[] = ['cuervo', 'zombie', 'ghost', 'esqueleto', 'sepulturero', 'cerco', 'rey', 'cazador', 'arbol']
+const KINDS: EnemyKind[] = ['cuervo', 'zombie', 'ghost', 'esqueleto', 'sepulturero', 'cerco', 'rey', 'cazador', 'arbol', 'ahogado', 'llorona']
 
 /** Enemigos que se mandan: hasta tantas pantallas de distancia (alcanza para el minimapa) */
 const ENEMY_REACH = 3
@@ -73,6 +74,10 @@ export interface Snapshot {
   shots?: number[]
   /** Raíces del Árbol maldito, de a 3: x, y, cuándo brotan */
   roots?: number[]
+  /** Gritos de La Llorona, igual */
+  wails?: number[]
+  /** Maestría repartida por el mapa, de a 3: x, y, cuál (ver `MASTERY_IDS`) */
+  relics?: number[]
   /** De a 2: x, y (azules) */
   gems: number[]
   /** Gemas rojas cerca de su pantalla: x, y de cada una */
@@ -147,6 +152,10 @@ function snapPlayer(p: Player, near: (x: number, y: number) => boolean): PlayerS
     bestVisit: p.bestVisit,
     coins: r2(p.coins),
     shop: p.shop,
+    mastery: p.mastery,
+    relics: p.relics,
+    finds: p.finds.map((f) => ({ ...f, at: r2(f.at) })),
+    slowUntil: r2(p.slowUntil),
     stolen: Math.round(p.stolen),
     calmBest: r1(p.calmBest),
     gravesUsed: p.gravesUsed,
@@ -237,6 +246,8 @@ export function makeSnapshot(game: Game, to: Player, n: number, sounds: SoundId[
     ...(stuck.length ? { stuck } : {}),
     ...(game.shots.length ? { shots: game.shots.filter((s) => { const at = shotAt(s, game.clock); return near(at.x, at.y) }).flatMap((s) => [r1(s.x), r1(s.y), r1(s.vx), r1(s.vy), r2(s.at)]) } : {}),
     ...(game.roots.length ? { roots: game.roots.flatMap((r) => [r1(r.x), r1(r.y), r2(r.at)]) } : {}),
+    ...(game.wails.length ? { wails: game.wails.flatMap((w) => [r1(w.x), r1(w.y), r2(w.at)]) } : {}),
+    relics: game.relics.flatMap((r) => [Math.round(r.x), Math.round(r.y), MASTERY_IDS.indexOf(r.id)]),
     ...(game.says.length ? { says: game.says.map((s) => ({ ...s, at: r2(s.at) })) } : {}),
     sounds,
   }
@@ -316,6 +327,12 @@ export function applySnapshot(game: Game, snap: Snapshot, myId: string): { x: nu
   game.roots = []
   const roots = snap.roots ?? []
   for (let i = 0; i < roots.length; i += 3) game.roots.push({ x: roots[i], y: roots[i + 1], at: roots[i + 2] })
+  game.wails = []
+  const wails = snap.wails ?? []
+  for (let i = 0; i < wails.length; i += 3) game.wails.push({ x: wails[i], y: wails[i + 1], at: wails[i + 2] })
+  game.relics = []
+  const relics = snap.relics ?? []
+  for (let i = 0; i < relics.length; i += 3) game.relics.push({ x: relics[i], y: relics[i + 1], id: MASTERY_IDS[relics[i + 2]] })
   game.gems = []
   for (let i = 0; i < snap.gems.length; i += 2) game.gems.push({ x: snap.gems[i], y: snap.gems[i + 1], value: 0 })
   const redGems = snap.redGems ?? []
@@ -505,6 +522,11 @@ export class Smoother {
         if (d > 0) {
           x += ((best.x - x) / d) * step
           y += ((best.y - y) / d) * step
+          // Los que caminan no cruzan las lagunas (en el anfitrión, las rodean)
+          if (e.kind !== 'cuervo' && e.kind !== 'ghost' && e.kind !== 'llorona' && e.kind !== 'ahogado' && e.kind !== 'cerco') {
+            const dry = { x, y }
+            if (ashore(game, dry, FEET, 6)) ({ x, y } = dry)
+          }
         }
       }
       // Corrección suave: si la foto nueva lo pone en otro lado, se desliza hasta ahí (salvo que esté muy lejos)
@@ -586,8 +608,8 @@ export type GuestMessage =
   | { t: 'criatura'; k: 'hablar' | 'tienda' | 'comprar' | 'cerrar'; id?: PassiveId }
   /** Menú de desarrollo: el anfitrión aplica el cambio a quien lo pidió */
   | { t: 'dev'; a: DevAction }
-  /** Las pasivas que compró en la tienda (las manda al empezar) */
-  | { t: 'shop'; passives: { id: string; level: number }[] }
+  /** Las pasivas que compró en la tienda y la maestría de su personaje (las manda al empezar) */
+  | { t: 'shop'; passives: { id: string; level: number }[]; mastery?: Mastery }
   /** Abrió o cerró un menú (cuenta para la pausa compartida) */
   | { t: 'menu'; open: boolean }
   /** Para medir la demora: quien lo recibe lo devuelve tal cual como `pong` (lo usan los dos lados) */

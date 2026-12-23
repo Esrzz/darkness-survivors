@@ -4,10 +4,10 @@
  * o si algo pasó alguna vez. Cada uno da monedas, que se cobran desde Colección.
  */
 import { CHARACTERS } from '../game/sprite'
-import { EVOLUTIONS, MAX_WEAPONS, WEAPONS } from '../game/upgrades'
+import { EVOLUTIONS, MASTERY_IDS, masteryTotal, MAX_WEAPONS, WEAPONS, type Mastery } from '../game/upgrades'
 import { calmNow, type Player } from '../game/engine'
 import type { WeaponId } from '../game/weapons'
-import { addRun, readProgress, saveProgress, unlockByAchievement, unlockColors, CHARACTER_ACHIEVEMENT, type AchievementStats, type CharacterStats, type Progress } from './progress'
+import { addRun, readProgress, masteryTotals, saveProgress, unlockByAchievement, unlockColors, CHARACTER_ACHIEVEMENT, type AchievementStats, type CharacterStats, type Progress } from './progress'
 import { COLORS } from './color'
 import { readBest } from './ranking'
 import { HISTORY_MAX, type RunRecord } from '../../shared/profile'
@@ -16,7 +16,7 @@ import type { MissionDef } from '../../shared/missions'
 import { addToMissions } from './missions'
 import { defaultColorOf } from '../game/sprite'
 
-export type AchievementGroup = 'supervivencia' | 'matanza' | 'armas' | 'evoluciones' | 'vida' | 'monedas' | 'colores' | 'grupo' | 'personajes' | 'criatura'
+export type AchievementGroup = 'supervivencia' | 'matanza' | 'armas' | 'evoluciones' | 'vida' | 'monedas' | 'colores' | 'grupo' | 'personajes' | 'criatura' | 'maestria'
 type Metric = keyof AchievementStats
 
 export interface Achievement {
@@ -40,6 +40,7 @@ export const ACHIEVEMENT_GROUPS: { id: AchievementGroup; label: string; icon: st
   { id: 'armas', label: 'Armas y nivel', icon: '/game/icons/tajo.png' },
   { id: 'personajes', label: 'Personajes', icon: '/game/icons/rayo.png' },
   { id: 'criatura', label: 'Criatura', icon: '/game/icons/criatura.png' },
+  { id: 'maestria', label: 'Maestría', icon: '/game/icons/armadura.png' },
   { id: 'evoluciones', label: 'Evoluciones', icon: '/game/icons/eclipse.png' },
   { id: 'vida', label: 'Vida', icon: '/game/icons/colmillo.png' },
   { id: 'monedas', label: 'Monedas', icon: '/game/icons/moneda.png' },
@@ -51,6 +52,26 @@ export const ACHIEVEMENT_GROUPS: { id: AchievementGroup; label: string; icon: st
 const WEAPON_COUNT = MAX_WEAPONS
 /** Los que se desbloquean con un logro no cuentan para «todos los personajes» */
 const COMMON = CHARACTERS.filter((c) => !(c.id in CHARACTER_ACHIEVEMENT))
+
+/** Cuánta Maestría pide el logro de cada personaje, y cómo se llama */
+const MASTERY_GOAL = 100
+const MASTERY_NAMES: Record<string, string> = {
+  kirian: 'Maestro de esgrima',
+  luna: 'Puntería perfecta',
+  miles: 'Nadie lo vio venir',
+  aaron: 'Fe inquebrantable',
+  olgrim: 'Barba de sabio',
+  eldric: 'Doctor en tormentas',
+  lilith: 'Infierno propio',
+  charlotte: 'Cabeza dura',
+  vorgath: 'Gran maestre',
+  solanne: 'Mediodía eterno',
+  selene: 'El lado oculto',
+  gareth: 'Comandante supremo',
+  cuervo: 'Leyenda del scrum',
+  manatitood: 'Mono con documentos',
+  criatura: 'Maestro del janeo',
+}
 
 export const ACHIEVEMENTS: Achievement[] = [
   { id: 'sobrevivir-5', group: 'supervivencia', name: 'Superviviente', description: 'Sobreviví 5 minutos en una partida.', metric: 'bestTime', goal: 5 * 60 },
@@ -64,6 +85,9 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'bosque-10', group: 'supervivencia', name: 'Perdido en el bosque', description: 'Sobreviví 10 minutos en el Bosque maldito.', metric: 'timeByMap', goal: 10 * 60, of: 'bosque' },
   { id: 'bosque-30', group: 'supervivencia', name: 'Raíces profundas', description: 'Sobreviví 30 minutos en el Bosque maldito.', metric: 'timeByMap', goal: 30 * 60, of: 'bosque' },
   { id: 'bosque-45', group: 'supervivencia', name: 'Guardián del bosque', description: 'Sobreviví 45 minutos en el Bosque maldito.', metric: 'timeByMap', goal: 45 * 60, of: 'bosque' },
+  { id: 'pantano-10', group: 'supervivencia', name: 'Hasta las rodillas', description: 'Sobreviví 10 minutos en el Pantano de las Ánimas.', metric: 'timeByMap', goal: 10 * 60, of: 'pantano' },
+  { id: 'pantano-30', group: 'supervivencia', name: 'Aguas negras', description: 'Sobreviví 30 minutos en el Pantano de las Ánimas.', metric: 'timeByMap', goal: 30 * 60, of: 'pantano' },
+  { id: 'pantano-45', group: 'supervivencia', name: 'Alma en pena', description: 'Sobreviví 45 minutos en el Pantano de las Ánimas.', metric: 'timeByMap', goal: 45 * 60, of: 'pantano' },
   { id: 'matar-1000', group: 'matanza', name: 'Cazador', description: 'Eliminá 1.000 enemigos en total.', metric: 'killsTotal', goal: 1000 },
   { id: 'matar-10000', group: 'matanza', name: 'Verdugo', description: 'Eliminá 10.000 enemigos en total.', metric: 'killsTotal', goal: 10000 },
   { id: 'matar-100000', group: 'matanza', name: 'Azote de la noche', description: 'Eliminá 100.000 enemigos en total.', metric: 'killsTotal', goal: 100000 },
@@ -75,6 +99,11 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'cazador-1', group: 'matanza', name: 'Primera presa', description: 'Eliminá un cazador maldito.', metric: 'killsByKind', goal: 1, of: 'cazador' },
   { id: 'cazadores-500', group: 'matanza', name: 'Cazador cazado', description: 'Eliminá 500 cazadores malditos en total.', metric: 'killsByKind', goal: 500, of: 'cazador' },
   { id: 'cazadores-2500', group: 'matanza', name: 'Temporada de caza', description: 'Eliminá 2.500 cazadores malditos en total.', metric: 'killsByKind', goal: 2500, of: 'cazador' },
+  { id: 'ahogado-1', group: 'matanza', name: 'Guardavidas', description: 'Eliminá un ahogado.', metric: 'killsByKind', goal: 1, of: 'ahogado' },
+  { id: 'ahogados-1000', group: 'matanza', name: 'Agua que no has de beber', description: 'Eliminá 1.000 ahogados en total.', metric: 'killsByKind', goal: 1000, of: 'ahogado' },
+  { id: 'ahogados-5000', group: 'matanza', name: 'Bajó la marea', description: 'Eliminá 5.000 ahogados en total.', metric: 'killsByKind', goal: 5000, of: 'ahogado' },
+  { id: 'llorona', group: 'matanza', name: 'Último llanto', description: 'Derrotá a La Llorona.', metric: 'killsByKind', goal: 1, of: 'llorona' },
+  { id: 'llorona-10', group: 'matanza', name: 'Pañuelo de lágrimas', description: 'Derrotá 10 veces a La Llorona.', metric: 'killsByKind', goal: 10, of: 'llorona' },
   { id: 'esqueletos-5000', group: 'matanza', name: 'Rompehuesos', description: 'Eliminá 5.000 esqueletos en total.', metric: 'killsByKind', goal: 5000, of: 'esqueleto' },
   { id: 'masacre', group: 'matanza', name: 'Masacre', description: 'Eliminá 1.000 enemigos en una sola partida.', metric: 'bestKills', goal: 1000 },
   { id: 'danio-millon', group: 'matanza', name: 'Devastador', description: 'Hacé 1.000.000 de daño en una partida.', metric: 'bestDamage', goal: 1000000 },
@@ -142,6 +171,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'grupo', group: 'grupo', name: 'Compañía', description: 'Jugá una partida en grupo.', metric: 'groupGames', goal: 1 },
   { id: 'revivir', group: 'grupo', name: 'Ángel guardián', description: 'Reviví a un compañero.', metric: 'revives', goal: 1 },
   { id: 'grupo-15', group: 'grupo', name: 'Hermandad', description: 'Sobreviví 15 minutos en grupo.', metric: 'bestGroupTime', goal: 15 * 60 },
+  ...CHARACTERS.map((c): Achievement => ({ id: `maestria-${c.id}`, group: 'maestria', name: MASTERY_NAMES[c.id] ?? `Maestría de ${c.name}`, description: `Juntá ${MASTERY_GOAL} de Maestría con ${c.name}.`, metric: 'masteryByCharacter', goal: MASTERY_GOAL, character: c.id })),
 ]
 
 /** Lo que lleva la partida en curso (para sumarlo a lo guardado) */
@@ -166,6 +196,8 @@ export interface RunStats {
   bought: number
   bestVisit: number
   passives: number
+  /** Maestría que juntó (las partidas anotadas por una versión vieja no la traen) */
+  relics?: Mastery
   /** Salió antes de morir: no cuenta como mejor partida */
   quit: boolean
   /** Fue un desafío del día: tiene sus propias reglas, no se compara con las demás */
@@ -183,6 +215,7 @@ export const runOf = (me: Player, time: number, group: boolean, map: string, qui
   bought: me.bought,
   bestVisit: me.bestVisit,
   passives: me.passives.length,
+  relics: { ...me.relics },
   time,
   kills: me.kills,
   level: me.level,
@@ -219,6 +252,8 @@ const combine = (a: Record<string, number>, b: Record<string, number>, how: (x: 
 function merge(stats: AchievementStats, run: RunStats | null): AchievementStats {
   if (!run) return stats
   return {
+    // (la pone `checkAchievements`, con la de esta partida)
+    masteryByCharacter: stats.masteryByCharacter,
     bestTime: Math.max(stats.bestTime, run.time),
     killsTotal: stats.killsTotal + run.kills,
     bestKills: Math.max(stats.bestKills, run.kills),
@@ -278,20 +313,20 @@ function remember(accountId: string, progress: Progress, run: RunStats, at: numb
 /** Monedas que da un logro según lo que cuesta: los que no están acá dan BASE_REWARD */
 const BASE_REWARD = 50
 const REWARDS: Record<number, string[]> = {
-  100: ['sobrevivir-20', 'castillo-10', 'matar-10000', 'sepulturero-10', 'esqueletos-5000', 'masacre', 'nivel-50', 'arsenal', 'evo-dos', 'robo-partida', 'curar-partida', 'monedas-partida', 'color-10', 'grupo-15', 'criatura-50', 'novena', 'cazadores-500'],
-  150: ['sobrevivir-30', 'bosque-10', 'rey-esqueleto', 'danio-millon', 'personajes', 'guinda-danio', 'platano-danio', 'camino-danio', 'criatura-gasto', 'monedas-total', 'robo-total'],
-  250: ['sobrevivir-45', 'bosque-30', 'arbol-maldito', 'castillo-30', 'criatura-250', 'cuervo-critico', 'manatitood-30', 'color-personaje', 'intocable', 'cazadores-2500'],
-  500: ['sobrevivir-60', 'bosque-45', 'arbol-10', 'matar-100000', 'evo-todas', 'criatura-1000', 'color-todos'],
+  100: ['sobrevivir-20', 'castillo-10', 'matar-10000', 'sepulturero-10', 'esqueletos-5000', 'masacre', 'nivel-50', 'arsenal', 'evo-dos', 'robo-partida', 'curar-partida', 'monedas-partida', 'color-10', 'grupo-15', 'criatura-50', 'novena', 'cazadores-500', 'ahogados-1000'],
+  150: ['sobrevivir-30', 'bosque-10', 'pantano-10', 'rey-esqueleto', 'danio-millon', 'personajes', 'guinda-danio', 'platano-danio', 'camino-danio', 'criatura-gasto', 'monedas-total', 'robo-total'],
+  250: ['sobrevivir-45', 'bosque-30', 'pantano-30', 'arbol-maldito', 'llorona', 'castillo-30', 'criatura-250', 'cuervo-critico', 'manatitood-30', 'color-personaje', 'intocable', 'cazadores-2500', 'ahogados-5000'],
+  500: ['sobrevivir-60', 'bosque-45', 'pantano-45', 'arbol-10', 'llorona-10', 'matar-100000', 'evo-todas', 'criatura-1000', 'color-todos'],
 }
 const REWARD_OF = new Map(Object.entries(REWARDS).flatMap(([coins, ids]) => ids.map((id) => [id, Number(coins)] as const)))
 export function rewardOf(a: Achievement): number {
   // Los de cada personaje: 10 minutos es lo de siempre; nivel 50, bastante más
-  return REWARD_OF.get(a.id) ?? (a.metric === 'levelByCharacter' ? 150 : a.metric === 'evolutions' || a.metric === 'evolutionsByCharacter' ? 100 : BASE_REWARD)
+  return REWARD_OF.get(a.id) ?? (a.metric === 'levelByCharacter' || a.metric === 'masteryByCharacter' ? 150 : a.metric === 'evolutions' || a.metric === 'evolutionsByCharacter' ? 100 : BASE_REWARD)
 }
 export const rewardSum = (list: Achievement[]): number => list.reduce((sum, a) => sum + rewardOf(a), 0)
 
 /** Los que no se pueden ganar en la demo (un mapa, un personaje y sin jugar en red). El color negro pide fantasmas, que ahí no hay */
-const FULL_ONLY = ['personajes', 'rey-esqueleto', 'arbol-maldito', 'arbol-10', 'cazador-1', 'cazadores-500', 'cazadores-2500', 'novena', 'color-10', 'color-personaje', 'color-todos']
+const FULL_ONLY = ['personajes', 'rey-esqueleto', 'arbol-maldito', 'arbol-10', 'cazador-1', 'cazadores-500', 'cazadores-2500', 'ahogado-1', 'ahogados-1000', 'ahogados-5000', 'llorona', 'llorona-10', 'novena', 'color-10', 'color-personaje', 'color-todos']
 export const inDemo = (a: Achievement): boolean =>
   !(FULL_ONLY.includes(a.id) || a.group === 'grupo' || a.group === 'criatura' || (a.metric === 'timeByMap' && a.of !== DEMO_MAP) || (a.character && a.character !== CHARACTERS[0].id))
 
@@ -340,6 +375,14 @@ export function checkAchievements(accountId: string, run: RunStats | null, commi
   const extra = CHARACTERS.map(extraOf)
   stats.colorsUnlocked = COMMON.reduce((sum, c) => sum + extraOf(c), 0)
   stats.bestCharacterColors = Math.max(0, ...extra)
+  // Maestría: la de antes más la de esta partida
+  const mastery = { ...progress.mastery }
+  if (run && masteryTotal(run.relics)) {
+    const own = { ...mastery[run.character] }
+    for (const id of MASTERY_IDS) if (run.relics![id]) own[id] = (own[id] ?? 0) + run.relics![id]!
+    mastery[run.character] = own
+  }
+  stats.masteryByCharacter = masteryTotals(mastery)
   const gained = ACHIEVEMENTS.filter((a) => !progress.achievements[a.id] && metricValue(stats, a) >= a.goal)
   if (!gained.length && !colors.length && !commit) return { achievements: [], colors, missions: [] }
   const now = Date.now()
@@ -350,6 +393,7 @@ export function checkAchievements(accountId: string, run: RunStats | null, commi
   let missions: MissionDef[] = []
   if (commit) {
     progress.stats = stats
+    progress.mastery = mastery
     if (run) {
       remember(accountId, progress, run, now)
       missions = addToMissions(progress, run)

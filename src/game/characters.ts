@@ -4,7 +4,7 @@ import type { PassiveId } from './upgrades'
 /**
  * Lo que distingue a cada personaje en la partida (el arte vive en `sprite.ts`): con qué arma empieza, sus
  * estadísticas base y lo que gana cada vez que sube de nivel. Más adelante se le sumarán pasivas propias.
- *   (`null`: sin arma; la primera la da un signo de pregunta del mapa).
+ *   (`null`: sin arma propia; empieza con un Kunai o un Sigilo sagrado, al azar).
  * - `health`: vida máxima que suma a la base.
  * - `speed`: multiplica la velocidad de movimiento.
  * - `attackSpeed`: velocidad de ataque con la que empieza (ver `attackSpeedAt`).
