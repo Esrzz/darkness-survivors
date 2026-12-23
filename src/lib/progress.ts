@@ -41,6 +41,12 @@ export const COLOR_TASKS: Record<string, { stat: keyof CharacterStats; goal: num
   negro: { stat: 'ghosts', goal: 10000, text: 'Matá 10.000 fantasmas' },
 }
 
+export interface MissionLog {
+  day: string
+  values: Record<string, number>
+  paid: string[]
+}
+
 export interface Progress {
   /** Colores desbloqueados de cada personaje (el color por defecto siempre lo está) */
   colors: Record<string, string[]>
@@ -53,7 +59,9 @@ export interface Progress {
   /** Logros cuyo premio ya se cobró */
   claimed: string[]
   /** Misiones de hoy (ver missions.ts): lo que se lleva de cada una y las ya pagadas */
-  missions: { day: string; values: Record<string, number>; paid: string[] }
+  missions: MissionLog
+  /** Lo mismo con las del mes (`day` es el mes: 2026-12) */
+  monthly: MissionLog
   /** Últimas partidas, la más nueva primero */
   history: RunRecord[]
   /** La partida más larga de cada mapa y modo («castillo:solo»), para compararse al terminar */
@@ -160,7 +168,7 @@ function restart(accountId: string, saved: string): void {
 }
 
 export function readProgress(accountId: string): Progress {
-  const progress: Progress = { colors: {}, bestiary: [], weapons: [], achievements: {}, claimed: [], missions: { day: '', values: {}, paid: [] }, history: [], bestRuns: {}, stats: emptyStats(), characterStats: {}, coins: 0, rerolls: 0, banishes: 0, characters: [], season: SEASON, shop: {}, shopPaid: {} }
+  const progress: Progress = { colors: {}, bestiary: [], weapons: [], achievements: {}, claimed: [], missions: { day: '', values: {}, paid: [] }, monthly: { day: '', values: {}, paid: [] }, history: [], bestRuns: {}, stats: emptyStats(), characterStats: {}, coins: 0, rerolls: 0, banishes: 0, characters: [], season: SEASON, shop: {}, shopPaid: {} }
   try {
     const saved = localStorage.getItem(key(accountId))
     const data = JSON.parse(saved ?? '{}') as Partial<Progress>
@@ -205,10 +213,12 @@ export function readProgress(accountId: string): Progress {
       for (const [id, at] of Object.entries(data.achievements)) if (Number.isFinite(at)) progress.achievements[id] = Number(at)
     }
     if (Array.isArray(data.claimed)) progress.claimed = data.claimed.filter((id) => typeof id === 'string')
-    if (data.missions && typeof data.missions.day === 'string') {
-      progress.missions.day = data.missions.day
-      for (const [id, v] of Object.entries(data.missions.values ?? {})) if (Number.isFinite(v)) progress.missions.values[id] = Math.max(0, Number(v))
-      if (Array.isArray(data.missions.paid)) progress.missions.paid = data.missions.paid.filter((id) => typeof id === 'string')
+    for (const which of ['missions', 'monthly'] as const) {
+      const log = data[which]
+      if (!log || typeof log.day !== 'string') continue
+      progress[which].day = log.day
+      for (const [id, v] of Object.entries(log.values ?? {})) if (Number.isFinite(v)) progress[which].values[id] = Math.max(0, Number(v))
+      if (Array.isArray(log.paid)) progress[which].paid = log.paid.filter((id) => typeof id === 'string')
     }
     if (Array.isArray(data.history)) progress.history = data.history.map(cleanRun).filter((r) => r !== null).slice(0, HISTORY_MAX)
     if (data.bestRuns && typeof data.bestRuns === 'object') {

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { addMark, addSay, BOSS, SAYINGS, type SayKind, maxHealth, choosing, createGame, eraserWait, GEM_PICKUP, devAdvance, devApply, type DevAction, removePlayer, resizeGame, step, walk, xpForNext, type Game, type PlayerSeed } from '../game/engine'
-import { keyLabel, MAP_ZOOMS, mouseCode, QUALITIES, type KeyBinds, type MoveId } from '../lib/settings'
+import { hudOf, keyLabel, setHud, MAP_ZOOMS, mouseCode, QUALITIES, type KeyBinds, type MoveId } from '../lib/settings'
 import { getSettings, isCalm, updateSettings, useSettings } from '../lib/settingsStore'
-import type { HudLayout, HudLook, HudLooks, HudPart } from '../lib/settings'
+import type { HudLayout, HudLook, HudLooks, HudPart, PhoneView } from '../lib/settings'
 import HudEditor from './HudEditor'
 import { bigMapToWorld, createSprites, draw, drawBigMap, drawMinimap, minimapToWorld, WALK_FPS } from '../game/render'
 import { addCoins, discoverEnemies, discoverWeapons, onProgress, readProgress, shopMax, shopPassives, spendBanish, spendReroll } from '../lib/progress'
@@ -24,9 +24,9 @@ import BossBar, { type BossState } from './BossBar'
 import type { Daily } from '../../shared/daily'
 import { seeded } from '../../shared/daily'
 import { buzz } from '../lib/buzz'
-import type { Mission } from '../lib/missions'
+import type { MissionDef } from '../../shared/missions'
 import { actionLabel, pad, padAim, padInUse, rumble, usePad } from '../lib/gamepad'
-import { isSmall, pushStick, releaseStick, stick, touchInUse, useSmall, useTouch } from '../lib/touch'
+import { isSmall, pushStick, releaseStick, stick, touchInUse, usePhoneView, useSmall, useTouch } from '../lib/touch'
 import TouchControls from './TouchControls'
 import GuideModal from './GuideModal'
 import BoardRecipes from './BoardRecipes'
@@ -161,7 +161,7 @@ function previousRun(accountId: string, map: string, mode: 'solo' | 'grupo'): { 
 interface Finish {
   previous: { run: RunRecord; best: boolean } | null
   /** Misiones del día que se cumplieron en esta */
-  missions: Mission[]
+  missions: MissionDef[]
   time: number
   me: PlayerSummary
   players: PlayerSummary[]
@@ -1443,7 +1443,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         // Contra qué se compara: hay que mirarlo antes de anotar esta
         const previous = game.dev || daily ? null : previousRun(accountId, mapId, net ? 'grupo' : 'solo')
         // La partida se suma a las cifras de los logros (y se revisan por última vez)
-        let missions: Mission[] = []
+        let missions: MissionDef[] = []
         if (!game.dev) {
           const gained = checkAchievements(accountId, { ...runOf(me, game.clock, !!net, mapId, interrupted), daily: !!daily }, true)
           missions = gained.missions
@@ -1817,18 +1817,21 @@ export default function GameScreen({ accountId, character, color, name, net, sol
 
 
   // Move anything: mientras se edita, el HUD usa el borrador; Listo lo guarda en Configuración
-  const [draftHud, setDraftHud] = useState<HudLayout>({})
-  const [draftLook, setDraftLook] = useState<HudLooks>({})
+  const phoneView = usePhoneView()
+  const saved = hudOf(settings, phoneView)
+  /** Un borrador por pantalla: girar el celular mientras se edita no pierde lo hecho */
+  const [drafts, setDrafts] = useState<Partial<Record<PhoneView | 'pc', { hud: HudLayout; look: HudLooks }>>>({})
+  const screenKey = phoneView ?? 'pc'
+  const draft = drafts[screenKey] ?? saved
+  const changeDraft = (change: Partial<{ hud: HudLayout; look: HudLooks }>) => setDrafts((d) => ({ ...d, [screenKey]: { ...(d[screenKey] ?? saved), ...change } }))
   /** Mover la interfaz: mostrar los casilleros llenos */
   const [fullSlots, setFullSlots] = useState(false)
   useEffect(() => {
-    if (editingHud) {
-      setDraftHud(getSettings().hud)
-      setDraftLook(getSettings().hudLook)
-    } else setFullSlots(false)
+    if (editingHud) setDrafts({})
+    else setFullSlots(false)
   }, [editingHud])
-  const hud = editingHud ? draftHud : settings.hud
-  const looks = editingHud ? draftLook : settings.hudLook
+  const hud = editingHud ? draft.hud : saved.hud
+  const looks = editingHud ? draft.look : saved.look
   // El minimapa se agranda con su tamaño real (no estirando el dibujo), así se ve nítido
   const minimapSize = Math.round(MINIMAP_SIZE * (small ? SMALL_MINIMAP : 1) * (hud.minimapa?.scale ?? 1))
   // En Move anything la partida está quieta y el bucle no redibuja el minimapa: se redibuja al cambiar su forma o tamaño
@@ -2062,18 +2065,18 @@ export default function GameScreen({ accountId, character, color, name, net, sol
       {editingHud && (
         <HudEditor
           field={fieldRef.current}
-          layout={draftHud}
-          onChange={setDraftHud}
-          looks={draftLook}
-          onLook={setDraftLook}
+          key={screenKey}
+          layout={draft.hud}
+          onChange={(hud) => changeDraft({ hud })}
+          looks={draft.look}
+          onLook={(look) => changeDraft({ look })}
           full={fullSlots}
           onFull={setFullSlots}
           net={!!net}
           onCancel={onEditHudDone}
           onDone={() => {
             updateSettings((s) => {
-              s.hud = draftHud
-              s.hudLook = draftLook
+              for (const [view, d] of Object.entries(drafts)) setHud(s, view === 'pc' ? null : (view as PhoneView), d.hud, d.look)
             })
             onEditHudDone()
           }}

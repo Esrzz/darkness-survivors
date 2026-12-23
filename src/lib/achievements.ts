@@ -12,7 +12,8 @@ import { COLORS } from './color'
 import { readBest } from './ranking'
 import { HISTORY_MAX, type RunRecord } from '../../shared/profile'
 import { DEMO_MAP } from '../../shared/full'
-import { addToMissions, type Mission } from './missions'
+import type { MissionDef } from '../../shared/missions'
+import { addToMissions } from './missions'
 import { defaultColorOf } from '../game/sprite'
 
 export type AchievementGroup = 'supervivencia' | 'matanza' | 'armas' | 'evoluciones' | 'vida' | 'monedas' | 'colores' | 'grupo' | 'personajes' | 'criatura'
@@ -313,7 +314,7 @@ export function nearest(progress: Progress, demo = false): Achievement[] {
  * lo devuelve. Con `commit` (al terminar la partida) la partida se suma a lo guardado; si no (durante la partida), solo se
  * miran.
  */
-export function checkAchievements(accountId: string, run: RunStats | null, commit: boolean): { achievements: Achievement[]; colors: string[]; missions: Mission[] } {
+export function checkAchievements(accountId: string, run: RunStats | null, commit: boolean): { achievements: Achievement[]; colors: string[]; missions: MissionDef[] } {
   const progress = readProgress(accountId)
   const stats = merge(progress.stats, run)
   // Colores: las tareas del personaje de la partida
@@ -334,7 +335,7 @@ export function checkAchievements(accountId: string, run: RunStats | null, commi
     progress.achievements[a.id] = now
     unlockByAchievement(progress, a.id)
   }
-  let missions: Mission[] = []
+  let missions: MissionDef[] = []
   if (commit) {
     progress.stats = stats
     if (run) {

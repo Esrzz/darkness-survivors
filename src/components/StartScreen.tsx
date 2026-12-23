@@ -36,6 +36,8 @@ interface Props {
   onPlay: () => void
   onCollection: (tab: CollectionTab) => void
   onInvite: () => void
+  /** Solo el Owner: crear y cambiar las misiones */
+  onMissions?: () => void
   daily: Daily
   onDaily: () => void
   onFriends: () => void
@@ -59,7 +61,7 @@ interface Props {
 }
 
 /** Primera pantalla después del login: Jugar y Multijugador (la sala para jugar en red) bien a la vista; después Colección (bestiario, logros, desbloqueados y personalizar), Tienda y Ranking; abajo, las notas del parche, Soporte y, para los desarrolladores, los tickets. */
-export default function StartScreen({ lastRoom, onRejoin, onForgetRoom, recovered, onRecovered, accountId, character, map, onRepeat, onFull, news, onPlay, onCollection, onInvite, daily, onDaily, onFriends, friendsOnline, friendsAsking, onRanking, onShop, onPatchNotes, newPatch, onSupport, replies, onTickets, openTickets = 0, onDevMenu }: Props) {
+export default function StartScreen({ lastRoom, onRejoin, onForgetRoom, recovered, onRecovered, accountId, character, map, onRepeat, onFull, news, onPlay, onCollection, onInvite, daily, onDaily, onMissions, onFriends, friendsOnline, friendsAsking, onRanking, onShop, onPatchNotes, newPatch, onSupport, replies, onTickets, openTickets = 0, onDevMenu }: Props) {
   const [progress, setProgress] = useState(() => readProgress(accountId))
   useEffect(() => {
     setProgress(readProgress(accountId))
@@ -172,7 +174,7 @@ export default function StartScreen({ lastRoom, onRejoin, onForgetRoom, recovere
             )}
           </button>
         )}
-        <Missions progress={progress} />
+        <Missions progress={progress} demo={!!onFull} onEdit={onMissions} />
         </div>
       </div>
       <footer className="start-footer">

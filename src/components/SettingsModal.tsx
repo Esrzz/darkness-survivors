@@ -5,8 +5,8 @@ import EmailPanel from './EmailPanel'
 import SettingProfiles from './SettingProfiles'
 import RegisterForm from './RegisterForm'
 import { buzz, canBuzz } from '../lib/buzz'
-import { hasTouch } from '../lib/touch'
-import { ACTIONS, ATTACK_ALPHAS, NUMBER_SIZES, QUALITIES, bindKey, CURSORS, DEFAULT_KEYS, DEFAULT_SETTINGS, FIXED_KEYS, bindPad, DEFAULT_PAD, PAD_ACTIONS, PAD_STYLES, padLabel, TEXT_SIZES, TOUCH_MOVES, VOLUME_STEP, FPS_CAPS, keyLabel, MOUSE_BUTTONS, mouseCode, RESERVED_KEYS } from '../lib/settings'
+import { hasTouch, usePhoneView } from '../lib/touch'
+import { hudOf, setHud, ACTIONS, ATTACK_ALPHAS, NUMBER_SIZES, QUALITIES, bindKey, CURSORS, DEFAULT_KEYS, DEFAULT_SETTINGS, FIXED_KEYS, bindPad, DEFAULT_PAD, PAD_ACTIONS, PAD_STYLES, padLabel, TEXT_SIZES, TOUCH_MOVES, VOLUME_STEP, FPS_CAPS, keyLabel, MOUSE_BUTTONS, mouseCode, RESERVED_KEYS } from '../lib/settings'
 import type { ActionId, ActionInfo, PadActionId } from '../lib/settings'
 import { askDualSense, canReadDualSense, useDualSense } from '../lib/dualsense'
 import { capturePad, rumble } from '../lib/gamepad'
@@ -71,6 +71,8 @@ export default function SettingsModal({ initialTab = 'video', onClose, onPasswor
   const dialog = useDialog()
   const [tab, setTab] = useState<SettingsTab>(initialTab)
   const settings = useSettings()
+  const phoneView = usePhoneView()
+  const hud = hudOf(settings, phoneView)
   const fs = useFullscreen()
   const [capturing, setCapturing] = useState<ActionId | null>(null)
   const [padCapturing, setPadCapturing] = useState<PadActionId | null>(null)
@@ -419,7 +421,7 @@ export default function SettingsModal({ initialTab = 'video', onClose, onPasswor
             <div className="st-row">
               <div className="st-label">
                 <span>Interfaz</span>
-                <button type="button" className="link" disabled={Object.keys(settings.hud).length === 0 && Object.keys(settings.hudLook).length === 0} onClick={() => updateSettings((s) => void ((s.hud = {}), (s.hudLook = {})))}>
+                <button type="button" className="link" disabled={!Object.keys(hud.hud).length && !Object.keys(hud.look).length} onClick={() => updateSettings((s) => setHud(s, phoneView, {}, {}))}>
                   Volver a la de fábrica
                 </button>
               </div>

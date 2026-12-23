@@ -1,69 +1,150 @@
-// Misiones del día: tres tareas cortas, las mismas para todos y siempre posibles en la demo. Cambian a la medianoche
-// (ver shared/daily.ts), suman todas las partidas del día y pagan solas al terminar la partida en que se cumplen.
-import { dayOf, hash } from '../../shared/daily'
+// Misiones del día y del mes: qué cuenta cada una, cuánto se lleva y el pago al terminar la partida. Cambian a la
+// medianoche (ver shared/daily.ts); las definiciones están en shared/missions.ts.
+import { useSyncExternalStore } from 'react'
+import { DEMO_CHARACTER, dayOf } from '../../shared/daily'
+import { DEMO_MAP } from '../../shared/full'
+import { BASE_MISSIONS, cleanMission, missionsFor, type Metric, type MissionDef } from '../../shared/missions'
+import { ROOM_MAPS } from '../../shared/room'
+import { CHARACTERS } from '../game/sprite'
+import { WEAPONS } from '../game/upgrades'
+import type { WeaponId } from '../game/weapons'
 import type { RunStats } from './achievements'
-import type { Progress } from './progress'
+import type { MissionLog, Progress } from './progress'
 
-export interface Mission {
-  id: string
-  text: string
-  icon: string
-  goal: number
-  reward: number
-  /** Lo que aporta una partida */
-  of: (run: RunStats) => number
-  /** Vale la mejor partida del día, en vez de la suma */
-  best?: boolean
-  time?: boolean
-}
-
-const icon = (name: string) => `/game/icons/${name}.png`
-const minutes = (n: number) => n * 60
-const bosses = (run: RunStats) => (run.killsByKind.sepulturero ?? 0) + (run.killsByKind.rey ?? 0)
-
-/** Una de cada fila por día: fácil, media y difícil */
-const POOL: Mission[][] = [
-  [
-    { id: 'matar-300', text: 'Eliminá 300 enemigos', icon: icon('guantelete'), goal: 300, reward: 20, of: (r) => r.kills },
-    { id: 'nivel-8', text: 'Llegá a nivel 8', icon: icon('tajo'), goal: 8, reward: 20, of: (r) => r.level, best: true },
-    { id: 'tiempo-4', text: 'Sobreviví 4 minutos en una partida', icon: icon('reloj'), goal: minutes(4), reward: 20, of: (r) => r.time, best: true, time: true },
-    { id: 'monedas-20', text: 'Juntá 20 monedas', icon: icon('moneda'), goal: 20, reward: 20, of: (r) => r.coins },
-  ],
-  [
-    { id: 'matar-1000', text: 'Eliminá 1.000 enemigos', icon: icon('guantelete'), goal: 1000, reward: 40, of: (r) => r.kills },
-    { id: 'nivel-18', text: 'Llegá a nivel 18', icon: icon('tajo'), goal: 18, reward: 40, of: (r) => r.level, best: true },
-    { id: 'signos-2', text: 'Abrí 2 signos de pregunta', icon: icon('trebol'), goal: 2, reward: 40, of: (r) => r.characterRun.chests },
-    { id: 'curar-150', text: 'Curate 150 de vida', icon: icon('corazon'), goal: 150, reward: 40, of: (r) => r.healed },
-    { id: 'jugar-12', text: 'Jugá 12 minutos', icon: icon('reloj'), goal: minutes(12), reward: 40, of: (r) => r.time, time: true },
-  ],
-  [
-    { id: 'evolucion', text: 'Conseguí una evolución', icon: icon('eclipse'), goal: 1, reward: 80, of: (r) => r.evolutions.length },
-    { id: 'jefe', text: 'Derrotá a un jefe', icon: icon('tumba'), goal: 1, reward: 80, of: bosses },
-    { id: 'tiempo-15', text: 'Sobreviví 15 minutos en una partida', icon: icon('reloj'), goal: minutes(15), reward: 80, of: (r) => r.time, best: true, time: true },
-    { id: 'matar-3000', text: 'Eliminá 3.000 enemigos', icon: icon('guantelete'), goal: 3000, reward: 80, of: (r) => r.kills },
-  ],
-]
-
-export const missionsOf = (day = dayOf()): Mission[] => POOL.map((row, i) => row[hash(`mision ${i} ${day}`) % row.length])
-
-/** Lo que lleva hoy cada misión */
-export function missionState(progress: Progress, day = dayOf()): { mission: Mission; value: number; done: boolean }[] {
-  const today = progress.missions.day === day ? progress.missions : null
-  return missionsOf(day).map((mission) => ({ mission, value: Math.min(mission.goal, today?.values[mission.id] ?? 0), done: !!today?.paid.includes(mission.id) }))
-}
-
-/** Suma una partida terminada a las misiones de hoy y paga las que se cumplen (cambia `progress`, no lo guarda); devuelve esas */
-export function addToMissions(progress: Progress, run: RunStats, day = dayOf()): Mission[] {
-  if (progress.missions.day !== day) progress.missions = { day, values: {}, paid: [] }
-  const today = progress.missions
-  const paid: Mission[] = []
-  for (const m of missionsOf(day)) {
-    const before = today.values[m.id] ?? 0
-    today.values[m.id] = m.best ? Math.max(before, m.of(run)) : before + m.of(run)
-    if (today.values[m.id] < m.goal || today.paid.includes(m.id)) continue
-    today.paid.push(m.id)
-    progress.coins += m.reward
-    paid.push(m)
+// ---- Lo que cambió o creó el Owner: llega del Worker al entrar y queda guardado para la próxima
+const KEY = 'ds-missions'
+const clean = (list: unknown): MissionDef[] => (Array.isArray(list) ? list.map(cleanMission).filter((m) => m !== null) : [])
+let saved: MissionDef[] = (() => {
+  try {
+    return clean(JSON.parse(localStorage.getItem(KEY) ?? '[]'))
+  } catch {
+    return []
   }
+})()
+const listeners = new Set<() => void>()
+export function storeMissions(list: unknown): void {
+  saved = clean(list)
+  try {
+    localStorage.setItem(KEY, JSON.stringify(saved))
+  } catch {
+    /* sin almacenamiento: duran hasta cerrar la pestaña */
+  }
+  listeners.forEach((l) => l())
+}
+export const useMissionDefs = (): MissionDef[] => useSyncExternalStore((l) => (listeners.add(l), () => void listeners.delete(l)), () => saved)
+
+// ---- Cómo se ve y qué cuenta
+export const ENEMY_WORDS: Record<string, [one: string, many: string]> = {
+  cuervo: ['un cuervo', 'cuervos'],
+  zombie: ['un zombi', 'zombis'],
+  ghost: ['un fantasma', 'fantasmas'],
+  esqueleto: ['un esqueleto', 'esqueletos'],
+  sepulturero: ['al Sepulturero', 'veces al Sepulturero'],
+  rey: ['al Rey esqueleto', 'veces al Rey esqueleto'],
+}
+const ICONS: Record<Metric, string> = { matar: 'guantelete', jefes: 'tumba', nivel: 'tajo', tiempo: 'reloj', monedas: 'moneda', signos: 'trebol', curar: 'corazon', robar: 'colmillo', evoluciones: 'eclipse', danio: 'ojo', partidas: 'reloj' }
+export const iconOf = (m: MissionDef): string => (m.weapon && m.weapon in WEAPONS ? WEAPONS[m.weapon as WeaponId].icon : `/game/icons/${ICONS[m.metric]}.png`)
+
+const number = (n: number) => n.toLocaleString('es-AR')
+/** El texto de la misión: el que escribió el Owner o, si no, el que sale del objetivo */
+export function textOf(m: MissionDef): string {
+  if (m.text) return m.text
+  const n = m.goal
+  const minutes = Math.round((n / 60) * 10) / 10
+  const time = `${number(minutes)} ${minutes === 1 ? 'minuto' : 'minutos'}`
+  const enemy = m.enemy ? ENEMY_WORDS[m.enemy] : undefined
+  const base: Record<Metric, string> = {
+    matar: enemy ? `Eliminá ${n === 1 ? enemy[0] : `${number(n)} ${enemy[1]}`}` : `Eliminá ${n === 1 ? 'un enemigo' : `${number(n)} enemigos`}`,
+    jefes: n === 1 ? 'Derrotá a un jefe' : `Derrotá a ${number(n)} jefes`,
+    nivel: `Llegá a nivel ${number(n)}`,
+    tiempo: m.best ? `Sobreviví ${time}` : `Jugá ${time}`,
+    monedas: n === 1 ? 'Juntá una moneda' : `Juntá ${number(n)} monedas`,
+    signos: n === 1 ? 'Abrí un signo de pregunta' : `Abrí ${number(n)} signos de pregunta`,
+    curar: `Curate ${number(n)} de vida`,
+    robar: `Robá ${number(n)} de vida`,
+    evoluciones: n === 1 ? 'Conseguí una evolución' : `Conseguí ${number(n)} evoluciones`,
+    danio: `Hacé ${number(n)} de daño`,
+    partidas: n === 1 ? 'Jugá una partida' : `Jugá ${number(n)} partidas`,
+  }
+  const weapon = m.weapon && m.weapon in WEAPONS ? ` con ${WEAPONS[m.weapon as WeaponId].name}` : ''
+  const character = CHARACTERS.find((c) => c.id === m.character)
+  const map = ROOM_MAPS.find((x) => x.id === m.map)
+  return `${base[m.metric]}${weapon}${character ? `${weapon ? ', jugando' : ''} con ${character.name}` : ''}${map ? ` en ${map.name}` : ''}${m.best && m.metric !== 'nivel' ? ' en una partida' : ''}`
+}
+
+/** Pide algo que en la demo no está */
+export const needsFull = (m: MissionDef): boolean =>
+  (!!m.character && m.character !== DEMO_CHARACTER) || (!!m.map && m.map !== DEMO_MAP) || m.enemy === 'ghost' || m.enemy === 'rey'
+
+/** Lo que aporta una partida */
+function valueOf(m: MissionDef, run: RunStats): number {
+  if ((m.character && m.character !== run.character) || (m.map && m.map !== run.map)) return 0
+  switch (m.metric) {
+    case 'matar':
+      return m.enemy ? (run.killsByKind[m.enemy] ?? 0) : run.kills
+    case 'jefes':
+      return (run.killsByKind.sepulturero ?? 0) + (run.killsByKind.rey ?? 0)
+    case 'nivel':
+      return run.level
+    case 'tiempo':
+      return run.time
+    case 'monedas':
+      return run.coins
+    case 'signos':
+      return run.characterRun.chests
+    case 'curar':
+      return run.healed
+    case 'robar':
+      return run.stolen
+    case 'evoluciones':
+      return run.evolutions.length
+    case 'danio':
+      return m.weapon ? (run.weaponDamage[m.weapon] ?? 0) : run.damage
+    case 'partidas':
+      return run.quit ? 0 : 1
+  }
+}
+
+/** Con qué nombre se guarda el avance: si el Owner cambia lo que se cuenta, empieza de cero (el objetivo y el premio, no) */
+function keyOf(m: MissionDef): string {
+  const what = ({ metric, best, character, map, weapon, enemy }: MissionDef) => [metric, best, character, map, weapon, enemy].join('|')
+  const base = BASE_MISSIONS.find((b) => b.id === m.id)
+  return base && what(base) === what(m) ? m.id : `${m.id}|${what(m)}`
+}
+
+export interface MissionState {
+  mission: MissionDef
+  value: number
+  done: boolean
+}
+const stateOf = (list: MissionDef[], log: MissionLog, date: string): MissionState[] =>
+  list.map((mission) => {
+    const done = log.day === date && log.paid.includes(mission.id)
+    return { mission, done, value: done ? mission.goal : Math.min(mission.goal, log.day === date ? (log.values[keyOf(mission)] ?? 0) : 0) }
+  })
+
+/** Las de hoy y las de este mes, con lo que se lleva de cada una */
+export function missionState(progress: Progress, defs: MissionDef[] = saved, today = dayOf()): { day: MissionState[]; month: MissionState[] } {
+  const now = missionsFor(defs, today)
+  return { day: stateOf(now.day, progress.missions, today), month: stateOf(now.month, progress.monthly, today.slice(0, 7)) }
+}
+
+/** Suma una partida terminada a las misiones y paga las que se cumplen (cambia `progress`, no lo guarda); devuelve esas */
+export function addToMissions(progress: Progress, run: RunStats, today = dayOf()): MissionDef[] {
+  const now = missionsFor(saved, today)
+  const month = today.slice(0, 7)
+  if (progress.missions.day !== today) progress.missions = { day: today, values: {}, paid: [] }
+  if (progress.monthly.day !== month) progress.monthly = { day: month, values: {}, paid: [] }
+  const paid: MissionDef[] = []
+  for (const [list, log] of [[now.day, progress.missions], [now.month, progress.monthly]] as const)
+    for (const m of list) {
+      const key = keyOf(m)
+      const before = log.values[key] ?? 0
+      log.values[key] = m.best ? Math.max(before, valueOf(m, run)) : before + valueOf(m, run)
+      if (log.values[key] < m.goal || log.paid.includes(m.id)) continue
+      log.paid.push(m.id)
+      progress.coins += m.reward
+      paid.push(m)
+    }
   return paid
 }

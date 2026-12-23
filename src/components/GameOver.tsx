@@ -10,7 +10,7 @@ import { CHARACTERS } from '../game/sprite'
 import { DEMO_MAP } from '../../shared/full'
 import { ROOM_MAPS } from '../../shared/room'
 import { sceneOf } from '../game/maps'
-import type { Mission } from '../lib/missions'
+import type { MissionDef } from '../../shared/missions'
 import Missions from './Missions'
 import { achievementIcon, claimAchievements, rewardSum, unclaimed, type Achievement } from '../lib/achievements'
 import type { RunRecord } from '../../shared/profile'
@@ -66,7 +66,7 @@ interface Props {
   /** Logros ganados en esta partida */
   achievements: Achievement[]
   /** Misiones del día que se cumplieron en esta */
-  missions: Mission[]
+  missions: MissionDef[]
   /** Fue el desafío del día */
   daily: boolean
   /** Está en la demo: abre la ventana de la versión completa */
@@ -301,7 +301,7 @@ export default function GameOver({ accountId, note, time, mapName, me, players, 
           </div>
         )}
 
-        <Missions progress={readProgress(accountId)} just={missions.map((m) => m.id)} />
+        <Missions progress={readProgress(accountId)} just={missions.map((m) => m.id)} demo={!!onFull} />
 
         {group && (
           <>

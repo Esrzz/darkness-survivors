@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { HUD_NUMBERS, HUD_PARTS, HUD_SCALE_MAX, HUD_SCALE_MIN, MAP_ZOOMS, type HudLayout, type HudLook, type HudLooks, type HudPart, type HudSpot } from '../lib/settings'
 import { updateSettings, useSettings } from '../lib/settingsStore'
+import { useSmall, useTouch } from '../lib/touch'
 
 interface Props {
   /** El campo de juego: las partes del HUD se buscan adentro por `data-hud` */
@@ -35,6 +36,10 @@ const round = (v: number) => Math.round(v * 10000) / 10000
 /** A esta distancia (px) una parte se acomoda sola al centro de la pantalla o al borde de otra */
 const SNAP = 7
 const UNDO_MAX = 60
+/** Con el dedo: cuánto se acomoda sola, cuánto corre cada toque de flecha (px) y cuánto cambia el tamaño cada toque de − y + */
+const TOUCH_SNAP = 10
+const TOUCH_STEP = 2
+const TOUCH_SCALE = 0.05
 
 /** Lo que se ve de fábrica en cada parte, para que los controles empiecen desde ahí */
 const FACTORY: Record<HudPart, HudLook> = {
@@ -51,6 +56,8 @@ const FACTORY: Record<HudPart, HudLook> = {
  * Mover la interfaz: un recuadro sobre cada parte del HUD. Arrastrar el recuadro la mueve (se acomoda sola al centro y a los
  * bordes de las demás; con Alt, no); la rueda del mouse o la esquina la agrandan o achican, y las flechas la corren de a un
  * píxel. El panel cambia cómo se ve la elegida. Todo se ve en vivo; Listo guarda.
+ * Con el dedo: elegida una parte, se mueve arrastrando en cualquier lugar (así el dedo no la tapa) y con dos dedos cambia el
+ * tamaño; la barra es chica y se corre a la mitad de la pantalla donde no está la parte.
  */
 export default function HudEditor({ field, layout, onChange, looks, onLook, full, onFull, net, onDone, onCancel }: Props) {
   const [boxes, setBoxes] = useState<Box[]>([])
@@ -62,6 +69,19 @@ export default function HudEditor({ field, layout, onChange, looks, onLook, full
   const [barAt, setBarAt] = useState<{ x: number; y: number } | null>(null)
   const barDrag = useRef<{ startX: number; startY: number; x: number; y: number } | null>(null)
   const drag = useRef<{ part: HudPart; mode: 'move' | 'size'; startX: number; startY: number; spot: HudSpot; box: Box; moved?: boolean } | null>(null)
+  const finger = useTouch()
+  const compact = useSmall() || finger
+  /** Con el dedo: la barra va arriba si la parte está abajo; se abren todos los ajustes con «Más»; y se esconde al arrastrar */
+  const [barTop, setBarTop] = useState(false)
+  const [more, setMore] = useState(false)
+  const [dragging, setDragging] = useState(false)
+  /** Dedos apoyados, y el pellizco: distancia y tamaño al empezar */
+  const fingers = useRef(new Map<number, { x: number; y: number }>())
+  const pinch = useRef<{ part: HudPart; from: number; spot: HudSpot } | null>(null)
+  const apart = () => {
+    const [a, b] = [...fingers.current.values()]
+    return Math.max(20, Math.hypot(a.x - b.x, a.y - b.y))
+  }
   const [undo, setUndo] = useState<{ layout: HudLayout; looks: HudLooks }[]>([])
   const undoAt = useRef(0)
 
@@ -103,7 +123,7 @@ export default function HudEditor({ field, layout, onChange, looks, onLook, full
     const placed: { l: number; t: number; r: number; b: number }[] = []
     const next: Partial<Record<HudPart, LabelAt>> = {}
     for (const box of found) {
-      const text = `${HUD_PARTS.find((p) => p.id === box.part)!.label} · 100 %`
+      const text = `${HUD_PARTS.find((p) => p.id === box.part)!.label}${compact ? '' : ' · 100 %'}`
       const width = text.length * 8.5 + 12
       const height = 24
       const rects = (['above', 'below', 'inside'] as const).flatMap((side) =>
@@ -118,7 +138,7 @@ export default function HudEditor({ field, layout, onChange, looks, onLook, full
       next[box.part] = { side: free.side, right: free.right }
     }
     setLabels(next)
-  }, [field, layout, looks, full, size])
+  }, [field, layout, looks, full, size, compact])
 
   /** Lugar actual de una parte: el guardado o, si nunca se movió, donde está ahora (su centro y escala 1) */
   const spotOf = (box: Box): HudSpot => {
@@ -161,17 +181,54 @@ export default function HudEditor({ field, layout, onChange, looks, onLook, full
     return () => window.removeEventListener('keydown', onKey, true)
   }, [])
 
+  /** Elige una parte y corre la barra a la otra mitad de la pantalla */
+  const pick = (part: HudPart | null) => {
+    setPicked(part)
+    const box = part && boxOf(part)
+    if (box && field) setBarTop(box.top + box.height / 2 > field.clientHeight / 2)
+  }
+  const step = (by: number) => {
+    const listed = HUD_PARTS.filter((p) => boxOf(p.id))
+    const at = listed.findIndex((p) => p.id === picked)
+    pick(listed[(at + by + listed.length) % listed.length]?.id ?? null)
+  }
+  const resize = (by: number) => {
+    const box = picked && boxOf(picked)
+    if (!box) return
+    mark()
+    const spot = spotOf(box)
+    set(box.part, { ...spot, scale: Math.round((spot.scale + by) / TOUCH_SCALE) * TOUCH_SCALE })
+  }
+  /** Antes que los recuadros: anota el dedo y, con dos, empieza el pellizco */
+  const touchDown = (e: React.PointerEvent) => {
+    if (!compact || (e.target as Element).closest('.hud-editor-bar')) return
+    fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    const box = picked && boxOf(picked)
+    if (fingers.current.size !== 2 || !box) return
+    e.stopPropagation()
+    drag.current = null
+    setGuides({})
+    mark(true)
+    pinch.current = { part: box.part, from: apart(), spot: spotOf(box) }
+  }
+  /** Afuera de los recuadros, arrastrar mueve la parte elegida */
+  const touchBack = (e: React.PointerEvent<HTMLDivElement>) => {
+    const box = picked && boxOf(picked)
+    if (compact && box && e.target === e.currentTarget) start(box, 'move')(e)
+  }
+
   const start = (box: Box, mode: 'move' | 'size') => (e: React.PointerEvent) => {
     e.preventDefault()
     e.stopPropagation()
     ;(document.activeElement as HTMLElement | null)?.blur()
     ;(e.target as Element).setPointerCapture(e.pointerId)
-    setPicked(box.part)
+    if (box.part !== picked) setPicked(box.part)
+    setDragging(true)
     drag.current = { part: box.part, mode, startX: e.clientX, startY: e.clientY, spot: spotOf(box), box }
   }
 
   const startBar = (e: React.PointerEvent<HTMLDivElement>) => {
-    if ((e.target as Element).closest('button, input, label')) return
+    if (compact || (e.target as Element).closest('button, input, label')) return
     e.preventDefault()
     e.currentTarget.setPointerCapture(e.pointerId)
     const r = e.currentTarget.getBoundingClientRect()
@@ -182,7 +239,7 @@ export default function HudEditor({ field, layout, onChange, looks, onLook, full
   /** Corrimiento para que alguno de los bordes o el centro de la parte caiga justo en una de las líneas */
   const snapTo = (edges: number[], lines: number[]): { by: number; line?: number } => {
     let best: { by: number; line?: number } = { by: 0 }
-    let near = SNAP
+    let near = compact ? TOUCH_SNAP : SNAP
     for (const edge of edges)
       for (const line of lines)
         if (Math.abs(line - edge) < near) {
@@ -193,6 +250,11 @@ export default function HudEditor({ field, layout, onChange, looks, onLook, full
   }
 
   const move = (e: React.PointerEvent) => {
+    if (fingers.current.has(e.pointerId)) fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    if (pinch.current) {
+      if (fingers.current.size === 2) set(pinch.current.part, { ...pinch.current.spot, scale: pinch.current.spot.scale * (apart() / pinch.current.from) })
+      return
+    }
     const b = barDrag.current
     if (b) {
       setBarAt({ x: b.x + e.clientX - b.startX, y: b.y + e.clientY - b.startY })
@@ -217,6 +279,11 @@ export default function HudEditor({ field, layout, onChange, looks, onLook, full
       dx += sx.by
       dy += sy.by
       setGuides({ x: (sx as { line?: number }).line, y: (sy as { line?: number }).line })
+      // Con el dedo no se puede ir afuera de la pantalla
+      if (compact) {
+        if (width <= area.width) dx = clamp(dx, -left, area.width - left - width)
+        if (height <= area.height) dy = clamp(dy, -top, area.height - top - height)
+      }
       set(d.part, { ...d.spot, x: d.spot.x + dx / area.width, y: d.spot.y + dy / area.height })
     } else {
       // La esquina se aleja del centro: la escala crece en la misma proporción
@@ -225,7 +292,12 @@ export default function HudEditor({ field, layout, onChange, looks, onLook, full
     }
   }
 
-  const end = () => {
+  const end = (e: React.PointerEvent) => {
+    fingers.current.delete(e.pointerId)
+    // Al soltar un pellizco, el dedo que queda no mueve nada
+    if (pinch.current && fingers.current.size < 2) pinch.current = null
+    if (dragging && compact && !fingers.current.size) pick(picked)
+    setDragging(false)
     barDrag.current = null
     drag.current = null
     undoAt.current = 0
@@ -241,7 +313,7 @@ export default function HudEditor({ field, layout, onChange, looks, onLook, full
   const pickedBox = picked ? boxOf(picked) : undefined
   const listed = HUD_PARTS.filter((p) => boxes.some((b) => b.part === p.id))
   return (
-    <div className="hud-editor" onPointerMove={move} onPointerUp={end} onPointerCancel={end}>
+    <div className={`hud-editor${compact ? ' compact' : ''}${dragging ? ' dragging' : ''}`} onPointerDownCapture={touchDown} onPointerDown={touchBack} onPointerMove={move} onPointerUp={end} onPointerCancel={end}>
       {guides.x !== undefined && <i className="hud-editor-guide x" style={{ left: guides.x }} />}
       {guides.y !== undefined && <i className="hud-editor-guide y" style={{ top: guides.y }} />}
       {boxes.map((box) => {
@@ -255,29 +327,53 @@ export default function HudEditor({ field, layout, onChange, looks, onLook, full
             onWheel={wheel(box)}
           >
             <span className={`hud-editor-label${at?.side === 'inside' ? ' inside' : ''}`} style={at?.right ? { left: 'auto', right: 0 } : undefined}>
-              {HUD_PARTS.find((p) => p.id === box.part)?.label} · {looks[box.part]?.hidden ? 'oculta' : `${Math.round((layout[box.part]?.scale ?? 1) * 100)} %`}
+              {HUD_PARTS.find((p) => p.id === box.part)?.label}{(!compact || looks[box.part]?.hidden) && ` · ${looks[box.part]?.hidden ? 'oculta' : `${Math.round((layout[box.part]?.scale ?? 1) * 100)} %`}`}
             </span>
             <span className="hud-editor-handle" onPointerDown={start(box, 'size')} aria-hidden="true" />
           </div>
         )
       })}
       <div
-        className="hud-editor-bar modal"
+        className={`hud-editor-bar modal${compact && barTop ? ' up' : ''}${more ? ' more' : ''}`}
         style={barAt ? { left: barAt.x, top: barAt.y, bottom: 'auto', transform: 'none' } : undefined}
         onPointerDown={startBar}
-        onPointerMove={move}
-        onPointerUp={end}
+        onPointerMove={(e) => (e.stopPropagation(), move(e))}
+        onPointerUp={(e) => (e.stopPropagation(), end(e))}
       >
-        <strong>Mover la interfaz</strong>
-        <span>Arrastrá una parte para moverla y usá la rueda o la esquina para el tamaño. Las flechas la corren de a un píxel. Elegí una para cambiarla:</span>
-        <div className="hud-editor-chips" role="group" aria-label="Partes de la interfaz">
+        {compact && !picked && <span className="hud-editor-hint">Tocá una parte y arrastrá en cualquier lugar para moverla. Con dos dedos cambiás el tamaño.</span>}
+        {compact && picked && pickedBox && (
+          <div className="hud-editor-tools">
+            <span className="hud-editor-which">
+              <button type="button" className="btn small" aria-label="Parte anterior" onClick={() => step(-1)}>‹</button>
+              <b>{HUD_PARTS.find((p) => p.id === picked)?.label}</b>
+              <button type="button" className="btn small" aria-label="Parte siguiente" onClick={() => step(1)}>›</button>
+            </span>
+            <span className="hud-editor-size">
+              <button type="button" className="btn small" aria-label="Más chica" onClick={() => resize(-TOUCH_SCALE)}>−</button>
+              <b>{Math.round(spotOf(pickedBox).scale * 100)} %</b>
+              <button type="button" className="btn small" aria-label="Más grande" onClick={() => resize(TOUCH_SCALE)}>+</button>
+            </span>
+            <span className="hud-editor-nudge">
+              {([['←', 'a la izquierda', -1, 0], ['↑', 'arriba', 0, -1], ['↓', 'abajo', 0, 1], ['→', 'a la derecha', 1, 0]] as const).map(([arrow, where, x, y]) => (
+                <button key={arrow} type="button" className="btn small" aria-label={`Correr ${where}`} onClick={() => nudge(x * TOUCH_STEP, y * TOUCH_STEP)}>{arrow}</button>
+              ))}
+            </span>
+            <span className="hud-editor-more">
+              <button type="button" className="btn small" onClick={() => (mark(true), onLook({ ...looks, [picked]: { ...looks[picked], hidden: !looks[picked]?.hidden } }))}>{looks[picked]?.hidden ? 'Mostrar' : 'Ocultar'}</button>
+              <button type="button" className="btn small" aria-expanded={more} onClick={() => setMore(!more)}>{more ? 'Menos' : 'Más'}</button>
+            </span>
+          </div>
+        )}
+        {!compact && <strong>Mover la interfaz</strong>}
+        {!compact && <span>Arrastrá una parte para moverla y usá la rueda o la esquina para el tamaño. Las flechas la corren de a un píxel. Elegí una para cambiarla:</span>}
+        {!compact && <div className="hud-editor-chips" role="group" aria-label="Partes de la interfaz">
           {listed.map((p) => (
             <button key={p.id} type="button" className={`st-choice${picked === p.id ? ' on' : ''}${looks[p.id]?.hidden ? ' off' : ''}`} aria-pressed={picked === p.id} onClick={() => setPicked(picked === p.id ? null : p.id)}>
               {p.label}
             </button>
           ))}
-        </div>
-        {picked && pickedBox && (
+        </div>}
+        {picked && pickedBox && (!compact || more) && (
           <LookPanel
             part={picked}
             look={looks[picked] ?? {}}
@@ -306,7 +402,7 @@ export default function HudEditor({ field, layout, onChange, looks, onLook, full
               onLook({})
             }}
           >
-            Restablecer todo
+            {compact ? 'Restablecer' : 'Restablecer todo'}
           </button>
           <button type="button" className="btn ghost" onClick={onCancel}>Cancelar</button>
           <button type="button" className="btn primary" onClick={onDone}>Listo</button>

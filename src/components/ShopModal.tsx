@@ -84,6 +84,7 @@ export default function ShopModal({ accountId, onClose }: Props) {
         </p>
 
         <h3 className="shop-section">Para subir de nivel</h3>
+        <div className="shop-uses">
         <div className="shop-item">
           <img className="shop-icon" src="/game/icons/reroll.png" alt="" draggable={false} />
           <div className="shop-body">
@@ -106,6 +107,8 @@ export default function ShopModal({ accountId, onClose }: Props) {
           <button type="button" className="btn shop-buy" disabled={progress.coins < BANISH_PRICE} onClick={(e) => buy(e.currentTarget, buyBanish(accountId))}>
             <Price amount={BANISH_PRICE} />
           </button>
+        </div>
+
         </div>
 
         <h3 className="shop-section">Pasivas</h3>

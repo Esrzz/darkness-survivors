@@ -12,6 +12,12 @@ interface Props {
 
 const date = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('es-AR', { day: 'numeric', month: 'short', year: 'numeric' })
 
+/** Cuántas notas se ven al abrir, y cuántas suma «Ver anteriores» */
+const FIRST = 5
+const MORE = 15
+/** De las notas largas que ya no son nuevas se ven estos cambios, y el resto con un toque */
+const BRIEF = 4
+
 /** Cada oración de la nota es un cambio, en su renglón */
 const changes = (title: string): string[] => title.split(/(?<=[.!?…»)])\s+(?=[«¿¡]*[A-ZÁÉÍÓÚÑ0-9])/)
 
@@ -44,6 +50,19 @@ function signers(author: string): { key: string; name: string; src: string | nul
     if (!out.some((o) => o.key === who.key)) out.push(who)
   }
   return out.length ? out : [{ key: 'owner', name: OWNER?.name ?? author, src: OWNER?.avatar }]
+}
+
+function Changes({ title, brief }: { title: string; brief: boolean }) {
+  const [open, setOpen] = useState(false)
+  const list = changes(title)
+  if (list.length === 1) return <p className="patch-title">{title}</p>
+  const hidden = brief && !open && list.length > BRIEF + 1 ? list.length - BRIEF : 0
+  return (
+    <>
+      <ul className="patch-changes">{list.slice(0, list.length - hidden).map((text) => <li key={text}>{text}</li>)}</ul>
+      {hidden > 0 && <button type="button" className="link patch-more" onClick={() => setOpen(true)}>Ver {hidden} cambios más</button>}
+    </>
+  )
 }
 
 function NoteIcons({ author }: { author: string }) {
@@ -79,6 +98,8 @@ export default function PatchNotesModal({ seen, onClose }: Props) {
 
   const at = seen === null || !notes ? 1 : notes.findIndex((n) => n.hash === seen)
   const fresh = at < 0 ? 1 : at
+  const [shown, setShown] = useState(FIRST)
+  const visible = notes?.slice(0, Math.max(shown, Math.min(fresh, 30))) ?? []
 
   return (
     <div ref={dialog} className="modal-backdrop" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -91,22 +112,19 @@ export default function PatchNotesModal({ seen, onClose }: Props) {
         {notes?.length === 0 && <p className="st-hint">No hay notas.</p>}
         {!!notes?.length && (
           <ol className="patch-list">
-            {notes.map((note, i) => (
+            {visible.map((note, i) => (
               <li key={note.hash}>
                 <NoteIcons author={note.author} />
                 <div>
                   {i < fresh && <span className="new-tag">Nuevo</span>}
-                  {changes(note.title).length > 1 ? (
-                    <ul className="patch-changes">{changes(note.title).map((text) => <li key={text}>{text}</li>)}</ul>
-                  ) : (
-                    <p className="patch-title">{note.title}</p>
-                  )}
+                  <Changes title={note.title} brief={i > 0 && i >= fresh} />
                   <span className="patch-meta">{note.author} · {date(note.date)}</span>
                 </div>
               </li>
             ))}
           </ol>
         )}
+        {!!notes && visible.length < notes.length && <button type="button" className="btn ghost" onClick={() => setShown(visible.length + MORE)}>Ver anteriores</button>}
       </section>
     </div>
   )

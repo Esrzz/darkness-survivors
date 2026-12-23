@@ -5,6 +5,8 @@
  */
 import { useSyncExternalStore } from 'react'
 import type { AdminOp, Friend, FriendNote, GoldClientMessage, GoldServerMessage, GoldUser, LogEntry, Role, RunOp, UserState } from '../../shared/gold'
+import type { MissionDef } from '../../shared/missions'
+import { storeMissions } from './missions'
 import { applyAdminOp, applyRunOp, currentRun, onRunSource } from './admin'
 import { cloudSettled } from './cloud'
 import { readPass, storePass } from './full'
@@ -101,6 +103,9 @@ export const sendAdminOp = (to: string, op: AdminOp) => adminSend({ t: 'op', to,
 /** Cambia algo de la partida que está jugando */
 export const sendRunOp = (to: string, op: RunOp) => adminSend({ t: 'run', to, op })
 export const banUser = (to: string, on: boolean) => adminSend({ t: 'ban', to, on })
+/** Solo el Owner: guarda una misión (con id `nueva`, la crea) o la borra; la lista nueva les llega a todos */
+export const saveMission = (def: MissionDef) => adminSend({ t: 'mission', def })
+export const dropMission = (id: string) => adminSend({ t: 'missionDrop', id })
 /** Solo el Owner: da o saca el rango Developer */
 export const setDevRole = (to: string, dev: boolean) => adminSend({ t: 'role', to, dev })
 /** Empieza a mirar a un usuario (null deja de mirar) */
@@ -221,6 +226,7 @@ export function connectGold(account: { id: string; name: string }, token: string
         watched = msg.on
         if (watched) tellState()
       } else if (msg.t === 'role') setState(msg.role ? { role: msg.role } : { role: null, users: [], watched: null, log: null })
+      else if (msg.t === 'missions') storeMissions(msg.list)
       else if (msg.t === 'friends') setState({ friends: msg.list })
       else if (msg.t === 'friendNote') setState({ friendNote: { note: msg.note, name: msg.name } })
       else if (msg.t === 'invited') {

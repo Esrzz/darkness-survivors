@@ -1,6 +1,7 @@
 // Oro en vivo y control de usuarios (un solo Durable Object): cada jugador con el juego abierto deja una conexión. El
 // desarrollador da o quita oro, cambia logros, pasivas, personajes y demás, toca la partida en curso, borra récords y
 // bloquea cuentas; el navegador del usuario lo aplica en el momento y, si no está, lo de la cuenta espera a que entre.
+import { cleanMission, isBaseMission, MISSIONS_MAX, type MissionDef } from '../shared/missions'
 import { DurableObject } from 'cloudflare:workers'
 import { REWARD_DISCORD } from '../shared/account'
 import { profileRef } from '../shared/profile'
@@ -139,6 +140,8 @@ export class Gold extends DurableObject<GoldEnv> {
     // Amigos: `a` se lo pidió a `b`; ok: 0, sin contestar; 1, aceptada; -1, rechazada (el que la mandó la sigue viendo sin contestar)
     sql.exec('CREATE TABLE IF NOT EXISTS friends (a TEXT NOT NULL, b TEXT NOT NULL, ok INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, PRIMARY KEY (a, b))')
     sql.exec('CREATE INDEX IF NOT EXISTS friends_b ON friends (b)')
+    // Misiones que creó o cambió el Owner (`def`: ver shared/missions.ts)
+    sql.exec('CREATE TABLE IF NOT EXISTS missions (id TEXT PRIMARY KEY, def TEXT NOT NULL, at INTEGER NOT NULL)')
     sql.exec('CREATE TABLE IF NOT EXISTS secrets (name TEXT PRIMARY KEY, value TEXT NOT NULL)')
     sql.exec("INSERT OR IGNORE INTO secrets (name, value) VALUES ('pass', ?)", crypto.randomUUID() + crypto.randomUUID())
     if (!sql.exec<{ name: string }>('PRAGMA table_info(grants)').toArray().some((c) => c.name === 'note')) sql.exec("ALTER TABLE grants ADD COLUMN note TEXT NOT NULL DEFAULT ''")
@@ -183,6 +186,7 @@ export class Gold extends DurableObject<GoldEnv> {
       await this.tellFriends(seat.id)
     } else if (msg.t === 'friend') await this.friend(ws, seat, msg)
     else if (msg.t === 'invite') await this.invite(seat, msg)
+    else if (msg.t === 'mission' || msg.t === 'missionDrop') this.mission(seat, msg)
     else if (this.isAdmin(seat)) await this.admin(ws, seat, msg)
   }
 
@@ -459,6 +463,7 @@ export class Gold extends DurableObject<GoldEnv> {
     }
     ws.serializeAttachment(seat)
     this.send(ws, { t: 'ready', role: who.guest ? null : this.role(who.id), full, pass })
+    this.send(ws, { t: 'missions', list: this.missions() })
     this.see(seat)
     this.deliver(seat.id)
     if (!seat.guest) {
@@ -470,6 +475,28 @@ export class Gold extends DurableObject<GoldEnv> {
     if (this.seats().some((s) => this.isAdmin(s.seat) && s.seat.watch === seat.id)) this.send(ws, { t: 'watching', on: true })
     // Regalo por entrar con Discord (también a los que ya jugaban): una sola vez
     if (/^\d{5,25}$/.test(seat.id)) await this.reward(seat.id, seat.name, 'discord', REWARD_DISCORD)
+  }
+
+  /** Solo el Owner: guarda o borra una misión y se la manda a todos */
+  private mission(seat: Seat, msg: Extract<GoldClientMessage, { t: 'mission' | 'missionDrop' }>): void {
+    if (seat.guest || this.role(seat.id) !== 'owner') return
+    const sql = this.ctx.storage.sql
+    if (msg.t === 'missionDrop') sql.exec('DELETE FROM missions WHERE id = ?', String(msg.id))
+    else {
+      const def = cleanMission(msg.def)
+      if (!def) return
+      if (def.id === 'nueva') {
+        if (this.missions().filter((m) => !isBaseMission(m.id)).length >= MISSIONS_MAX) return
+        def.id = `m-${crypto.randomUUID().slice(0, 12)}`
+      } else if (!isBaseMission(def.id) && !sql.exec('SELECT 1 FROM missions WHERE id = ?', def.id).toArray().length) return
+      sql.exec('INSERT INTO missions (id, def, at) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET def = excluded.def', def.id, JSON.stringify(def), Date.now())
+    }
+    const list = this.missions()
+    for (const s of this.seats()) this.send(s.ws, { t: 'missions', list })
+  }
+
+  private missions(): MissionDef[] {
+    return this.ctx.storage.sql.exec<{ def: string }>('SELECT def FROM missions ORDER BY at').toArray().map((r) => JSON.parse(r.def) as MissionDef)
   }
 
   private async refOf(user: string): Promise<string> {

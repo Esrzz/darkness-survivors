@@ -18,6 +18,7 @@ import MapSelectModal, { readLastMap, storeLastMap } from './components/MapSelec
 import type { MapId } from './game/maps'
 import StartScreen from './components/StartScreen'
 import DailyModal from './components/DailyModal'
+import MissionsModal from './components/MissionsModal'
 import FriendsModal, { InviteNotice } from './components/FriendsModal'
 import { dailyOf, dayOf, type Daily } from '../shared/daily'
 import FullModal from './components/FullModal'
@@ -132,6 +133,7 @@ export default function App() {
   const [invite, setInvite] = useState<string | null>(takeInvite)
   const [rankingOpen, setRankingOpen] = useState<boolean | string>(false)
   const [friendsOpen, setFriendsOpen] = useState(false)
+  const [missionsOpen, setMissionsOpen] = useState(false)
   // Desafío del día: el de hoy (se mira cada minuto si cambió) y, si se está jugando uno, cuál
   const [today, setToday] = useState(() => dailyOf())
   useEffect(() => {
@@ -313,6 +315,7 @@ export default function App() {
     setMapSelectOpen(false)
     setCollection(null)
     setFriendsOpen(false)
+    setMissionsOpen(false)
     setDailyOpen(false)
     setDaily(null)
     setRankingOpen(false)
@@ -381,7 +384,7 @@ export default function App() {
         <>
           {!playing && <Header accountId={session.id} name={name} avatar={member?.avatar ?? null} onLogout={guest ? () => setLeavingGuest(true) : logout} onSettings={() => (setSettingsTab(undefined), setSettingsOpen(true))} onSave={guest ? () => (setSettingsTab('cuenta'), setSettingsOpen(true)) : undefined} onGold={isDev ? () => setGoldOpen(true) : undefined} role={role} />}
           {!playing ? (
-            <StartScreen lastRoom={roomOpen ? null : lastRoom} onRejoin={() => (setRejoining(true), setRoomOpen(true))} onForgetRoom={() => setLastRoom(null)} recovered={recovered} onRecovered={() => setRecovered(null)} accountId={session.id} character={character} map={map} onFull={fullKnown && !hasFull ? () => setFullOpen(true) : undefined} onRepeat={ownsCharacter(session.id, character) ? () => setPlaying(true) : undefined} news={collection ? 0 : newAchievements(session.id).length} onPlay={() => setMapSelectOpen(true)} onCollection={setCollection} daily={today} onDaily={() => setDailyOpen(true)} onFriends={() => setFriendsOpen(true)} friendsOnline={friends?.filter((f) => f.online).length ?? 0} friendsAsking={friends?.filter((f) => f.state === 'asked').length ?? 0} onInvite={() => (hasFull ? setRoomOpen(true) : setFullOpen(true))} onRanking={() => setRankingOpen(true)} onShop={() => setShopOpen(true)} onPatchNotes={() => setPatchNotesOpen(true)} newPatch={seenPatch !== PATCH} onSupport={() => setSupportOpen(true)} replies={replies} onTickets={ticketDev ? () => setTicketsOpen(true) : undefined} openTickets={openTickets} onDevMenu={isDev ? () => setGoldOpen(true) : undefined} />
+            <StartScreen lastRoom={roomOpen ? null : lastRoom} onRejoin={() => (setRejoining(true), setRoomOpen(true))} onForgetRoom={() => setLastRoom(null)} recovered={recovered} onRecovered={() => setRecovered(null)} accountId={session.id} character={character} map={map} onFull={fullKnown && !hasFull ? () => setFullOpen(true) : undefined} onRepeat={ownsCharacter(session.id, character) ? () => setPlaying(true) : undefined} news={collection ? 0 : newAchievements(session.id).length} onPlay={() => setMapSelectOpen(true)} onCollection={setCollection} daily={today} onDaily={() => setDailyOpen(true)} onMissions={role === 'owner' ? () => setMissionsOpen(true) : undefined} onFriends={() => setFriendsOpen(true)} friendsOnline={friends?.filter((f) => f.online).length ?? 0} friendsAsking={friends?.filter((f) => f.state === 'asked').length ?? 0} onInvite={() => (hasFull ? setRoomOpen(true) : setFullOpen(true))} onRanking={() => setRankingOpen(true)} onShop={() => setShopOpen(true)} onPatchNotes={() => setPatchNotesOpen(true)} newPatch={seenPatch !== PATCH} onSupport={() => setSupportOpen(true)} replies={replies} onTickets={ticketDev ? () => setTicketsOpen(true) : undefined} openTickets={openTickets} onDevMenu={isDev ? () => setGoldOpen(true) : undefined} />
           ) : (
             <GameScreen
               key={netRound}
@@ -497,6 +500,7 @@ export default function App() {
               onClose={() => setFriendsOpen(false)}
             />
           )}
+          {missionsOpen && !playing && role === 'owner' && <MissionsModal onClose={() => setMissionsOpen(false)} />}
           {!playing && !roomOpen && <InviteNotice onAccept={(i) => (setFriendsOpen(false), setInvite(i.code))} />}
           {dailyOpen && !playing && (
             <DailyModal

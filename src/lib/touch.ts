@@ -13,6 +13,17 @@ export const useSmall = (): boolean =>
     isSmall,
   )
 
+/** Celular parado o acostado; null en la computadora (cada uno guarda su acomodo de la interfaz) */
+const upright = window.matchMedia('(orientation: portrait)')
+export const usePhoneView = (): 'parado' | 'acostado' | null => {
+  const phone = useSmall()
+  const up = useSyncExternalStore(
+    (l) => (upright.addEventListener('change', l), () => upright.removeEventListener('change', l)),
+    () => upright.matches,
+  )
+  return phone ? (up ? 'parado' : 'acostado') : null
+}
+
 /** ¿El aparato tiene pantalla táctil? (para mostrar sus opciones) */
 export const hasTouch = (): boolean => navigator.maxTouchPoints > 0
 

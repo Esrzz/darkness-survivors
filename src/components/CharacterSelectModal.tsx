@@ -5,6 +5,7 @@ import { growthText, statsOf } from '../game/characters'
 import { introOf, PASSIVES, WEAPONS } from '../game/upgrades'
 import LookEditor, { useLook } from './LookEditor'
 import UnlockCharacter, { CharacterPrice, useOwned } from './UnlockCharacter'
+import { useSmall } from '../lib/touch'
 import { useDialog } from '../lib/dialog'
 import { isCalm } from '../lib/settingsStore'
 
@@ -108,6 +109,9 @@ export default function CharacterSelectModal({ accountId, currentCharacter, full
   const locked = !owns(selected.id)
   const dialog = useDialog()
   const [filter, setFilter] = useState<'todos' | 'tengo' | 'faltan'>('todos')
+  const small = useSmall()
+  /** En el celular las estadísticas van en el lugar de la lista: así hay una sola cosa para desplazar */
+  const [stats, setStats] = useState(false)
   const owned = CHARACTERS.filter((c) => owns(c.id)).length
   const shown = CHARACTERS.filter((c) => filter === 'todos' || owns(c.id) === (filter === 'tengo'))
   /** Tarjeta con el mouse encima: su personaje camina */
@@ -123,7 +127,7 @@ export default function CharacterSelectModal({ accountId, currentCharacter, full
 
   return (
     <div ref={dialog} className="modal-backdrop character-select-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onCancel()}>
-      <StatsPanel characterId={selected.id} name={selected.name} />
+      {!small && <StatsPanel characterId={selected.id} name={selected.name} />}
       <section className="modal character-select-modal" role="dialog" aria-modal="true" aria-labelledby="character-select-title">
         <div className="character-select-heading">
           <div>
@@ -141,7 +145,7 @@ export default function CharacterSelectModal({ accountId, currentCharacter, full
           </div>
         )}
         <div className="character-select-body">
-        <div className="character-roster" role="group" aria-label="Personajes disponibles">
+        {small && stats ? <StatsPanel characterId={selected.id} name={selected.name} /> : <div className="character-roster" role="group" aria-label="Personajes disponibles">
           {shown.map((character) => (
             <button
               key={character.id}
@@ -159,7 +163,7 @@ export default function CharacterSelectModal({ accountId, currentCharacter, full
               {character.id === characterId && <span className="character-card-check" aria-hidden="true">✓</span>}
             </button>
           ))}
-        </div>
+        </div>}
 
         <div className="character-focus">
           {/* Vista previa: el personaje con el color elegido */}
@@ -185,6 +189,7 @@ export default function CharacterSelectModal({ accountId, currentCharacter, full
 
         <div className="character-select-actions">
           <button type="button" className="btn ghost" onClick={onCancel}>Volver</button>
+          {small && <button type="button" className="btn ghost" aria-pressed={stats} onClick={() => setStats(!stats)}>{stats ? 'Personajes' : 'Estadísticas'}</button>}
           <button type="button" className="btn primary" disabled={locked} onClick={() => onConfirm(selected.id)}>Jugar</button>
         </div>
       </section>

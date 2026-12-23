@@ -1,7 +1,7 @@
-import { missionState } from '../lib/missions'
+import { dayLeft, dayOf } from '../../shared/daily'
+import { iconOf, missionState, needsFull, textOf, useMissionDefs, type MissionState } from '../lib/missions'
 import { formatTime } from '../lib/ranking'
 import type { Progress } from '../lib/progress'
-import { dayLeft } from '../../shared/daily'
 
 /** Lo que falta para que cambie el día: «5 h 20 min» */
 export function leftText(): string {
@@ -10,32 +10,58 @@ export function leftText(): string {
   return h ? `${h} h ${total % 60} min` : `${total} min`
 }
 
-/** Las tres misiones de hoy, con lo que se lleva de cada una. `just`: las que se cumplieron en la partida que terminó */
-export default function Missions({ progress, just = [] }: { progress: Progress; just?: string[] }) {
-  const list = missionState(progress)
-  return (
-    <section className="missions" aria-label="Misiones del día">
+/** Lo que falta para que cambie el mes: «8 días», y el último día, las horas */
+function monthLeft(): string {
+  const [year, month, day] = dayOf().split('-').map(Number)
+  const days = new Date(Date.UTC(year, month, 0)).getUTCDate() - day
+  return days ? `${days + 1} días` : leftText()
+}
+
+interface Props {
+  progress: Progress
+  /** Las que se cumplieron en la partida que terminó */
+  just?: string[]
+  /** Está en la demo: se marcan las que piden la versión completa */
+  demo?: boolean
+  /** Solo el Owner: abre el panel para crearlas y cambiarlas */
+  onEdit?: () => void
+}
+
+/** Las misiones del día y del mes, con lo que se lleva de cada una */
+export default function Missions({ progress, just = [], demo = false, onEdit }: Props) {
+  const { day, month } = missionState(progress, useMissionDefs())
+  const group = (title: string, left: string, list: MissionState[], edit?: () => void) => (
+    <section className="missions" aria-label={title}>
       <header>
-        <h3>Misiones del día</h3>
-        <small>Cambian en {leftText()}</small>
+        <h3>{title}</h3>
+        <small>Cambian en {left}</small>
+        {edit && <button type="button" className="link" onClick={edit}>Editar</button>}
       </header>
       <ul>
         {list.map(({ mission, value, done }) => {
-          const show = (v: number) => (mission.time ? formatTime(v) : Math.floor(v).toLocaleString('es-AR'))
+          const show = (v: number) => (mission.metric === 'tiempo' ? formatTime(v) : Math.floor(v).toLocaleString('es-AR'))
           return (
             <li key={mission.id} className={`${done ? 'done' : ''}${just.includes(mission.id) ? ' just' : ''}`}>
-              <img src={mission.icon} alt="" draggable={false} />
+              <img src={iconOf(mission)} alt="" draggable={false} />
               <span className="mission-body">
-                <b>{mission.text}</b>
+                <b>{textOf(mission)}</b>
+                {demo && needsFull(mission) && <small className="full-tag">Versión completa</small>}
                 <span className="achievement-progress"><i style={{ width: `${(value / mission.goal) * 100}%` }} /><em>{show(value)} / {show(mission.goal)}</em></span>
               </span>
               <span className="mission-prize">
-                {done ? '✓ ' : ''}+{mission.reward}<img src="/game/icons/moneda.png" alt="monedas" draggable={false} />
+                {done ? '✓ ' : ''}+{mission.reward.toLocaleString('es-AR')}<img src="/game/icons/moneda.png" alt="monedas" draggable={false} />
               </span>
             </li>
           )
         })}
       </ul>
     </section>
+  )
+  if (!day.length && !month.length && !onEdit) return null
+  return (
+    <>
+      {(day.length > 0 || onEdit) && group('Misiones del día', leftText(), day, onEdit)}
+      {month.length > 0 && group('Misiones del mes', monthLeft(), month)}
+    </>
   )
 }

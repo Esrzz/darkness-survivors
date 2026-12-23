@@ -127,6 +127,8 @@ export const RESERVED_KEYS = new Set([
 export const FPS_CAPS = [0, 30, 60, 90, 120, 144, 165, 240] as const
 
 
+export type PhoneView = 'parado' | 'acostado'
+
 export interface Settings {
   keys: KeyBinds
   /** Botones del joystick */
@@ -139,6 +141,8 @@ export interface Settings {
   hud: HudLayout
   /** Aspecto de cada parte del HUD (Move anything): colores, borde, redondeo, relleno, apilado y forma */
   hudLook: HudLooks
+  /** Lo mismo en el celular, parado y acostado: cada pantalla tiene su acomodo y no pisa el de la computadora */
+  hudPhone: Record<PhoneView, { hud: HudLayout; look: HudLooks }>
   /** Marcos del grupo en red: la foto de Discord de cada uno (de fábrica) o el retrato de su personaje */
   /** `damageNumbers`: números de daño sobre los enemigos; `lowHealth`: borde rojo con poca vida; `heartbeat`: latido con poca vida */
   /** `cursor`: mouse del juego (ver CURSORS); `menuMusic`: canción del menú */
@@ -292,10 +296,23 @@ export const DEFAULT_SETTINGS: Settings = {
   audio: { master: 100, music: 60, effects: 80, mute: false },
   hud: {},
   hudLook: {},
+  hudPhone: { parado: { hud: {}, look: {} }, acostado: { hud: {}, look: {} } },
   other: { outline: true, rumble: true, vibrate: true, mapZoom: 100, padStyle: 'ps', touchMove: 'palanca', textSize: 100, partyCharacters: false, damageNumbers: true, numberSize: 100, lowHealth: true, heartbeat: true, autoPause: true, attackAlpha: 100, calm: false, colorblind: false, shake: true, cursor: 'ds', menuMusic: 'main-menu' },
 }
 
-export const cloneSettings = (s: Settings): Settings => ({ keys: { ...s.keys }, pad: { ...s.pad }, video: { ...s.video }, audio: { ...s.audio }, hud: cloneHud(s.hud), hudLook: cloneHud(s.hudLook as HudLayout) as HudLooks, other: { ...s.other } })
+export const cloneSettings = (s: Settings): Settings => ({ keys: { ...s.keys }, pad: { ...s.pad }, video: { ...s.video }, audio: { ...s.audio }, hud: cloneHud(s.hud), hudLook: cloneHud(s.hudLook as HudLayout) as HudLooks, hudPhone: { parado: clonePhone(s.hudPhone.parado), acostado: clonePhone(s.hudPhone.acostado) }, other: { ...s.other } })
+
+const clonePhone = (p: { hud: HudLayout; look: HudLooks }) => ({ hud: cloneHud(p.hud), look: cloneHud(p.look as HudLayout) as HudLooks })
+
+/** El acomodo de la interfaz de una pantalla (null: la computadora) */
+export const hudOf = (s: Settings, view: PhoneView | null): { hud: HudLayout; look: HudLooks } => (view ? s.hudPhone[view] : { hud: s.hud, look: s.hudLook })
+export function setHud(s: Settings, view: PhoneView | null, hud: HudLayout, look: HudLooks): void {
+  if (view) s.hudPhone[view] = { hud, look }
+  else {
+    s.hud = hud
+    s.hudLook = look
+  }
+}
 
 const cloneHud = (hud: HudLayout): HudLayout =>
   Object.fromEntries(Object.entries(hud).map(([k, v]) => [k, { ...v }])) as HudLayout
@@ -353,16 +370,31 @@ export function sanitizeSettings(data: unknown): Settings {
   if (cursor) s.other.cursor = cursor.id
   const song = d.other?.menuMusic
   if (isSongId(song)) s.other.menuMusic = song
+  Object.assign(s, { hud: cleanSpots(d.hud), hudLook: cleanLooks(d.hudLook) })
+  for (const view of ['parado', 'acostado'] as const) {
+    const v = d.hudPhone?.[view] as { hud?: unknown; look?: unknown } | undefined
+    s.hudPhone[view] = { hud: cleanSpots(v?.hud), look: cleanLooks(v?.look) }
+  }
+  return s
+}
+
+function cleanSpots(data: unknown): HudLayout {
+  const hud: HudLayout = {}
   for (const { id } of HUD_PARTS) {
-    const v = (d.hud as Record<string, Partial<HudSpot>> | undefined)?.[id]
+    const v = (data as Record<string, Partial<HudSpot>> | undefined)?.[id]
     const x = Number(v?.x)
     const y = Number(v?.y)
     const scale = Number(v?.scale)
-    if ([x, y, scale].every(Number.isFinite) && x >= 0 && x <= 1 && y >= 0 && y <= 1 && scale >= HUD_SCALE_MIN && scale <= HUD_SCALE_MAX) s.hud[id] = { x, y, scale }
+    if ([x, y, scale].every(Number.isFinite) && x >= 0 && x <= 1 && y >= 0 && y <= 1 && scale >= HUD_SCALE_MIN && scale <= HUD_SCALE_MAX) hud[id] = { x, y, scale }
   }
+  return hud
+}
+
+function cleanLooks(data: unknown): HudLooks {
+  const looks: HudLooks = {}
   const color = (v: unknown) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : undefined)
   for (const { id } of HUD_PARTS) {
-    const v = (d.hudLook as Record<string, Record<string, unknown>> | undefined)?.[id]
+    const v = (data as Record<string, Record<string, unknown>> | undefined)?.[id]
     if (!v || typeof v !== 'object') continue
     const look: Record<string, unknown> = { bg: color(v.bg), border: color(v.border) }
     for (const [key, [min, max]] of Object.entries(HUD_NUMBERS)) {
@@ -372,9 +404,9 @@ export function sanitizeSettings(data: unknown): Settings {
     for (const key of HUD_SWITCHES) if (typeof v[key] === 'boolean') look[key] = v[key]
     for (const [key, words] of Object.entries(HUD_WORDS)) if ((words as readonly unknown[]).includes(v[key])) look[key] = v[key]
     const kept = Object.fromEntries(Object.entries(look).filter(([, x]) => x !== undefined)) as HudLook
-    if (Object.keys(kept).length) s.hudLook[id] = kept
+    if (Object.keys(kept).length) looks[id] = kept
   }
-  return s
+  return looks
 }
 
 /**

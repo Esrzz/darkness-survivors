@@ -1,6 +1,8 @@
 // Oro en vivo y control de usuarios: lo que se dicen el juego y el Worker. El progreso de cada cuenta vive en su navegador
 // (ver src/lib/progress.ts); el Worker guarda lo que manda el desarrollador hasta que el navegador del usuario lo aplica.
 
+import type { MissionDef } from './missions'
+
 /** El Owner (Misunder): controla a todos y da o saca el rango Developer. El Worker lo comprueba con la sesión */
 export const GOLD_ADMIN = '955813065255972864'
 /** Rango de una cuenta: el Owner es uno solo; los Developer los nombra él (solo cuentas de Discord) */
@@ -123,6 +125,9 @@ export const FRIENDS_MAX = 100
 export type FriendNote = 'sent' | 'added' | 'already' | 'unknown' | 'many' | 'self' | 'full'
 
 export type GoldClientMessage =
+  /** Solo el Owner: guarda una misión (`nueva`: la crea) o la borra; una de fábrica vuelve a como era */
+  | { t: 'mission'; def: MissionDef }
+  | { t: 'missionDrop'; id: string }
   /** Amigos: pedir (por nombre o por la referencia de su perfil), aceptar, y rechazar o sacar */
   | { t: 'friend'; op: 'add'; name?: string; ref?: string }
   | { t: 'friend'; op: 'accept' | 'remove'; ref: string }
@@ -161,6 +166,8 @@ export type GoldClientMessage =
   | { t: 'watch'; id: string | null }
 
 export type GoldServerMessage =
+  /** Las misiones que creó o cambió el Owner: al entrar y con cada cambio */
+  | { t: 'missions'; list: MissionDef[] }
   /** Los amigos y solicitudes, al entrar y cada vez que cambia algo */
   | { t: 'friends'; list: Friend[] }
   | { t: 'friendNote'; note: FriendNote; name: string }
