@@ -19,6 +19,8 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("Darkness Survivors")]
 [assembly: AssemblyProduct("Darkness Survivors")]
 [assembly: AssemblyCompany("Gaming Zone")]
+[assembly: AssemblyDescription("Darkness Survivors para Windows: instalador y juego")]
+[assembly: AssemblyCopyright("© 2026 Gaming Zone")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.6.2")]
 
 static class Programa
@@ -30,7 +32,9 @@ static class Programa
     static readonly string[] Piezas = { "Microsoft.Web.WebView2.Core.dll", "Microsoft.Web.WebView2.WinForms.dll", "WebView2Loader.dll" };
 
     static readonly string Local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-    public static readonly string Carpeta = Path.Combine(Local, "Programs", Nombre);
+    static readonly string Habitual = Path.Combine(Local, "Programs", Nombre);
+    /// Dónde está (o va a quedar) instalado: lo elige el jugador
+    public static string Carpeta = Habitual;
     public static readonly string Datos = Path.Combine(Local, "DarknessSurvivors");
     public static string Instalado { get { return Path.Combine(Carpeta, Archivo); } }
     public static string Yo { get { return Assembly.GetExecutingAssembly().Location; } }
@@ -53,11 +57,16 @@ static class Programa
         string modo = args.Length > 0 ? args[0] : "";
         try
         {
+            Carpeta = Anotada();
+            // El juego instalado manda sobre lo anotado: así anda aunque hayan movido la carpeta
+            string aca = Path.GetDirectoryName(Path.GetFullPath(Yo));
+            bool instalado = string.Equals(Path.GetFileName(Yo), Archivo, StringComparison.OrdinalIgnoreCase) && Array.TrueForAll(Piezas, p => File.Exists(Path.Combine(aca, p)));
+            if (instalado) Carpeta = aca;
             if (modo == "/desinstalar") return Desinstalar();
             if (modo == "/borrar") return Borrar(args);
             if (modo == "/actualizar") return Actualizar(args);
-            if (modo == "/instalar") { Instalar(true); return 0; }
-            if (!string.Equals(Path.GetFullPath(Yo), Path.GetFullPath(Instalado), StringComparison.OrdinalIgnoreCase))
+            if (modo == "/instalar") { Instalar(args.Length > 1 ? Destino(args[1]) : Carpeta, true); return 0; }
+            if (!instalado)
             {
                 Application.Run(new Instalador());
                 return 0;
@@ -91,9 +100,41 @@ static class Programa
 
     // ---------- instalar ----------
 
-    public static void Instalar(bool escritorio)
+    /// La carpeta de la instalación anterior; si no hay, o su disco no está, la de siempre
+    static string Anotada()
     {
-        Directory.CreateDirectory(Carpeta);
+        using (RegistryKey k = Registry.CurrentUser.OpenSubKey(Clave))
+        {
+            string donde = k == null ? null : k.GetValue("InstallLocation") as string;
+            return !string.IsNullOrEmpty(donde) && Path.IsPathRooted(donde) && Directory.Exists(Path.GetPathRoot(donde)) ? donde : Habitual;
+        }
+    }
+
+    /// Lo que eligió el jugador, siempre en una carpeta propia del juego: nunca suelto entre otros archivos
+    public static string Destino(string elegida)
+    {
+        elegida = elegida.Trim().Trim('"');
+        if (elegida.Length < 3 || elegida[1] != ':' && !elegida.StartsWith(@"\\") || !Path.IsPathRooted(elegida)) throw new ArgumentException("esa carpeta no es válida.");
+        string entera = Path.GetFullPath(elegida).TrimEnd('\\');
+        return string.Equals(Path.GetFileName(entera), Nombre, StringComparison.OrdinalIgnoreCase) ? entera : Path.Combine(entera + "\\", Nombre);
+    }
+
+    static void ProbarEscritura(string carpeta)
+    {
+        try
+        {
+            Directory.CreateDirectory(carpeta);
+            using (File.Create(Path.Combine(carpeta, Path.GetRandomFileName()), 1, FileOptions.DeleteOnClose)) { }
+        }
+        catch (UnauthorizedAccessException) { throw new UnauthorizedAccessException("Windows no deja escribir en esa carpeta. Elegí otra."); }
+    }
+
+    public static void Instalar(string nueva, bool escritorio)
+    {
+        ProbarEscritura(nueva);
+        string anterior = Carpeta = Anotada();
+        CerrarAbiertos();
+        Carpeta = nueva;
         CerrarAbiertos();
         Copiar(() => File.Copy(Yo, Instalado, true));
         foreach (string pieza in Piezas)
@@ -120,6 +161,18 @@ static class Programa
             k.SetValue("NoModify", 1, RegistryValueKind.DWord);
             k.SetValue("NoRepair", 1, RegistryValueKind.DWord);
         }
+        // Si cambió de carpeta, la anterior no queda ocupando lugar
+        if (!string.Equals(Path.GetFullPath(anterior), Path.GetFullPath(nueva), StringComparison.OrdinalIgnoreCase)) Sacar(anterior);
+    }
+
+    /// Borra solo los archivos del juego; la carpeta, si queda vacía
+    static void Sacar(string carpeta)
+    {
+        if (!Directory.Exists(carpeta)) return;
+        foreach (string pieza in Piezas) Copiar(() => File.Delete(Path.Combine(carpeta, pieza)));
+        Copiar(() => File.Delete(Path.Combine(carpeta, Archivo)));
+        try { Directory.Delete(carpeta); }
+        catch (IOException) { }
     }
 
     /// El archivo puede seguir tomado un instante después de cerrarse el juego
@@ -166,9 +219,11 @@ static class Programa
             try { Process.GetProcessById(id).WaitForExit(15000); }
             catch (ArgumentException) { }
         }
+        // El juego dice dónde está; las versiones 1.0.0 no lo decían y van por lo anotado
+        if (args.Length > 3) Carpeta = args[3];
         // Si había sacado el ícono del escritorio, no vuelve
-        Instalar(false);
-        Process.Start(new ProcessStartInfo(Instalado, args.Length > 2 ? "/prueba " + args[2] : "") { WorkingDirectory = Carpeta });
+        Instalar(Carpeta, false);
+        Process.Start(new ProcessStartInfo(Instalado, args.Length > 2 && args[2] != "-" ? "/prueba " + args[2] : "") { WorkingDirectory = Carpeta });
         return 0;
     }
 
@@ -179,7 +234,7 @@ static class Programa
         // Un programa no puede borrarse mientras está abierto: lo hace una copia
         string copia = Path.Combine(Path.GetTempPath(), "DarknessSurvivors-Desinstalar.exe");
         File.Copy(Yo, copia, true);
-        Process.Start(copia, "/borrar " + Process.GetCurrentProcess().Id + (datos ? " datos" : ""));
+        Process.Start(copia, "/borrar " + Process.GetCurrentProcess().Id + (datos ? " datos" : " -") + " \"" + Carpeta + "\"");
         return 0;
     }
 
@@ -191,11 +246,9 @@ static class Programa
             try { Process.GetProcessById(id).WaitForExit(15000); }
             catch (ArgumentException) { }
         }
+        if (args.Length > 3) Carpeta = args[3];
         CerrarAbiertos();
-        foreach (string pieza in Piezas) Copiar(() => File.Delete(Path.Combine(Carpeta, pieza)));
-        Copiar(() => File.Delete(Instalado));
-        try { Directory.Delete(Carpeta); }
-        catch (IOException) { }
+        Sacar(Carpeta);
         File.Delete(AccesoMenu);
         File.Delete(AccesoEscritorio);
         Registry.CurrentUser.DeleteSubKey(Clave, false);
@@ -232,7 +285,7 @@ static class Programa
             string real = BitConverter.ToString(sha.ComputeHash(s)).Replace("-", "").ToLowerInvariant();
             if (real != esperado) throw new InvalidDataException("la descarga llegó dañada");
         }
-        Process.Start(archivo, "/actualizar " + Process.GetCurrentProcess().Id + (sitio == Sitio ? "" : " " + sitio));
+        Process.Start(archivo, "/actualizar " + Process.GetCurrentProcess().Id + " " + (sitio == Sitio ? "-" : sitio) + " \"" + Carpeta + "\"");
     }
 }
 
@@ -245,7 +298,7 @@ class Instalador : Form
         Icon = Icon.ExtractAssociatedIcon(Programa.Yo);
         AutoScaleDimensions = new SizeF(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(440, 250);
+        ClientSize = new Size(440, 310);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
@@ -256,13 +309,32 @@ class Instalador : Form
         var dibujo = new PictureBox { Image = new Icon(Icon, 64, 64).ToBitmap(), SizeMode = PictureBoxSizeMode.Zoom, Bounds = new Rectangle(28, 28, 64, 64) };
         var titulo = new Label { Text = Programa.Nombre, Font = new Font("Georgia", 18, FontStyle.Bold), Bounds = new Rectangle(108, 28, 320, 34), ForeColor = Color.FromArgb(216, 169, 74) };
         var detalle = new Label { Text = "Se instala solo para tu usuario de Windows.", Bounds = new Rectangle(110, 66, 318, 24) };
-        var icono = new CheckBox { Text = "Crear un ícono en el escritorio", Checked = true, Bounds = new Rectangle(30, 118, 380, 26) };
-        var barra = new ProgressBar { Style = ProgressBarStyle.Marquee, Bounds = new Rectangle(30, 122, 380, 18), Visible = false };
-        var boton = new Button { Text = "Instalar", Bounds = new Rectangle(250, 184, 160, 40), FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(120, 20, 26), ForeColor = Color.White };
+        var rotulo = new Label { Text = "Carpeta de instalación", Bounds = new Rectangle(28, 112, 380, 22) };
+        var carpeta = new TextBox { Text = Programa.Carpeta, AccessibleName = "Carpeta de instalación", Bounds = new Rectangle(30, 137, 278, 26), BackColor = Color.FromArgb(34, 27, 28), ForeColor = ForeColor, BorderStyle = BorderStyle.FixedSingle };
+        var cambiar = new Button { Text = "Cambiar…", Bounds = new Rectangle(316, 135, 94, 29), FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(34, 27, 28) };
+        cambiar.FlatAppearance.BorderColor = Color.FromArgb(110, 90, 60);
+        cambiar.Click += (s, e) =>
+        {
+            using (var elegir = new FolderBrowserDialog { Description = "Elegí dónde instalar " + Programa.Nombre })
+            {
+                // Abre en la carpeta que ya exista, subiendo desde la escrita
+                try
+                {
+                    string desde = carpeta.Text;
+                    while (!string.IsNullOrEmpty(desde) && !Directory.Exists(desde)) desde = Path.GetDirectoryName(desde);
+                    elegir.SelectedPath = desde ?? "";
+                }
+                catch (ArgumentException) { }
+                if (elegir.ShowDialog(this) == DialogResult.OK) carpeta.Text = Programa.Destino(elegir.SelectedPath);
+            }
+        };
+        var icono = new CheckBox { Text = "Crear un ícono en el escritorio", Checked = true, Bounds = new Rectangle(30, 180, 380, 26) };
+        var barra = new ProgressBar { Style = ProgressBarStyle.Marquee, Bounds = new Rectangle(30, 184, 380, 18), Visible = false };
+        var boton = new Button { Text = "Instalar", Bounds = new Rectangle(250, 244, 160, 40), FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(120, 20, 26), ForeColor = Color.White };
         boton.FlatAppearance.BorderColor = Color.FromArgb(216, 169, 74);
         boton.Click += async (s, e) =>
         {
-            boton.Enabled = icono.Visible = false;
+            boton.Enabled = icono.Visible = carpeta.Enabled = cambiar.Enabled = false;
             barra.Visible = true;
             boton.Text = "Instalando…";
             bool escritorio = icono.Checked;
@@ -270,19 +342,21 @@ class Instalador : Form
             {
                 // (los accesos directos se crean con un componente que pide este hilo)
                 await System.Threading.Tasks.Task.Delay(300);
-                Programa.Instalar(escritorio);
+                Programa.Instalar(Programa.Destino(carpeta.Text), escritorio);
                 Process.Start(new ProcessStartInfo(Programa.Instalado) { WorkingDirectory = Programa.Carpeta });
                 Close();
             }
             catch (Exception error)
             {
                 barra.Visible = false;
-                boton.Enabled = icono.Visible = true;
+                boton.Enabled = icono.Visible = carpeta.Enabled = cambiar.Enabled = true;
                 boton.Text = "Instalar";
                 MessageBox.Show(this, "No se pudo instalar: " + error.Message, Programa.Nombre, MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         };
         AcceptButton = boton;
-        Controls.AddRange(new Control[] { dibujo, titulo, detalle, icono, barra, boton });
+        Controls.AddRange(new Control[] { dibujo, titulo, detalle, rotulo, carpeta, cambiar, icono, barra, boton });
+        // Que una tecla suelta no pise la ruta
+        ActiveControl = boton;
     }
 }

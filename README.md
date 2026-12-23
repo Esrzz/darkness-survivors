@@ -75,7 +75,9 @@ entrar con Discord y 500 por cargar un correo.
 
 ## Aplicación de Windows
 `tools/app/` es `Darkness Survivors.exe`: una ventana (WebView2, el motor de Edge que trae Windows) con este mismo sitio
-adentro. El mismo archivo instala, actualiza y desinstala. `npm run app` lo compila y lo deja en `public/app/`; solo hace falta
+adentro. El mismo archivo instala (en la carpeta que elija
+el jugador), actualiza y desinstala. No está firmado, y Windows y Chrome arrancan de cero su confianza con cada archivo nuevo:
+conviene compilarlo lo menos posible. `npm run app` lo compila y lo deja en `public/app/`; solo hace falta
 si cambia algo de `tools/app/`, subiendo antes `version.txt`. Al llegar al menú, la aplicación compara `/version.json` (lo
 escribe `tools/offline.ts` al compilar) y, si hay una versión nueva del juego o de la ventana, obliga a actualizar. La
 presencia en Discord sale por el Discord abierto en la computadora; el Application ID va en `shared/discord.ts`. Para probar:
