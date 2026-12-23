@@ -3,10 +3,9 @@ import type { CollectionTab } from './CollectionModal'
 import { Portrait } from './CharacterSelectModal'
 import { useLook } from './LookEditor'
 import { dailyTrial } from './DailyModal'
-import { bossRecord, MAP_BOSS } from './MapParts'
 import { CHARACTERS } from '../game/sprite'
 import type { MapId } from '../game/maps'
-import { MAP_LOCKS, ROOM_MAPS } from '../../shared/room'
+import { ROOM_MAPS } from '../../shared/room'
 import type { Daily } from '../../shared/daily'
 import { sceneOf } from '../game/maps'
 import { statsOf } from '../game/characters'
@@ -16,7 +15,7 @@ import Missions from './Missions'
 import InstallModal from './InstallModal'
 import DownloadModal from './DownloadModal'
 import { achievementIcon, isTimeMetric, metricValue, nearest, rewardSum, unclaimed } from '../lib/achievements'
-import { onProgress, openMaps, readProgress, shopNews } from '../lib/progress'
+import { onProgress, readProgress, shopNews } from '../lib/progress'
 import { formatTime, readBest } from '../lib/ranking'
 import { useOnline } from '../lib/offline'
 import type { LiveRun } from '../lib/runLive'
@@ -101,10 +100,6 @@ export default function StartScreen({ onReviews, openReviews = 0, lastRoom, onRe
   const toClaim = prizes.length
   const install = useInstall()
   const trial = !onFull || daily.free ? dailyTrial(accountId, daily) : null
-  // Lo próximo: el primer mapa sin abrir o, si están todos, el primer jefe sin vencer
-  const opened = openMaps(accountId)
-  const closed = ROOM_MAPS.find((m) => !opened.includes(m.id))
-  const next = closed ?? ROOM_MAPS.find((m) => !bossRecord(progress, m.id).beaten)
   const hero = CHARACTERS.find((c) => c.id === character)
   const weapon = statsOf(character).weapon
   const own = progress.characterStats[character]
@@ -150,7 +145,7 @@ export default function StartScreen({ onReviews, openReviews = 0, lastRoom, onRe
           <button type="button" className="link" onClick={() => clearNotices(accountId)}>Cerrar</button>
         </div>
       )}
-      {/* En la computadora son tres columnas: tu personaje y lo próximo, los botones, y las misiones */}
+      {/* En la computadora son tres columnas: tu personaje y tu próximo objetivo, los botones, y las misiones */}
       <div className="mode-board">
       <div className="mode-cards">
         <button type="button" className="mode-card survivors" onClick={onPlay} ref={playRef}>
@@ -207,14 +202,6 @@ export default function StartScreen({ onReviews, openReviews = 0, lastRoom, onRe
             <em>Maestría: <i>+{masteryTotal(progress.mastery[character])}</i></em>
           </span>
         </button>
-        <div className="mode-next">
-        {next && (
-          <button type="button" className={`mode-map${closed ? ' locked' : ''}`} onClick={onPlay} style={{ backgroundImage: `linear-gradient(90deg, rgba(12,9,10,0.88) 45%, rgba(12,9,10,0.25)), url('${sceneOf(next.id)}')` }}>
-            <small>{closed ? 'Próximo mapa' : 'Próximo jefe'}</small>
-            <b>{closed ? next.name : MAP_BOSS[next.id].name}</b>
-            <em>{closed ? MAP_LOCKS[next.id]?.how : next.name}</em>
-          </button>
-        )}
         {(toClaim > 0 || goal) && (
           <button type="button" className="mode-goal" onClick={() => onCollection('logros')}>
             {toClaim > 0 ? (
@@ -235,7 +222,6 @@ export default function StartScreen({ onReviews, openReviews = 0, lastRoom, onRe
             )}
           </button>
         )}
-        </div>
         <div className="mode-missions"><Missions progress={progress} demo={!!onFull} onEdit={onMissions} /></div>
         </div>
       </div>
