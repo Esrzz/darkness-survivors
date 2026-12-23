@@ -36,6 +36,9 @@ export type SoundId =
   | 'golpe'
   | 'oleada'
   | 'jefe-muere'
+  | 'flecha-maldita'
+  | 'raices-aviso'
+  | 'raices'
   // Jugador
   | 'jugador-herido'
   | 'jugadora-herida'
@@ -131,6 +134,9 @@ export const SOUNDS: Record<SoundId, SoundDef> = {
   rey: { files: sfx('alabarda', 2), volume: 0.23, gap: 0.6, voices: 1, pitch: 0.04, rate: 0.78 },
   tormenta: { files: sfx('tormenta'), volume: 0.32, gap: 0.8, voices: 2, pitch: 0.06 },
   oleada: { files: sfx('oleada'), volume: 0.6 },
+  'flecha-maldita': { files: sfx('flecha-maldita'), volume: 0.3, gap: 0.12, voices: 3, pitch: 0.08 },
+  'raices-aviso': { files: sfx('raices-aviso'), volume: 0.4, voices: 1, pitch: 0.05 },
+  raices: { files: sfx('raices'), volume: 0.55, voices: 1, pitch: 0.06 },
   'jefe-muere': { files: sfx('jefe-muere'), volume: 0.75, voices: 1 },
   'jugador-herido': { files: sfx('herido-hombre', 3), volume: 0.5, gap: 1.7, voices: 1 },
   'jugadora-herida': { files: sfx('herida-mujer', 3), volume: 0.5, gap: 1.7, voices: 1 },

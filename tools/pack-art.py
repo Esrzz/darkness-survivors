@@ -15,7 +15,7 @@ from PIL import Image
 
 GAME = Path(__file__).resolve().parent.parent / 'public' / 'game'
 ROW = 124
-SHEETS = ['kunai.png', 'sepulturero.png', 'rey-esqueleto.png', 'zombie-cartoon.png', 'esqueleto.png', 'raven.png', 'ghost.png', 'antorcha/fuego.png', 'antorcha/fuego-averno.png']
+SHEETS = ['kunai.png', 'sepulturero.png', 'rey-esqueleto.png', 'arbol-maldito.png', 'cazador-maldito.png', 'zombie-cartoon.png', 'esqueleto.png', 'raven.png', 'ghost.png', 'antorcha/fuego.png', 'antorcha/fuego-averno.png']
 
 
 def save(image, out):

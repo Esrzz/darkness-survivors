@@ -84,7 +84,7 @@ export function profileOf(saved: unknown, best: (map: string, mode: RankingMode)
     runs: num(st.runs),
     groupRuns: num(st.groupGames),
     kills: num(st.killsTotal),
-    bosses: num(kinds.sepulturero) + num(kinds.rey),
+    bosses: num(kinds.sepulturero) + num(kinds.rey) + num(kinds.arbol),
     damage: num(st.damageTotal),
     coins: num(st.coinsTotal),
     revives: num(st.revives),

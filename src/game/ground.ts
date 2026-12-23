@@ -203,7 +203,7 @@ function paintGround(ctx: CanvasRenderingContext2D, ground: Ground, x: number, y
       if (onCarpet(look, left, top, w, h)) continue
       ctx.drawImage(sprite, left, top, w, h)
       const light = decorations[index].light
-      if (light) ground.lights.push({ x: left + w / 2, y: top + h * light.y, size: light.size, seed: hash(i, j, 12) * 100 })
+      if (light) ground.lights.push({ x: left + w * (sprite === mirrored ? 1 - (light.x ?? 0.5) : light.x ?? 0.5), y: top + h * light.y, size: light.size, seed: hash(i, j, 12) * 100 })
     }
   }
   ctx.imageSmoothingEnabled = true

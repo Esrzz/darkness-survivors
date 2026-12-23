@@ -2,12 +2,12 @@
 // que necesita para dibujar (los jugadores completos y, de enemigos y gemas, solo lo que está cerca de él). El invitado
 // la vuelca en su propia copia de `Game` y la dibuja igual que si la corriera él.
 import type { SoundId } from '../lib/audio'
-import { contactOf, followCamera, pruneHits, walkSpeedOf, type DevAction, type EnemyKind, type Game, type Player, type SayKind } from './engine'
+import { contactOf, followCamera, pruneHits, shotAt, walkSpeedOf, type DevAction, type EnemyKind, type Game, type Player, type SayKind } from './engine'
 import { passiveBonus, withShop, type PassiveId } from './upgrades'
 import { moveSkull, type Echo, type Kunai } from './weapons'
 import { deflateSync, inflateSync } from 'fflate'
 
-const KINDS: EnemyKind[] = ['cuervo', 'zombie', 'ghost', 'esqueleto', 'sepulturero', 'cerco', 'rey']
+const KINDS: EnemyKind[] = ['cuervo', 'zombie', 'ghost', 'esqueleto', 'sepulturero', 'cerco', 'rey', 'cazador', 'arbol']
 
 /** Enemigos que se mandan: hasta tantas pantallas de distancia (alcanza para el minimapa) */
 const ENEMY_REACH = 3
@@ -64,6 +64,12 @@ export interface Snapshot {
   players: PlayerSnap[]
   /** De a 8: id, tipo, x, y, vida, vida máxima, fase, último golpe */
   enemies: number[]
+  /** Cazadores apuntando, de a 2: id del enemigo y cuándo empezó */
+  aims?: number[]
+  /** Flechas de cazadores cerca de su pantalla, de a 5: de dónde salió, velocidad y cuándo */
+  shots?: number[]
+  /** Raíces del Árbol maldito, de a 3: x, y, cuándo brotan */
+  roots?: number[]
   /** De a 2: x, y (azules) */
   gems: number[]
   /** Gemas rojas cerca de su pantalla: x, y de cada una */
@@ -171,9 +177,11 @@ export function makeSnapshot(game: Game, to: Player, n: number, sounds: SoundId[
   const cy = v.y + v.height / 2
   const near = (x: number, y: number) => x > v.x - NEAR_MARGIN && x < v.x + v.width + NEAR_MARGIN && y > v.y - NEAR_MARGIN && y < v.y + v.height + NEAR_MARGIN
   const enemies: number[] = []
+  const aims: number[] = []
   for (const e of game.enemies) {
     if (Math.abs(e.x - cx) > reachX || Math.abs(e.y - cy) > reachY) continue
     enemies.push(e.id, KINDS.indexOf(e.kind), r1(e.x), r1(e.y), r1(e.hp), e.maxHp, r2(e.phase), time(e.hurtAt))
+    if (e.aimAt !== undefined) aims.push(e.id & 0xffff, r2(e.aimAt))
   }
   const gems: number[] = []
   const redGems: number[] = []
@@ -217,6 +225,9 @@ export function makeSnapshot(game: Game, to: Player, n: number, sounds: SoundId[
     dying,
     hits,
     ...(game.marks.length ? { marks: game.marks.map((m) => ({ ...m, x: r1(m.x), y: r1(m.y), at: r2(m.at) })) } : {}),
+    ...(aims.length ? { aims } : {}),
+    ...(game.shots.length ? { shots: game.shots.filter((s) => { const at = shotAt(s, game.clock); return near(at.x, at.y) }).flatMap((s) => [r1(s.x), r1(s.y), r1(s.vx), r1(s.vy), r2(s.at)]) } : {}),
+    ...(game.roots.length ? { roots: game.roots.flatMap((r) => [r1(r.x), r1(r.y), r2(r.at)]) } : {}),
     ...(game.says.length ? { says: game.says.map((s) => ({ ...s, at: r2(s.at) })) } : {}),
     sounds,
   }
@@ -275,6 +286,17 @@ export function applySnapshot(game: Game, snap: Snapshot, myId: string): { x: nu
     const a = snap.enemies
     game.enemies.push({ id: a[i], kind: KINDS[a[i + 1]], x: a[i + 2], y: a[i + 3], hp: a[i + 4], maxHp: a[i + 5], phase: a[i + 6], hurtAt: a[i + 7], hitCooldown: 0, kx: 0, ky: 0 })
   }
+  const aims = snap.aims ?? []
+  for (let i = 0; i < aims.length; i += 2) {
+    const e = game.enemies.find((x) => x.id === aims[i])
+    if (e) e.aimAt = aims[i + 1]
+  }
+  game.shots = []
+  const shots = snap.shots ?? []
+  for (let i = 0; i < shots.length; i += 5) game.shots.push({ x: shots[i], y: shots[i + 1], vx: shots[i + 2], vy: shots[i + 3], at: shots[i + 4] })
+  game.roots = []
+  const roots = snap.roots ?? []
+  for (let i = 0; i < roots.length; i += 3) game.roots.push({ x: roots[i], y: roots[i + 1], at: roots[i + 2] })
   game.gems = []
   for (let i = 0; i < snap.gems.length; i += 2) game.gems.push({ x: snap.gems[i], y: snap.gems[i + 1], value: 0 })
   const redGems = snap.redGems ?? []
@@ -453,7 +475,8 @@ export class Smoother {
           best = p
         }
       }
-      if (best && ahead > 0) {
+      // (el cazador que está apuntando no camina)
+      if (best && ahead > 0 && e.aimAt === undefined) {
         const d = Math.sqrt(bestD)
         const step = Math.min(Math.max(0, d - contactOf(e.kind)), walk[e.kind] * ahead)
         if (d > 0) {

@@ -11,6 +11,7 @@ export const ROOM_MAPS = [
   { id: 'pradera', name: 'Llanuras pampeanas' },
   { id: 'teodelina', name: 'Teodelina fúnebre' },
   { id: 'castillo', name: 'Salón del Castillo de Teodelina' },
+  { id: 'bosque', name: 'Bosque maldito' },
 ] as const
 export type RoomMapId = (typeof ROOM_MAPS)[number]['id']
 

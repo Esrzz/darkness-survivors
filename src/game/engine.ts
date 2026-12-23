@@ -2,7 +2,7 @@
 // `step`, así que pausar (no llamar a `step`) congela también los cooldowns.
 import { wisdomOf, evolutionOf, evolvedAway, EVOLUTIONS, LUCKY_CHEST, luckyExtras, MAX_PASSIVES, MAX_WEAPONS, offerChoices, PASSIVES, passiveBonus, withShop, WEAPONS, type Choice, type Passive, type PassiveBonus, type PassiveId } from './upgrades'
 import { attackSpeedAt, growthAt, statsOf } from './characters'
-import { MAP_RULES, type MapId, type WaveKind } from './maps'
+import { MAP_RULES, type BossKind, type MapId, type WaveKind } from './maps'
 import type { SoundId } from '../lib/audio'
 import { sound } from './sound'
 import { callMerchant, createMerchant, leaveMerchant, shopperOf, updateMerchant, type Merchant } from './merchant'
@@ -75,18 +75,33 @@ const SKELETON = { start: 5 * 60, share: 0.15, hp: 4, speed: 0.7 }
  */
 export const BOSS = { every: 10 * 60, hp: 40, growth: 1.6, wall: 12, wallDamage: 0.5, speed: 0.8, damage: 3, radius: 55, xp: 25 }
 const bossTimes = (clock: number): number => BOSS.hp * Math.max(1, clock / BOSS.every) ** BOSS.growth
-/** Rey esqueleto: el jefe del Salón del Castillo. Reemplaza al Sepulturero cada `every` segundos; `hp` y `xp`, en veces lo de él */
+/** Rey esqueleto: el jefe del Salón del Castillo (también pasa por el Bosque maldito). `every`: de qué minuto es su ficha; `hp` y `xp`, en veces lo del Sepulturero */
 export const KING = { every: 30 * 60, hp: 2, xp: 2, speed: 0.9, radius: 60 }
+/** Árbol maldito: el jefe del Bosque maldito (lo mismo que `KING`). Además ataca con raíces, ver `ROOTS` */
+export const TREE = { every: 30 * 60, hp: 2.6, xp: 2.6, speed: 0.75, radius: 62 }
+/**
+ * Raíces del Árbol maldito: cada `every` segundos (`fury` con menos de media vida) marca óvalos de `rx` × `ry` en el suelo,
+ * uno en cada jugador a menos de `reach` y `extra` alrededor (`furyExtra` con furia); a los `warn` segundos brotan y le pegan una vez a quien siga
+ * adentro (`damage`, en golpes de enemigo común). Quedan a la vista `stay` segundos.
+ */
+export const ROOTS = { every: 5, fury: 3.4, first: 3, warn: 1.15, stay: 0.95, rx: 85, ry: 38, reach: 1000, extra: 4, furyExtra: 7, near: 120, far: 340, damage: 1.6 }
+const bossTimesOf: Record<BossKind, { hp: number; xp: number }> = { sepulturero: { hp: 1, xp: 1 }, rey: KING, arbol: TREE }
+/**
+ * Cazador maldito: enemigo a distancia. Camina como los demás, pero a menos de `range` se planta, apunta `aim` segundos y
+ * tira una flecha hacia donde está el jugador en ese momento; queda quieto `rest` y sigue. `every`: entre un tiro y otro;
+ * `hp`: en veces la de un zombi; `flight`: hasta dónde llega la flecha; `max`: cuántos hay a la vez como mucho.
+ */
+export const HUNTER = { start: 2 * 60, hp: 1.5, speed: 0.85, range: 430, aim: 0.85, rest: 0.4, every: 3.6, arrow: 300, flight: 680, hit: 10, damage: 1, max: 12 }
 /**
  * Mientras el jefe siga vivo, cada `every` segundos aparece otro cerco alrededor de cada jugador: si se escapó, uno entero;
  * si sigue encerrado, uno `shrink` veces más chico (hasta `min`). Cada jugador tiene como mucho `max` a la vez: el más viejo se deshace.
  */
 export const RING = { every: 30, shrink: 0.85, min: 0.62, max: 3 }
-export const isBoss = (kind: EnemyKind): boolean => kind === 'sepulturero' || kind === 'rey'
+export const isBoss = (kind: EnemyKind): boolean => kind === 'sepulturero' || kind === 'rey' || kind === 'arbol'
 /** Separación entre los esqueletos del cerco: menos que el ancho del jugador más el de uno, así no se pasa entre medio */
 const WALL_GAP = 46
 /** Radio del cuerpo de cada tipo */
-export const radiusOf = (kind: EnemyKind): number => (kind === 'sepulturero' ? BOSS.radius : kind === 'rey' ? KING.radius : ENEMY_RADIUS)
+export const radiusOf = (kind: EnemyKind): number => (kind === 'sepulturero' ? BOSS.radius : kind === 'rey' ? KING.radius : kind === 'arbol' ? TREE.radius : ENEMY_RADIUS)
 /** Distancia a la que cada tipo toca al jugador */
 export const contactOf = (kind: EnemyKind): number => PLAYER_RADIUS + radiusOf(kind)
 /** No los mueve nada: ni empujones ni la atracción de la Tormenta */
@@ -96,7 +111,7 @@ export const walkSpeedOf = (kind: EnemyKind, clock: number): number => {
   if (kind === 'cerco') return 0
   const base = enemySpeed(clock)
   if (kind === 'cuervo') return base + ravenExtraSpeed(clock)
-  return kind === 'esqueleto' ? base * SKELETON.speed : kind === 'sepulturero' ? base * BOSS.speed : kind === 'rey' ? base * KING.speed : base
+  return kind === 'esqueleto' ? base * SKELETON.speed : kind === 'sepulturero' ? base * BOSS.speed : kind === 'rey' ? base * KING.speed : kind === 'arbol' ? base * TREE.speed : kind === 'cazador' ? base * HUNTER.speed : base
 }
 export const SPAWN_INTERVAL = 1
 /**
@@ -179,7 +194,25 @@ export const ENEMY_INFO: Record<Exclude<EnemyKind, 'cerco'>, { name: string; hp:
     speed: Math.round(ENEMY_SPEED * KING.speed),
     hpPerMinute: 0,
     speedPerMinute: ENEMY_SPEED_PER_MINUTE * KING.speed,
-    note: `Jefe del Salón del Castillo. Esa es su vida en el minuto ${KING.every / 60}: el doble que la del Sepulturero. Llega cada ${KING.every / 60} minutos en su lugar, con sus mismos cercos. Suelta un signo de pregunta.`,
+    note: `Jefe del Salón del Castillo. Esa es su vida en el minuto ${KING.every / 60}: el doble que la del Sepulturero. Llega cada ${KING.every / 60} minutos en su lugar, con sus mismos cercos; en el Bosque maldito aparece antes. Suelta un signo de pregunta.`,
+  },
+  cazador: {
+    name: 'Cazador maldito',
+    hp: ENEMY_HP * HUNTER.hp,
+    damage: ENEMY_DAMAGE * HUNTER.damage,
+    speed: Math.round(ENEMY_SPEED * HUNTER.speed),
+    hpPerMinute: HP_PER_MINUTE * HUNTER.hp,
+    speedPerMinute: ENEMY_SPEED_PER_MINUTE * HUNTER.speed,
+    note: `Ataca de lejos: se planta, tensa el arco y tira una flecha. Si te movés, la esquivás. Aparece desde el minuto ${HUNTER.start / 60}.`,
+  },
+  arbol: {
+    name: 'Árbol maldito',
+    hp: enemyHp(TREE.every) * Math.round(bossTimes(TREE.every) * TREE.hp),
+    damage: ENEMY_DAMAGE * BOSS.damage,
+    speed: Math.round(ENEMY_SPEED * TREE.speed),
+    hpPerMinute: 0,
+    speedPerMinute: ENEMY_SPEED_PER_MINUTE * TREE.speed,
+    note: `Jefe del Bosque maldito. Esa es su vida en el minuto ${TREE.every / 60}. Marca óvalos en el suelo: salí antes de que broten las raíces. Con menos de media vida ataca más seguido. Trae los mismos cercos que los demás jefes y suelta un signo de pregunta.`,
   },
 }
 
@@ -328,7 +361,7 @@ export interface Projectile {
 }
 
 /** `cerco`: los esqueletos que encierran al jugador mientras vive el jefe; no caminan y no tienen ficha en el Bestiario */
-export type EnemyKind = 'zombie' | 'ghost' | 'cuervo' | 'esqueleto' | 'sepulturero' | 'cerco' | 'rey'
+export type EnemyKind = 'zombie' | 'ghost' | 'cuervo' | 'esqueleto' | 'sepulturero' | 'cerco' | 'rey' | 'cazador' | 'arbol'
 
 /** Cerco del jefe: una elipse alrededor de los jugadores encerrados */
 export interface Arena {
@@ -376,6 +409,30 @@ export interface Enemy {
    * en paz, así nadie queda encerrado para siempre. Empujes y frenos rinden `1 - resist` (no viaja en red).
    */
   resist?: number
+  /** Cazador: cuándo empezó a apuntar (viaja en red), si ya soltó esa flecha y desde cuándo puede volver a tirar */
+  aimAt?: number
+  loosed?: boolean
+  nextShot?: number
+  /** Árbol maldito: cuándo vuelve a llamar a las raíces */
+  castAt?: number
+}
+
+/** Flecha de un cazador: sale de (x, y) en `at` y va siempre derecho, así que dónde está sale del reloj */
+export interface Shot {
+  x: number
+  y: number
+  vx: number
+  vy: number
+  at: number
+}
+export const shotAt = (s: Shot, clock: number): { x: number; y: number } => ({ x: s.x + s.vx * (clock - s.at), y: s.y + s.vy * (clock - s.at) })
+
+/** Raíces del Árbol maldito: el centro del óvalo en el suelo y cuándo brotan (`done`: ya pegaron) */
+export interface Root {
+  x: number
+  y: number
+  at: number
+  done?: boolean
 }
 
 /** Resistencia a empujones y frenados: cuánto sube por segundo bajo control, cuánto baja por segundo libre, y su tope */
@@ -602,6 +659,9 @@ export interface Game {
   chests: Chest[]
   /** Enemigos recién muertos, del más viejo al más nuevo (ver `DEATH_TIME`) */
   dying: Dying[]
+  /** Flechas de los cazadores y raíces del Árbol maldito */
+  shots: Shot[]
+  roots: Root[]
   /** Golpes recientes, del más viejo al más nuevo (ver `HIT_TIME`) */
   hits: Hit[]
   /** Marcas en el mapa de los jugadores (multijugador) */
@@ -733,6 +793,8 @@ export function createGame(seeds: PlayerSeed[], width: number, height: number, r
     arenas: [],
     chests: [],
     dying: [],
+    shots: [],
+    roots: [],
     hits: [],
     marks: [],
     says: [],
@@ -901,6 +963,14 @@ function pickKind(game: Game): EnemyKind {
   // Los esqueletos: en el castillo son la mayoría y entran de a poco
   const bones = own ? own.share * Math.min(1, Math.max(0, (game.clock - own.start) / own.ramp)) : game.clock >= SKELETON.start ? SKELETON.share : 0
   if (game.rng() < bones) return 'esqueleto'
+  const { mix } = MAP_RULES[game.map]
+  if (mix) {
+    let roll = game.rng() * Object.values(mix).reduce((a, b) => a + b, 0)
+    const kind = (Object.keys(mix) as (keyof typeof mix)[]).find((k) => (roll -= mix[k]!) < 0) ?? 'zombie'
+    // Los cazadores entran más tarde y son pocos a la vez: si no toca, va un fantasma
+    const early = kind === 'cazador' && (game.clock < HUNTER.start || game.enemies.reduce((n, e) => n + (e.kind === 'cazador' ? 1 : 0), 0) >= HUNTER.max)
+    return early ? 'ghost' : kind
+  }
   const others = MAP_RULES[game.map].enemies.filter((kind) => kind === 'zombie' || kind === 'ghost')
   return others[Math.floor(game.rng() * others.length)] ?? 'cuervo'
 }
@@ -910,7 +980,7 @@ const factorOf = (game: Game): number => MAP_RULES[game.map].difficulty.factor
 
 function addEnemy(game: Game, kind: EnemyKind, x: number, y: number, times = 1, arena?: number): void {
   const own = kind === 'cuervo' ? RAVEN_HP + Math.floor(hpGrowth(game.clock) / 2) : enemyHp(game.clock)
-  const hp = Math.round(own * times * factorOf(game) * (kind === 'esqueleto' ? SKELETON.hp : 1))
+  const hp = Math.round(own * times * factorOf(game) * (kind === 'esqueleto' ? SKELETON.hp : kind === 'cazador' ? HUNTER.hp : 1))
   game.enemies.push({ id: game.nextEnemyId++, kind, x, y, hp, maxHp: hp, hitCooldown: 0, phase: game.rng(), kx: 0, ky: 0, hurtAt: -Infinity, ...(arena === undefined ? {} : { arena }) })
   if (kind !== 'cerco') game.seen.add(kind)
 }
@@ -918,10 +988,10 @@ function addEnemy(game: Game, kind: EnemyKind, x: number, y: number, times = 1, 
 const insideArena = (a: Arena, p: { x: number; y: number }): boolean => ((p.x - a.x) / a.rx) ** 2 + ((p.y - a.y) / a.ry) ** 2 <= 1
 
 /**
- * Llega el jefe: cada jugador en pie que no haya quedado dentro del cerco de otro tiene el suyo, con su Sepulturero. El
+ * Llega el jefe: cada jugador en pie que no haya quedado dentro del cerco de otro tiene el suyo, con su jefe. El
  * cerco es una elipse de esqueletos a la medida de su pantalla, con él en el medio; lo que cae fuera del mapa no hace falta.
  */
-function spawnBoss(game: Game, alive: Player[], kind: 'sepulturero' | 'rey'): void {
+function spawnBoss(game: Game, alive: Player[], kind: BossKind): void {
   sound(game, 'oleada')
   game.nextRing = game.clock + RING.every
   for (const p of alive) {
@@ -932,8 +1002,10 @@ function spawnBoss(game: Game, alive: Player[], kind: 'sepulturero' | 'rey'): vo
     // Aparece de espaldas al jugador, o del otro lado si ahí se termina el mapa
     const side = p.x - arena.rx * 0.7 * p.facing
     const x = side > BOSS.radius && side < game.worldWidth - BOSS.radius ? side : p.x + arena.rx * 0.7 * p.facing
-    addEnemy(game, kind, x, p.y, bossTimes(game.clock) * (kind === 'rey' ? KING.hp : 1) * inside, boss)
-    game.enemies[game.enemies.length - 1].coins = kind === 'rey' || Math.floor(game.clock / BOSS.every) % (KING.every / BOSS.every) === 0 ? KING_COINS : BOSS_COINS
+    addEnemy(game, kind, x, p.y, bossTimes(game.clock) * bossTimesOf[kind].hp * inside, boss)
+    const added = game.enemies[game.enemies.length - 1]
+    if (kind === 'arbol') added.castAt = game.clock + ROOTS.first
+    added.coins = kind !== 'sepulturero' || Math.floor(game.clock / BOSS.every) % (KING.every / BOSS.every) === 0 ? KING_COINS : BOSS_COINS
   }
 }
 
@@ -975,6 +1047,104 @@ function closeRings(game: Game, alive: Player[]): void {
     const boss = bosses.reduce((a, b) => (hypot(b.x - p.x, b.y - p.y) < hypot(a.x - p.x, a.y - p.y) ? b : a))
     fresh.push(placeRing(game, p, boss.arena ?? 0, mine.length ? Math.max(RING.min, Math.min(...mine.map((a) => a.scale)) * RING.shrink) : 1))
   }
+}
+
+/** Un golpe al jugador (la Armadura le resta una parte) */
+function wound(game: Game, p: Player, kind: EnemyKind, damage: number): void {
+  const before = p.health
+  const hit = damage * p.mods.armor
+  p.health = Math.max(0, p.health - hit)
+  if (before > 0) {
+    p.takenByKind[kind] = (p.takenByKind[kind] ?? 0) + before - p.health
+    p.lastHit = { kind, damage: hit }
+  }
+  p.calmBest = calmNow(p, game.clock)
+  p.hurtAt = game.clock
+  sound(p, statsOf(p.character).voice === 'mujer' ? 'jugadora-herida' : 'jugador-herido')
+}
+
+/** El cazador apunta y tira (ver `HUNTER`). Devuelve si está plantado */
+function hunt(game: Game, e: Enemy, p: Player, distance: number): boolean {
+  const { clock } = game
+  if (e.aimAt === undefined) {
+    const v = p.view
+    if (clock < (e.nextShot ?? 0) || distance > HUNTER.range || e.x < v.x || e.x > v.x + v.width || e.y < v.y || e.y > v.y + v.height) return false
+    e.aimAt = clock
+    return true
+  }
+  if (!e.loosed && clock >= e.aimAt + HUNTER.aim) {
+    e.loosed = true
+    // Sale del arco, del lado para el que mira
+    const x = e.x + (p.x < e.x ? -22 : 22)
+    const y = e.y - 12
+    const d = hypot(p.x - x, p.y - y) || 1
+    game.shots.push({ x, y, vx: ((p.x - x) / d) * HUNTER.arrow, vy: ((p.y - y) / d) * HUNTER.arrow, at: clock })
+    sound(p, 'flecha-maldita')
+  }
+  if (clock < e.aimAt + HUNTER.aim + HUNTER.rest) return true
+  e.aimAt = undefined
+  e.loosed = undefined
+  e.nextShot = clock + HUNTER.every * (0.8 + e.phase * 0.4)
+  return false
+}
+
+/** Las flechas le pegan al primer jugador que tocan */
+function updateShots(game: Game, alive: Player[], damage: number): void {
+  if (!game.shots.length) return
+  const reach = PLAYER_RADIUS + HUNTER.hit
+  game.shots = game.shots.filter((s) => {
+    if ((game.clock - s.at) * HUNTER.arrow > HUNTER.flight) return false
+    const { x, y } = shotAt(s, game.clock)
+    const p = alive.find((q) => hypot(q.x - x, q.y - y) < reach)
+    if (!p) return true
+    if (game.clock >= p.shieldUntil && !p.god) wound(game, p, 'cazador', damage * HUNTER.damage)
+    return false
+  })
+}
+
+/** Los pies del jugador, a esta distancia de su centro: ahí se mide si pisa las raíces */
+const ROOT_FEET = 24
+
+/** El Árbol maldito marca dónde van a brotar las raíces (ver `ROOTS`) */
+function callRoots(game: Game, e: Enemy, alive: Player[]): void {
+  if (game.clock < (e.castAt ??= game.clock + ROOTS.first)) return
+  const fury = e.hp < e.maxHp / 2
+  e.castAt = game.clock + (fury ? ROOTS.fury : ROOTS.every)
+  const at = game.clock + ROOTS.warn
+  for (const p of alive) {
+    if (hypot(p.x - e.x, p.y - e.y) > ROOTS.reach) continue
+    game.roots.push({ x: p.x, y: p.y + ROOT_FEET, at })
+    const extra = fury ? ROOTS.furyExtra : ROOTS.extra
+    const turn = game.rng() * Math.PI * 2
+    for (let i = 0; i < extra; i++) {
+      // Repartidas alrededor, para que quede por dónde salir
+      const angle = turn + ((i + game.rng() * 0.6) / extra) * Math.PI * 2
+      const far = ROOTS.near + game.rng() * (ROOTS.far - ROOTS.near)
+      game.roots.push({ x: p.x + Math.cos(angle) * far, y: p.y + ROOT_FEET + Math.sin(angle) * far * 0.75, at })
+    }
+  }
+  sound(game, 'raices-aviso')
+}
+
+function updateRoots(game: Game, alive: Player[], damage: number): void {
+  if (!game.roots.length) return
+  // Muerto el Árbol, lo que todavía no brotó se deshace
+  const alone = !game.enemies.some((e) => e.kind === 'arbol' && e.hp > 0)
+  game.roots = game.roots.filter((r) => game.clock < r.at + ROOTS.stay && (r.done || !alone))
+  let burst = false
+  const struck = new Set<Player>()
+  for (const r of game.roots) {
+    if (r.done || game.clock < r.at) continue
+    r.done = burst = true
+    for (const p of alive) {
+      // Dos óvalos encimados pegan una sola vez
+      if (struck.has(p) || p.god || game.clock < p.shieldUntil) continue
+      if (((p.x - r.x) / ROOTS.rx) ** 2 + ((p.y + ROOT_FEET - r.y) / ROOTS.ry) ** 2 > 1) continue
+      struck.add(p)
+      wound(game, p, 'arbol', damage * ROOTS.damage)
+    }
+  }
+  if (burst) sound(game, 'raices')
 }
 
 /** Por dónde cae la próxima oleada en la pantalla de ese jugador: el borde que tocó o, si cae fuera del mapa, el siguiente */
@@ -1113,7 +1283,7 @@ function reap(game: Game, p: Player): void {
       // Los del cerco cuentan como esqueletos
       const kind = enemy.kind === 'cerco' ? 'esqueleto' : enemy.kind
       p.killsByKind[kind] = (p.killsByKind[kind] ?? 0) + 1
-      dropGem(game, enemy.x, enemy.y, (GEM_VALUE * (isBoss(enemy.kind) ? enemyHp(game.clock) * BOSS.xp * (enemy.kind === 'rey' ? KING.xp : 1) : enemy.kind === 'cerco' ? enemyHp(game.clock) : enemy.maxHp / factorOf(game))) / game.players.length)
+      dropGem(game, enemy.x, enemy.y, (GEM_VALUE * (isBoss(enemy.kind) ? enemyHp(game.clock) * BOSS.xp * bossTimesOf[enemy.kind as BossKind].xp : enemy.kind === 'cerco' ? enemyHp(game.clock) : enemy.maxHp / factorOf(game))) / game.players.length)
       if (game.rng() < APPLE_CHANCE) {
         if (game.clock - game.appleAt >= APPLE_EVERY) {
           dropPickup(game.apples, enemy.x, enemy.y, MAX_APPLES)
@@ -2328,7 +2498,7 @@ export type DevAction =
   /** No recibir daño */
   | { k: 'god'; on: boolean }
   /** Llega un jefe con su cerco */
-  | { k: 'boss'; kind: 'sepulturero' | 'rey' }
+  | { k: 'boss'; kind: BossKind }
   | { k: 'merchant' }
   /** Mata a todos los enemigos */
   | { k: 'killAll' }
@@ -2388,6 +2558,9 @@ export function devApply(game: Game, p: Player, action: DevAction): void {
     game.nextBoss = (Math.floor(seconds / BOSS.every) + 1) * BOSS.every
     // Lo que estaba en curso se midió con el reloj anterior: se descarta y las armas quedan listas
     game.dying = []
+    game.shots = []
+    game.roots = []
+    for (const e of game.enemies) e.aimAt = e.nextShot = e.castAt = undefined
     for (const q of game.players) {
       for (const w of q.weapons) Object.assign(w, { cooldown: 0, firedAt: -Infinity, swings: [], queue: [], sigil: null, erased: true, orbit: null })
       q.strikes = []
@@ -2401,7 +2574,7 @@ export function devApply(game: Game, p: Player, action: DevAction): void {
   } else if (action.k === 'god') {
     p.god = !!action.on
   } else if (action.k === 'boss') {
-    if (p.down || (action.kind !== 'sepulturero' && action.kind !== 'rey')) return
+    if (p.down || !(action.kind in bossTimesOf)) return
     spawnBoss(game, [p], action.kind)
   } else if (action.k === 'merchant') {
     callMerchant(game, p)
@@ -2577,19 +2750,19 @@ export function step(game: Game, dt: number): void {
     game.waveEdge = Math.floor(game.rng() * 4)
   }
 
-  // Jefe cada 10 minutos. Un cerco sin nadie en pie adentro se deshace (si no, taparía el paso para revivir)
+  // Jefe cada 10 minutos (cuál, según el mapa). Un cerco sin nadie en pie adentro se deshace (si no, taparía el paso para revivir)
   if (game.clock >= game.nextBoss) {
     const turn = Math.floor(game.clock / BOSS.every) * BOSS.every
     game.nextBoss = turn + BOSS.every
-    const king = turn % KING.every === 0 && (MAP_RULES[game.map].enemies as readonly string[]).includes('rey')
-    if (!game.enemies.some((e) => isBoss(e.kind))) spawnBoss(game, alive, king ? 'rey' : 'sepulturero')
+    const { bosses } = MAP_RULES[game.map]
+    if (!game.enemies.some((e) => isBoss(e.kind))) spawnBoss(game, alive, bosses[(turn / BOSS.every - 1) % bosses.length])
   }
   if (game.clock >= game.nextRing) closeRings(game, alive)
   if (game.arenas.length) game.arenas = game.arenas.filter((a) => alive.some((p) => insideArena(a, p)))
 
   // Enemigos: persiguen al jugador en pie más cercano y, al tocarlo, golpean con su propio cooldown
   const enemies = game.enemies
-  const speeds = Object.fromEntries((['cuervo', 'zombie', 'ghost', 'esqueleto', 'sepulturero', 'cerco', 'rey'] as const).map((kind) => [kind, walkSpeedOf(kind, game.clock)])) as Record<EnemyKind, number>
+  const speeds = Object.fromEntries((['cuervo', 'zombie', 'ghost', 'esqueleto', 'sepulturero', 'cerco', 'rey', 'cazador', 'arbol'] as const).map((kind) => [kind, walkSpeedOf(kind, game.clock)])) as Record<EnemyKind, number>
   const damage = enemyDamage(game.clock) * factorOf(game)
   const knockFade = Math.exp(-KNOCK_DECAY * dt)
   let kept = 0
@@ -2630,23 +2803,16 @@ export function step(game: Game, dt: number): void {
     }
     const ex = p.x - e.x
     const ey = p.y - e.y
+    const still = e.kind === 'cazador' && hunt(game, e, p, distance)
+    if (e.kind === 'arbol') callRoots(game, e, alive)
     // El cerco empuja al jugador justo hasta el borde: se le da un margen para que tocarlo duela
+    if (still && distance > contactOf(e.kind)) continue
     if (distance > contactOf(e.kind) + (e.kind === 'cerco' ? 2 : 0)) {
       const speed = speeds[e.kind] * (slowed ? 1 - (1 - e.slow!) * (1 - (e.resist ?? 0)) : 1)
       e.x += (ex / distance) * speed * dt
       e.y += (ey / distance) * speed * dt
     } else if (e.hitCooldown <= 0 && game.clock >= p.shieldUntil && !p.god) {
-      // Armadura: resta parte del daño
-      const before = p.health
-      const hit = damage * (isBoss(e.kind) ? BOSS.damage : e.kind === 'cerco' ? BOSS.wallDamage : 1) * p.mods.armor
-      p.health = Math.max(0, p.health - hit)
-      if (before > 0) {
-        p.takenByKind[e.kind] = (p.takenByKind[e.kind] ?? 0) + before - p.health
-        p.lastHit = { kind: e.kind, damage: hit }
-      }
-      p.calmBest = calmNow(p, game.clock)
-      p.hurtAt = game.clock
-      sound(p, statsOf(p.character).voice === 'mujer' ? 'jugadora-herida' : 'jugador-herido')
+      wound(game, p, e.kind, damage * (isBoss(e.kind) ? BOSS.damage : e.kind === 'cerco' ? BOSS.wallDamage : 1))
       e.hitCooldown = ENEMY_HIT_INTERVAL
       // Espinas: el que golpea recibe daño y sale despedido (lo afectan daño, críticos, Rabia, Ejecutor, robo de vida y empuje)
       const thorns = p.weapons.find((w) => w.id === 'espinas')
@@ -2659,6 +2825,8 @@ export function step(game: Game, dt: number): void {
     }
   }
   enemies.length = kept
+  updateShots(game, alive, damage)
+  updateRoots(game, alive, damage)
   // Los que mataron las espinas (no se sacan en medio del recorrido de arriba)
   for (const p of thornKills) reap(game, p)
   let grid = enemyGrids.get(game)

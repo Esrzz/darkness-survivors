@@ -10,8 +10,8 @@ export interface Decoration {
   weight: number
   /** Tamaño respecto del resto de los adornos del mapa (1 si no se pone) */
   size?: number
-  /** Tiene fuego: a qué altura del dibujo (0 arriba, 1 abajo) y qué tan ancho es su resplandor en el mapa */
-  light?: { y: number; size: number }
+  /** Tiene fuego (`x`: dónde está a lo ancho, 0,5 si no se pone): a qué altura del dibujo (0 arriba, 1 abajo) y qué tan ancho es su resplandor en el mapa */
+  light?: { y: number; size: number; x?: number }
 }
 
 export interface MapLook {
@@ -32,6 +32,8 @@ export interface MapLook {
   noRepeat?: boolean
   /** La mitad de los adornos se dibuja espejada (de izquierda a derecha) */
   mirror?: boolean
+  /** Color (r, g, b) del resplandor de los adornos con luz; de fuego si no se pone */
+  glow?: string
   /** Alfombras que cruzan el mapa a lo largo y a lo ancho (la hoja: tramo vertical, tramo acostado y cruce, de `side` px cada uno) */
   carpet?: { src: string; side: number; width: number; everyX: number; everyY: number }
 }
@@ -126,6 +128,36 @@ export const MAPS = {
       { source: [1136, 232, 206, 166], weight: 0.8 }, // Ataúd
     ],
   },
+  bosque: {
+    color: '#2b3a38',
+    ground: '/game/maps/4/suelo.webp',
+    tile: 640,
+    atlas: '/game/maps/4/adornos.png',
+    scale: 0.42,
+    cell: 235,
+    density: 0.5,
+    noRepeat: true,
+    mirror: true,
+    glow: '70, 235, 170',
+    decorations: [
+      { source: [0, 0, 217, 226], weight: 3, size: 1.35 }, // Árbol muerto
+      { source: [219, 0, 197, 218], weight: 2, size: 1.35 }, // Árbol que grita
+      { source: [418, 0, 206, 202], weight: 1.2, size: 0.85 }, // Tocón con hacha
+      { source: [626, 0, 228, 170], weight: 1.5 }, // Tronco caído
+      { source: [856, 0, 205, 200], weight: 1.5, size: 0.75, light: { y: 0.4, size: 190 } }, // Hongos que brillan
+      { source: [1063, 0, 236, 204], weight: 2, size: 0.9 }, // Zarzas
+      { source: [0, 228, 123, 227], weight: 1, light: { x: 0.28, y: 0.5, size: 200 } }, // Farol
+      { source: [125, 228, 146, 230], weight: 1 }, // Tótem de ciervo
+      { source: [273, 228, 212, 211], weight: 0.7, light: { y: 0.25, size: 150 } }, // Altar
+      { source: [487, 228, 225, 219], weight: 1.2, size: 1.1 }, // Telaraña
+      { source: [714, 228, 235, 194], weight: 1.5, size: 0.9 }, // Raíces
+      { source: [951, 228, 207, 223], weight: 0.6 }, // Espantapájaros
+      { source: [0, 460, 231, 193], weight: 2.5, size: 0.75 }, // Helechos
+      { source: [233, 460, 229, 159], weight: 1.2, size: 0.8 }, // Huesos
+      { source: [464, 460, 214, 217], weight: 0.6, size: 0.85 }, // Jaula
+      { source: [680, 460, 214, 196], weight: 1, light: { y: 0.45, size: 120 } }, // Piedra con runas
+    ],
+  },
 } satisfies Record<string, MapLook>
 
 export type MapId = keyof typeof MAPS
@@ -148,8 +180,16 @@ export const sceneOf = (map: MapId): string => `/game/maps/escena-${map}.webp`
 export type WaveKind = 'cuervo' | 'zombie' | 'ghost' | 'esqueleto'
 export const WAVE_NAMES: Record<WaveKind, string> = { cuervo: 'Cuervos', zombie: 'Zombis', ghost: 'Fantasmas', esqueleto: 'Esqueletos' }
 
+/** Los jefes, del más fácil al más difícil */
+export type BossKind = 'sepulturero' | 'rey' | 'arbol'
+export const BOSS_ORDER: readonly BossKind[] = ['sepulturero', 'rey', 'arbol']
+
 interface MapRules {
-  enemies: readonly ('cuervo' | 'zombie' | 'ghost' | 'esqueleto' | 'sepulturero' | 'rey')[]
+  enemies: readonly (WaveKind | 'cazador' | BossKind)[]
+  /** Qué jefe llega en cada visita (a los 10, 20 y 30 minutos…); al terminar la lista, vuelve a empezar */
+  bosses: readonly BossKind[]
+  /** Cuánto sale cada enemigo comparado con los demás, sin contar cuervos ni esqueletos (si no se pone, zombis y fantasmas por igual) */
+  mix?: Partial<Record<'zombie' | 'ghost' | 'cazador', number>>
   /** De qué es cada oleada, en orden (al terminar la lista, vuelve a empezar) */
   waves: readonly WaveKind[]
   floorWeapons: readonly ('kunai' | 'sigilo')[]
@@ -168,6 +208,7 @@ interface MapRules {
 export const MAP_RULES: Record<MapId, MapRules> = {
   pradera: {
     enemies: ['cuervo', 'zombie', 'esqueleto', 'sepulturero'],
+    bosses: ['sepulturero'],
     waves: ['cuervo', 'zombie', 'cuervo', 'esqueleto', 'zombie'],
     floorWeapons: ['kunai', 'sigilo'],
     difficulty: { label: 'Fácil', factor: 1 },
@@ -175,6 +216,7 @@ export const MAP_RULES: Record<MapId, MapRules> = {
   },
   teodelina: {
     enemies: ['cuervo', 'zombie', 'ghost', 'esqueleto', 'sepulturero'],
+    bosses: ['sepulturero'],
     waves: ['cuervo', 'zombie', 'ghost', 'esqueleto', 'ghost'],
     floorWeapons: ['kunai', 'sigilo'],
     difficulty: { label: 'Fácil-media', factor: 1.5 },
@@ -182,11 +224,21 @@ export const MAP_RULES: Record<MapId, MapRules> = {
   },
   castillo: {
     enemies: ['cuervo', 'zombie', 'ghost', 'esqueleto', 'sepulturero', 'rey'],
+    bosses: ['sepulturero', 'sepulturero', 'rey'],
     waves: ['cuervo', 'esqueleto', 'ghost', 'zombie', 'esqueleto'],
     floorWeapons: ['kunai', 'sigilo'],
     difficulty: { label: 'Media', factor: 2 },
     song: 'tomb-of-mist',
     merchant: true,
     skeletons: { others: 0.85, share: 0.75, start: 60, ramp: 240 },
+  },
+  bosque: {
+    enemies: ['cuervo', 'zombie', 'ghost', 'esqueleto', 'cazador', 'sepulturero', 'rey', 'arbol'],
+    bosses: ['sepulturero', 'rey', 'arbol'],
+    mix: { ghost: 5, zombie: 3, cazador: 1.5 },
+    waves: ['cuervo', 'ghost', 'zombie', 'ghost', 'esqueleto'],
+    floorWeapons: ['kunai', 'sigilo'],
+    difficulty: { label: 'Media-difícil', factor: 2.5 },
+    song: 'graveyard-vigil',
   },
 }

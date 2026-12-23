@@ -5,7 +5,7 @@ import { growthAt } from './characters'
 import { passiveBonus, withShop } from './upgrades'
 import { drawSigil } from './sigil'
 import { drawFires, drawTorches, drawFlames } from './torch'
-import { CHEST_PICKUP, isBoss, BURST_TIME, DEATH_TIME, HIT_TIME, MARK_TIME, SAY_TIME, SAYINGS, maxHealth, PLAYER_HURT_TIME, type EnemyKind, type Game, type Player, ENEMY_SPEED, ENEMY_SPEED_PER_MINUTE } from './engine'
+import { CHEST_PICKUP, isBoss, BURST_TIME, DEATH_TIME, HIT_TIME, MARK_TIME, SAY_TIME, SAYINGS, maxHealth, PLAYER_HURT_TIME, type EnemyKind, type Game, type Player, ENEMY_SPEED, ENEMY_SPEED_PER_MINUTE, HUNTER, ROOTS, shotAt } from './engine'
 import { TALK_RADIUS } from './merchant'
 import { actionLabel } from '../lib/gamepad'
 import { touchInUse } from '../lib/touch'
@@ -44,19 +44,25 @@ const ENEMY_LOOKS: Record<EnemyKind, { frameWidth: number; frameHeight: number; 
   cerco: { frameWidth: 153, frameHeight: 240, width: 51, height: 80, feet: 30, frames: 12 },
   sepulturero: { frameWidth: 270, frameHeight: 300, width: 200, height: 222, feet: 55, frames: 12 },
   rey: { frameWidth: 254, frameHeight: 300, width: 212, height: 250, feet: 60, frames: 12 },
+  arbol: { frameWidth: 227, frameHeight: 300, width: 200, height: 264, feet: 62, frames: 12 },
+  // Cazador: 8 cuadros de caminata y 4 del disparo (levanta el arco, tensa, tensión máxima y suelta)
+  cazador: { frameWidth: 208, frameHeight: 240, width: 75, height: 87, feet: 30, frames: 12 },
 }
+const HUNTER_WALK = 8
 const framesOf = (kind: EnemyKind): number => ENEMY_LOOKS[kind].frames ?? ENEMY_FRAMES
 /** Corrimiento del cuerpo del zombi en cada cuadro de su hoja (px de la hoja): se descuenta para que no tiemble */
 const ZOMBIE_SHIFT = [0, 0, 0, 2.3, 0.9, 1.7, 2.2, 2.9, 4.4, 2.6, 0]
 
 /** Cuadros por segundo de cada enemigo: el cuervo aletea rápido; el zombi arrastra los pies */
-const ENEMY_FPS: Record<EnemyKind, number> = { zombie: 9, ghost: 9, cuervo: 17, esqueleto: 8, sepulturero: 5, cerco: 0, rey: 6 }
+const ENEMY_FPS: Record<EnemyKind, number> = { zombie: 9, ghost: 9, cuervo: 17, esqueleto: 8, sepulturero: 5, cerco: 0, rey: 6, cazador: 9, arbol: 7 }
 /** Altura de la barra de vida de un enemigo, arriba de su cabeza (que queda a unos 44 px sobre el centro de colisión) */
 const ENEMY_BAR_Y = -49
 /** La del jefe: más grande, arriba de la lápida */
 const BOSS_BAR = { y: -186, width: 150, height: 10 }
 /** La del Rey esqueleto, arriba de la corona */
 const KING_BAR = { y: -208, width: 190, height: 12 }
+/** La del Árbol maldito, arriba de las ramas */
+const TREE_BAR = { y: -218, width: 200, height: 12 }
 
 export interface Sprites {
   dpr: number
@@ -67,6 +73,11 @@ export interface Sprites {
   skeleton: HTMLImageElement
   boss: HTMLImageElement
   king: HTMLImageElement
+  tree: HTMLImageElement
+  hunter: HTMLImageElement
+  /** Flecha del cazador (punta a la derecha) y raíces del Árbol maldito: 4 cuadros cuadrados (grietas, brotan, altas, marchitas) */
+  curse: HTMLImageElement
+  roots: HTMLImageElement
   /** Ícono del Camino infernal, para el destello al mejorarlo */
   trailIcon: HTMLImageElement
   gem: HTMLCanvasElement
@@ -274,6 +285,10 @@ export function createSprites(dpr: number, map: MapId = 'pradera'): Sprites {
     skullIcon: image('/game/icons/calavera.png'),
     merchant: later('/game/criatura.png'),
     king: later('/game/rey-esqueleto.webp'),
+    tree: later('/game/arbol-maldito.webp'),
+    hunter: later('/game/cazador-maldito.webp'),
+    curse: later('/game/flecha-maldita.png'),
+    roots: later('/game/raices.webp'),
     trailIcon: image('/game/icons/camino.png'),
     skullCoro: image('/game/calavera-coro.png'),
     coroIcon: image('/game/icons/coro.png'),
@@ -283,7 +298,7 @@ export function createSprites(dpr: number, map: MapId = 'pradera'): Sprites {
     avernoIcon: image('/game/icons/averno.png'),
   }
   const rules = MAP_RULES[map]
-  const soon = [skeleton, kunai, fire, boss, ...(rules.enemies.includes('ghost') ? [ghost] : []), ...(rules.enemies.includes('rey') ? [evolved.king] : []), ...(rules.merchant ? [evolved.merchant] : [])]
+  const soon = [skeleton, kunai, fire, boss, ...(rules.enemies.includes('ghost') ? [ghost] : []), ...(rules.enemies.includes('rey') ? [evolved.king] : []), ...(rules.enemies.includes('cazador') ? [evolved.hunter, evolved.curse] : []), ...(rules.enemies.includes('arbol') ? [evolved.tree, evolved.roots] : []), ...(rules.merchant ? [evolved.merchant] : [])]
   window.setTimeout(() => soon.forEach(wake), WAKE_AFTER)
   return { ...evolved, dpr, zombie, ghost, raven, skeleton, boss, gem, redGem, arrow, kunai, rayo, rayoIcon, sigil, sigilIcon, thornsIcon, orbs, apple, magnet, coin, torch, fire, torchIcon, player: null, others: {}, sword, halberd, pentagram, moon, pentagramIcon, moonIcon, ground: createGround(MAPS[map], dpr), batch: new Batch(dpr), playerHurt: new Map(), chest: makeChest(dpr) }
 }
@@ -866,7 +881,7 @@ function flashOf(id: number, hurtAt: number, clock: number): number {
 function enemyFrames(sprites: Sprites, kind: EnemyKind): Cell[] | null {
   const cached = sprites.batch.memo.get(kind) as Cell[] | undefined
   if (cached) return cached
-  const image = { ghost: sprites.ghost, cuervo: sprites.raven, zombie: sprites.zombie, esqueleto: sprites.skeleton, cerco: sprites.skeleton, sepulturero: sprites.boss, rey: sprites.king }[kind]
+  const image = { ghost: sprites.ghost, cuervo: sprites.raven, zombie: sprites.zombie, esqueleto: sprites.skeleton, cerco: sprites.skeleton, sepulturero: sprites.boss, rey: sprites.king, arbol: sprites.tree, cazador: sprites.hunter }[kind]
   wake(image)
   if (!image.complete || !image.naturalWidth) return null
   const frames = buildEnemyFrames(sprites.batch, image, kind)
@@ -983,7 +998,8 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
 
   if (decor) {
     if (game.map === 'teodelina') drawFog(batch, game.clock, camX, camY, view.width, view.height)
-    drawLights(batch, sprites.ground.lights, game.clock, camX, camY, view.width, view.height)
+    if (game.map === 'bosque') drawFog(batch, game.clock, camX, camY, view.width, view.height, '120, 190, 165')
+    drawLights(batch, sprites.ground.look.glow, sprites.ground.lights, game.clock, camX, camY, view.width, view.height)
     drawDust(batch, game)
   }
   // Luz tenue a los pies del jugador de esta pantalla: se lo encuentra rápido entre la horda
@@ -1043,6 +1059,8 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
     }
   }
 
+  drawRoots(batch, game, sprites)
+
   // Enemigos: cuerpos y después sus barras de vida
   const enemies = game.enemies
   // Solo se dibujan los que asoman en pantalla (los de afuera no se ven y cuestan lo mismo)
@@ -1079,7 +1097,11 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
       continue
     }
     // El cerco está parado: siempre el primer cuadro
-    const frame = e.kind === 'cerco' ? 0 : Math.floor(game.clock * ENEMY_FPS[e.kind] + e.phase * framesOf(e.kind)) % framesOf(e.kind)
+    let frame = e.kind === 'cerco' ? 0 : Math.floor(game.clock * ENEMY_FPS[e.kind] + e.phase * framesOf(e.kind)) % (e.kind === 'cazador' ? HUNTER_WALK : framesOf(e.kind))
+    if (e.aimAt !== undefined) {
+      const aim = (game.clock - e.aimAt) / HUNTER.aim
+      frame = HUNTER_WALK + (aim < 0.25 ? 0 : aim < 0.6 ? 1 : aim < 1 ? 2 : 3)
+    }
     // Al jefe le pegan sin parar: el destello va suave
     batch.sprite(cells[frame], e.x, e.y + look.feet, 1, 0, mirror, -look.width / 2 - g, -look.height - g, cw, ch, 1, isBoss(e.kind) ? hurt * 0.4 : hurt)
   }
@@ -1090,7 +1112,7 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
     const cells = enemyFrames(sprites, d.kind)
     if (!cells) continue
     const look = ENEMY_LOOKS[d.kind]
-    const frame = d.kind === 'cerco' ? 0 : Math.floor(d.at * ENEMY_FPS[d.kind] + d.phase * framesOf(d.kind)) % framesOf(d.kind)
+    const frame = d.kind === 'cerco' ? 0 : Math.floor(d.at * ENEMY_FPS[d.kind] + d.phase * framesOf(d.kind)) % (d.kind === 'cazador' ? HUNTER_WALK : framesOf(d.kind))
     const mirror = chasedX(players, d.x, d.y) < d.x ? -1 : 1
     batch.sprite(cells[frame], d.x, d.y + look.feet, 1, 0, mirror, -look.width / 2 - g, -look.height - g, look.width + g * 2, look.height + g * 2, Math.max(0, 1 - (game.clock - d.at) / DEATH_TIME), Math.max(0, 1 - (game.clock - d.at) / FLASH_TIME) * (calm ? 0.35 : 1))
   }
@@ -1113,10 +1135,25 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   const crowns = enemies.reduce((n, e) => n + (isBoss(e.kind) ? 1 : 0), 0)
   if (crowns > 1) for (const e of enemies) {
     if (!isBoss(e.kind)) continue
-    const { y, width, height } = e.kind === 'rey' ? KING_BAR : BOSS_BAR
+    const { y, width, height } = e.kind === 'rey' ? KING_BAR : e.kind === 'arbol' ? TREE_BAR : BOSS_BAR
     batch.rect(barEdge, e.x - width / 2 - 2, e.y + y - 2, width + 4, height + 4)
     batch.rect(batch.solid('#4a3d38'), e.x - width / 2, e.y + y, width, height)
     batch.rect(barFill, e.x - width / 2, e.y + y, (width * Math.max(0, e.hp)) / e.maxHp, height)
+  }
+
+  // Flechas de los cazadores
+  if (game.shots.length) {
+    const art = imageCell(batch, wake(sprites.curse), SHOT_ART.width, SHOT_ART.height)
+    const halo = glowCell(batch, 'flecha-maldita', '90, 255, 190')
+    for (const s of game.shots) {
+      const { x, y } = shotAt(s, game.clock)
+      if (game.clock < s.at || x < left || x > right || y < top || y > bottom) continue
+      const angle = Math.atan2(s.vy, s.vx)
+      const c = Math.cos(angle)
+      const n = Math.sin(angle)
+      batch.rect(halo, x + c * 18 - 22, y + n * 18 - 22, 44, 44, 0.8, 1)
+      if (art) batch.sprite(art, x, y, c, n, 1, -SHOT_ART.width / 2, -SHOT_ART.height / 2, SHOT_ART.width, SHOT_ART.height)
+    }
   }
 
   // Flechas en vuelo, giradas hacia donde van (las del Arco compuesto, con su propio dibujo)
@@ -1144,6 +1181,7 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   }
   if (decor && !calm) {
     if (game.map === 'pradera') drawLeaves(batch, game.clock, camX, camY, view.width, view.height)
+    if (game.map === 'bosque') drawFireflies(batch, game.clock, camX, camY, view.width, view.height)
     if (game.map === 'castillo') drawMotes(batch, sprites.ground.lights, game.clock, camX, camY, view.width, view.height)
   }
   batch.flush(ctx)
@@ -1266,6 +1304,8 @@ const BURST_COLORS: Record<EnemyKind, string[]> = {
   cerco: ['226, 214, 184', '168, 152, 120', '96, 70, 46'],
   sepulturero: ['150, 24, 24', '96, 14, 14', '120, 140, 70'],
   rey: ['226, 214, 184', '201, 156, 62', '120, 18, 28'],
+  cazador: ['96, 74, 46', '70, 92, 52', '110, 240, 170'],
+  arbol: ['110, 88, 62', '64, 48, 34', '110, 240, 170'],
 }
 
 /**
@@ -1330,10 +1370,10 @@ const glowCell = (batch: Batch, key: string, color: string) =>
     c.fillRect(0, 0, 96, 96)
   })
 
-/** Candelabros y braseros del castillo: su luz tiembla sobre el piso. No en calidad baja. */
-function drawLights(batch: Batch, lights: { x: number; y: number; size: number; seed: number }[], clock: number, camX: number, camY: number, width: number, height: number): void {
+/** Candelabros y braseros del castillo, faroles y hongos del bosque: su luz tiembla sobre el piso. No en calidad baja. */
+function drawLights(batch: Batch, color = '255, 150, 60', lights: { x: number; y: number; size: number; seed: number }[], clock: number, camX: number, camY: number, width: number, height: number): void {
   if (!lights.length) return
-  const cell = glowCell(batch, 'luz', '255, 150, 60')
+  const cell = glowCell(batch, 'luz', color)
   for (const l of lights) {
     const r = l.size / 2
     if (l.x < camX - r || l.x > camX + width + r || l.y < camY - r || l.y > camY + height + r) continue
@@ -1373,10 +1413,70 @@ function drawLeaves(batch: Batch, clock: number, camX: number, camY: number, wid
   }
 }
 
-/** Niebla baja, debajo de los enemigos (Teodelina) */
+/** Luciérnagas que se prenden y se apagan (Bosque maldito) */
+const FIREFLIES = 26
+function drawFireflies(batch: Batch, clock: number, camX: number, camY: number, width: number, height: number): void {
+  const cell = glowCell(batch, 'luciernaga', '150, 255, 170')
+  const w = width + 60
+  const h = height + 60
+  for (let i = 0; i < FIREFLIES; i++) {
+    const seed = fract(Math.sin(i * 12.9898) * 43758.5453)
+    const lit = Math.sin(clock * (0.7 + seed) + i * 2.4)
+    if (lit <= 0) continue
+    const x = camX - 30 + wrap(seed * w * 5 + Math.sin(clock * 0.5 + i) * 46 - camX, w)
+    const y = camY - 30 + wrap(i * 131.7 + Math.cos(clock * 0.37 + i * 1.7) * 38 - camY, h)
+    const size = 11 + seed * 9
+    batch.rect(cell, x - size / 2, y - size / 2, size, size, lit, 1)
+  }
+}
+
+/** La flecha del cazador en el mapa */
+const SHOT_ART = { width: 58, height: 15 }
+/** El dibujo de las raíces: lado de cada cuadro en el mapa y a qué altura (desde abajo) queda el centro del óvalo */
+const ROOT_ART = { size: ROOTS.rx * 2.06, base: 41 }
+/** Raíces del Árbol maldito: el óvalo rojo que se llena mientras avisa y después las raíces. Van debajo de todos */
+function drawRoots(batch: Batch, game: Game, sprites: Sprites): void {
+  if (!game.roots.length) return
+  const { rx, ry, warn, stay } = ROOTS
+  const image = wake(sprites.roots)
+  const side = image.naturalHeight
+  const frame = (i: number): Cell | null => (side ? batch.cell(`raices-${i}`, ROOT_ART.size, ROOT_ART.size, (c) => c.drawImage(image, i * side, 0, side, side, 0, 0, ROOT_ART.size, ROOT_ART.size)) : null)
+  const oval = (key: string, paint: (c: CanvasRenderingContext2D) => void) =>
+    batch.cell(key, rx * 2 + 6, ry * 2 + 6, (c) => {
+      c.beginPath()
+      c.ellipse(rx + 3, ry + 3, rx, ry, 0, 0, Math.PI * 2)
+      paint(c)
+    })
+  const ring = oval('raices-borde', (c) => {
+    c.fillStyle = 'rgba(200, 30, 30, 0.22)'
+    c.fill()
+    c.lineWidth = 3
+    c.strokeStyle = '#ff5a3c'
+    c.stroke()
+  })
+  const fill = oval('raices-relleno', (c) => {
+    c.fillStyle = 'rgba(255, 80, 50, 0.42)'
+    c.fill()
+  })
+  for (const r of game.roots) {
+    const t = game.clock - r.at
+    const put = (i: number, alpha: number) => {
+      const cell = frame(i)
+      if (cell) batch.rect(cell, r.x - ROOT_ART.size / 2, r.y + ROOT_ART.base - ROOT_ART.size, ROOT_ART.size, ROOT_ART.size, alpha)
+    }
+    if (t < 0) {
+      const k = Math.min(1, Math.max(0, 1 + t / warn))
+      put(0, k * 0.85)
+      batch.rect(ring, r.x - rx - 3, r.y - ry - 3, rx * 2 + 6, ry * 2 + 6, Math.min(1, k * 5))
+      batch.rect(fill, r.x - (rx + 3) * k, r.y - (ry + 3) * k, (rx * 2 + 6) * k, (ry * 2 + 6) * k)
+    } else if (t < stay) put(t < 0.08 ? 1 : t < 0.55 ? 2 : 3, t < 0.7 ? 1 : 1 - (t - 0.7) / (stay - 0.7))
+  }
+}
+
+/** Niebla baja, debajo de los enemigos (Teodelina y el Bosque maldito) */
 const FOGS = 7
-function drawFog(batch: Batch, clock: number, camX: number, camY: number, width: number, height: number): void {
-  const cell = glowCell(batch, 'niebla', '176, 192, 206')
+function drawFog(batch: Batch, clock: number, camX: number, camY: number, width: number, height: number, color = '176, 192, 206'): void {
+  const cell = glowCell(batch, 'niebla', color)
   for (let i = 0; i < FOGS; i++) {
     const seed = fract(Math.sin(i * 78.233) * 24634.6345)
     const fw = 620 + seed * 380

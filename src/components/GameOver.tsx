@@ -90,7 +90,7 @@ interface Props {
   net?: { onAgain: () => void; onLobby: () => void; againProblem: string | null; closed: string | null }
 }
 
-const KINDS: Exclude<EnemyKind, 'cerco'>[] = ['cuervo', 'zombie', 'ghost', 'esqueleto', 'sepulturero', 'rey']
+const KINDS: Exclude<EnemyKind, 'cerco'>[] = ['cuervo', 'zombie', 'ghost', 'esqueleto', 'cazador', 'sepulturero', 'rey', 'arbol']
 const enemyName = (kind: EnemyKind): string => (kind === 'cerco' ? 'El cerco' : ENEMY_INFO[kind].name)
 const number = (v: number) => Math.round(v).toLocaleString('es-AR')
 const swatchOf = (color: string) => COLORS.find((c) => c.id === clothOf(color))?.swatch ?? '#c9b98f'

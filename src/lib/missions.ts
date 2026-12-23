@@ -39,8 +39,10 @@ export const ENEMY_WORDS: Record<string, [one: string, many: string]> = {
   zombie: ['un zombi', 'zombis'],
   ghost: ['un fantasma', 'fantasmas'],
   esqueleto: ['un esqueleto', 'esqueletos'],
+  cazador: ['un cazador maldito', 'cazadores malditos'],
   sepulturero: ['al Sepulturero', 'veces al Sepulturero'],
   rey: ['al Rey esqueleto', 'veces al Rey esqueleto'],
+  arbol: ['al Árbol maldito', 'veces al Árbol maldito'],
 }
 const ICONS: Record<Metric, string> = { matar: 'guantelete', jefes: 'tumba', nivel: 'tajo', tiempo: 'reloj', monedas: 'moneda', signos: 'trebol', curar: 'corazon', robar: 'colmillo', evoluciones: 'eclipse', danio: 'ojo', partidas: 'reloj' }
 export const iconOf = (m: MissionDef): string => (m.weapon && m.weapon in WEAPONS ? WEAPONS[m.weapon as WeaponId].icon : `/game/icons/${ICONS[m.metric]}.png`)
@@ -83,7 +85,7 @@ function valueOf(m: MissionDef, run: RunStats): number {
     case 'matar':
       return m.enemy ? (run.killsByKind[m.enemy] ?? 0) : run.kills
     case 'jefes':
-      return (run.killsByKind.sepulturero ?? 0) + (run.killsByKind.rey ?? 0)
+      return (run.killsByKind.sepulturero ?? 0) + (run.killsByKind.rey ?? 0) + (run.killsByKind.arbol ?? 0)
     case 'nivel':
       return run.level
     case 'tiempo':

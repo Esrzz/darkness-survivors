@@ -44,16 +44,20 @@ const ENEMY_ART: Record<Listed, { src: string; frameWidth: number; frameHeight: 
   esqueleto: { src: '/game/esqueleto.webp', frameWidth: 153, frameHeight: 240, frames: 12 },
   sepulturero: { src: '/game/sepulturero.webp', frameWidth: 270, frameHeight: 300, frames: 12 },
   rey: { src: '/game/rey-esqueleto.webp', frameWidth: 254, frameHeight: 300, frames: 12 },
+  arbol: { src: '/game/arbol-maldito.webp', frameWidth: 227, frameHeight: 300, frames: 12 },
+  cazador: { src: '/game/cazador-maldito.webp', frameWidth: 208, frameHeight: 240, frames: 12 },
 }
-const ORDER: Listed[] = ['cuervo', 'zombie', 'ghost', 'esqueleto', 'sepulturero', 'rey']
+const ORDER: Listed[] = ['cuervo', 'zombie', 'ghost', 'esqueleto', 'cazador', 'sepulturero', 'rey', 'arbol']
 /** Dónde buscar a cada enemigo que todavía no se encontró */
 const WHERE: Record<Listed, string> = {
   cuervo: 'Llega volando, en bandadas, en cualquier mapa.',
   zombie: 'Camina por todos los mapas desde el primer minuto.',
-  ghost: 'Ronda Teodelina fúnebre y el Salón del Castillo.',
+  ghost: 'Ronda Teodelina fúnebre, el Salón del Castillo y el Bosque maldito.',
   esqueleto: 'Sale en todos los mapas; cuanto más aguantes, más hay.',
   sepulturero: 'Es un jefe: aparece si aguantás lo suficiente, en cualquier mapa.',
-  rey: 'El jefe más duro. Solo vive en el Salón del Castillo.',
+  cazador: 'Acecha entre los árboles del Bosque maldito y ataca de lejos.',
+  rey: 'Es un jefe: vive en el Salón del Castillo y también cruza el Bosque maldito.',
+  arbol: 'El jefe más duro. Despierta en lo profundo del Bosque maldito.',
 }
 const PORTRAIT_HEIGHT = 84
 

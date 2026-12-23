@@ -49,7 +49,7 @@ import RankingModal from './RankingModal'
 import { fetchRanking, readBest, storeBest, submitRun } from '../lib/ranking'
 import type { RunRecord } from '../../shared/profile'
 import { ROOM_MAPS, ROOM_MAX_PLAYERS, startProblem, type RoomState } from '../../shared/room'
-import { MAP_RULES, MAPS, WAVE_NAMES, type MapId } from '../game/maps'
+import { BOSS_ORDER, MAP_RULES, MAPS, WAVE_NAMES, type BossKind, type MapId } from '../game/maps'
 
 /** A cuánto del clic tiene que estar la Criatura para que sea un clic en ella */
 const MERCHANT_CLICK = 48
@@ -1589,7 +1589,7 @@ export default function GameScreen({ accountId, character, color, name: givenNam
         let hp = 0
         let full = 0
         let count = 0
-        let kind: 'sepulturero' | 'rey' | null = null
+        let kind: BossKind | null = null
         const alive: Game['enemies'] = []
         for (const e of game.enemies) {
           if (!isBoss(e.kind) || e.hp <= 0) continue
@@ -1597,7 +1597,8 @@ export default function GameScreen({ accountId, character, color, name: givenNam
           full += e.maxHp
           count++
           alive.push(e)
-          if (kind !== 'rey') kind = e.kind as 'sepulturero' | 'rey'
+          // Con varios, el anuncio es del más difícil
+          if (!kind || BOSS_ORDER.indexOf(e.kind as BossKind) > BOSS_ORDER.indexOf(kind)) kind = e.kind as BossKind
         }
         const key = kind && !game.over ? `${kind}${count}` : ''
         if (key !== shownBoss) {

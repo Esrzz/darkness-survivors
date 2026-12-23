@@ -2209,3 +2209,9 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   .bestiary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
   .bestiary > :not(li, article, .bestiary-entry) { grid-column: 1 / -1; }
 }
+
+/* Con cuatro mapas la ventana se ensancha para que entren en una fila; si no hay lugar, de a dos */
+.map-select-modal { width: min(1180px, 100%); }
+.map-select-modal .map-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (min-width: 641px) and (max-width: 1000px) and (min-height: 501px) { .map-select-modal .map-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .map-select-modal .map-cards { grid-template-columns: 1fr; } }

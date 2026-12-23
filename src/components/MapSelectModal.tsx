@@ -18,7 +18,7 @@ interface Props {
 
 const LAST_MAP_KEY = 'ds-map'
 
-const PLURAL = { cuervo: 'cuervos', zombie: 'zombis', ghost: 'fantasmas', esqueleto: 'esqueletos', sepulturero: 'el Sepulturero', rey: 'el Rey esqueleto' }
+const PLURAL = { cuervo: 'cuervos', zombie: 'zombis', ghost: 'fantasmas', esqueleto: 'esqueletos', cazador: 'cazadores malditos', sepulturero: 'el Sepulturero', rey: 'el Rey esqueleto', arbol: 'el Árbol maldito' }
 
 /** Último mapa elegido para jugar solo (en este navegador) */
 export function readLastMap(): MapId {

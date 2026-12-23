@@ -12,6 +12,8 @@ export const dayLeft = (now = Date.now()): number => DAY - ((now - OFFSET) % DAY
 
 /** Personajes que pueden tocar (al agregar uno, va al final) */
 const CHARACTERS = ['kirian', 'luna', 'miles', 'aaron', 'olgrim', 'eldric', 'lilith', 'charlotte', 'vorgath', 'solanne', 'selene', 'gareth', 'cuervo', 'criatura']
+/** Desde qué día puede tocar cada mapa agregado después (los días anteriores no cambian de mapa) */
+const MAP_SINCE: Partial<Record<RoomMapId, string>> = { bosque: '2026-12-24' }
 /** Con qué se juega en la demo */
 export const DEMO_CHARACTER = CHARACTERS[0]
 
@@ -50,7 +52,8 @@ export function seeded(seed: number): (() => number) & { state: () => number } {
 export function dailyOf(day = dayOf()): Daily {
   // Los domingos toca lo de la demo, para que lo pueda jugar cualquiera
   const free = new Date(`${day}T12:00:00Z`).getUTCDay() === 0
-  const map = free ? DEMO_MAP : ROOM_MAPS[hash(`mapa ${day}`) % ROOM_MAPS.length].id
+  const maps = ROOM_MAPS.filter((m) => day >= (MAP_SINCE[m.id] ?? ''))
+  const map = free ? DEMO_MAP : maps[hash(`mapa ${day}`) % maps.length].id
   const character = free ? DEMO_CHARACTER : CHARACTERS[hash(`personaje ${day}`) % CHARACTERS.length]
   return { day, map, character, seed: hash(`suerte ${day}`), board: `dia-${day}`, free: map === DEMO_MAP && character === DEMO_CHARACTER }
 }
