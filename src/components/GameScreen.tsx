@@ -43,11 +43,12 @@ import { ACHIEVEMENTS, checkAchievements, runOf, type Achievement } from '../lib
 import { clearRoomRuns, clearRun, holdRun, saveRun } from '../lib/runSave'
 import { liveMissions } from '../lib/missions'
 import { useWake } from '../lib/wake'
+import { inApp, showPresence } from '../lib/desktop'
 import { clearLive, restoreLive, saveLive, type LiveRun } from '../lib/runLive'
 import RankingModal from './RankingModal'
 import { fetchRanking, readBest, storeBest, submitRun } from '../lib/ranking'
 import type { RunRecord } from '../../shared/profile'
-import { ROOM_MAPS, startProblem, type RoomState } from '../../shared/room'
+import { ROOM_MAPS, ROOM_MAX_PLAYERS, startProblem, type RoomState } from '../../shared/room'
 import { MAP_RULES, MAPS, WAVE_NAMES, type MapId } from '../game/maps'
 
 /** A cuánto del clic tiene que estar la Criatura para que sea un clic en ella */
@@ -355,6 +356,27 @@ export default function GameScreen({ accountId, character, color, name: givenNam
   guideRef.current = guide
   const [over, setOver] = useState<string | false>(false)
   useWake(over === false)
+  // Lo que se ve en Discord jugando desde la aplicación de Windows
+  useEffect(() => {
+    if (!inApp) return
+    const since = Date.now()
+    const show = () => {
+      const game = gameRef.current
+      if (!game) return
+      const me = game.player
+      const place = ROOM_MAPS.find((m) => m.id === mapId)?.name ?? ''
+      showPresence({
+        details: daily ? `Desafío del día · ${place}` : place,
+        state: `${CHARACTERS.find((c) => c.id === me.character)?.name ?? ''} · nivel ${me.level}`,
+        since,
+        party: net ? { size: game.players.length, max: ROOM_MAX_PLAYERS } : undefined,
+      })
+    }
+    const timer = window.setInterval(show, 4000)
+    show()
+    return () => window.clearInterval(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   /** Salir a mitad de partida: la termina y muestra el resumen (lo arma el bucle) */
   const quitRef = useRef<() => void>(() => undefined)
   const [quit, setQuit] = useState(false)

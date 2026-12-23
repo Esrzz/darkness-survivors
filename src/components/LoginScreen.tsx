@@ -7,6 +7,8 @@ import RegisterForm from './RegisterForm'
 import SupportModal from './SupportModal'
 import { findAvatar, NAME_MAX, suggest, validName } from '../lib/profile'
 import type { DiscordAvatar } from '../lib/profile'
+import { canDownload } from '../lib/desktop'
+import DownloadModal from './DownloadModal'
 
 interface Props {
   members: DiscordAvatar[]
@@ -30,6 +32,7 @@ export default function LoginScreen({ members, error, onToken, onAccount, onGues
   // Cuenta bloqueada: puede escribirle a soporte sin entrar
   const [banned, setBanned] = useState(false)
   const [supportOpen, setSupportOpen] = useState(false)
+  const [downloading, setDownloading] = useState(false)
 
   const match = findAvatar(name, members)
   const hints = match ? [] : suggest(name, members)
@@ -139,7 +142,9 @@ export default function LoginScreen({ members, error, onToken, onAccount, onGues
         <div className="or"><span>o sin cuenta</span></div>
         <button className="btn" type="button" onClick={onGuest}>Entrar como invitado</button>
         <p className="muted login-guest-hint">Después podés crear tu cuenta sin perder lo que jugaste.</p>
+        {canDownload && <button className="link" type="button" onClick={() => setDownloading(true)}>Descargar para Windows</button>}
       </form>
+      {downloading && <DownloadModal onClose={() => setDownloading(false)} />}
       {supportOpen && <SupportModal token={null} name={name.trim()} onClose={() => setSupportOpen(false)} />}
     </main>
   )

@@ -73,6 +73,14 @@ después de cada cambio y se baja al entrar desde otra computadora (`src/lib/clo
 pueden crear su cuenta desde Configuración → Cuenta sin perder lo jugado. Regalos de oro, una vez por cuenta: 500 por
 entrar con Discord y 500 por cargar un correo.
 
+## Aplicación de Windows
+`tools/app/` es `Darkness Survivors.exe`: una ventana (WebView2, el motor de Edge que trae Windows) con este mismo sitio
+adentro. El mismo archivo instala, actualiza y desinstala. `npm run app` lo compila y lo deja en `public/app/`; solo hace falta
+si cambia algo de `tools/app/`, subiendo antes `version.txt`. Al llegar al menú, la aplicación compara `/version.json` (lo
+escribe `tools/offline.ts` al compilar) y, si hay una versión nueva del juego o de la ventana, obliga a actualizar. La
+presencia en Discord sale por el Discord abierto en la computadora; el Application ID va en `shared/discord.ts`. Para probar:
+`"Darkness Survivors.exe" /prueba http://localhost:<puerto>`.
+
 ## Cómo funciona el login
 La sesión la firma el Worker de Gaming Zone (`https://gaming-zone-api.gamingzone.workers.dev`). Al volver de Discord
 deja el token en `#gz_login=…`; se guarda en `localStorage['ds-session']`. Este juego solo lee el nombre y el id del

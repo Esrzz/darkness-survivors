@@ -42,7 +42,7 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const { request } = event
   const url = new URL(request.url)
-  if (request.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/') || request.headers.has('range')) return
+  if (request.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/') || url.pathname.startsWith('/app/') || url.pathname === '/version.json' || request.headers.has('range')) return
   const page = request.mode === 'navigate'
   const key = page ? '/' : url.pathname
   event.respondWith(isCode(url.pathname) ? codeFirst(request, key) : netFirst(event, request, key, page))
@@ -75,9 +75,19 @@ async function netFirst(event, request, key, page) {
 
 /** Con el juego instalado: guarda lo que falta, de a pocos archivos, una sola vez por versión */
 let filling = null
+/** Quienes esperan el avance (la aplicación de Windows al actualizar) */
+const waiting = new Set()
+const tell = (message) => waiting.forEach((port) => port.postMessage(message))
 self.addEventListener('message', (event) => {
   if (!event.data || event.data.t !== 'guardar') return
-  filling = filling || fill(event.data.all).finally(() => (filling = null))
+  if (event.ports[0]) waiting.add(event.ports[0])
+  filling =
+    filling ||
+    fill(event.data.all).finally(() => {
+      filling = null
+      tell({ n: 100, done: true })
+      waiting.clear()
+    })
   event.waitUntil(filling)
 })
 async function fill(all) {
@@ -86,9 +96,11 @@ async function fill(all) {
   const done = await cache.match(mark)
   if (done && (await done.text()) === VERSION) return
   const list = all ? [...LIGHT, ...HEAVY] : [...LIGHT]
+  const total = list.length
   let failed = false
   const next = async () => {
     for (let path = list.shift(); path; path = list.shift()) {
+      tell({ n: Math.min(99, Math.floor(((total - list.length) / total) * 100)) })
       try {
         const response = await fetch(path)
         if (good(response, false)) await cache.put(path, response)

@@ -1796,6 +1796,12 @@ a[href], summary, select, input[type='checkbox'], input[type='radio'], input[typ
 
 .install-modal { width: min(420px, 100%); text-align: center; }
 .install-modal img { width: 96px; height: 96px; margin: 0 auto; border-radius: 20px; }
+.install-modal ul { display: inline-block; margin: 12px auto; padding-left: 20px; text-align: left; line-height: 1.6; }
+.install-buttons { display: flex; justify-content: center; gap: 12px; margin-top: 14px; }
+.update-backdrop { z-index: 200; }
+.update-bar { position: relative; height: 34px; margin-top: 14px; border: 1px solid #d8a94a; background: #14100d; overflow: hidden; }
+.update-bar i { position: absolute; inset: 0 auto 0 0; background: #78141a; transition: width 0.2s linear; }
+.update-bar span { position: relative; line-height: 32px; font-weight: 600; }
 .install-modal ol { display: inline-block; margin: 12px auto; padding-left: 22px; text-align: left; line-height: 1.6; }
 /* La escena arriba, entera, y el texto debajo */
 .map-choice .map-card { padding-top: 148px; background-size: 100% 100%, 100% auto; background-position: center top; background-repeat: no-repeat; }

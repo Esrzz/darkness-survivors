@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import AuroraBackground from './components/AuroraBackground'
 import CharacterSelectModal from './components/CharacterSelectModal'
+import UpdateModal from './components/UpdateModal'
 import UnlockCeremony from './components/UnlockCeremony'
 import ConfirmModal from './components/ConfirmModal'
 import CollectionModal, { type CollectionTab } from './components/CollectionModal'
@@ -25,6 +26,7 @@ import FullModal from './components/FullModal'
 import ProfileHost from './components/ProfileModal'
 import SupportModal from './components/SupportModal'
 import TicketsModal from './components/TicketsModal'
+import { findUpdate, showPresence, type Update } from './lib/desktop'
 import { PATCH, readSeenPatch, storeSeenPatch } from './lib/patchSeen'
 import {
   checkSession,
@@ -247,6 +249,19 @@ export default function App() {
     }
   }, [account])
 
+  // En la aplicación de Windows: al llegar al menú se mira si hay una versión nueva, y qué se muestra en Discord
+  const [update, setUpdate] = useState<Update | null>(null)
+  useEffect(() => {
+    if (playing) return
+    showPresence({ details: roomOpen ? 'En una sala' : 'En el menú' })
+    if (roomOpen) return
+    let off = false
+    void findUpdate().then((found) => !off && found && setUpdate(found))
+    return () => {
+      off = true
+    }
+  }, [playing, roomOpen])
+
   // Al volver de Discord
   useEffect(() => {
     const r = consumeLoginFragment()
@@ -380,6 +395,7 @@ export default function App() {
       {/* Al pasar del menú a la partida (y al revés), la pantalla nueva sale de la oscuridad */}
       <div key={playing ? `partida-${netRound}` : 'menu'} className="screen-fade" aria-hidden="true" />
       <UnlockCeremony />
+      {update && !playing && <UpdateModal update={update} />}
       <ProfileHost me={session ? { id: session.id, name } : null} />
       {session && goldBanned ? (
         <main className="stage">

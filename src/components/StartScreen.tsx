@@ -10,6 +10,7 @@ import { sceneOf } from '../game/maps'
 import { askInstall, useInstall } from '../lib/install'
 import Missions from './Missions'
 import InstallModal from './InstallModal'
+import DownloadModal from './DownloadModal'
 import { achievementIcon, isTimeMetric, metricValue, nearest, rewardSum, unclaimed } from '../lib/achievements'
 import { onProgress, readProgress, shopNews } from '../lib/progress'
 import { formatTime, readBest } from '../lib/ranking'
@@ -208,10 +209,10 @@ export default function StartScreen({ lastRoom, onRejoin, onForgetRoom, live, on
             {openTickets > 0 && <span className="ticket-count">{openTickets > 99 ? '99+' : openTickets}</span>}
           </button>
         )}
-        {install && <button type="button" className="link" onClick={() => (install === 'prompt' ? askInstall() : setInstalling(true))}>Instalar el juego</button>}
+        {install && <button type="button" className="link" onClick={() => (install === 'prompt' ? askInstall() : setInstalling(true))}>{install === 'windows' ? 'Descargar para Windows' : 'Instalar el juego'}</button>}
         {onDevMenu && <button type="button" className="link" onClick={onDevMenu}>Menú dev</button>}
       </footer>
-      {installing && <InstallModal onClose={() => setInstalling(false)} />}
+      {installing && (install === 'windows' ? <DownloadModal onClose={() => setInstalling(false)} /> : <InstallModal onClose={() => setInstalling(false)} />)}
     </main>
   )
 }
