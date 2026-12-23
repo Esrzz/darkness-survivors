@@ -2436,19 +2436,24 @@ function markEnemy(game: Game, p: Player, enemy: Enemy, k: Kunai, born: Kunai[])
   const radius = KUNAI.blast * p.mods.size
   p.blasts.push({ x, y, at: game.clock, radius })
   sound(p, 'kunai-remate')
-  for (const other of [...enemiesNear(game, x, y, radius + ENEMY_RADIUS)]) {
-    if (other.hp <= 0 || hypot(other.x - x, other.y - y) > radius + radiusOf(other.kind)) continue
+  // El marcado y los más cercanos, hasta `most`: con cientos apilados, sin tope cada estallido limpiaba la pantalla
+  const near = enemiesNear(game, x, y, radius + ENEMY_RADIUS)
+    .map((other) => ({ other, d: hypot(other.x - x, other.y - y) }))
+    .filter(({ other, d }) => other.hp > 0 && d <= radius + radiusOf(other.kind))
+  if (near.length > KUNAI.most) near.sort((a, b) => a.d - b.d).length = KUNAI.most
+  for (const { other } of near) {
     hurt(game, p, other, k.damage * KUNAI.finish, other.x - x, other.y - y, KNOCKBACK[k.weapon], k.weapon)
   }
   if (k.weapon !== 'gemelos') return
-  // Kunais gemelos: del estallido sale otro par, hacia los dos enemigos más cercanos que queden (o para cualquier lado)
+  // Kunais gemelos: del estallido sale otro par, hacia los dos enemigos más cercanos que queden (o para cualquier lado).
+  // Ese par no atraviesa: con la Punta de obsidiana cada estallido causaba más de uno nuevo y la cadena no terminaba nunca
   const next = enemiesInRect(game, p.view.x, p.view.y, p.view.x + p.view.width, p.view.y + p.view.height)
     .filter((e) => e !== enemy && e.hp > 0 && e.kind !== 'cerco' && inView(p, e.x, e.y))
     .map((e) => ({ e, d: (e.x - x) ** 2 + (e.y - y) ** 2 }))
     .sort((a, b) => a.d - b.d)
   for (let i = 0; i < 2; i++) {
     const to = next[i]?.e
-    born.push({ weapon: k.weapon, x, y, angle: to ? Math.atan2(to.y - y, to.x - x) : game.rng() * Math.PI * 2, speed: k.speed, damage: k.damage, hit: [enemy], pierce: p.mods.pierce })
+    born.push({ weapon: k.weapon, x, y, angle: to ? Math.atan2(to.y - y, to.x - x) : game.rng() * Math.PI * 2, speed: k.speed, damage: k.damage, hit: [enemy], pierce: 0 })
   }
 }
 

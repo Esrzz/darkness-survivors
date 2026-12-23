@@ -126,8 +126,10 @@ export const KUNAI = {
   /** Kunais clavados en un enemigo que hacen falta para que estallen */
   marks: 3,
   /** Cuántas veces el daño del kunai pega el estallido, y hasta dónde llega (lo agranda el área) */
-  finish: 4,
+  finish: 3,
   blast: 115,
+  /** A cuántos enemigos les pega cada estallido como mucho */
+  most: 20,
 }
 
 /** Lo que mejora el kunai por nivel: pega 2 más por nivel; cada 3 niveles sale un kunai más y vuela más rápido (+15 %). */
