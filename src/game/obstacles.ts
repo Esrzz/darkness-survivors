@@ -1,5 +1,5 @@
-// Lo que cierra el paso en cada mapa: los arbustos de las Llanuras, las rejas del cementerio y las lagunas del Pantano (ver
-// ponds.ts). Como las lagunas, salen siempre en el mismo lugar (de la celda del mapa y su tamaño, sin azar de la partida), así
+// Lo que cierra el paso en cada mapa: los arbustos de las Llanuras, las rejas del cementerio, las arboledas del Bosque y las lagunas
+// del Pantano (ver ponds.ts). Como las lagunas, salen siempre en el mismo lugar (de la celda del mapa y su tamaño, sin azar de la partida), así
 // que no viajan en red: cada pantalla los calcula igual. Los fantasmas y los cuervos les pasan por encima, igual que los ataques.
 import { MAPS, type MapId } from './maps'
 import { ashore as ashorePond, inWater } from './ponds'
@@ -12,6 +12,12 @@ interface Piece {
 }
 /** Un obstáculo: piezas pegadas en línea (pieza, x, y), de atrás hacia adelante. Entre uno y otro siempre queda lugar para pasar */
 type Row = readonly (readonly [piece: number, x: number, y: number])[]
+/** Un obstáculo de piezas amontonadas: con su propia línea y su grosor, que las cubren a todas */
+interface Clump {
+  row: Row
+  line: readonly [number, number, number, number]
+  r: number
+}
 interface Layout {
   src: string
   /** Tamaño de las piezas respecto de la hoja */
@@ -20,9 +26,11 @@ interface Layout {
   cell: { width: number; height: number }
   chance: number
   pieces: readonly Piece[]
-  groups: readonly { w: number; h: number; rows: readonly Row[] }[]
+  groups: readonly { w: number; h: number; rows: readonly (Row | Clump)[] }[]
   /** Su color en los minimapas */
   ink: string
+  /** El dibujo ya trae la tierra al pie: va sin sombra */
+  soil?: boolean
 }
 
 export const LAYOUTS: Partial<Record<MapId, Layout>> = {
@@ -70,7 +78,31 @@ export const LAYOUTS: Partial<Record<MapId, Layout>> = {
       { w: 700, h: 420, rows: [[[2, 0, 0]], [[0, 300, 9], [2, 551, 0]], [[1, 90, 330]]] },
     ],
   },
+  // Pedazos de bosque: anchos, de pinos secos y redondos; amontonados forman bosques grandes, con caminos y claros entre medio
+  bosque: {
+    src: '/game/maps/4/arboledas.webp',
+    scale: 0.56,
+    cell: { width: 1240, height: 900 },
+    chance: 0.85,
+    ink: 'rgba(95, 150, 115, 0.75)',
+    soil: true,
+    pieces: [
+      { source: [0, 0, 975, 303], line: [85, 86, 461, 86], r: 84 },
+      { source: [0, 307, 949, 323], line: [90, 93, 441, 93], r: 88 },
+      { source: [0, 634, 474, 302], line: [85, 86, 180, 86], r: 84 },
+      { source: [478, 634, 468, 302], line: [85, 86, 177, 86], r: 84 },
+    ],
+    groups: [
+      { w: 1045, h: 701, rows: [{ row: [[2, 140, 0], [0, 0, 82], [3, 142, 165]], line: [165, 168, 381, 168], r: 165 }, [[2, 780, 40]], [[1, 500, 520]]] },
+      { w: 1027, h: 190, rows: [[[1, 0, 0], [0, 481, 7]]] },
+      { w: 1025, h: 601, rows: [[[0, 0, 0]], [[2, 760, 90]], [[1, 250, 420]]] },
+      { w: 1082, h: 670, rows: [{ row: [[2, 0, 0], [3, 170, 90], [2, 340, 180]], line: [105, 92, 500, 262], r: 100 }, [[3, 820, 330]], [[0, 0, 500]]] },
+      { w: 1095, h: 741, rows: [[[0, 280, 0]], [[2, 0, 290]], [[3, 830, 290]], [[1, 270, 560]]] },
+    ],
+  },
 }
+
+const rowOf = (item: Row | Clump): Row => ('row' in item ? item.row : item)
 
 /** Lo que cierra el paso: una franja de `r` de cada lado de la línea */
 export interface Wall {
@@ -108,7 +140,9 @@ function place(layout: Layout, index: number, left: number, top: number, mirror:
   const { w, h, rows } = layout.groups[index]
   const size = (piece: number) => ({ w: layout.pieces[piece].source[2] * layout.scale, h: layout.pieces[piece].source[3] * layout.scale })
   const across = (x: number) => (mirror ? left + w - x : left + x)
-  const walls = rows.map((row): Wall => {
+  const walls = rows.map((item): Wall => {
+    if ('row' in item) return { x1: across(item.line[0]), y1: top + item.line[1], x2: across(item.line[2]), y2: top + item.line[3], r: item.r }
+    const row = item
     // De la primera pieza a la última: están en línea, así que el obstáculo entero es una sola franja
     const ends = row.flatMap(([piece, x, y]) => {
       const [x1, y1, x2, y2] = layout.pieces[piece].line
@@ -117,7 +151,7 @@ function place(layout: Layout, index: number, left: number, top: number, mirror:
     const [a, b] = [ends[0], ends[ends.length - 1]]
     return { x1: across(a.x), y1: top + a.y, x2: across(b.x), y2: top + b.y, r: Math.max(...row.map(([piece]) => layout.pieces[piece].r)) }
   })
-  const art = rows.flat().map(([piece, x, y]) => {
+  const art = rows.flatMap(rowOf).map(([piece, x, y]) => {
     const s = size(piece)
     return { piece, x: mirror ? left + w - x - s.w : left + x, y: top + y, ...s }
   })

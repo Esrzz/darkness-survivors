@@ -145,10 +145,10 @@ function drawWalls(ctx: CanvasRenderingContext2D, ground: Ground, x: number, y: 
   const list = groupsIn(world, x - 300, y - 300, width + 600, height + 600)
   if (ground.scaledWalls) {
     const snap = (v: number) => Math.round(v * dpr) / dpr
-    // Sombra suave al pie, para que se despeguen del suelo
+    // Sombra suave al pie, para que se despeguen del suelo (las arboledas ya traen su pedazo de tierra)
     ctx.fillStyle = 'rgba(8, 12, 6, 0.2)'
     for (const g of list) {
-      for (const w of g.walls) {
+      for (const w of layout.soil ? [] : g.walls) {
         const [lx, ly] = [w.x2 - w.x1, w.y2 - w.y1]
         ctx.beginPath()
         ctx.ellipse((w.x1 + w.x2) / 2, (w.y1 + w.y2) / 2 + w.r * 0.9, Math.hypot(lx, ly) / 2 + w.r * (Math.abs(ly) < 1 ? 1.2 : 0.35), w.r * 0.42, Math.atan(ly / lx), 0, Math.PI * 2)
