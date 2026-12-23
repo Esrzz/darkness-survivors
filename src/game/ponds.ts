@@ -9,6 +9,13 @@ export const POND_SHAPES = [
   { src: '/game/maps/5/laguna3.webp', w: 799, h: 500, cx: 392, cy: 260, r: [356, 336, 293, 257, 252, 255, 244, 230, 219, 211, 205, 201, 197, 195, 195, 200, 212, 233, 256, 274, 280, 287, 311, 337, 334, 297, 251, 226, 234, 255, 255, 241, 227, 218, 216, 219, 220, 223, 226, 230, 234, 239, 233, 212, 210, 239, 288, 337] },
 ] as const
 
+/** Lo que se puede pisar arriba del agua, en el dibujo de cada laguna: los muelles y el bote */
+const DOCKS: readonly (readonly (readonly [number, number])[])[][] = [
+  [[[112, 296], [325, 192], [396, 222], [196, 338]]],
+  [[[462, 294], [530, 272], [696, 352], [612, 400]], [[394, 338], [432, 334], [528, 396], [500, 420], [408, 386]]],
+  [],
+]
+
 export interface Pond {
   /** Centro del agua */
   x: number
@@ -96,6 +103,34 @@ export function shoreOf(p: Pond, angle: number): number {
   const i = Math.floor(at) % n
   const k = at - Math.floor(at)
   return r[i] * (1 - k) + r[(i + 1) % n] * k
+}
+
+/** ¿Está arriba de un muelle o del bote? */
+export function onDock(world: World, x: number, y: number): boolean {
+  const p = pondAt(world, x, y)
+  if (!p || !DOCKS[p.shape].length) return false
+  const { left, top, w } = pondBox(p)
+  const px = p.mirror ? w - (x - left) : x - left
+  const py = y - top
+  return DOCKS[p.shape].some((dock) => {
+    let inside = false
+    for (let i = 0, j = dock.length - 1; i < dock.length; j = i++) {
+      const [ax, ay] = dock[i]
+      const [bx, by] = dock[j]
+      if (ay > py !== by > py && px < ((bx - ax) * (py - ay)) / (by - ay) + ax) inside = !inside
+    }
+    return inside
+  })
+}
+
+/** Cuánto se hunde alguien parado ahí: 0 en tierra o arriba de un muelle, 1 a `deep` píxeles de la orilla o más */
+export function depthAt(world: World, x: number, y: number, deep: number): number {
+  const p = pondAt(world, x, y)
+  if (!p) return 0
+  const dx = x - p.x
+  const dy = y - p.y
+  const d = Math.sqrt(dx * dx + dy * dy)
+  return d >= 370 || onDock(world, x, y) ? 0 : Math.max(0, Math.min(1, (shoreOf(p, Math.atan2(dy, dx)) - d) / deep))
 }
 
 /** ¿Ese punto es agua? `pad`: contando también esta franja de orilla (o, en negativo, solo de ahí para adentro) */

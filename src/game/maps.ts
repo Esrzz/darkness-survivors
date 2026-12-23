@@ -1,5 +1,5 @@
 // Mapas: cómo se ve el suelo de cada uno. Las imágenes viven en public/game/maps/<id>/. El suelo es un mosaico que se
-// repite y encima van adornos sueltos repartidos al azar (siempre en el mismo lugar); ninguno es un obstáculo.
+// repite y encima van adornos sueltos repartidos al azar (siempre en el mismo lugar); ninguno es un obstáculo (los obstáculos están en obstacles.ts y ponds.ts).
 
 import type { SongId } from '../lib/songs'
 

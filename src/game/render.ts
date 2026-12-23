@@ -2,7 +2,8 @@ import { Batch, type Cell } from './batch'
 import { createGround, drawGround, type Ground } from './ground'
 import { MAP_RULES, MAPS, type MapId } from './maps'
 import { BEER, growthAt } from './characters'
-import { inWater, pondsIn, shoreOf, type Pond } from './ponds'
+import { LAYOUTS, groupsIn } from './obstacles'
+import { depthAt, pondsIn, shoreOf, type Pond } from './ponds'
 import { PASSIVES, passiveBonus, WEAPONS, withShop, type PassiveId } from './upgrades'
 import { drawSigil } from './sigil'
 import { drawFires, drawTorches, drawFlames } from './torch'
@@ -48,13 +49,18 @@ const ENEMY_LOOKS: Record<EnemyKind, { frameWidth: number; frameHeight: number; 
   arbol: { frameWidth: 227, frameHeight: 300, width: 200, height: 264, feet: 62, frames: 12 },
   // Cazador: 8 cuadros de caminata y 4 del disparo (levanta el arco, tensa, tensión máxima y suelta)
   cazador: { frameWidth: 208, frameHeight: 240, width: 75, height: 87, feet: 30, frames: 12 },
-  // Ahogado: 5 cuadros de caminata y 4 saliendo del agua (la mano, los brazos, hasta la cintura y hasta las rodillas)
-  ahogado: { frameWidth: 226, frameHeight: 240, width: 80, height: 85, feet: 31, frames: 9 },
-  // La Llorona: 8 cuadros flotando y 4 del grito (se tapa la cara, la levanta y grita)
-  llorona: { frameWidth: 278, frameHeight: 300, width: 222, height: 240, feet: 58, frames: 12 },
+  // Ahogado: 12 cuadros de caminata y 8 saliendo del agua (estira una mano, asoma y sale); lo que está hundido se recorta al dibujar
+  ahogado: { frameWidth: 226, frameHeight: 292, width: 80, height: 103.4, feet: 31, frames: 20 },
+  // La Llorona: 10 cuadros flotando y 7 del grito (2 tapándose la cara, 2 levantándola y 3 gritando)
+  llorona: { frameWidth: 278, frameHeight: 300, width: 222, height: 240, feet: 58, frames: 17 },
 }
-const DROWNED_WALK = 5
-const LLORONA_FLOAT = 8
+const DROWNED_WALK = 12
+const DROWNED_RISE = 8
+/** Ahogado en el agua: hasta dónde se hunde lejos de la orilla (px), a cuánto de ella ya está así, y cuánto queda bajo el agua al empezar a salir */
+const DROWNED_DEPTH = { deep: 34, shore: 60, start: 88 }
+/** El agua que lo rodea: 6 cuadros, arriba el charco y las ondas (van atrás) y abajo la espuma (va adelante). `line`: su altura en el dibujo */
+const DROWNED_WATER = { frameWidth: 300, frameHeight: 104, width: 98, height: 34, frames: 6, fps: 8, line: 22 }
+const LLORONA_FLOAT = 10
 /** Cuántos cuadros del principio de la hoja son su caminata */
 const walkFrames = (kind: EnemyKind): number => (kind === 'cazador' ? HUNTER_WALK : kind === 'ahogado' ? DROWNED_WALK : kind === 'llorona' ? LLORONA_FLOAT : framesOf(kind))
 const HUNTER_WALK = 8
@@ -63,7 +69,7 @@ const framesOf = (kind: EnemyKind): number => ENEMY_LOOKS[kind].frames ?? ENEMY_
 const ZOMBIE_SHIFT = [0, 0, 0, 2.3, 0.9, 1.7, 2.2, 2.9, 4.4, 2.6, 0]
 
 /** Cuadros por segundo de cada enemigo: el cuervo aletea rápido; el zombi arrastra los pies */
-const ENEMY_FPS: Record<EnemyKind, number> = { zombie: 9, ghost: 9, cuervo: 17, esqueleto: 8, sepulturero: 5, cerco: 0, rey: 6, cazador: 9, arbol: 7, ahogado: 6, llorona: 6 }
+const ENEMY_FPS: Record<EnemyKind, number> = { zombie: 9, ghost: 9, cuervo: 17, esqueleto: 8, sepulturero: 5, cerco: 0, rey: 6, cazador: 9, arbol: 7, ahogado: 15, llorona: 8 }
 /** Altura de la barra de vida de un enemigo, arriba de su cabeza (que queda a unos 44 px sobre el centro de colisión) */
 const ENEMY_BAR_Y = -49
 /** La del jefe: más grande, arriba de la lápida */
@@ -88,6 +94,7 @@ export interface Sprites {
   hunter: HTMLImageElement
   /** Flecha del cazador (punta a la derecha) y raíces del Árbol maldito: 4 cuadros cuadrados (grietas, brotan, altas, marchitas) */
   drowned: HTMLImageElement
+  drownedWater: HTMLImageElement
   weeper: HTMLImageElement
   wisp: HTMLImageElement
   curse: HTMLImageElement
@@ -306,6 +313,7 @@ export function createSprites(dpr: number, map: MapId = 'pradera'): Sprites {
     tree: later('/game/arbol-maldito.webp'),
     hunter: later('/game/cazador-maldito.webp'),
     drowned: later('/game/ahogado.webp'),
+    drownedWater: later('/game/ahogado-agua.webp'),
     weeper: later('/game/llorona.webp'),
     wisp: later('/game/maps/5/fatuo.webp'),
     curse: later('/game/flecha-maldita.png'),
@@ -319,9 +327,9 @@ export function createSprites(dpr: number, map: MapId = 'pradera'): Sprites {
     avernoIcon: image('/game/icons/averno.png'),
   }
   const rules = MAP_RULES[map]
-  const soon = [skeleton, kunai, fire, boss, ...(rules.enemies.includes('ghost') ? [ghost] : []), ...(rules.enemies.includes('rey') ? [evolved.king] : []), ...(rules.enemies.includes('cazador') ? [evolved.hunter, evolved.curse] : []), ...(rules.enemies.includes('arbol') ? [evolved.tree, evolved.roots] : []), ...(rules.enemies.includes('ahogado') ? [evolved.drowned, evolved.weeper, evolved.wisp] : []), ...(rules.merchant ? [evolved.merchant] : [])]
+  const soon = [skeleton, kunai, fire, boss, ...(rules.enemies.includes('ghost') ? [ghost] : []), ...(rules.enemies.includes('rey') ? [evolved.king] : []), ...(rules.enemies.includes('cazador') ? [evolved.hunter, evolved.curse] : []), ...(rules.enemies.includes('arbol') ? [evolved.tree, evolved.roots] : []), ...(rules.enemies.includes('ahogado') ? [evolved.drowned, evolved.drownedWater, evolved.weeper, evolved.wisp] : []), ...(rules.merchant ? [evolved.merchant] : [])]
   window.setTimeout(() => soon.forEach(wake), WAKE_AFTER)
-  return { ...evolved, dpr, zombie, ghost, raven, skeleton, boss, gem, redGem, arrow, kunai, rayo, rayoIcon, sigil, sigilIcon, thornsIcon, orbs, apple, magnet, coin, torch, fire, torchIcon, player: null, others: {}, sword, halberd, pentagram, moon, pentagramIcon, moonIcon, ground: createGround(MAPS[map], dpr), batch: new Batch(dpr), playerHurt: new Map(), chest: makeChest(dpr) }
+  return { ...evolved, dpr, zombie, ghost, raven, skeleton, boss, gem, redGem, arrow, kunai, rayo, rayoIcon, sigil, sigilIcon, thornsIcon, orbs, apple, magnet, coin, torch, fire, torchIcon, player: null, others: {}, sword, halberd, pentagram, moon, pentagramIcon, moonIcon, ground: createGround(map, MAPS[map], dpr), batch: new Batch(dpr), playerHurt: new Map(), chest: makeChest(dpr) }
 }
 
 /** Signo de pregunta del suelo: un medallón dorado que brilla, con el signo en el medio. */
@@ -1198,17 +1206,19 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
     // El cerco está parado: siempre el primer cuadro
     let frame = e.kind === 'cerco' ? 0 : Math.floor(game.clock * ENEMY_FPS[e.kind] + e.phase * framesOf(e.kind)) % walkFrames(e.kind)
     if (e.kind === 'ahogado') {
-      frame = drownedFrame(game, e, frame)
-    } else if (e.kind === 'llorona') {
-      if (e.aimAt !== undefined) frame = LLORONA_FLOAT + weepFrame(game.clock - e.aimAt)
-    } else if (e.aimAt !== undefined) {
+      drawDrowned(batch, game, sprites, e, cells, (walkTime / ENEMY_FPS.zombie) * ENEMY_FPS.ahogado + e.phase * DROWNED_WALK, mirror, hurt)
+      continue
+    }
+    if (e.kind === 'llorona') {
+      drawWeeper(batch, game, e, cells, frame, mirror, hurt * 0.4)
+      continue
+    }
+    if (e.aimAt !== undefined) {
       const aim = (game.clock - e.aimAt) / HUNTER.aim
       frame = HUNTER_WALK + (aim < 0.25 ? 0 : aim < 0.6 ? 1 : aim < 1 ? 2 : 3)
     }
     // Al jefe le pegan sin parar: el destello va suave
-    // La Llorona flota, y con poca vida se transparenta
-    const float = e.kind === 'llorona' ? Math.sin(game.clock * 1.8 + e.phase * 6) * 5 - 5 : 0
-    batch.sprite(cells[frame], e.x, e.y + look.feet + float, 1, 0, mirror, -look.width / 2 - g, -look.height - g, cw, ch, faded(e) ? 0.45 : 1, isBoss(e.kind) ? hurt * 0.4 : hurt)
+    batch.sprite(cells[frame], e.x, e.y + look.feet, 1, 0, mirror, -look.width / 2 - g, -look.height - g, cw, ch, 1, isBoss(e.kind) ? hurt * 0.4 : hurt)
   }
   // Kunais clavados: entran por donde venían y asoman del cuerpo
   for (const e of enemies) {
@@ -1603,18 +1613,98 @@ function drawShimmer(batch: Batch, ponds: Pond[], clock: number): void {
   }
 }
 
-/** Ahogado: saliendo del agua, metido hasta la cintura o las rodillas, o caminando en tierra */
-function drownedFrame(game: Game, e: Enemy, walk: number): number {
+/**
+ * Ahogado: camina con las dos piernas, y lo que tiene bajo el agua no se dibuja: se hunde de a poco al alejarse de la orilla. Al
+ * salir empieza hundido entero y sube, primero la mano.
+ */
+function drawDrowned(batch: Batch, game: Game, sprites: Sprites, e: Enemy, cells: Cell[], cycle: number, mirror: 1 | -1, hurt: number): void {
+  const look = ENEMY_LOOKS.ahogado
+  const g = SHEET_GUTTER
+  const footY = e.y + look.feet
+  let sunk = sinking(e, depthAt(game, e.x, e.y + FEET, DROWNED_DEPTH.shore) * DROWNED_DEPTH.deep, game.clock)
+  let frame = Math.floor(cycle) % DROWNED_WALK
+  let wet = sunk > 1 ? 1 : 0
   if (e.aimAt !== undefined) {
-    const k = (game.clock - e.aimAt) / DROWNED.emerge
-    return DROWNED_WALK + (k < 0.28 ? 0 : k < 0.55 ? 1 : k < 0.8 ? 2 : 3)
+    const k = Math.min(1, (game.clock - e.aimAt) / DROWNED.emerge)
+    // (en tierra mojada, el charco se va secando al final)
+    if (!wet) wet = Math.min(1, (1 - k) * 4)
+    sunk += (DROWNED_DEPTH.start - sunk) * (1 - k) ** 1.3
+    frame = DROWNED_WALK + Math.min(DROWNED_RISE - 1, Math.floor(k * DROWNED_RISE))
   }
-  if (!inWater(game, e.x, e.y + FEET)) return walk
-  return DROWNED_WALK + (inWater(game, e.x, e.y + FEET, -45) ? 2 : 3)
+  const water = wet ? drownedWater(batch, sprites.drownedWater) : null
+  const w = DROWNED_WATER
+  const turn = Math.floor(game.clock * w.fps + e.phase * w.frames) % w.frames
+  // El eje del cuerpo está un poco atrás del medio del cuadro (los brazos van para adelante)
+  const x = e.x - 5 * mirror
+  if (water) batch.rect(water[turn], x - w.width / 2, footY - w.line - 2, w.width, w.height, wet)
+  const cell = cells[frame]
+  const ch = look.height + g * 2
+  const shown = Math.max(0, look.height + g - 3 - sunk)
+  const part = sunk > 1 ? { u: cell.u, v: cell.v, w: cell.w, h: (cell.h * shown) / ch } : cell
+  batch.sprite(part, e.x, footY, 1, 0, mirror, -look.width / 2 - g, -look.height - g + sunk, look.width + g * 2, sunk > 1 ? shown : ch, 1, hurt)
+  if (water) batch.rect(water[w.frames + turn], x - w.width / 2, footY - w.line - 2, w.width, w.height, wet)
 }
 
-/** La Llorona: se tapa la cara, la levanta y, cuando suena, grita */
-const weepFrame = (since: number): number => (since < WAIL.warn * 0.45 ? 0 : since < WAIL.warn ? 1 : Math.floor((since - WAIL.warn) * 9) % 2 ? 3 : 2)
+/** Cuánto está hundido cada uno: al subirse a un muelle o bajar de él no pega un salto */
+const sunkOf = new Map<number, { sunk: number; at: number }>()
+function sinking(e: Enemy, to: number, clock: number): number {
+  const was = sunkOf.get(e.id)
+  if (!was || clock < was.at || clock - was.at > 0.5) {
+    if (sunkOf.size > 2000) sunkOf.clear()
+    sunkOf.set(e.id, { sunk: to, at: clock })
+    return to
+  }
+  const most = (clock - was.at) * 110
+  was.sunk += Math.max(-most, Math.min(most, to - was.sunk))
+  was.at = clock
+  return was.sunk
+}
+
+function drownedWater(batch: Batch, image: HTMLImageElement): Cell[] | null {
+  wake(image)
+  if (!image.complete || !image.naturalWidth) return null
+  const known = batch.memo.get('agua-ahogado') as Cell[] | undefined
+  if (known) return known
+  const { frameWidth: fw, frameHeight: fh, width, height, frames } = DROWNED_WATER
+  const list = Array.from({ length: frames * 2 }, (_, i) => batch.cell(`agua-ahogado${i}`, width, height, (c) => c.drawImage(image, (i % frames) * fw, i < frames ? 0 : fh, fw, fh, 0, 0, width, height)))
+  batch.memo.set('agua-ahogado', list)
+  return list
+}
+
+/** La Llorona flota y se inclina hacia donde va; para gritar se encoge tapándose la cara, la levanta y se estira temblando. Con poca vida se transparenta */
+function drawWeeper(batch: Batch, game: Game, e: Enemy, cells: Cell[], walk: number, mirror: 1 | -1, hurt: number): void {
+  const look = ENEMY_LOOKS.llorona
+  const g = SHEET_GUTTER
+  const t = game.clock + e.phase * 6
+  let frame = walk
+  let lean = 0.035 + 0.025 * Math.sin(t * 1.8)
+  let tall = 1 + 0.012 * Math.sin(t * 2.6)
+  let shake = 0
+  if (e.aimAt !== undefined) {
+    const since = game.clock - e.aimAt
+    const { warn, stay } = WAIL
+    if (since < warn * 0.5) {
+      // Llora: los hombros suben y bajan
+      frame = LLORONA_FLOAT + (Math.floor(since * 6) % 2)
+      tall = 1 - 0.05 * Math.min(1, since * 5) + 0.012 * Math.sin(since * 26)
+      lean = 0.05
+    } else if (since < warn) {
+      frame = LLORONA_FLOAT + 2 + (Math.floor(since * 8) % 2)
+      const k = (since - warn * 0.5) / (warn * 0.5)
+      tall = 0.95 + 0.07 * k
+      lean = 0.05 - 0.1 * k
+    } else {
+      const k = (since - warn) / stay
+      frame = LLORONA_FLOAT + 4 + (Math.floor(since * 13) % 3)
+      tall = 1.02 + 0.07 * Math.max(0, 1 - k * 1.4)
+      lean = -0.03
+      if (!calm) shake = Math.sin(since * 95) * 2.2 * Math.max(0, 1 - k)
+    }
+  }
+  const float = Math.sin(t * 1.8) * 6 - 6
+  const width = (look.width + g * 2) * (2 - tall)
+  batch.sprite(cells[frame], e.x + shake, e.y + look.feet + float, Math.cos(lean), Math.sin(lean) * mirror, mirror, -width / 2, (-look.height - g) * tall, width, (look.height + g * 2) * tall, faded(e) ? 0.45 + 0.1 * Math.sin(t * 5) : 1, hurt)
+}
 
 /** Grito de La Llorona: el óvalo rojo que se llena mientras avisa y después las ondas. Va debajo de todos */
 function drawWails(batch: Batch, game: Game): void {
@@ -2353,8 +2443,23 @@ function drawDots(ctx: CanvasRenderingContext2D, enemies: Game['enemies'], size:
   ctx.drawImage(dots.canvas, 0, 0, size, size)
 }
 
-/** El agua de las lagunas en los minimapas */
-function fillPonds(ctx: CanvasRenderingContext2D, game: Game, scale: number, x: number, y: number, width: number, height: number): void {
+/** Las lagunas, los arbustos y las rejas en los minimapas */
+function fillObstacles(ctx: CanvasRenderingContext2D, game: Game, scale: number, x: number, y: number, width: number, height: number): void {
+  // Arbustos y rejas: una raya gruesa por cada uno
+  const layout = LAYOUTS[game.map]
+  if (layout) {
+    ctx.strokeStyle = layout.ink
+    ctx.lineCap = 'round'
+    for (const group of groupsIn(game, x, y, width, height)) {
+      for (const w of group.walls) {
+        ctx.lineWidth = Math.max(1.5, w.r * 1.3 * scale)
+        ctx.beginPath()
+        ctx.moveTo(w.x1 * scale, w.y1 * scale)
+        ctx.lineTo(w.x2 * scale, w.y2 * scale)
+        ctx.stroke()
+      }
+    }
+  }
   const ponds = pondsIn(game, x, y, width, height)
   if (!ponds.length) return
   ctx.fillStyle = 'rgba(70, 140, 135, 0.55)'
@@ -2412,7 +2517,7 @@ export function drawMinimap(ctx: CanvasRenderingContext2D, game: Game, size: num
   ctx.strokeRect(r + (view.x - p.x) * scale, r + (view.y - p.y) * scale, view.width * scale, view.height * scale)
   ctx.save()
   ctx.translate(r - p.x * scale, r - p.y * scale)
-  fillPonds(ctx, game, scale, p.x - r / scale, p.y - r / scale, (r * 2) / scale, (r * 2) / scale)
+  fillObstacles(ctx, game, scale, p.x - r / scale, p.y - r / scale, (r * 2) / scale, (r * 2) / scale)
   ctx.restore()
   // Maestría: solo la que entra en lo que muestra
   for (const relic of game.relics) if (Math.max(Math.abs(relic.x - p.x), Math.abs(relic.y - p.y)) * scale < r) drawRelicDot(ctx, r + (relic.x - p.x) * scale, r + (relic.y - p.y) * scale, 5)
@@ -2586,7 +2691,7 @@ export function drawBigMap(ctx: CanvasRenderingContext2D, game: Game, width: num
   ctx.strokeRect(ox + view.x * scale, oy + view.y * scale, view.width * scale, view.height * scale)
   ctx.save()
   ctx.translate(ox, oy)
-  fillPonds(ctx, game, scale, 0, 0, game.worldWidth, game.worldHeight)
+  fillObstacles(ctx, game, scale, 0, 0, game.worldWidth, game.worldHeight)
   ctx.restore()
   ctx.fillStyle = safeColors ? '#ff8c1f' : '#e0343c'
   const enemies = game.enemies

@@ -2,7 +2,8 @@
 // `step`, así que pausar (no llamar a `step`) congela también los cooldowns.
 import { wisdomOf, evolutionOf, addPassive, EVOLUTIONS, buildChoices, LUCKY_CHEST, luckyExtras, MASTERY_IDS, MAX_PASSIVES, MAX_WEAPONS, MAXED_LEVEL, offerChoices, PASSIVES, passiveBonus, withShop, WEAPONS, type Choice, type Mastery, type MasteryId, type Passive, type PassiveBonus, type PassiveId } from './upgrades'
 import { attackSpeedAt, BEER, beerPeriod, growthAt, statsOf } from './characters'
-import { ashore, inWater, pondsIn, shoreOf } from './ponds'
+import { ashore, blocked } from './obstacles'
+import { inWater, onDock, pondsIn, shoreOf } from './ponds'
 import { MAP_RULES, type BossKind, type MapId, type WaveKind } from './maps'
 import type { SoundId } from '../lib/audio'
 import { sound } from './sound'
@@ -100,7 +101,7 @@ const bossTimesOf: Record<BossKind, { hp: number; xp: number }> = { sepulturero:
  * tanto no camina ni pega. Es el único que camina por el agua, más lento (`wade`). `hp`: en veces la de un zombi; `max`: cuántos hay a la vez.
  */
 export const DROWNED = { start: 60, hp: 1.6, speed: 0.92, wade: 0.6, emerge: 1.3, near: 170, far: 1100, max: 90 }
-/** Los que caminan rodean las lagunas; estos no: vuelan, flotan o son del agua */
+/** Los que caminan rodean las lagunas, los arbustos y las rejas; estos no: vuelan, flotan o son del agua */
 const overWater = (kind: EnemyKind): boolean => kind === 'cuervo' || kind === 'ghost' || kind === 'llorona' || kind === 'ahogado' || kind === 'cerco'
 /** Los pies, a esta distancia del centro: con eso se mide si alguien pisa el agua; y a cuánto de la orilla queda */
 export const FEET = 24
@@ -930,7 +931,7 @@ export function removePlayer(game: Game, id: string): void {
 
 const STARTERS: WeaponId[] = ['kunai', 'sigilo']
 
-/** Completa las pasivas de maestría del mapa: siempre hay `RELICS`. Nunca en el agua, y lejos de los jugadores y de las otras */
+/** Completa las pasivas de maestría del mapa: siempre hay `RELICS`. Nunca donde no se puede pisar, y lejos de los jugadores y de las otras */
 function fillRelics(game: Game): void {
   while (game.relics.length < RELICS) {
     let best: Relic | null = null
@@ -938,7 +939,7 @@ function fillRelics(game: Game): void {
     for (let i = 0; i < 40; i++) {
       const x = RELIC_EDGE + game.rng() * (game.worldWidth - RELIC_EDGE * 2)
       const y = RELIC_EDGE + game.rng() * (game.worldHeight - RELIC_EDGE * 2)
-      if (inWater(game, x, y, 70)) continue
+      if (blocked(game, x, y, 70)) continue
       const away = Math.min(...game.players.map((p) => hypot(p.x - x, p.y - y))) / RELIC_AWAY
       const apart = game.relics.reduce((min, r) => Math.min(min, hypot(r.x - x, r.y - y)), Infinity) / RELIC_APART
       const room = Math.min(1, away, apart)
@@ -1125,6 +1126,8 @@ function surface(game: Game, p: Player): boolean {
     const y = pond.y + Math.sin(angle) * r - FEET
     const far = hypot(p.x - x, p.y - y)
     if (far < DROWNED.near || far > DROWNED.far || x < v.x || y < v.y || x > v.x + v.width || y > v.y + v.height) continue
+    // Ni a través de un muelle ni pegado a él
+    if ([-45, 0, 45].some((side) => [-12, 16].some((down) => onDock(game, x + side, y + FEET + down)))) continue
     emerge(game, x, y)
     return true
   }
@@ -1416,7 +1419,7 @@ function dropPickup(game: Game, list: Apple[], x: number, y: number, max: number
   list.push(dry(game, x, y))
 }
 
-/** Lo que se suelta no puede quedar en el agua: ahí nadie lo alcanza */
+/** Lo que se suelta no puede quedar en el agua ni adentro de un arbusto o una reja: ahí nadie lo alcanza */
 function dry(game: Game, x: number, y: number): { x: number; y: number } {
   const at = { x, y }
   ashore(game, at, FEET, 20)
@@ -2937,7 +2940,7 @@ function movePlayer(game: Game, p: Player, speed: number, dt: number, local = fa
       p.x = e.x + (wx / d) * ENEMY_CONTACT
       p.y = e.y + (wy / d) * ENEMY_CONTACT
     }
-    // Yendo hacia un clic, rodea la laguna; con el teclado, resbala por la orilla
+    // Yendo hacia un clic, rodea el obstáculo; con el teclado, resbala por el borde
     if (!p.input.dx && !p.input.dy && p.target) {
       ashore(game, p.target, FEET, SHORE + 4)
       ashore(game, p, FEET, SHORE, p.target, PLAYER_SPEED * speed * dt)
@@ -3099,7 +3102,7 @@ export function step(game: Game, dt: number): void {
         if (game.clock < e.aimAt + DROWNED.emerge) continue
         e.aimAt = undefined
       }
-      if (inWater(game, e.x, e.y + FEET)) own = DROWNED.wade
+      if (inWater(game, e.x, e.y + FEET) && !onDock(game, e.x, e.y + FEET)) own = DROWNED.wade
     }
     if (e.kind === 'llorona') {
       still = weep(game, e, alive, distance)

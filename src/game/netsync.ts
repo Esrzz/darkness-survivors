@@ -2,7 +2,7 @@
 // que necesita para dibujar (los jugadores completos y, de enemigos y gemas, solo lo que está cerca de él). El invitado
 // la vuelca en su propia copia de `Game` y la dibuja igual que si la corriera él.
 import type { SoundId } from '../lib/audio'
-import { ashore } from './ponds'
+import { ashore } from './obstacles'
 import { contactOf, FEET, followCamera, pruneHits, shotAt, walkSpeedOf, type DevAction, type EnemyKind, type Game, type Player, type SayKind } from './engine'
 import { MASTERY_IDS, passiveBonus, withShop, type Mastery, type PassiveId } from './upgrades'
 import { moveSkull, type Echo, type Kunai } from './weapons'
@@ -522,7 +522,7 @@ export class Smoother {
         if (d > 0) {
           x += ((best.x - x) / d) * step
           y += ((best.y - y) / d) * step
-          // Los que caminan no cruzan las lagunas (en el anfitrión, las rodean)
+          // Los que caminan no cruzan los obstáculos (en el anfitrión, las rodean)
           if (e.kind !== 'cuervo' && e.kind !== 'ghost' && e.kind !== 'llorona' && e.kind !== 'ahogado' && e.kind !== 'cerco') {
             const dry = { x, y }
             if (ashore(game, dry, FEET, 6)) ({ x, y } = dry)
