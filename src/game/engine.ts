@@ -1048,7 +1048,6 @@ function pickUp(game: Game, list: Apple[], dt: number, take: (p: Player) => void
     if (toucher) {
       list.splice(i, 1)
       take(toucher)
-      sound(toucher, 'mejora')
       continue
     }
     const near = nearestAlive(game, item.x, item.y)
@@ -1056,7 +1055,6 @@ function pickUp(game: Game, list: Apple[], dt: number, take: (p: Player) => void
     if (near.distance <= GEM_PICKUP + 8) {
       list.splice(i, 1)
       take(near.player)
-      if (!magnet) sound(near.player, 'mejora')
       continue
     }
     const drawn = !item.pull && magnet && near.distance <= magnet(near.player)
@@ -1102,7 +1100,7 @@ function reap(game: Game, p: Player): void {
       const far = 50 + Math.sqrt(game.rng()) * 170
       game.coins.push({ x: Math.min(game.worldWidth - 20, Math.max(20, enemy.x + Math.cos(angle) * far)), y: Math.min(game.worldHeight - 20, Math.max(20, enemy.y + Math.sin(angle) * far * 0.7)) })
     }
-    sound(game, 'cofre')
+    sound(game, 'jefe-muere')
   }
   let kept = 0
   for (let i = 0; i < enemies.length; i++) {
@@ -1249,14 +1247,15 @@ function throwAxes(game: Game, p: Player, weapon: Weapon, bonus: Bonus): boolean
     const count = stats.count + bonus.extra
     // La Pluma acelera todo el vuelo: el mismo arco, recorrido antes
     const shot = bonus.shot
+    const up = Math.sqrt(2 * HACHA.gravity * Math.max(HACHA.minRise, (y - p.view.y) * HACHA.rise))
     for (let i = 0; i < count; i++) {
       const t = count === 1 ? 0.35 + game.rng() * 0.65 : -0.45 + (1.45 * i) / (count - 1)
       const vx = p.facing * HACHA.side * t * shot
-      const vy = -HACHA.up * (0.92 + game.rng() * 0.16) * shot
+      const vy = -up * (0.96 + game.rng() * 0.08) * shot
       p.axes.push({ weapon: 'hacha', x: p.x, y, vx, vy, gravity: HACHA.gravity * shot * shot, curl: 0, angle: 0, spin: HACHA.spin * (vx >= 0 ? 1 : -1), damage: stats.damage * bonus.damage, radius: HACHA.radius * bonus.size, left: stats.pierce + p.mods.pierce, age: 0, hit: [] })
     }
   }
-  sound(p, 'espada')
+  sound(p, verdugo ? 'verdugo' : 'hacha')
   return true
 }
 
@@ -1539,7 +1538,7 @@ function updateSwings(game: Game, p: Player): void {
       if (game.clock < swing.at) continue
       if (!swing.done) {
         swing.done = true
-        sound(p, 'espada')
+        sound(p, id === 'alabarda' || id === 'rey' ? id : 'espada')
         const swingReach = (swing.angle === undefined ? SLASH.radius + Math.abs(SLASH.originX) : ALABARDA.radius) * swing.size + ENEMY_RADIUS
         for (const enemy of enemiesNear(game, p.x, p.y, swingReach)) {
           if (!swingHits(swing, p.x, p.y, enemy.x, enemy.y, radiusOf(enemy.kind))) continue
@@ -2108,7 +2107,7 @@ function updateTorches(game: Game, p: Player): void {
 }
 
 /** Camino infernal: dónde dejó la última llama cada jugador, cuándo se vuelve a revisar qué pisan y cuándo puede quemarse otra vez cada enemigo */
-const trails = new WeakMap<Player, { x: number; y: number; at: number; next: number; burnAt: WeakMap<Enemy, number> }>()
+const trails = new WeakMap<Player, { x: number; y: number; at: number; next: number; heard: number; burnAt: WeakMap<Enemy, number> }>()
 
 /**
  * Deja una llama cada tantos píxeles recorridos (por eso, a más velocidad, más largo es el camino). Un enemigo se quema una
@@ -2118,7 +2117,7 @@ function updateTrail(game: Game, p: Player, bonus: Bonus): void {
   const weapon = p.down ? undefined : p.weapons.find((w) => w.id === 'camino' || w.id === 'averno')
   if (!weapon && !p.trail.length) return
   let mark = trails.get(p)
-  if (!mark) trails.set(p, (mark = { x: p.x, y: p.y, at: game.clock, next: 0, burnAt: new WeakMap() }))
+  if (!mark) trails.set(p, (mark = { x: p.x, y: p.y, at: game.clock, next: 0, heard: -Infinity, burnAt: new WeakMap() }))
   let distance = hypot(p.x - mark.x, p.y - mark.y)
   // Un salto (se levantó, se reconectó) no deja camino
   if (!weapon || distance > CAMINO.jump) {
@@ -2139,6 +2138,11 @@ function updateTrail(game: Game, p: Player, bonus: Bonus): void {
       if (averno) flame.averno = true
       p.trail.push(flame)
       mark.at = game.clock
+    }
+    // Un pedido por segundo alcanza: los sonidos se superponen y suenan como un fuego seguido
+    if (p.trail.length && Math.abs(game.clock - mark.heard) >= 1) {
+      mark.heard = game.clock
+      sound(p, averno ? 'averno' : 'fuego')
     }
     // Quieto: el fuego arde bajo sus pies
     if (game.clock < mark.at || game.clock - mark.at >= CAMINO.still.every) {
@@ -2175,9 +2179,9 @@ function updateStrikes(game: Game, p: Player, dt: number): void {
   for (const s of list) {
     const age = game.clock - s.at
     const storm = s.storm
-    const id: WeaponId = storm ? 'tormenta' : 'rayo'
+    const id = storm ? 'tormenta' : 'rayo'
     const blast = () => {
-      sound(p, 'rayo')
+      sound(p, id)
       for (const enemy of enemiesNear(game, s.x, s.y, s.radius + ENEMY_RADIUS)) {
         if (hypot(enemy.x - s.x, enemy.y - s.y) <= s.radius + radiusOf(enemy.kind)) hurt(game, p, enemy, s.damage, enemy.x - s.x, enemy.y - s.y, KNOCKBACK[id], id)
       }
@@ -2699,11 +2703,13 @@ export function step(game: Game, dt: number): void {
     (p) => {
       heal(p, APPLE_HEAL * maxHealth(p))
       p.apples++
+      sound(p, 'manzana')
     },
     undefined,
     true,
   )
-  pickUp(game, game.magnets, dt, () => {
+  pickUp(game, game.magnets, dt, (p) => {
+    sound(p, 'iman')
     for (const gem of game.gems) gem.pull = true
     for (const coin of game.coins) coin.pull = true
   })
@@ -2756,7 +2762,7 @@ export function step(game: Game, dt: number): void {
       p.gravesUsed++
       p.health = maxHealth(p) * GRAVE_HEALTH
       p.shieldUntil = game.clock + GRAVE_SHIELD
-      sound(p, 'mejora')
+      sound(p, 'tumba')
     }
     if (!p.down && p.health <= 0) {
       p.down = true
@@ -2764,7 +2770,9 @@ export function step(game: Game, dt: number): void {
       p.downAt = game.clock
       p.target = null
       // Si quedan compañeros en pie, el que cae escucha la derrota; si no, suena una sola vez al final
-      if (game.players.some((q) => !q.down && q.health > 0)) sound(p, 'derrota')
+      const standing = game.players.filter((q) => !q.down && q.health > 0)
+      if (standing.length) sound(p, 'derrota')
+      for (const q of standing) sound(q, 'companero-caido')
     }
     if (!p.down) continue
     const helpers = game.players.filter((q) => q !== p && !q.down && !q.moving && hypot(q.x - p.x, q.y - p.y) <= REVIVE_RADIUS)
@@ -2775,7 +2783,7 @@ export function step(game: Game, dt: number): void {
       p.down = false
       p.revive = 0
       p.health = maxHealth(p) * REVIVE_HEALTH
-      sound(p, 'mejora')
+      for (const q of new Set([p, ...helpers])) sound(q, 'revivir')
     }
   }
 

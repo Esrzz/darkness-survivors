@@ -25,24 +25,46 @@ export type SoundId =
   | 'espinas'
   | 'pentagrama'
   | 'luna'
+  | 'fuego'
+  | 'averno'
+  | 'hacha'
+  | 'verdugo'
+  | 'alabarda'
+  | 'rey'
+  | 'tormenta'
   // Enemigos
   | 'golpe'
   | 'oleada'
+  | 'jefe-muere'
   // Jugador
   | 'jugador-herido'
   | 'jugadora-herida'
   | 'paso'
   | 'derrota'
   | 'latido'
+  | 'manzana'
+  | 'iman'
+  | 'revivir'
+  | 'tumba'
+  // Compañeros
+  | 'companero-caido'
+  | 'marca'
+  | 'frase'
+  | 'sala-entra'
+  | 'sala-sale'
+  | 'sala-listo'
   // Progreso
   | 'gema'
   | 'moneda'
   | 'nivel'
   | 'elegir'
   | 'mejora'
+  | 'cambiar'
+  | 'descartar'
   | 'cofre'
   | 'criatura'
   | 'logro'
+  | 'mision'
   | 'evolucion'
   | 'compra'
   | 'personaje'
@@ -92,27 +114,50 @@ export const SOUNDS: Record<SoundId, SoundDef> = {
   calavera: { files: sfx('antorcha', 2), volume: 0.2, gap: 0.12, voices: 2, pitch: 0.06, rate: 0.7 },
   // La patada: el golpe, más grave
   guinda: { files: sfx('golpe', 2), volume: 0.3, gap: 0.1, voices: 2, pitch: 0.06, rate: 0.6 },
-  critico: { files: sfx('critico', 3), volume: 0.4, gap: 0.08, voices: 2, pitch: 0.05 },
+  critico: { files: sfx('critico', 3), volume: 0.22, gap: 0.08, voices: 2, pitch: 0.05 },
   // Impacto en un enemigo: en grupos grandes pegan decenas a la vez; con el espacio mínimo y 2 voces no se amontona
   golpe: { files: sfx('golpe', 2), volume: 0.2, gap: 0.12, voices: 2, pitch: 0.1 },
   espinas: { files: sfx('espinas'), volume: 0.25, gap: 0.15, voices: 2, pitch: 0.08 },
   // El golpe de cada uno cae justo cuando borra o mata (a los 0,2 s el Pentagrama; a los 0,47 s la Luna)
   pentagrama: { files: sfx('pentagrama', 3), volume: 0.45, voices: 1 },
   luna: { files: sfx('luna', 2), volume: 0.45, voices: 1, delay: 0.13 },
+  // El fuego que deja el camino suena de fondo mientras arde; el del averno, más grave
+  fuego: { files: sfx('fuego', 2), volume: 0.09, gap: 0.9, voices: 2, pitch: 0.06 },
+  averno: { files: sfx('fuego', 2), volume: 0.11, gap: 0.9, voices: 2, pitch: 0.05, rate: 0.75 },
+  // Las evoluciones usan el sonido de su arma, más grave y pesado
+  hacha: { files: sfx('hacha', 2), volume: 0.28, gap: 0.6, voices: 1, pitch: 0.06 },
+  verdugo: { files: sfx('hacha', 2), volume: 0.32, gap: 0.6, voices: 1, pitch: 0.05, rate: 0.75 },
+  alabarda: { files: sfx('alabarda', 2), volume: 0.2, gap: 0.6, voices: 1, pitch: 0.05 },
+  rey: { files: sfx('alabarda', 2), volume: 0.23, gap: 0.6, voices: 1, pitch: 0.04, rate: 0.78 },
+  tormenta: { files: sfx('tormenta'), volume: 0.32, gap: 0.8, voices: 2, pitch: 0.06 },
   oleada: { files: sfx('oleada'), volume: 0.6 },
+  'jefe-muere': { files: sfx('jefe-muere'), volume: 0.75, voices: 1 },
   'jugador-herido': { files: sfx('herido-hombre', 3), volume: 0.5, gap: 1.7, voices: 1 },
   'jugadora-herida': { files: sfx('herida-mujer', 3), volume: 0.5, gap: 1.7, voices: 1 },
   paso: { files: sfx('paso'), volume: 0.022, gap: 0.2, voices: 1, pitch: 0.08 },
   derrota: { files: sfx('derrota'), volume: 0.8 },
   latido: { files: sfx('latido'), volume: 0.5, voices: 1 },
+  manzana: { files: sfx('manzana'), volume: 0.38, voices: 2, pitch: 0.05 },
+  iman: { files: sfx('iman'), volume: 0.35, voices: 1 },
+  revivir: { files: sfx('revivir'), volume: 0.5, voices: 1 },
+  tumba: { files: sfx('tumba'), volume: 0.55, voices: 1 },
+  'companero-caido': { files: sfx('companero-caido'), volume: 0.55, voices: 1 },
+  marca: { files: sfx('marca'), volume: 0.28, gap: 0.2, voices: 2 },
+  frase: { files: sfx('frase'), volume: 0.22, gap: 0.2, voices: 2, pitch: 0.03 },
+  'sala-entra': { files: sfx('sala-entra'), volume: 0.35, voices: 2 },
+  'sala-sale': { files: sfx('sala-sale'), volume: 0.32, voices: 2 },
+  'sala-listo': { files: sfx('sala-listo'), volume: 0.32, voices: 2 },
   gema: { files: sfx('gema'), volume: 0.12, gap: 0.04, voices: 3, pitch: 0.06 },
   moneda: { files: sfx('moneda'), volume: 0.08, gap: 1, voices: 1, pitch: 0.04 },
   nivel: { files: sfx('nivel'), volume: 0.7 },
   elegir: { files: sfx('elegir'), volume: 0.25 },
   mejora: { files: sfx('mejora'), volume: 0.3 },
+  cambiar: { files: sfx('cambiar'), volume: 0.27, voices: 1 },
+  descartar: { files: sfx('descartar'), volume: 0.25, voices: 1 },
   criatura: { files: sfx('criatura', 3), volume: 0.8, voices: 1 },
   cofre: { files: sfx('cofre'), volume: 0.7 },
   logro: { files: sfx('logro'), volume: 0.8 },
+  mision: { files: sfx('mision'), volume: 0.6, voices: 1 },
   // Un arma evoluciona (el golpe cae cuando aparece la nueva), una compra con monedas y un personaje nuevo
   evolucion: { files: sfx('evolucion'), volume: 0.55, voices: 1 },
   compra: { files: sfx('compra'), volume: 0.4, voices: 2, pitch: 0.03 },

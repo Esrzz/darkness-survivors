@@ -1145,7 +1145,7 @@ export default function GameScreen({ accountId, character, color, name: givenNam
     banishRef.current = (index) => {
       const key = choiceKey(game.player)
       if (!shownChoices || !key || key === banishedKey || daily || !canBanish(game.player, shownChoices[index]) || !spendBanish(accountId)) return
-      playSound('elegir')
+      playSound('descartar')
       if (isGuest) {
         banishedKey = key
         net!.mesh.broadcast({ t: 'banish', i: index } satisfies GuestMessage)
@@ -1189,7 +1189,7 @@ export default function GameScreen({ accountId, character, color, name: givenNam
     rerollRef.current = () => {
       const key = choiceKey(game.player)
       if (!shownChoices || !key || key === rerolledKey || daily || !spendReroll(accountId)) return
-      playSound('elegir')
+      playSound('cambiar')
       if (isGuest) {
         rerolledKey = key
         net!.mesh.broadcast({ t: 'reroll' } satisfies GuestMessage)
@@ -1260,6 +1260,7 @@ export default function GameScreen({ accountId, character, color, name: givenNam
     let slowChecks = 0
     /** Mensajes rápidos ya avisados */
     let heardSays = new Set<string>()
+    let heardMarks = new Set<string>()
     let shownNext = ''
     /** Espera completa de cada arma (la de su último ataque), para el reloj de su casillero */
     const waits = new Map<string, { last: number; total: number }>()
@@ -1424,9 +1425,15 @@ export default function GameScreen({ accountId, character, color, name: givenNam
         for (const s of game.says) {
           if (s.by === me.id || heardSays.has(`${s.by}${s.at}`)) continue
           setNotice(`${game.players.find((q) => q.id === s.by)?.name ?? ''}: ${SAYINGS[s.kind]}`)
-          playSound('criatura')
+          playSound('frase')
         }
         heardSays = now2
+      }
+      // Marcas que ponen los compañeros
+      if (game.marks.length || heardMarks.size) {
+        const seen = new Set(game.marks.map((m) => `${m.by}${m.at}`))
+        if (game.marks.some((m) => m.by !== me.id && !heardMarks.has(`${m.by}${m.at}`))) playSound('marca')
+        heardMarks = seen
       }
 
       // Pasos: van con la animación de caminar (un ciclo son 2 pasos), uno cada vez que se completa medio ciclo
@@ -1668,7 +1675,7 @@ export default function GameScreen({ accountId, character, color, name: givenNam
           metMissions = new Set(met.map((m) => m.id))
           if (fresh.length) {
             setToasts((list) => [...list, ...fresh.map((mission) => ({ id: `mision-${mission.id}`, mission }))].slice(-4))
-            if (!gained.achievements.length) playSound('logro')
+            if (!gained.achievements.length) playSound('mision')
           }
         }
         for (const p of game.players) {

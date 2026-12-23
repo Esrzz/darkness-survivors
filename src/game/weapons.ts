@@ -603,7 +603,7 @@ export interface Echo {
 }
 
 /**
- * Hacha: se arroja hacia arriba, hacia adelante o un poco hacia atrás, y cae girando hasta salir de la pantalla. Pega
+ * Hacha: se arroja hacia arriba, hacia adelante o un poco hacia atrás, sube casi hasta el borde de la pantalla y cae girando hasta salir de la pantalla. Pega
  * fuerte a cada enemigo que cruza, hasta `pierce` enemigos. Con el Lente salen más, abiertas en abanico. La Pluma la hace
  * más rápida (el mismo arco, recorrido antes), la Biblia la agranda y la Punta de obsidiana suma enemigos que atraviesa.
  */
@@ -611,8 +611,10 @@ export const HACHA = {
   interval: 2.4,
   minInterval: 1.4,
   damage: 5,
-  /** Velocidad al salir hacia arriba y lo más que se abre a los costados (px/s), y la gravedad que la hace caer (px/s²) */
-  up: 760,
+  /** Hasta dónde sube: qué parte de lo que hay entre el jugador y el borde de arriba, y lo menos que sube (px) */
+  rise: 0.85,
+  minRise: 190,
+  /** Lo más que se abre a los costados (px/s) y la gravedad que la hace caer (px/s²) */
   side: 230,
   gravity: 1500,
   /** Radio de golpe (lo agranda el área) */

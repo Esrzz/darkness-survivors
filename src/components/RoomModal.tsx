@@ -6,6 +6,7 @@ import { createRoom, RoomLink, type LastRoom, type RoomHandlers } from '../net/r
 import { Mesh } from '../net/peers'
 import { Portrait } from './CharacterSelectModal'
 import UnlockCharacter, { CharacterPrice, useOwned } from './UnlockCharacter'
+import { playSound, preloadSounds } from '../lib/audio'
 import { inviteFriend, useGold } from '../lib/gold'
 import { byPresence, presence } from './FriendsModal'
 import { profileRef } from '../../shared/profile'
@@ -112,7 +113,21 @@ export default function RoomModal({ accountId, name, resume, invite, rejoin, onC
   /** Anfitrión: a quién está por sacar de la sala */
   const [kicking, setKicking] = useState<{ id: string; name: string } | null>(null)
 
+  /** Quiénes estaban y si estaban listos, para avisar con un sonido lo que hacen los demás (vacío hasta entrar) */
+  const seatsRef = useRef<Map<string, boolean> | null>(null)
+  const hearSeats = (players: RoomState['players']) => {
+    const before = seatsRef.current
+    const others = players.filter((p) => p.id !== accountId)
+    seatsRef.current = new Map(others.map((p) => [p.id, !!p.ready]))
+    if (!before) return
+    if (others.some((p) => !before.has(p.id))) playSound('sala-entra')
+    else if ([...before.keys()].some((id) => !others.some((p) => p.id === id))) playSound('sala-sale')
+    else if (others.some((p) => p.ready && !before.get(p.id))) playSound('sala-listo')
+  }
+  useEffect(() => preloadSounds(['sala-entra', 'sala-sale', 'sala-listo']), [])
+
   const leave = () => {
+    seatsRef.current = null
     meshRef.current?.close()
     meshRef.current = null
     linkRef.current?.close()
@@ -129,6 +144,7 @@ export default function RoomModal({ accountId, name, resume, invite, rejoin, onC
           }
           meshRef.current.sync(next.players.map((p) => p.id))
           setState(next)
+          hearSeats(next.players)
           const before = restoreRef.current
           const seat = next.players.find((p) => p.id === accountId)
           if (before && seat) {
