@@ -56,7 +56,7 @@ import { newAchievements } from './lib/news'
 import { connectGold, useGold } from './lib/gold'
 import { GOLD_ADMIN, type Role } from '../shared/gold'
 import { openProfile } from './lib/profileView'
-import { ownsCharacter, seeShop } from './lib/progress'
+import { openMaps, ownsCharacter, seeShop } from './lib/progress'
 import { clearInvite, takeInvite } from './lib/invite'
 import { ITCH_ERRORS, linkItch, takeItch } from './lib/full'
 import { DEMO_MAP } from '../shared/full'
@@ -162,9 +162,14 @@ export default function App() {
   const [lobby, setLobby] = useState<NetSession | null>(null)
   // En plena partida no cambia, aunque le den el juego completo: la partida empezaría de nuevo
   const canAllRef = useRef(hasFull)
-  if (!playing) canAllRef.current = hasFull
+  const mapRef = useRef<MapId>(DEMO_MAP)
+  if (!playing) {
+    canAllRef.current = hasFull
+    // El último que jugó puede estar cerrado en esta cuenta
+    mapRef.current = hasFull && session && openMaps(session.id).includes(soloMap) ? soloMap : DEMO_MAP
+  }
   const canAll = canAllRef.current
-  const map = canAll ? soloMap : DEMO_MAP
+  const map = mapRef.current
   const character = !session || !canAll
     ? DEFAULT_CHARACTER
     : chosenCharacter?.id === session.id
@@ -449,6 +454,7 @@ export default function App() {
               onRetry={(next) => {
                 setResume(null)
                 if (next) {
+                  mapRef.current = next
                   setSoloMap(next)
                   storeLastMap(next)
                 }

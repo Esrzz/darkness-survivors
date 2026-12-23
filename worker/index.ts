@@ -6,6 +6,7 @@ import { DurableObject } from 'cloudflare:workers'
 import {
   ROOM_CODE_LENGTH,
   ROOM_CODE_LETTERS,
+  missingMap,
   ROOM_MAPS,
   ROOM_MAX_PLAYERS,
   startProblem,
@@ -110,6 +111,9 @@ interface Seat extends RoomPlayer {
   host: boolean
   joined: number
 }
+
+/** Solo mapas que existen */
+const mapList = (ids: unknown[]): string[] => ROOM_MAPS.map((m) => m.id).filter((id) => ids.includes(id))
 
 /** Lo más que pesa un guardado al viajar (cada letra puede ocupar varios bytes) y cualquier otro pedido */
 const BODY_SAVE = SAVE_MAX * 4 + 4096
@@ -365,6 +369,7 @@ export class Room extends DurableObject<Env> {
       host,
       ready: rejoin,
       joined: Date.now(),
+      maps: url.searchParams.has('maps') ? mapList((url.searchParams.get('maps') ?? '').split(',')) : undefined,
     }
     // El anfitrión abrió el juego de nuevo: la partida la llevaba la pestaña que se cerró, así que todos vuelven a la sala
     if (host && meta.started && url.searchParams.get('back') !== '1') {
@@ -384,6 +389,7 @@ export class Room extends DurableObject<Env> {
       delete meta.hostGoneAt
       await this.ctx.storage.put('meta', meta)
     }
+    if (!meta.started) this.dropVotes()
     await this.broadcast()
     // Entró de nuevo desde Multijugador (no es la reconexión automática de una partida abierta): se le da la partida
     if (rejoin && url.searchParams.get('back') !== '1' && meta.startState && meta.map && !meta.finished) {
@@ -414,9 +420,16 @@ export class Room extends DurableObject<Env> {
         this.broadcast()
         return
       case 'vote':
-        if (meta.started || !ROOM_MAPS.some((m) => m.id === msg.map)) return
+        if (meta.started || !ROOM_MAPS.some((m) => m.id === msg.map) || missingMap(this.seats().map((s) => s.seat), msg.map).length) return
         seat.vote = msg.map
         ws.serializeAttachment(seat)
+        this.broadcast()
+        return
+      case 'maps':
+        if (!Array.isArray(msg.maps)) return
+        seat.maps = mapList(msg.maps)
+        ws.serializeAttachment(seat)
+        if (!meta.started) this.dropVotes()
         this.broadcast()
         return
       case 'ready':
@@ -556,6 +569,13 @@ export class Room extends DurableObject<Env> {
     if (rest.length) this.broadcast(ws)
   }
 
+  /** Entró alguien a quien le falta un mapa: los votos por ese mapa se sacan (y hay que avisar de nuevo que se está listo) */
+  private dropVotes(): void {
+    const seats = this.seats()
+    const players = seats.map((s) => s.seat)
+    for (const { ws, seat } of seats) if (seat.vote && missingMap(players, seat.vote).length) ws.serializeAttachment({ ...seat, vote: null, ready: false } satisfies Seat)
+  }
+
   /** Conexiones abiertas con su jugador, en el orden en que entraron */
   private seats(): { ws: WebSocket; seat: Seat }[] {
     return this.ctx
@@ -573,7 +593,7 @@ export class Room extends DurableObject<Env> {
       code: meta?.code ?? '',
       hostId: seats.find((s) => s.seat.host)?.seat.id ?? meta?.hostId ?? '',
       sharedPause: meta?.sharedPause ?? false,
-      players: seats.map(({ seat }) => ({ id: seat.id, name: seat.name, character: seat.character, color: seat.color, vote: seat.vote, ready: seat.ready ?? false })),
+      players: seats.map(({ seat }) => ({ id: seat.id, name: seat.name, character: seat.character, color: seat.color, vote: seat.vote, ready: seat.ready ?? false, maps: seat.maps })),
     }
   }
 

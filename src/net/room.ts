@@ -8,6 +8,8 @@ export interface RoomMe {
   color: string
   /** Prueba que la cuenta es suya (se lo da el Worker al entrar) */
   pass?: string
+  /** Mapas que tiene abiertos */
+  maps?: string[]
 }
 
 /** Crea una sala nueva: devuelve su código y la llave con la que se entra como anfitrión. */
@@ -89,6 +91,7 @@ export class RoomLink {
     this.handlers = handlers
     this.params = new URLSearchParams({ id: me.id, name: me.name, color: me.color })
     if (me.pass) this.params.set('pass', me.pass)
+    if (me.maps) this.params.set('maps', me.maps.join(','))
     if (key) this.params.set('key', key)
     this.open()
   }
@@ -153,6 +156,12 @@ export class RoomLink {
     const id = this.params.get('id')
     const me = state.players.find((p) => p.id === id)
     if (me && id && !this.closedByMe) storeLastRoom({ code: this.code, account: id, key: this.params.get('key') ?? undefined, character: me.character, color: me.color, vote: me.vote })
+  }
+
+  /** Avisa qué mapas tiene abiertos (de vuelta en la sala pudo haber abierto otro) */
+  setMaps(maps: string[]): void {
+    this.params.set('maps', maps.join(','))
+    this.send({ t: 'maps', maps })
   }
 
   send(msg: ClientMessage): void {

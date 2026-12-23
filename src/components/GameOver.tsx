@@ -8,7 +8,7 @@ import { formatTime } from '../lib/ranking'
 import { Portrait } from './CharacterSelectModal'
 import { CHARACTERS } from '../game/sprite'
 import { DEMO_MAP } from '../../shared/full'
-import { ROOM_MAPS } from '../../shared/room'
+import { mapOpenedBy, ROOM_MAPS } from '../../shared/room'
 import { sceneOf } from '../game/maps'
 import type { MissionDef } from '../../shared/missions'
 import Missions from './Missions'
@@ -187,6 +187,8 @@ export default function GameOver({ accountId, note, time, mapName, me, players, 
   /** Monedas cobradas acá por los logros de esta partida */
   const [claimed, setClaimed] = useState(0)
   const pending = unclaimed(readProgress(accountId)).map((a) => a.id)
+  /** Mapas que se abrieron en esta partida (los que ya jugaba de antes no) */
+  const newMaps = achievements.map((a) => mapOpenedBy(a.id)).filter((m) => m !== undefined && !readProgress(accountId).maps.includes(m.id)).map((m) => m!)
   const toClaim = achievements.filter((a) => pending.includes(a.id))
   const claim = (button: HTMLElement) => {
     const got = claimAchievements(accountId, toClaim.map((a) => a.id))
@@ -235,6 +237,7 @@ export default function GameOver({ accountId, note, time, mapName, me, players, 
             {record.status === 'ok' && record.loading && <span className="muted">Mandando el tiempo al ranking…</span>}
             {record.status === 'offline' && <span className="muted">No se pudo mandar el tiempo al ranking.</span>}
             {record.review && <span className="over-badge muted">Tu tiempo quedó en revisión: entra al ranking cuando lo apruebe un desarrollador</span>}
+            {newMaps.map((m) => <span key={m.id} className="over-badge gold">Mapa desbloqueado: {m.name}</span>)}
             {record.position !== null && <span className="over-badge">Puesto {record.position} del ranking</span>}
             {record.mapBest && (
               <span>{daily ? 'Mejor de hoy' : 'Récord del mapa'}: <b>{formatTime(record.mapBest.time)}</b> <small>({record.mapBest.names.join(', ')})</small></span>
@@ -359,7 +362,7 @@ export default function GameOver({ accountId, note, time, mapName, me, players, 
               {achievements.map((a) => (
                 <li key={a.id}>
                   <img src={achievementIcon(a)} alt="" draggable={false} />
-                  <span><b>{a.name}</b> <small>{a.description}</small></span>
+                  <span><b>{a.name}</b> <small>{a.description}{mapOpenedBy(a.id) && <> <b className="opens-map">Abre el mapa {mapOpenedBy(a.id)!.name}.</b></>}</small></span>
                 </li>
               ))}
             </ul>

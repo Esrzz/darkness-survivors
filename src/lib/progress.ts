@@ -9,6 +9,7 @@ import { MASTERY_IDS, masteryTotal, PASSIVES, WEAPONS, type Mastery, type Passiv
 import { COLORS } from './color'
 import { oldPrice, SHOP_FIRST, SHOP_MAX, SHOP_STEP } from '../../shared/shop'
 import { cleanRun, HISTORY_MAX, type RunRecord } from '../../shared/profile'
+import { MAP_LOCKS, ROOM_MAPS, type RoomMapId } from '../../shared/room'
 
 /** Lo que lleva hecho cada personaje, sumando sus partidas (para las tareas de los colores) */
 export interface CharacterStats {
@@ -77,6 +78,8 @@ export interface Progress {
   rerolls: number
   /** Descartes comprados sin usar: cada uno saca una mejora del sorteo por el resto de la partida */
   banishes: number
+  /** Mapas que ya había jugado antes de que hubiera que abrirlos: los conserva */
+  maps: string[]
   /** Personajes comprados (el primero viene con la cuenta, ver `ownsCharacter`) */
   characters: string[]
   /** Temporada en que se guardó (ver `SEASON`) */
@@ -133,6 +136,8 @@ export interface AchievementStats {
   critByCharacter: Record<string, number>
   /** Eliminados de cada tipo en total (los jefes cuentan para todo el grupo) */
   killsByKind: Record<string, number>
+  /** Lo mismo con los jefes, mapa por mapa («teodelina:sepulturero») */
+  bossesByMap: Record<string, number>
   /** Segundos de la partida más larga en cada mapa */
   timeByMap: Record<string, number>
   /** Más daño hecho con cada arma en una partida */
@@ -151,7 +156,7 @@ export interface AchievementStats {
   masteryByCharacter: Record<string, number>
 }
 
-const emptyStats = (): AchievementStats => ({ bestTime: 0, killsTotal: 0, bestKills: 0, bestLevel: 0, weaponMax: 0, bestWeapons: 0, characters: [], groupGames: 0, revives: 0, bestGroupTime: 0, colorsUnlocked: 0, bestCharacterColors: 0, evolutions: [], bestEvolutions: 0, bestStolen: 0, stolenTotal: 0, bestHealed: 0, bestCalm: 0, bestCoins: 0, coinsTotal: 0, bestDamage: 0, timeByCharacter: {}, levelByCharacter: {}, evolutionsByCharacter: {}, critByCharacter: {}, killsByKind: {}, timeByMap: {}, damageByWeapon: {}, merchantMet: 0, merchantBought: 0, bestVisit: 0, bestPassives: 0, runs: 0, damageTotal: 0, weaponDamageTotal: {}, masteryByCharacter: {} })
+const emptyStats = (): AchievementStats => ({ bestTime: 0, killsTotal: 0, bestKills: 0, bestLevel: 0, weaponMax: 0, bestWeapons: 0, characters: [], groupGames: 0, revives: 0, bestGroupTime: 0, colorsUnlocked: 0, bestCharacterColors: 0, evolutions: [], bestEvolutions: 0, bestStolen: 0, stolenTotal: 0, bestHealed: 0, bestCalm: 0, bestCoins: 0, coinsTotal: 0, bestDamage: 0, timeByCharacter: {}, levelByCharacter: {}, evolutionsByCharacter: {}, critByCharacter: {}, killsByKind: {}, bossesByMap: {}, timeByMap: {}, damageByWeapon: {}, merchantMet: 0, merchantBought: 0, bestVisit: 0, bestPassives: 0, runs: 0, damageTotal: 0, weaponDamageTotal: {}, masteryByCharacter: {} })
 
 const KINDS: EnemyKind[] = ['cuervo', 'zombie', 'ghost', 'esqueleto', 'cazador', 'sepulturero', 'rey', 'arbol', 'ahogado', 'llorona']
 const key = (accountId: string) => `ds-progress:${accountId}`
@@ -178,7 +183,7 @@ export const masteryTotals = (mastery: Record<string, Mastery>): Record<string, 
 export const masteryOf = (accountId: string, character: string): Mastery => readProgress(accountId).mastery[character] ?? {}
 
 export function readProgress(accountId: string): Progress {
-  const progress: Progress = { colors: {}, bestiary: [], weapons: [], achievements: {}, claimed: [], missions: { day: '', values: {}, paid: [] }, monthly: { day: '', values: {}, paid: [] }, history: [], bestRuns: {}, stats: emptyStats(), characterStats: {}, coins: 0, rerolls: 0, banishes: 0, characters: [], season: SEASON, shop: {}, shopPaid: {}, mastery: {} }
+  const progress: Progress = { colors: {}, bestiary: [], weapons: [], achievements: {}, claimed: [], missions: { day: '', values: {}, paid: [] }, monthly: { day: '', values: {}, paid: [] }, history: [], bestRuns: {}, stats: emptyStats(), characterStats: {}, coins: 0, rerolls: 0, banishes: 0, characters: [], season: SEASON, shop: {}, shopPaid: {}, mastery: {}, maps: [] }
   try {
     const saved = localStorage.getItem(key(accountId))
     const data = JSON.parse(saved ?? '{}') as Partial<Progress>
@@ -252,7 +257,7 @@ export function readProgress(accountId: string): Progress {
         else if (k === 'evolutions') progress.stats.evolutions = Array.isArray(st.evolutions) ? st.evolutions.filter((id) => id in WEAPONS) : []
         else if (k === 'timeByCharacter' || k === 'levelByCharacter') {
           for (const [c, v] of Object.entries(st[k] ?? {})) if (CHARACTERS.some((x) => x.id === c) && Number.isFinite(v)) progress.stats[k][c] = Math.max(0, Number(v))
-        } else if (k === 'critByCharacter' || k === 'killsByKind' || k === 'timeByMap' || k === 'damageByWeapon' || k === 'weaponDamageTotal') {
+        } else if (k === 'critByCharacter' || k === 'killsByKind' || k === 'bossesByMap' || k === 'timeByMap' || k === 'damageByWeapon' || k === 'weaponDamageTotal') {
           for (const [c, v] of Object.entries(st[k] ?? {})) if (Number.isFinite(v)) progress.stats[k][c] = Math.max(0, Number(v))
         } else if (k === 'evolutionsByCharacter') {
           for (const [c, v] of Object.entries(st[k] ?? {})) if (CHARACTERS.some((x) => x.id === c) && Array.isArray(v)) progress.stats[k][c] = v.filter((id) => id in WEAPONS)
@@ -260,6 +265,8 @@ export function readProgress(accountId: string): Progress {
       }
     }
     progress.stats.masteryByCharacter = masteryTotals(progress.mastery)
+    // Un guardado de antes no trae la lista: son los que ya jugó
+    progress.maps = Array.isArray(data.maps) ? data.maps.filter((id) => typeof id === 'string') : Object.keys(progress.stats.timeByMap).filter((id) => progress.stats.timeByMap[id] > 0)
   } catch {
     /* guardado roto o sin almacenamiento: se empieza de cero */
   }
@@ -456,6 +463,15 @@ export function spendBanish(accountId: string): boolean {
 
 /** ¿La cuenta tiene al personaje? El primero de la lista viene con la cuenta; los demás se compran */
 export const ownsCharacter = (accountId: string, id: string): boolean => id === CHARACTERS[0].id || readProgress(accountId).characters.includes(id)
+
+/** Los mapas que la cuenta puede jugar: el primero, los que abrió con un logro y los que ya jugaba */
+export const openMaps = (accountId: string): RoomMapId[] => {
+  const { achievements, maps } = readProgress(accountId)
+  return ROOM_MAPS.map((m) => m.id).filter((id) => {
+    const lock = MAP_LOCKS[id]
+    return !lock || lock.achievement in achievements || maps.includes(id)
+  })
+}
 
 /** Da los personajes que se desbloquean con el logro `achievement`. No guarda: lo hace quien llama. */
 export function unlockByAchievement(progress: Progress, achievement: string): void {

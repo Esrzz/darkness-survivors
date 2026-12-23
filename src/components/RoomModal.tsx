@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { ROOM_CODE_LENGTH, ROOM_CODE_LETTERS, ROOM_MAPS, ROOM_MAX_PLAYERS, startProblem, type RoomMapId, type RoomState } from '../../shared/room'
+import { openMaps } from '../lib/progress'
+import { MAP_LOCKS, missingMap, ROOM_CODE_LENGTH, ROOM_CODE_LETTERS, ROOM_MAPS, ROOM_MAX_PLAYERS, startProblem, type RoomMapId, type RoomState } from '../../shared/room'
 import { CHARACTERS, defaultColorOf } from '../game/sprite'
 import { lookText, readLook } from '../lib/look'
 import { createRoom, RoomLink, type LastRoom, type RoomHandlers } from '../net/room'
@@ -184,7 +185,7 @@ export default function RoomModal({ accountId, name, resume, invite, rejoin, onC
   const connect = (code: string, key?: string) => {
     leave()
     setError(null)
-    const me = { id: accountId, name, color: '', pass }
+    const me = { id: accountId, name, color: '', pass, maps: openMaps(accountId) }
     const link: RoomLink = new RoomLink(code, me, { onState: () => undefined, onSignal: () => undefined, onStart: () => undefined, onClosed: () => undefined }, key)
     link.handlers = handlersFor(link)
     linkRef.current = link
@@ -198,6 +199,8 @@ export default function RoomModal({ accountId, name, resume, invite, rejoin, onC
       resume.link.keepAlive = false
       resume.mesh.handlers = meshHandlers()
       resume.link.handlers = handlersFor(resume.link)
+      // En la partida pudo haber abierto otro mapa
+      resume.link.setMaps(openMaps(accountId))
       resume.mesh.sync(resume.state.players.map((p) => p.id))
       mountedRef.current = true
       // Se sale de la sala al cerrar el modal, no en el desmontaje de prueba de React (en desarrollo monta dos veces)
@@ -396,18 +399,24 @@ export default function RoomModal({ accountId, name, resume, invite, rejoin, onC
             <div className="room-maps">
               {ROOM_MAPS.map((m) => {
                 const voters = state.players.filter((p) => p.vote === m.id)
+                const missing = missingMap(state.players, m.id)
                 return (
                   <button
                     key={m.id}
                     type="button"
                     className={`room-map${me.vote === m.id ? ' selected' : ''}`}
                     aria-pressed={me.vote === m.id}
+                    disabled={missing.length > 0}
                     style={{ backgroundImage: `linear-gradient(180deg, rgba(11,9,10,0.1) 20%, rgba(11,9,10,0.92) 85%), url('${sceneOf(m.id)}')` }}
                     onClick={() => vote(m.id)}
                   >
                     <strong>{m.name}</strong>
                     <em className="map-difficulty">{difficultyText(m.id)}</em>
-                    <small>{voters.length === 1 ? '1 voto' : `${voters.length} votos`}</small>
+                    {missing.length > 0 ? (
+                      <small className="map-lock">{missing.some((p) => p.id === accountId) ? `Para abrirlo: ${MAP_LOCKS[m.id]?.how}` : `Bloqueado: le falta a ${missing.map((p) => p.name).join(' y ')}`}</small>
+                    ) : (
+                      <small>{voters.length === 1 ? '1 voto' : `${voters.length} votos`}</small>
+                    )}
                     {/* Quién lo votó: el retrato de cada uno (con su nombre al pasar el mouse) */}
                     <span className="room-voters" aria-label={voters.length ? `Votado por ${voters.map((p) => p.name).join(', ')}` : undefined}>
                       {voters.map((p) => (

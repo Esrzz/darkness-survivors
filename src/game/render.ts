@@ -4,10 +4,10 @@ import { MAP_RULES, MAPS, type MapId } from './maps'
 import { BEER, growthAt } from './characters'
 import { LAYOUTS, groupsIn } from './obstacles'
 import { depthAt, pondsIn, shoreOf, type Pond } from './ponds'
-import { PASSIVES, passiveBonus, WEAPONS, withShop, type PassiveId } from './upgrades'
+import { bonusOf, PASSIVES, WEAPONS, type PassiveId } from './upgrades'
 import { drawSigil } from './sigil'
 import { drawFires, drawTorches, drawFlames } from './torch'
-import { CHEST_PICKUP, isBoss, BURST_TIME, DEATH_TIME, HIT_TIME, MARK_TIME, SAY_TIME, SAYINGS, maxHealth, PLAYER_HURT_TIME, type EnemyKind, type Game, type Player, drinkingFor, drunkLeft, radiusOf, ENEMY_SPEED, ENEMY_SPEED_PER_MINUTE, HUNTER, ROOTS, shotAt, DROWNED, faded, FEET, FIND_OPEN, FIND_TIME, MASTERY_FIND, WAIL, type Enemy } from './engine'
+import { CHEST_PICKUP, isBoss, BURST_TIME, DEATH_TIME, HIT_TIME, MARK_TIME, SAY_TIME, SAYINGS, maxHealth, PLAYER_HURT_TIME, type EnemyKind, type Game, type Player, drinkingFor, drunkLeft, radiusOf, ENEMY_SPEED, ENEMY_SPEED_PER_MINUTE, HUNTER, ROOTS, shotAt, DROWNED, faded, FEET, FIND_OPEN, FIND_TIME, masteryFind, WAIL, type Enemy } from './engine'
 import { TALK_RADIUS } from './merchant'
 import { actionLabel } from '../lib/gamepad'
 import { touchInUse } from '../lib/touch'
@@ -1023,7 +1023,7 @@ let fx = 1
 
 /** Cuanta más área, más transparentes las armas (desde el 150 % y hasta un 35 %); las de los compañeros, todavía más */
 function effectAlpha(p: Player, ally: boolean): number {
-  const area = passiveBonus(withShop(p)).size * (1 + growthAt(p.character, p.level).area)
+  const area = bonusOf(p).size * (1 + growthAt(p.character, p.level).area)
   const alpha = Math.max(0.35, Math.min(1, Math.sqrt(1.5 / area)))
   return ally ? alpha * (0.5 + 0.5 * alpha) : alpha * ownAttacks
 }
@@ -1785,7 +1785,7 @@ function drawFind(ctx: CanvasRenderingContext2D, find: Player['finds'][number], 
   if (since < 0 || since >= FIND_TIME) return
   if (find.mastery) {
     // Maestría: solo el ícono que sube y se apaga
-    const k = since / MASTERY_FIND
+    const k = since / masteryFind(find)
     const image = iconImage(PASSIVES[find.id as PassiveId].icon)
     if (k >= 1 || !image.complete || !image.naturalWidth) return
     const at = y - (PLAYER_HEIGHT - PLAYER_FEET) - 34 - 26 * ease(k)
@@ -1804,6 +1804,11 @@ function drawFind(ctx: CanvasRenderingContext2D, find: Player['finds'][number], 
     ctx.fillStyle = '#ffe39a'
     ctx.strokeText('+1 Maestría', x - 14, at)
     ctx.fillText('+1 Maestría', x - 14, at)
+    if (find.full) {
+      ctx.textAlign = 'center'
+      ctx.strokeText('Maestría de armadura al máximo', x, at - 24)
+      ctx.fillText('Maestría de armadura al máximo', x, at - 24)
+    }
     ctx.restore()
     return
   }

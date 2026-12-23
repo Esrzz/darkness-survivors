@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { GOLD_ADMIN, GOLD_MAX, GOLD_NOTE_MAX, isDiscordId, ROLE_LABEL, type AdminOp, type GoldUser, type LogAction, type Role, type RunOp, type UserState } from '../../shared/gold'
 import { ROOM_MAPS } from '../../shared/room'
 import { CHARACTERS, defaultColorOf } from '../game/sprite'
-import { MASTERY_IDS, MASTERY_PARTS, type MasteryId, EVOLUTIONS, MAX_PASSIVES, MAX_WEAPONS, PASSIVES, WEAPONS, type PassiveId } from '../game/upgrades'
+import { MASTERY_IDS, masteryText, type MasteryId, EVOLUTIONS, MAX_PASSIVES, MAX_WEAPONS, PASSIVES, WEAPONS, type PassiveId } from '../game/upgrades'
 import type { WeaponId } from '../game/weapons'
 import { ACHIEVEMENTS } from '../lib/achievements'
 import { COLORS } from '../lib/color'
@@ -549,7 +549,7 @@ function MasteryPane({ id, st, onNote }: { id: string; st: UserState | null; onN
           )
         })}
       </div>
-      <p className="st-hint">Cuenta desde su próxima partida. {MASTERY_PARTS} de una pasiva valen un nivel.</p>
+      <p className="st-hint">Cuenta desde su próxima partida. Cada una suma: {MASTERY_IDS.map((id) => masteryText(id, 1)).join(', ')}.</p>
     </>
   )
 }

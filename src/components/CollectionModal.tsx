@@ -2,6 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { ENEMY_DAMAGE, ENEMY_INFO, enemyDamage, type EnemyKind } from '../game/engine'
 import { CHARACTERS, defaultColorOf } from '../game/sprite'
 import { COLORS } from '../lib/color'
+import { mapOpenedBy } from '../../shared/room'
 import { COLOR_TASKS, emptyCharacterStats, onProgress, readProgress, unlockedColors } from '../lib/progress'
 import { Portrait } from './CharacterSelectModal'
 import LookEditor, { useLook } from './LookEditor'
@@ -37,7 +38,7 @@ interface Props {
 
 /** Dibujo de cada enemigo para su ficha: su hoja, con 11 cuadros en fila salvo que diga otra cosa. */
 type Listed = Exclude<EnemyKind, 'cerco'>
-const ENEMY_ART: Record<Listed, { src: string; frameWidth: number; frameHeight: number; frames?: number; walk?: number }> = {
+const ENEMY_ART: Record<Listed, { src: string; frameWidth: number; frameHeight: number; frames?: number; walk?: number; fps?: number }> = {
   cuervo: { src: '/game/raven.webp', frameWidth: 132, frameHeight: 182 },
   zombie: { src: '/game/zombie-cartoon.webp', frameWidth: 256, frameHeight: 352 },
   ghost: { src: '/game/ghost.webp', frameWidth: 132, frameHeight: 173 },
@@ -47,8 +48,8 @@ const ENEMY_ART: Record<Listed, { src: string; frameWidth: number; frameHeight: 
   arbol: { src: '/game/arbol-maldito.webp', frameWidth: 227, frameHeight: 300, frames: 12 },
   cazador: { src: '/game/cazador-maldito.webp', frameWidth: 208, frameHeight: 240, frames: 12 },
   // (la hoja sigue con otros cuadros: en la ficha solo camina)
-  ahogado: { src: '/game/ahogado.webp', frameWidth: 226, frameHeight: 240, frames: 9, walk: 5 },
-  llorona: { src: '/game/llorona.webp', frameWidth: 278, frameHeight: 300, frames: 12, walk: 8 },
+  ahogado: { src: '/game/ahogado.webp', frameWidth: 226, frameHeight: 292, frames: 20, walk: 12, fps: 15 },
+  llorona: { src: '/game/llorona.webp', frameWidth: 278, frameHeight: 300, frames: 17, walk: 10 },
 }
 const ORDER: Listed[] = ['cuervo', 'zombie', 'ghost', 'esqueleto', 'cazador', 'ahogado', 'sepulturero', 'rey', 'arbol', 'llorona']
 /** Dónde buscar a cada enemigo que todavía no se encontró */
@@ -83,7 +84,7 @@ function EnemyPortrait({ kind, known }: { kind: Listed; known: boolean }) {
         height: PORTRAIT_HEIGHT,
         backgroundImage: `url('${art.src}')`,
         backgroundSize: `${art.frameWidth * frames * scale}px ${PORTRAIT_HEIGHT}px`,
-        ...(moving ? { '--sheet': `${-art.frameWidth * walk * scale}px`, animationDuration: `${walk / 10}s`, animationTimingFunction: `steps(${walk})` } : {}),
+        ...(moving ? { '--sheet': `${-art.frameWidth * walk * scale}px`, animationDuration: `${walk / (art.fps ?? 10)}s`, animationTimingFunction: `steps(${walk})` } : {}),
       } as React.CSSProperties}
       aria-hidden="true"
     />
@@ -186,7 +187,7 @@ function Achievements({ accountId, progress, onFull }: { accountId: string; prog
                   <img src={achievementIcon(a)} alt="" draggable={false} />
                   <div className="achievement-body">
                     <strong>{a.name}{fresh.includes(a.id) && <span className="achievement-new">Nuevo</span>}</strong>
-                    <small>{a.description}</small>
+                    <small>{a.description}{mapOpenedBy(a.id) && <> <b className="opens-map">Abre el mapa {mapOpenedBy(a.id)!.name}.</b></>}</small>
                     {locked && <span className="full-tag">Versión completa</span>}
                     {!at && !locked && a.goal > 1 && (
                       <span className="achievement-progress">

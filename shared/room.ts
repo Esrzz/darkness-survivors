@@ -15,6 +15,15 @@ export const ROOM_MAPS = [
   { id: 'pantano', name: 'Pantano de las Ánimas' },
 ] as const
 export type RoomMapId = (typeof ROOM_MAPS)[number]['id']
+/** Cada mapa se abre con el logro de vencer al jefe del anterior (el primero está siempre abierto; ver `openMaps` en src/lib/progress.ts) */
+export const MAP_LOCKS: Partial<Record<RoomMapId, { achievement: string; how: string }>> = {
+  teodelina: { achievement: 'sepulturero', how: 'Derrotá al Sepulturero en Llanuras pampeanas' },
+  castillo: { achievement: 'sepulturero-teodelina', how: 'Derrotá al Sepulturero en Teodelina fúnebre' },
+  bosque: { achievement: 'rey-esqueleto', how: 'Derrotá al Rey esqueleto en Salón del Castillo de Teodelina' },
+  pantano: { achievement: 'arbol-maldito', how: 'Derrotá al Árbol maldito en Bosque maldito' },
+}
+/** Mapa que abre un logro */
+export const mapOpenedBy = (achievement: string) => ROOM_MAPS.find((m) => MAP_LOCKS[m.id]?.achievement === achievement)
 
 export interface RoomPlayer {
   id: string
@@ -24,7 +33,12 @@ export interface RoomPlayer {
   vote: RoomMapId | null
   /** Avisó que está listo (al anfitrión no se le pide) */
   ready: boolean
+  /** Mapas que tiene abiertos (si falta, todavía no avisó y no frena a nadie) */
+  maps?: string[]
 }
+
+/** A quiénes de la sala les falta abrir un mapa: solo se puede votar si lo tienen todos */
+export const missingMap = (players: RoomPlayer[], map: RoomMapId): RoomPlayer[] => players.filter((p) => map in MAP_LOCKS && p.maps && !p.maps.includes(map))
 
 export interface RoomState {
   code: string
@@ -67,6 +81,8 @@ export function startProblem(state: RoomState, needReady = false): string | null
 export type ClientMessage =
   | { t: 'pick'; character: string; color: string }
   | { t: 'vote'; map: RoomMapId }
+  /** Los mapas que tiene abiertos (al volver a la sala pudo haber abierto otro) */
+  | { t: 'maps'; maps: string[] }
   | { t: 'ready'; on: boolean }
   | { t: 'sharedPause'; on: boolean }
   | { t: 'start' }

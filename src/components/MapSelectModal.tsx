@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
-import { ROOM_MAPS } from '../../shared/room'
+import { MAP_LOCKS, ROOM_MAPS } from '../../shared/room'
 import { difficultyText, MAP_RULES, MAPS, sceneOf, type MapId } from '../game/maps'
 import { formatTime, readBest } from '../lib/ranking'
+import { openMaps } from '../lib/progress'
 import { useDialog } from '../lib/dialog'
 import { DEMO_MAP } from '../../shared/full'
 import RankingModal from './RankingModal'
@@ -45,6 +46,7 @@ export default function MapSelectModal({ accountId, current, full, onFull, onCho
   const dialog = useDialog()
   /** Mapa del que se está mirando el ranking */
   const [ranking, setRanking] = useState<MapId | null>(null)
+  const opened = openMaps(accountId)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.code === 'Escape') onCancel()
@@ -65,23 +67,33 @@ export default function MapSelectModal({ accountId, current, full, onFull, onCho
             const solo = readBest(accountId, m.id, 'solo')
             const group = readBest(accountId, m.id, 'grupo')
             const enemies = MAP_RULES[m.id].enemies.map((k) => PLURAL[k])
-            const open = full || m.id === DEMO_MAP
+            const inFull = !full && m.id !== DEMO_MAP
+            /** Qué hay que hacer para abrirlo */
+            const lock = inFull || opened.includes(m.id) ? undefined : MAP_LOCKS[m.id]
             return (
               <div key={m.id} className="map-choice">
               <button
                 type="button"
-                className={`map-card${m.id === current ? ' selected' : ''}${open ? '' : ' locked'}`}
-                disabled={!open && !onFull}
+                className={`map-card${m.id === current ? ' selected' : ''}${inFull || lock ? ' locked' : ''}`}
+                disabled={inFull && !onFull}
+                aria-disabled={!!lock || undefined}
                 autoFocus={m.id === current}
                 style={{ backgroundImage: `linear-gradient(180deg, rgba(10,7,8,0) 95px, #0a0708 160px), url('${sceneOf(m.id)}')` }}
-                onClick={() => (open ? onChoose(m.id) : onFull?.())}
+                onClick={() => (inFull ? onFull?.() : !lock && onChoose(m.id))}
               >
-                {!open && <small className="full-tag">Versión completa</small>}
+                {inFull && <small className="full-tag">Versión completa</small>}
+                {lock && <small className="full-tag">Bloqueado</small>}
                 <em className="map-difficulty">Dificultad: {difficultyText(m.id)}</em>
                 <strong>{m.name}</strong>
                 <span>Enemigos: {list(enemies)}</span>
-                <small>Tu récord solo: <b>{solo ? formatTime(solo) : '—'}</b></small>
-                <small>En grupo: <b>{group ? formatTime(group) : '—'}</b></small>
+                {lock ? (
+                  <small className="map-lock">Para abrirlo: <b>{lock.how}</b></small>
+                ) : (
+                  <>
+                    <small>Tu récord solo: <b>{solo ? formatTime(solo) : '—'}</b></small>
+                    <small>En grupo: <b>{group ? formatTime(group) : '—'}</b></small>
+                  </>
+                )}
               </button>
               <button type="button" className="btn small" aria-label={`Ranking de ${m.name}`} onClick={() => setRanking(m.id)}>Ranking</button>
               </div>

@@ -1,6 +1,6 @@
 // Simulación del juego: sin React ni DOM, solo datos y reglas. El tiempo del juego (`clock`) solo avanza dentro de
 // `step`, así que pausar (no llamar a `step`) congela también los cooldowns.
-import { wisdomOf, evolutionOf, addPassive, EVOLUTIONS, buildChoices, LUCKY_CHEST, luckyExtras, MASTERY_IDS, MAX_PASSIVES, MAX_WEAPONS, MAXED_LEVEL, offerChoices, PASSIVES, passiveBonus, withShop, WEAPONS, type Choice, type Mastery, type MasteryId, type Passive, type PassiveBonus, type PassiveId } from './upgrades'
+import { armorFull, bonusOf, wisdomOf, evolutionOf, addPassive, EVOLUTIONS, buildChoices, LUCKY_CHEST, luckyExtras, MASTERY_IDS, MAX_PASSIVES, MAX_WEAPONS, MAXED_LEVEL, offerChoices, PASSIVES, passiveBonus, WEAPONS, type Choice, type Mastery, type MasteryId, type Passive, type PassiveBonus, type PassiveId } from './upgrades'
 import { attackSpeedAt, BEER, beerPeriod, growthAt, statsOf } from './characters'
 import { ashore, blocked } from './obstacles'
 import { inWater, onDock, pondsIn, shoreOf } from './ponds'
@@ -277,10 +277,12 @@ export const GEM_SPEED = 340
 const GEM_PULL_SPEED = 1300
 export const GEM_PICKUP = PLAYER_RADIUS
 /**
- * Experiencia que hace falta para pasar del nivel `level` al siguiente: cada nivel pide 6 más que el aumento anterior
- * (nivel 1: 6; nivel 2: 6 + 12 = 18; nivel 3: 18 + 18 = 36; nivel 4: 60; nivel 5: 90…).
+ * Experiencia que hace falta para pasar del nivel `level` al siguiente: sube cada vez más (nivel 1: 9; nivel 2: 27;
+ * nivel 3: 54; nivel 4: 90; nivel 5: 135…). `XP_PACE` es el ritmo: la experiencia que se junta crece con el tiempo, así que
+ * para subir un 15 % más lento que con 1 cada nivel tiene que pedir un 50 % más (con 1,15 apenas se nota: un 5 a 8 %).
  */
-export const xpForNext = (level: number) => 3 * level * (level + 1)
+const XP_PACE = 1.5
+export const xpForNext = (level: number) => Math.round(3 * XP_PACE * level * (level + 1))
 
 /** Empujón: la velocidad del retroceso se apaga a este ritmo (por segundo); el recorrido total es fuerza / ritmo */
 const KNOCK_DECAY = 12
@@ -348,13 +350,15 @@ export interface Find {
   at: number
   /** Es una de Maestría recién juntada (`level`: cuántas de esa lleva en la partida) */
   mastery?: boolean
+  /** Era de Armadura, pero ya estaba al máximo: esta se dio en su lugar */
+  full?: boolean
 }
-/** Cuánto se ve el aviso de una de Maestría */
-export const MASTERY_FIND = 1.3
+/** Cuánto se ve el aviso de una de Maestría (más si hay que leer que la de Armadura está al máximo) */
+export const masteryFind = (find: Pick<Find, 'full'>): number => (find.full ? 2.6 : 1.3)
 
 /**
  * Maestría: siempre hay `RELICS` pasivas repartidas por el mapa. Se juntan solo tocándolas (ni el Imán ni ningún arma las acerca), no
- * cambian la partida en curso y quedan guardadas en el personaje: cada una vale 1/50 de un nivel (ver `withShop`).
+ * cambian la partida en curso y quedan guardadas en el personaje: cada una suma un poco (ver `MASTERY_GAIN`).
  */
 export const RELICS = 10
 export const RELIC_PICKUP = PLAYER_RADIUS + 20
@@ -683,7 +687,7 @@ const stealCap = (p: Player): number => maxHealth(p) * p.mods.steal * STEAL_CAP 
 
 /** Vida máxima del jugador: la base, lo que suma su personaje y lo que suma el Amuleto del enamorado. */
 export const maxHealth = (player: Player): number =>
-  MAX_HEALTH + statsOf(player.character).health + growthAt(player.character, player.level).health + passiveBonus(withShop(player)).health
+  MAX_HEALTH + statsOf(player.character).health + growthAt(player.character, player.level).health + bonusOf(player).health
 
 /** Para revivir a un compañero caído hay que quedarse quieto a esta distancia, durante tantos segundos; vuelve con esta parte de la vida */
 export const REVIVE_RADIUS = 70
@@ -960,8 +964,12 @@ function pickRelics(game: Game, alive: Player[]): void {
     const p = alive.find((q) => hypot(q.x - relic.x, q.y - relic.y) <= RELIC_PICKUP)
     if (!p) continue
     game.relics.splice(i, 1)
-    p.relics[relic.id] = (p.relics[relic.id] ?? 0) + 1
-    p.finds.push({ id: relic.id, level: p.relics[relic.id]!, at: game.clock, mastery: true })
+    // Con la reducción de daño al máximo, la de Armadura ya no sirve: se avisa y se da otra en su lugar
+    const full = relic.id === 'armadura' && armorFull(p)
+    const others = MASTERY_IDS.filter((id) => id !== 'armadura')
+    const id = full ? others[Math.floor(game.rng() * others.length)] : relic.id
+    p.relics[id] = (p.relics[id] ?? 0) + 1
+    p.finds.push({ id, level: p.relics[id]!, at: game.clock, mastery: true, ...(full ? { full } : {}) })
     sound(p, 'maestria')
   }
   fillRelics(game)
@@ -1021,6 +1029,8 @@ function hurt(game: Game, p: Player, enemy: Enemy, damage: number, dirX: number,
     const missing = (RAGE_BELOW - p.health / maxHealth(p)) / RAGE_BELOW
     if (missing > 0) dealt *= 1 + m.rage * Math.min(1, missing)
   }
+  // Maestría: puntos fijos por golpe, sin que nada los multiplique
+  dealt += m.hit
   knock *= heavy(enemy.kind) ? 0 : m.knock
   if (enemy.hp > 0) {
     const done = Math.min(dealt, enemy.hp)
@@ -2858,7 +2868,10 @@ function nearestAlive(game: Game, x: number, y: number): { player: Player; dista
 }
 
 /** Velocidad de movimiento de un jugador (personaje y pasivas), en veces la base */
-const speedOf = (p: Player): number => statsOf(p.character).speed * passiveBonus(withShop(p)).speed * (1 + growthAt(p.character, p.level).speed)
+const speedOf = (p: Player): number => {
+  const bonus = bonusOf(p)
+  return statsOf(p.character).speed * bonus.speed * (1 + growthAt(p.character, p.level).speed) + bonus.walk / PLAYER_SPEED
+}
 
 /** En red, el invitado se mueve a sí mismo con esto (las mismas reglas que el anfitrión). */
 export function walk(game: Game, p: Player, dt: number): void {
@@ -2990,9 +3003,9 @@ export function step(game: Game, dt: number): void {
   const bonuses = new Map<Player, Bonus & ReturnType<typeof passiveBonus>>()
   for (const p of game.players) {
     const character = statsOf(p.character)
-    const passives = passiveBonus(withShop(p))
+    const passives = bonusOf(p)
     const bonus = { ...passives, cooldown: 1 / attackSpeedAt(p.character, p.level, passives.haste) }
-    bonus.speed *= character.speed * (1 + growthAt(p.character, p.level).speed)
+    bonus.speed = bonus.speed * character.speed * (1 + growthAt(p.character, p.level).speed) + bonus.walk / PLAYER_SPEED
     // Lo que el personaje ganó por nivel
     const growth = growthAt(p.character, p.level)
     bonus.shot *= 1 + growth.shot
@@ -3016,7 +3029,7 @@ export function step(game: Game, dt: number): void {
     bonuses.set(p, bonus)
     // Los destellos ya terminados se descartan (están ordenados, así que alcanza con mirar el primero)
     while (p.flashes.length && game.clock - p.flashes[0].at >= LEVEL_FLASH_TIME) p.flashes.shift()
-    if (p.finds.length) p.finds = p.finds.filter((f) => game.clock - f.at < (f.mastery ? MASTERY_FIND : FIND_TIME))
+    if (p.finds.length) p.finds = p.finds.filter((f) => game.clock - f.at < (f.mastery ? masteryFind(f) : FIND_TIME))
     movePlayer(game, p, bonus.speed, dt)
   }
   const alive = game.players.filter((p) => !p.down)

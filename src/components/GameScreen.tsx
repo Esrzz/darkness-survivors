@@ -5,7 +5,7 @@ import { getSettings, isCalm, updateSettings, useSettings } from '../lib/setting
 import type { HudLayout, HudLook, HudLooks, HudPart, PhoneView } from '../lib/settings'
 import HudEditor from './HudEditor'
 import { bigMapToWorld, createSprites, draw, drawBigMap, drawMinimap, minimapToWorld, WALK_FPS } from '../game/render'
-import { addCoins, discoverEnemies, discoverWeapons, masteryOf, onProgress, readProgress, shopMax, shopPassives, spendBanish, spendReroll } from '../lib/progress'
+import { addCoins, discoverEnemies, discoverWeapons, masteryOf, onProgress, openMaps, readProgress, shopMax, shopPassives, spendBanish, spendReroll } from '../lib/progress'
 import { COLORS } from '../lib/color'
 import { playMusic, playSound, setMusicMood, preloadSounds, type SoundId } from '../lib/audio'
 import { CHARACTERS, FRAME_HEIGHT, FRAME_WIDTH, loadPlayerSheet, PREVIEW_WIDTH, WALK_FRAMES } from '../game/sprite'
@@ -48,7 +48,7 @@ import { clearLive, restoreLive, saveLive, type LiveRun } from '../lib/runLive'
 import RankingModal from './RankingModal'
 import { fetchRanking, readBest, storeBest, submitRun } from '../lib/ranking'
 import type { RunRecord } from '../../shared/profile'
-import { ROOM_MAPS, ROOM_MAX_PLAYERS, startProblem, type RoomState } from '../../shared/room'
+import { mapOpenedBy, ROOM_MAPS, ROOM_MAX_PLAYERS, startProblem, type RoomState } from '../../shared/room'
 import { BOSS_ORDER, MAP_RULES, MAPS, WAVE_NAMES, type BossKind, type MapId } from '../game/maps'
 
 /** A cuánto del clic tiene que estar la Criatura para que sea un clic en ella */
@@ -1669,10 +1669,13 @@ export default function GameScreen({ accountId, character, color, name: givenNam
         dpsSecond = second
         // Logros: una revisión por segundo de partida (las de prueba no ganan logros)
         if (!game.dev && !game.over) {
+          const opened = openMaps(accountId)
           const gained = checkAchievements(accountId, runOf(me, game.clock, !!net, mapId), false)
           if (gained.achievements.length) {
             runAchievements.push(...gained.achievements)
-            setToasts((list) => [...list, ...gained.achievements].slice(-4))
+            // Vencer a un jefe puede abrir el mapa que sigue (si no lo tenía ya)
+            const maps = gained.achievements.map((a) => mapOpenedBy(a.id)).filter((m) => m !== undefined && !opened.includes(m.id)).map((m) => ({ id: `mapa-${m!.id}`, map: m! }))
+            setToasts((list) => [...list, ...gained.achievements, ...maps].slice(-4))
             playSound('logro')
           }
           announceColors(gained.colors)

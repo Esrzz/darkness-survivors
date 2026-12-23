@@ -4,7 +4,7 @@
 import type { SoundId } from '../lib/audio'
 import { ashore } from './obstacles'
 import { contactOf, FEET, followCamera, pruneHits, shotAt, walkSpeedOf, type DevAction, type EnemyKind, type Game, type Player, type SayKind } from './engine'
-import { MASTERY_IDS, passiveBonus, withShop, type Mastery, type PassiveId } from './upgrades'
+import { bonusOf, MASTERY_IDS, type Mastery, type PassiveId } from './upgrades'
 import { moveSkull, type Echo, type Kunai } from './weapons'
 import { deflateSync, inflateSync } from 'fflate'
 
@@ -277,7 +277,7 @@ export function applySnapshot(game: Game, snap: Snapshot, myId: string): { x: nu
       target: null,
       sounds: [],
       crit: 0,
-      mods: passiveBonus(withShop(s)),
+      mods: bonusOf(s),
       weapons: s.weapons.map((w) => ({ ...w, cooldown: 0, queue: [], erased: true })),
       projectiles: s.projectiles.map((d) => ({ ...d, hit: [], pierce: 0 })),
       kunais: s.kunais.map((k) => ({ ...k, hit: [], pierce: 0 })),

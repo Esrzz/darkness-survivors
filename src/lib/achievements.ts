@@ -30,7 +30,7 @@ export interface Achievement {
   item?: string
   /** Para las cifras de cada personaje (`timeByCharacter` y las demás): de cuál */
   character?: string
-  /** Para `killsByKind`, `timeByMap` y `damageByWeapon`: de qué enemigo, mapa o arma */
+  /** Para `killsByKind`, `bossesByMap`, `timeByMap` y `damageByWeapon`: de qué enemigo, jefe en un mapa, mapa o arma */
   of?: string
 }
 
@@ -92,6 +92,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'matar-10000', group: 'matanza', name: 'Verdugo', description: 'Eliminá 10.000 enemigos en total.', metric: 'killsTotal', goal: 10000 },
   { id: 'matar-100000', group: 'matanza', name: 'Azote de la noche', description: 'Eliminá 100.000 enemigos en total.', metric: 'killsTotal', goal: 100000 },
   { id: 'sepulturero', group: 'matanza', name: 'Bajo tierra', description: 'Derrotá al Sepulturero.', metric: 'killsByKind', goal: 1, of: 'sepulturero' },
+  { id: 'sepulturero-teodelina', group: 'matanza', name: 'Cavó su propia tumba', description: 'Derrotá al Sepulturero en Teodelina fúnebre.', metric: 'bossesByMap', goal: 1, of: 'teodelina:sepulturero' },
   { id: 'sepulturero-10', group: 'matanza', name: 'Exhumador', description: 'Derrotá 10 veces al Sepulturero.', metric: 'killsByKind', goal: 10, of: 'sepulturero' },
   { id: 'rey-esqueleto', group: 'matanza', name: 'Jaque mate', description: 'Derrotá al Rey esqueleto.', metric: 'killsByKind', goal: 1, of: 'rey' },
   { id: 'arbol-maldito', group: 'matanza', name: 'Leña del árbol caído', description: 'Derrotá al Árbol maldito.', metric: 'killsByKind', goal: 1, of: 'arbol' },
@@ -191,6 +192,8 @@ export interface RunStats {
   damage: number
   map: string
   killsByKind: Record<string, number>
+  /** Jefes derrotados, con el mapa (las partidas anotadas por una versión vieja no la traen) */
+  bossesByMap?: Record<string, number>
   weaponDamage: Record<string, number>
   met: boolean
   bought: number
@@ -210,6 +213,7 @@ export const runOf = (me: Player, time: number, group: boolean, map: string, qui
   map,
   quit,
   killsByKind: { ...me.killsByKind, ...me.bosses },
+  bossesByMap: Object.fromEntries(Object.entries(me.bosses).map(([kind, n]) => [`${map}:${kind}`, n])),
   weaponDamage: { ...me.weaponDamage },
   met: me.met,
   bought: me.bought,
@@ -283,6 +287,7 @@ function merge(stats: AchievementStats, run: RunStats | null): AchievementStats 
     merchantBought: stats.merchantBought + run.bought,
     bestVisit: Math.max(stats.bestVisit, run.bestVisit),
     bestPassives: Math.max(stats.bestPassives, run.passives),
+    bossesByMap: combine(stats.bossesByMap, run.bossesByMap ?? {}, (x, y) => x + y),
     timeByMap: combine(stats.timeByMap, { [run.map]: run.time }, Math.max),
     damageByWeapon: combine(stats.damageByWeapon, run.weaponDamage, Math.max),
     runs: stats.runs + 1,
@@ -326,7 +331,7 @@ export function rewardOf(a: Achievement): number {
 export const rewardSum = (list: Achievement[]): number => list.reduce((sum, a) => sum + rewardOf(a), 0)
 
 /** Los que no se pueden ganar en la demo (un mapa, un personaje y sin jugar en red). El color negro pide fantasmas, que ahí no hay */
-const FULL_ONLY = ['personajes', 'rey-esqueleto', 'arbol-maldito', 'arbol-10', 'cazador-1', 'cazadores-500', 'cazadores-2500', 'ahogado-1', 'ahogados-1000', 'ahogados-5000', 'llorona', 'llorona-10', 'novena', 'color-10', 'color-personaje', 'color-todos']
+const FULL_ONLY = ['personajes', 'sepulturero-teodelina', 'rey-esqueleto', 'arbol-maldito', 'arbol-10', 'cazador-1', 'cazadores-500', 'cazadores-2500', 'ahogado-1', 'ahogados-1000', 'ahogados-5000', 'llorona', 'llorona-10', 'novena', 'color-10', 'color-personaje', 'color-todos']
 export const inDemo = (a: Achievement): boolean =>
   !(FULL_ONLY.includes(a.id) || a.group === 'grupo' || a.group === 'criatura' || (a.metric === 'timeByMap' && a.of !== DEMO_MAP) || (a.character && a.character !== CHARACTERS[0].id))
 

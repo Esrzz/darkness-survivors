@@ -17,22 +17,25 @@ export interface Passive {
 export const MAX_WEAPONS = 8
 
 /**
- * Maestría: las pasivas que se juntan caminando por el mapa. Quedan en el personaje, partida a partida y sin tope, y cada una vale
- * 1/`MASTERY_PARTS` de un nivel. No ocupan casillero ni cuentan para evolucionar.
+ * Maestría: las pasivas que se juntan caminando por el mapa. Quedan en el personaje, partida a partida y sin tope. No ocupan casillero
+ * ni cuentan para evolucionar, y lo que suman es fijo: no lo multiplica nada (ver `MASTERY_GAIN` y `bonusOf`).
  */
 export const MASTERY_IDS = ['guantelete', 'botas', 'corazon', 'armadura'] as const
 export type MasteryId = (typeof MASTERY_IDS)[number]
 export type Mastery = Partial<Record<MasteryId, number>>
-export const MASTERY_PARTS = 50
-export const masteryPassives = (mastery: Mastery | undefined): Passive[] => MASTERY_IDS.flatMap((id) => (mastery?.[id] ? [{ id, level: mastery[id]! / MASTERY_PARTS }] : []))
-/** Lo que suma esa cantidad a la próxima partida, en corto («+0,8 %») */
+/** Lo que da cada una: puntos de daño por golpe, de velocidad y de vida, y parte del daño recibido que resta (0.0005 = 0,05 %) */
+export const MASTERY_GAIN: Record<MasteryId, number> = { guantelete: 0.05, botas: 0.05, corazon: 0.1, armadura: 0.0005 }
+const masteryGain = (mastery: Mastery | undefined, id: MasteryId): number => (mastery?.[id] ?? 0) * MASTERY_GAIN[id]
+/** Lo más que se le puede restar al daño recibido, sumando todo (partida, Tienda y Maestría) */
+export const ARMOR_CAP = 0.9
+/** Lo que suma esa cantidad a la próxima partida, en corto («+0,8 de daño») */
 export function masteryText(id: MasteryId, count: number): string {
-  const level = count / MASTERY_PARTS
   const n = (v: number) => v.toLocaleString('es-AR', { maximumFractionDigits: 2 })
-  if (id === 'guantelete') return `+${n(DAMAGE_PER_LEVEL * 100 * level)} % de daño`
-  if (id === 'botas') return `+${n(SPEED_PER_LEVEL * 100 * level)} % de velocidad`
-  if (id === 'corazon') return `+${n(HEALTH_PER_LEVEL * level)} de vida`
-  return `−${n((1 - armorAt(level)) * 100)} % de daño recibido`
+  const gain = masteryGain({ [id]: count }, id)
+  if (id === 'guantelete') return `+${n(gain)} de daño`
+  if (id === 'botas') return `+${n(gain)} de velocidad`
+  if (id === 'corazon') return `+${n(gain)} de vida`
+  return `−${n(Math.min(ARMOR_CAP, gain) * 100)} % de daño recibido`
 }
 export const masteryTotal = (mastery: Mastery | undefined): number => MASTERY_IDS.reduce((sum, id) => sum + (mastery?.[id] ?? 0), 0)
 export const MAX_PASSIVES = 8
@@ -471,6 +474,9 @@ export interface PassiveBonus {
   size: number
   /** Lo que vale cada moneda que junta (Codicia) */
   gold: number
+  /** Maestría: puntos que se suman a cada golpe y a la velocidad, después de todo lo que multiplica */
+  hit: number
+  walk: number
   /** Lo que se multiplica el daño recibido (Armadura) */
   armor: number
   /** Parte del daño hecho que cura (Colmillo de vampiro) */
@@ -495,8 +501,8 @@ export interface PassiveBonus {
  * Las pasivas que cuentan para los bonos: las de la partida más las compradas en la tienda (estas no ocupan casillero y
  * se suman a la misma pasiva; para evolucionar cuenta solo la de la partida)
  */
-export function withShop(p: { passives: Passive[]; shop?: Passive[]; mastery?: Mastery }): Passive[] {
-  const extra = [...(p.shop ?? []), ...masteryPassives(p.mastery)]
+export function withShop(p: { passives: Passive[]; shop?: Passive[] }): Passive[] {
+  const extra = p.shop ?? []
   if (!extra.length) return p.passives
   const out = p.passives.map((x) => ({ ...x }))
   for (const s of extra) {
@@ -507,13 +513,11 @@ export function withShop(p: { passives: Passive[]; shop?: Passive[]; mastery?: M
   return out
 }
 
-/** Qué parte del daño pasa con esos niveles de Armadura */
-const armorAt = (level: number): number => (level <= 10 ? 1 - ARMOR_PER_LEVEL * level : (1 - ARMOR_PER_LEVEL * 10) * 0.6 ** ((level - 10) / 10))
-
 export function passiveBonus(passives: Passive[]): PassiveBonus {
   return {
-    // (hasta 10 niveles, partida más Tienda, resta parejo; lo que sume la Maestría de ahí en más rinde cada vez menos y nunca llega a cero)
-    armor: armorAt(passiveLevel(passives, 'armadura')),
+    armor: Math.max(1 - ARMOR_CAP, 1 - ARMOR_PER_LEVEL * passiveLevel(passives, 'armadura')),
+    hit: 0,
+    walk: 0,
     steal: STEAL_PER_LEVEL * passiveLevel(passives, 'colmillo'),
     pierce: passiveLevel(passives, 'obsidiana'),
     crit: CRIT_PER_LEVEL * passiveLevel(passives, 'ojo'),
@@ -535,6 +539,20 @@ export function passiveBonus(passives: Passive[]): PassiveBonus {
     regen: REGEN_PER_STEP * Math.floor(passiveLevel(passives, 'corazon') / 2),
   }
 }
+
+/** Todo lo que le suma al jugador lo que lleva: las pasivas de la partida, las de la Tienda y la Maestría */
+export function bonusOf(p: { passives: Passive[]; shop?: Passive[]; mastery?: Mastery }): PassiveBonus {
+  const bonus = passiveBonus(withShop(p))
+  bonus.hit = masteryGain(p.mastery, 'guantelete')
+  bonus.walk = masteryGain(p.mastery, 'botas')
+  bonus.health += masteryGain(p.mastery, 'corazon')
+  bonus.armor = Math.max(1 - ARMOR_CAP, bonus.armor - masteryGain(p.mastery, 'armadura'))
+  return bonus
+}
+
+/** ¿Ya resta todo lo que se puede del daño recibido, contando la Maestría que juntó en esta partida? */
+export const armorFull = (p: { passives: Passive[]; shop?: Passive[]; mastery?: Mastery; relics: Mastery }): boolean =>
+  bonusOf(p).armor - masteryGain(p.relics, 'armadura') <= 1 - ARMOR_CAP + 1e-9
 
 /** Lo que suma una pasiva en total a ese nivel, en corto («+10 %»), para comparar niveles en las tiendas. `shop`: la comprada en el menú */
 export function passiveTotal(id: PassiveId, level: number, shop = false): string {
@@ -598,7 +616,7 @@ export function buildChoices(game: Game, player: Player, all = false): Choice[] 
     ;[pool[i], pool[j]] = [pool[j], pool[i]]
   }
   // Trébol: con suerte, hasta LUCKY_CHOICES opciones más
-  const count = CHOICES_PER_LEVEL + luckyExtras(passiveBonus(withShop(player)).luck, LUCKY_CHOICES, game.rng)
+  const count = CHOICES_PER_LEVEL + luckyExtras(bonusOf(player).luck, LUCKY_CHOICES, game.rng)
   if (all) return [...evolutions, ...pool]
   return [...evolutions, ...pool].slice(0, Math.max(count, evolutions.length))
 }
