@@ -239,6 +239,6 @@ export const MAP_RULES: Record<MapId, MapRules> = {
     waves: ['cuervo', 'ghost', 'zombie', 'ghost', 'esqueleto'],
     floorWeapons: ['kunai', 'sigilo'],
     difficulty: { label: 'Media-difícil', factor: 2.5 },
-    song: 'graveyard-vigil',
+    song: 'cursed-woods',
   },
 }

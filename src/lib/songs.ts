@@ -17,6 +17,7 @@ const list = {
   'umbral-tranquilo': { name: 'Umbral Tranquilo (Deeper Peak)', file: '/music/pradera.ogg' },
   'graveyard-vigil': { name: 'Graveyard Vigil', file: '/music/teodelina.ogg', loop: 172.793 },
   'tomb-of-mist': { name: 'Tomb of Mist', file: '/music/castillo.ogg', loop: 153.508 },
+  'cursed-woods': { name: 'Cursed Woods', file: '/music/bosque.ogg', loop: 128 },
 } satisfies Record<string, Song>
 
 export type SongId = keyof typeof list
