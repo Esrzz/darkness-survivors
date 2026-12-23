@@ -46,7 +46,7 @@ const ENEMY_ART: Record<Listed, { src: string; frameWidth: number; frameHeight: 
   sepulturero: { src: '/game/sepulturero.webp', frameWidth: 270, frameHeight: 300, frames: 12 },
   rey: { src: '/game/rey-esqueleto.webp', frameWidth: 254, frameHeight: 300, frames: 12 },
   arbol: { src: '/game/arbol-maldito.webp', frameWidth: 227, frameHeight: 300, frames: 12 },
-  cazador: { src: '/game/cazador-maldito.webp', frameWidth: 208, frameHeight: 240, frames: 12 },
+  cazador: { src: '/game/cazador-maldito.webp', frameWidth: 208, frameHeight: 240, frames: 12, walk: 8 },
   // (la hoja sigue con otros cuadros: en la ficha solo camina)
   ahogado: { src: '/game/ahogado.webp', frameWidth: 226, frameHeight: 292, frames: 20, walk: 12, fps: 15 },
   llorona: { src: '/game/llorona.webp', frameWidth: 278, frameHeight: 300, frames: 17, walk: 10 },
