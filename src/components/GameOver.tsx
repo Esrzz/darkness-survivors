@@ -16,6 +16,7 @@ import { achievementIcon, claimAchievements, rewardSum, unclaimed, type Achievem
 import type { RunRecord } from '../../shared/profile'
 import { PlayerLink } from './ProfileModal'
 import { useDialog } from '../lib/dialog'
+import { useSmall } from '../lib/touch'
 import { playSound } from '../lib/audio'
 import { purchaseFx } from '../lib/fx'
 import { readProgress } from '../lib/progress'
@@ -45,6 +46,8 @@ export interface RecordInfo {
   status: 'dev' | 'guest' | 'ok' | 'offline' | 'none' | 'quit'
   previousBest: number | null
   newBest: boolean
+  /** El mismo tiempo que el récord */
+  tied?: boolean
   /** Primer puesto del ranking del mapa (con este tiempo incluido) */
   mapBest: { time: number; names: string[] } | null
   position: number | null
@@ -146,6 +149,10 @@ function FullOffer({ onFull }: { onFull: () => void }) {
 /** Final de partida: tiempo, récord, nivel, enemigos, armas y (en red) cómo le fue a cada uno. */
 export default function GameOver({ accountId, note, time, mapName, me, players, history, record, achievements, missions, daily, onFull, coins, previous, onRanking, onExit, onRetry, onMap, onShare, net }: Props) {
   const dialog = useDialog()
+  // En el celular va en pestañas; en la computadora entra todo junto
+  const small = useSmall()
+  const [tab, setTab] = useState<'resumen' | 'armas' | 'misiones'>('resumen')
+  const on = (id: typeof tab) => !small || tab === id
   const killsTotal = players.reduce((sum, p) => sum + p.kills, 0)
   const byKind = (kind: EnemyKind) => players.reduce((sum, p) => sum + (p.killsByKind[kind] ?? 0), 0)
   const group = players.length > 1
@@ -171,6 +178,18 @@ export default function GameOver({ accountId, note, time, mapName, me, players, 
         <h2 id="over-title">Fin de la partida</h2>
         {note && <p className="room-note">{note}</p>}
 
+        {small && (
+          <div className="st-tabs over-tabs" role="tablist">
+            {([['resumen', 'Resumen'], ['armas', 'Armas'], ['misiones', 'Misiones']] as const).map(([id, label]) => (
+              <button key={id} type="button" role="tab" aria-selected={tab === id} className={`st-tab${tab === id ? ' on' : ''}`} onClick={() => setTab(id)}>
+                {label}
+                {id === 'misiones' && tab !== id && missions.length + toClaim.length > 0 && <span className="ticket-count">{missions.length + toClaim.length}</span>}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {on('resumen') && (<>
         <div className="over-hero">
           <div className="over-me">
             <Portrait character={me.character} color={me.color} size="focus" />
@@ -183,7 +202,8 @@ export default function GameOver({ accountId, note, time, mapName, me, players, 
             {record.status === 'dev' && <span className="over-badge muted">Partida de prueba: no cuenta para el récord</span>}
             {record.status === 'quit' && <span className="over-badge muted">Saliste antes de terminar: el tiempo no cuenta para el récord</span>}
             {(record.status === 'ok' || record.status === 'guest' || record.status === 'offline') && record.newBest && <span className="over-badge gold stamp">¡Nuevo récord!</span>}
-            {record.status !== 'dev' && record.status !== 'none' && !record.newBest && record.previousBest !== null && (
+            {record.tied && <span className="over-badge gold">Igualaste tu récord</span>}
+            {record.status !== 'dev' && record.status !== 'none' && !record.newBest && !record.tied && record.previousBest !== null && (
               <span>Tu récord: <b>{formatTime(record.previousBest)}</b> <small hidden={record.previousBest <= time}>(te faltaron {formatTime(Math.max(1, Math.ceil(record.previousBest - time)))})</small></span>
             )}
             {record.status === 'guest' && <span className="over-badge muted">Los invitados no entran al ranking</span>}
@@ -229,6 +249,8 @@ export default function GameOver({ accountId, note, time, mapName, me, players, 
           </div>
         )}
 
+        </>)}
+        {on('armas') && (<>
         <h3 className="over-section">{group ? 'Tus armas' : 'Armas'}</h3>
         <ul className="over-weapons">
           {weapons.map((w) => (
@@ -255,7 +277,8 @@ export default function GameOver({ accountId, note, time, mapName, me, players, 
           </>
         )}
 
-        {previous && (
+        </>)}
+        {on('resumen') && previous && (
           <div className="over-versus">
             <h3 className="over-section">Comparado con {previous.best ? 'tu mejor partida' : 'la mejor de tus últimas partidas'} acá</h3>
             <ul>
@@ -279,6 +302,7 @@ export default function GameOver({ accountId, note, time, mapName, me, players, 
           </div>
         )}
 
+        {on('misiones') && (<>
         {achievements.length > 0 && (
           <div className="over-achievements">
             <div className="over-achievements-head">
@@ -302,8 +326,9 @@ export default function GameOver({ accountId, note, time, mapName, me, players, 
         )}
 
         <Missions progress={readProgress(accountId)} just={missions.map((m) => m.id)} demo={!!onFull} />
+        </>)}
 
-        {group && (
+        {on('armas') && group && (
           <>
             <h3 className="over-section">Daño del grupo</h3>
             <DamageChart players={players} history={history} />

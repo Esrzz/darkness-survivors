@@ -870,7 +870,7 @@ img { -webkit-user-drag: none; }
 .map-card strong { font: 500 calc(20px * var(--fs, 1))/1.1 var(--serif); letter-spacing: 0.1em; text-transform: uppercase; color: #e3d6b8; text-shadow: 0 1px 3px #000, 0 0 10px #000; }
 .map-card span { font-size: calc(15px * var(--fs, 1)); color: #c9bea9; text-shadow: 0 1px 2px #000; }
 .map-card small { font-size: calc(14px * var(--fs, 1)); color: var(--ember); text-shadow: 0 1px 2px #000; }
-.map-difficulty { font: normal 12px var(--serif); letter-spacing: 0.08em; color: #f0b86a; text-shadow: 0 1px 2px #000; }
+.map-difficulty { justify-self: start; align-self: start; padding: 2px 8px; font: normal 600 calc(13px * var(--fs, 1)) var(--serif); letter-spacing: 0.04em; color: #ffcf87; background: #0b0809e0; border: 1px solid #8a6a2a; }
 .map-card:hover, .map-card.selected { border-color: var(--blood-hi); filter: brightness(1.12); box-shadow: 0 0 18px #b3262d44; }
 .map-card:active { transform: scale(0.98); }
 .map-card:focus-visible { outline: 2px solid #f0b86a; outline-offset: 4px; }
@@ -1004,20 +1004,22 @@ img { -webkit-user-drag: none; }
   --cursor-default: default;
   --cursor-click: pointer;
   --cursor-hover: pointer;
-  --cursor-field: crosshair;
+  /* En la partida, más grande y con borde claro y halo: entre muchos enemigos se perdía */
+  --cursor-field: image-set(url('/ui/cursor/cross-partida.png') 1x, url('/ui/cursor/cross-partida@2x.png') 2x) 29 29, crosshair;
   --cursor-mark: crosshair;
 }
 [data-cursor='ds'] {
   --cursor-default: image-set(url('/ui/cursor/ds.png') 1x, url('/ui/cursor/ds@2x.png') 2x) 0 0, default;
   --cursor-click: image-set(url('/ui/cursor/ds-click.png') 1x, url('/ui/cursor/ds-click@2x.png') 2x) 9 8, pointer;
+  --cursor-field: image-set(url('/ui/cursor/ds-partida.png') 1x, url('/ui/cursor/ds-partida@2x.png') 2x) 7 7, crosshair;
 }
 [data-cursor='legacy'] {
   --cursor-default: image-set(url('/ui/cursor/legacy.png') 1x, url('/ui/cursor/legacy@2x.png') 2x) 2 0, default;
   --cursor-click: image-set(url('/ui/cursor/legacy-click.png') 1x, url('/ui/cursor/legacy-click@2x.png') 2x) 12 9, pointer;
+  --cursor-field: image-set(url('/ui/cursor/legacy-partida.png') 1x, url('/ui/cursor/legacy-partida@2x.png') 2x) 10 7, crosshair;
 }
 :root[data-cursor='ds'], [data-cursor='legacy'] {
   --cursor-hover: var(--cursor-default);
-  --cursor-field: var(--cursor-default);
   --cursor-mark: image-set(url('/ui/cursor/cross.png') 1x, url('/ui/cursor/cross@2x.png') 2x) 16 16, crosshair;
 }
 html { cursor: var(--cursor-default); }
@@ -1026,6 +1028,7 @@ html { cursor: var(--cursor-default); }
 .cursor-choice:active { cursor: var(--cursor-click) !important; }
 a[href], summary, select, input[type='checkbox'], input[type='radio'], input[type='range'] { cursor: var(--cursor-hover); }
 :root[data-cursor='ds'] :active, :root[data-cursor='legacy'] :active { cursor: var(--cursor-click); }
+:root[data-cursor] .game-field:active, :root[data-cursor] .game-canvas:active { cursor: var(--cursor-field); }
 /* Con Alt apretado en una partida en red: la cruz para marcar (también sobre el HUD y el mapa) */
 .marking, .marking * { cursor: var(--cursor-mark) !important; }
 .cursor-choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
@@ -1872,6 +1875,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   .boss-bar ~ .game-notice { top: 90px; }
   .game-notice, .game-net-note { max-width: calc(100vw - 24px); box-sizing: border-box; text-align: center; }
   .toasts { right: 8px; bottom: 16px; }
+  body:has(.over-modal) .toasts { bottom: auto; top: 10px; }
   .game-roster { min-width: 0; width: min(340px, calc(100vw - 16px)); }
 
   /* Mapa y estadísticas: el mapa primero, y se desplaza todo junto */
@@ -2165,3 +2169,37 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .mode-side .missions header small { order: 1; flex: 1 0 100%; margin: 0; }
 .mission-field select { font-family: inherit; }
 @media (max-width: 640px) { .mission-form { grid-template-columns: minmax(0, 1fr); gap: 8px; } }
+
+/* ---- Aviso de oleada: los últimos segundos, el reloj late y el borde por el que entra se enciende */
+.game-timer.soon .game-timer-next { color: #ffb38a; animation: wave-pulse 1s ease-in-out infinite; }
+.wave-warn { position: absolute; z-index: 3; display: flex; align-items: center; justify-content: center; gap: 26px; pointer-events: none; animation: wave-pulse 1s ease-in-out infinite; --toward: 90deg; }
+.wave-warn i { width: 34px; height: 34px; background: #ff7a4a; clip-path: polygon(0 0, 45% 0, 100% 50%, 45% 100%, 0 100%, 55% 50%); transform: rotate(var(--turn, 0deg)); }
+.wave-warn.side-left, .wave-warn.side-right { top: 0; bottom: 0; width: 90px; flex-direction: column; }
+.wave-warn.side-top, .wave-warn.side-bottom { left: 0; right: 0; height: 90px; }
+.wave-warn.side-left { left: 0; background: linear-gradient(90deg, #d23a1f99, transparent); }
+.wave-warn.side-right { right: 0; background: linear-gradient(270deg, #d23a1f99, transparent); --turn: 180deg; }
+.wave-warn.side-top { top: 0; background: linear-gradient(180deg, #d23a1f99, transparent); --turn: 90deg; }
+.wave-warn.side-bottom { bottom: 0; background: linear-gradient(0deg, #d23a1f99, transparent); --turn: -90deg; }
+@keyframes wave-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+.calm .wave-warn, .calm .game-timer.soon .game-timer-next { animation: none; }
+.no-hud > .wave-warn { visibility: hidden; }
+/* En el celular parado, arriba están las armas: las flechas van más abajo */
+@media (max-width: 560px) and (orientation: portrait) { .wave-warn.side-top { height: 200px; align-items: flex-end; } }
+
+/* Barra de experiencia: borde claro y marcas en cada cuarto, para que se vea aunque esté casi vacía */
+.game-xp-track { position: relative; border: var(--hud-border, 1px solid #7f8fd6); background: var(--hud-bg, #10101a); }
+.game-xp-track::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, transparent calc(25% - 1px), #c9d2ff99 calc(25% - 1px) calc(25% + 1px), transparent calc(25% + 1px) calc(50% - 1px), #c9d2ff99 calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px) calc(75% - 1px), #c9d2ff99 calc(75% - 1px) calc(75% + 1px), transparent calc(75% + 1px)); }
+.game-xp-fill { background: linear-gradient(180deg, #c3ceff, #6f82e6 55%, #4a5cc0); box-shadow: 2px 0 0 #eef1ff; }
+
+.start-live { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 12px; }
+.mission-count { color: #d8c9a6; }
+.pause-run .missions { margin: 0; }
+@media (max-width: 640px), (max-height: 500px) {
+  .over-tabs { position: sticky; top: -1px; z-index: 5; background: #17110f; }
+  .over-tabs .ticket-count { margin-left: 5px; }
+}
+/* Celular acostado: el bestiario en dos columnas */
+@media (max-height: 500px) and (orientation: landscape) {
+  .bestiary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .bestiary > :not(li, article, .bestiary-entry) { grid-column: 1 / -1; }
+}

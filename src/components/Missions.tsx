@@ -1,5 +1,6 @@
 import { dayLeft, dayOf } from '../../shared/daily'
-import { iconOf, missionState, needsFull, textOf, useMissionDefs, type MissionState } from '../lib/missions'
+import type { RunStats } from '../lib/achievements'
+import { iconOf, liveMissions, missionState, needsFull, textOf, useMissionDefs, type MissionState } from '../lib/missions'
 import { formatTime } from '../lib/ranking'
 import type { Progress } from '../lib/progress'
 
@@ -19,6 +20,8 @@ function monthLeft(): string {
 
 interface Props {
   progress: Progress
+  /** La partida en curso: se suma lo que se lleva en ella */
+  run?: RunStats
   /** Las que se cumplieron en la partida que terminó */
   just?: string[]
   /** Está en la demo: se marcan las que piden la versión completa */
@@ -28,8 +31,9 @@ interface Props {
 }
 
 /** Las misiones del día y del mes, con lo que se lleva de cada una */
-export default function Missions({ progress, just = [], demo = false, onEdit }: Props) {
-  const { day, month } = missionState(progress, useMissionDefs())
+export default function Missions({ progress, run, just = [], demo = false, onEdit }: Props) {
+  const defs = useMissionDefs()
+  const { day, month } = run ? liveMissions(progress, run, defs) : missionState(progress, defs)
   const group = (title: string, left: string, list: MissionState[], edit?: () => void) => (
     <section className="missions" aria-label={title}>
       <header>

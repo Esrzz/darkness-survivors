@@ -3,6 +3,12 @@
 
 import type { MissionDef } from './missions'
 
+/** Cuántos cumplieron cada misión: `now`, hoy (o este mes); `total`, los últimos 30 días (o 12 meses). `players`: cuántos jugaron hoy y este mes */
+export interface MissionStats {
+  players: { dia: number; mes: number }
+  rows: { id: string; now: number; total: number }[]
+}
+
 /** El Owner (Misunder): controla a todos y da o saca el rango Developer. El Worker lo comprueba con la sesión */
 export const GOLD_ADMIN = '955813065255972864'
 /** Rango de una cuenta: el Owner es uno solo; los Developer los nombra él (solo cuentas de Discord) */
@@ -128,6 +134,10 @@ export type GoldClientMessage =
   /** Solo el Owner: guarda una misión (`nueva`: la crea) o la borra; una de fábrica vuelve a como era */
   | { t: 'mission'; def: MissionDef }
   | { t: 'missionDrop'; id: string }
+  /** Misiones que ya cumplió hoy y este mes (todas, cada vez que cambian: repetir no suma) */
+  | { t: 'missionsDone'; day: string; ids: string[]; month: string[] }
+  /** Solo el Owner: cuántos cumplieron cada una */
+  | { t: 'missionStats' }
   /** Amigos: pedir (por nombre o por la referencia de su perfil), aceptar, y rechazar o sacar */
   | { t: 'friend'; op: 'add'; name?: string; ref?: string }
   | { t: 'friend'; op: 'accept' | 'remove'; ref: string }
@@ -168,6 +178,7 @@ export type GoldClientMessage =
 export type GoldServerMessage =
   /** Las misiones que creó o cambió el Owner: al entrar y con cada cambio */
   | { t: 'missions'; list: MissionDef[] }
+  | { t: 'missionStats'; stats: MissionStats }
   /** Los amigos y solicitudes, al entrar y cada vez que cambia algo */
   | { t: 'friends'; list: Friend[] }
   | { t: 'friendNote'; note: FriendNote; name: string }

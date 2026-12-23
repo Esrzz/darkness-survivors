@@ -86,6 +86,8 @@ export interface Snapshot {
   hits: number[]
   /** Marcas en el mapa de todos (multijugador) */
   marks?: Game['marks']
+  /** Por qué borde cae la próxima oleada */
+  wave?: number
   /** Mensajes rápidos de todos */
   says?: Game['says']
   /** Demora de cada invitado con el anfitrión, en ms (para la tabla de jugadores) */
@@ -198,6 +200,7 @@ export function makeSnapshot(game: Game, to: Player, n: number, sounds: SoundId[
     over: game.over,
     ...(game.dev ? { dev: true } : {}),
     ...(game.speed !== 1 ? { speed: game.speed } : {}),
+    wave: game.waveEdge,
     seen: [...game.seen],
     players: game.players.map((p) => snapPlayer(p, near)),
     enemies,
@@ -232,6 +235,7 @@ export function applySnapshot(game: Game, snap: Snapshot, myId: string): { x: nu
   game.worldHeight = snap.worldHeight
   game.over = snap.over
   game.speed = snap.speed ?? 1
+  game.waveEdge = snap.wave ?? 0
   if (snap.dev) game.dev = true
   for (const kind of snap.seen) game.seen.add(kind)
   game.players = snap.players.map((s) => {

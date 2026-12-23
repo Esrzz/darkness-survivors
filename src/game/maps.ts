@@ -144,8 +144,14 @@ export const difficultyText = (map: MapId): string => {
 /** Una escena del mapa (sacada de una partida), para elegirlo */
 export const sceneOf = (map: MapId): string => `/game/maps/escena-${map}.webp`
 
+/** De qué puede ser una oleada */
+export type WaveKind = 'cuervo' | 'zombie' | 'ghost' | 'esqueleto'
+export const WAVE_NAMES: Record<WaveKind, string> = { cuervo: 'Cuervos', zombie: 'Zombis', ghost: 'Fantasmas', esqueleto: 'Esqueletos' }
+
 interface MapRules {
   enemies: readonly ('cuervo' | 'zombie' | 'ghost' | 'esqueleto' | 'sepulturero' | 'rey')[]
+  /** De qué es cada oleada, en orden (al terminar la lista, vuelve a empezar) */
+  waves: readonly WaveKind[]
   floorWeapons: readonly ('kunai' | 'sigilo')[]
   difficulty: { label: string; factor: number }
   /** Su música (ver src/lib/songs.ts) */
@@ -162,18 +168,21 @@ interface MapRules {
 export const MAP_RULES: Record<MapId, MapRules> = {
   pradera: {
     enemies: ['cuervo', 'zombie', 'esqueleto', 'sepulturero'],
+    waves: ['cuervo', 'zombie', 'cuervo', 'esqueleto', 'zombie'],
     floorWeapons: ['kunai', 'sigilo'],
     difficulty: { label: 'Fácil', factor: 1 },
     song: 'umbral-tranquilo',
   },
   teodelina: {
     enemies: ['cuervo', 'zombie', 'ghost', 'esqueleto', 'sepulturero'],
+    waves: ['cuervo', 'zombie', 'ghost', 'esqueleto', 'ghost'],
     floorWeapons: ['kunai', 'sigilo'],
     difficulty: { label: 'Fácil-media', factor: 1.5 },
     song: 'graveyard-vigil',
   },
   castillo: {
     enemies: ['cuervo', 'zombie', 'ghost', 'esqueleto', 'sepulturero', 'rey'],
+    waves: ['cuervo', 'esqueleto', 'ghost', 'zombie', 'esqueleto'],
     floorWeapons: ['kunai', 'sigilo'],
     difficulty: { label: 'Media', factor: 2 },
     song: 'tomb-of-mist',

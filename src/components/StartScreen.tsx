@@ -13,6 +13,8 @@ import InstallModal from './InstallModal'
 import { achievementIcon, isTimeMetric, metricValue, nearest, rewardSum, unclaimed } from '../lib/achievements'
 import { onProgress, readProgress, shopNews } from '../lib/progress'
 import { formatTime, readBest } from '../lib/ranking'
+import { useOnline } from '../lib/offline'
+import type { LiveRun } from '../lib/runLive'
 import { clearNotices, onNotices, readNotices } from '../lib/notices'
 
 interface Props {
@@ -20,6 +22,10 @@ interface Props {
   lastRoom: { code: string; playing: boolean } | null
   onRejoin: () => void
   onForgetRoom: () => void
+  /** Partida cortada que puede seguir: seguirla, o darla por terminada y cobrarla */
+  live: LiveRun | null
+  onResume: () => void
+  onSettle: () => void
   /** Partidas que se habían cortado al cerrar la pestaña y se acaban de sumar a la cuenta */
   recovered: { runs: number; coins: number } | null
   onRecovered: () => void
@@ -61,7 +67,7 @@ interface Props {
 }
 
 /** Primera pantalla después del login: Jugar y Multijugador (la sala para jugar en red) bien a la vista; después Colección (bestiario, logros, desbloqueados y personalizar), Tienda y Ranking; abajo, las notas del parche, Soporte y, para los desarrolladores, los tickets. */
-export default function StartScreen({ lastRoom, onRejoin, onForgetRoom, recovered, onRecovered, accountId, character, map, onRepeat, onFull, news, onPlay, onCollection, onInvite, daily, onDaily, onMissions, onFriends, friendsOnline, friendsAsking, onRanking, onShop, onPatchNotes, newPatch, onSupport, replies, onTickets, openTickets = 0, onDevMenu }: Props) {
+export default function StartScreen({ lastRoom, onRejoin, onForgetRoom, live, onResume, onSettle, recovered, onRecovered, accountId, character, map, onRepeat, onFull, news, onPlay, onCollection, onInvite, daily, onDaily, onMissions, onFriends, friendsOnline, friendsAsking, onRanking, onShop, onPatchNotes, newPatch, onSupport, replies, onTickets, openTickets = 0, onDevMenu }: Props) {
   const [progress, setProgress] = useState(() => readProgress(accountId))
   useEffect(() => {
     setProgress(readProgress(accountId))
@@ -80,6 +86,7 @@ export default function StartScreen({ lastRoom, onRejoin, onForgetRoom, recovere
   const prizes = unclaimed(progress)
   const toClaim = prizes.length
   const install = useInstall()
+  const online = useOnline()
   const [installing, setInstalling] = useState(false)
   const dailyBest = readBest(accountId, daily.board, 'solo')
   const badge = Math.max(news, toClaim)
@@ -94,6 +101,14 @@ export default function StartScreen({ lastRoom, onRejoin, onForgetRoom, recovere
           {lastRoom.playing ? 'Tu partida en red sigue sin vos' : 'Tu sala sigue abierta'} (<b>{lastRoom.code}</b>).
           <button type="button" className="btn small" onClick={onRejoin}>{lastRoom.playing ? 'Volver a la partida' : 'Volver a la sala'}</button>
           <button type="button" className="link" onClick={onForgetRoom}>Cerrar</button>
+        </p>
+      )}
+      {!online && <p className="start-recovered" role="status">Sin conexión: podés jugar solo.</p>}
+      {live && (
+        <p className="start-recovered start-live" role="status">
+          <span>Partida sin terminar: <b>{CHARACTERS.find((c) => c.id === live.character)?.name} · {live.day ? 'Desafío del día' : ROOM_MAPS.find((m) => m.id === live.map)?.name} · nivel {live.level} · {formatTime(live.clock)}</b></span>
+          <button type="button" className="btn small primary" onClick={onResume}>Seguir la partida</button>
+          <button type="button" className="link" onClick={onSettle}>Terminarla</button>
         </p>
       )}
       {recovered && (

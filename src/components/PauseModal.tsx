@@ -4,6 +4,9 @@ import type { Game } from '../game/engine'
 import { groupCoins } from '../game/merchant'
 import { useDialog } from '../lib/dialog'
 import { formatTime } from '../lib/ranking'
+import type { RunStats } from '../lib/achievements'
+import { readProgress } from '../lib/progress'
+import Missions from './Missions'
 import ConfirmModal from './ConfirmModal'
 
 interface Props {
@@ -12,6 +15,11 @@ interface Props {
   /** En red: si se va él, la partida se corta para todos */
   host: boolean
   game: Game | null
+  accountId: string
+  /** Lo que se lleva, para las misiones; null si la partida no cuenta */
+  run: RunStats | null
+  /** Está en la demo */
+  demo: boolean
   onResume: () => void
   onSettings: () => void
   onGuide: () => void
@@ -23,7 +31,7 @@ interface Props {
 const number = (n: number) => Math.round(n).toLocaleString('es-AR')
 
 /** Menú de pausa (Esc en la partida, o al perder el foco jugando solo) con lo que se lleva. Esc otra vez sigue la partida. */
-export default function PauseModal({ net, host, game, onResume, onSettings, onGuide, onRestart, onQuit }: Props) {
+export default function PauseModal({ net, host, game, accountId, run, demo, onResume, onSettings, onGuide, onRestart, onQuit }: Props) {
   const ref = useDialog()
   const [leaving, setLeaving] = useState(false)
   const [restarting, setRestarting] = useState(false)
@@ -78,6 +86,7 @@ export default function PauseModal({ net, host, game, onResume, onSettings, onGu
                   ))}
                 </ul>
               )}
+              {run && <Missions progress={readProgress(accountId)} run={run} demo={demo} />}
             </div>
           )}
         </div>

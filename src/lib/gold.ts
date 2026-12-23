@@ -4,8 +4,9 @@
  * usuarios y el estado del que mira (ver worker/gold.ts).
  */
 import { useSyncExternalStore } from 'react'
-import type { AdminOp, Friend, FriendNote, GoldClientMessage, GoldServerMessage, GoldUser, LogEntry, Role, RunOp, UserState } from '../../shared/gold'
+import type { AdminOp, Friend, FriendNote, GoldClientMessage, GoldServerMessage, GoldUser, LogEntry, Role, MissionStats, RunOp, UserState } from '../../shared/gold'
 import type { MissionDef } from '../../shared/missions'
+import { dayOf } from '../../shared/daily'
 import { storeMissions } from './missions'
 import { applyAdminOp, applyRunOp, currentRun, onRunSource } from './admin'
 import { cloudSettled } from './cloud'
@@ -60,8 +61,10 @@ interface GoldState {
   friendNote: { note: FriendNote; name: string } | null
   /** Amigos que lo invitan a su sala (la última de cada uno) */
   invites: Invite[]
+  /** Solo el Owner: cuántos cumplieron cada misión (null hasta que llega) */
+  missionStats: MissionStats | null
 }
-let state: GoldState = { connected: false, users: [], banned: false, role: null, watched: null, log: null, full: false, fullOf: null, pass: '', elsewhere: false, friends: null, friendNote: null, invites: [] }
+let state: GoldState = { connected: false, users: [], banned: false, role: null, watched: null, log: null, full: false, fullOf: null, pass: '', elsewhere: false, friends: null, friendNote: null, invites: [], missionStats: null }
 let current: WebSocket | null = null
 const listeners = new Set<() => void>()
 const setState = (change: Partial<GoldState>) => {
@@ -105,6 +108,7 @@ export const sendRunOp = (to: string, op: RunOp) => adminSend({ t: 'run', to, op
 export const banUser = (to: string, on: boolean) => adminSend({ t: 'ban', to, on })
 /** Solo el Owner: guarda una misión (con id `nueva`, la crea) o la borra; la lista nueva les llega a todos */
 export const saveMission = (def: MissionDef) => adminSend({ t: 'mission', def })
+export const askMissionStats = () => adminSend({ t: 'missionStats' })
 export const dropMission = (id: string) => adminSend({ t: 'missionDrop', id })
 /** Solo el Owner: da o saca el rango Developer */
 export const setDevRole = (to: string, dev: boolean) => adminSend({ t: 'role', to, dev })
@@ -158,6 +162,7 @@ export function connectGold(account: { id: string; name: string }, token: string
   let alive = true
   let reported = -1
   let lastState = ''
+  let lastDone = ''
   let runTimer = 0
   /** Lo está mirando el desarrollador: solo entonces se informa la partida seguido */
   let watched = false
@@ -165,8 +170,20 @@ export function connectGold(account: { id: string; name: string }, token: string
   const send = (msg: GoldClientMessage) => {
     if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg))
   }
+  /** Las misiones cumplidas, para las cuentas del Owner */
+  const tellMissions = () => {
+    const { missions, monthly } = readProgress(account.id)
+    const today = dayOf()
+    if (missions.day !== today) return
+    const msg: GoldClientMessage = { t: 'missionsDone', day: today, ids: missions.paid, month: monthly.day === today.slice(0, 7) ? monthly.paid : [] }
+    const json = JSON.stringify(msg)
+    if (json === lastDone) return
+    lastDone = json
+    send(msg)
+  }
   const tellState = () => {
     if (current !== ws || !state.connected) return
+    if (token) tellMissions()
     const now = userState(account.id)
     const json = JSON.stringify(now)
     if (json === lastState) return
@@ -198,6 +215,7 @@ export function connectGold(account: { id: string; name: string }, token: string
         tries = 0
         reported = -1
         lastState = ''
+        lastDone = ''
         current = socket
         entered = true
         setState({ connected: true, role: msg.role, full: msg.full, fullOf: account.id, pass: msg.pass })
@@ -227,6 +245,7 @@ export function connectGold(account: { id: string; name: string }, token: string
         if (watched) tellState()
       } else if (msg.t === 'role') setState(msg.role ? { role: msg.role } : { role: null, users: [], watched: null, log: null })
       else if (msg.t === 'missions') storeMissions(msg.list)
+      else if (msg.t === 'missionStats') setState({ missionStats: msg.stats })
       else if (msg.t === 'friends') setState({ friends: msg.list })
       else if (msg.t === 'friendNote') setState({ friendNote: { note: msg.note, name: msg.name } })
       else if (msg.t === 'invited') {

@@ -129,6 +129,18 @@ export function missionState(progress: Progress, defs: MissionDef[] = saved, tod
   return { day: stateOf(now.day, progress.missions, today), month: stateOf(now.month, progress.monthly, today.slice(0, 7)) }
 }
 
+/** Las mismas, contando lo que lleva la partida en curso (se pagan recién al terminarla) */
+export function liveMissions(progress: Progress, run: RunStats, defs: MissionDef[] = saved, today = dayOf()): { day: MissionState[]; month: MissionState[] } {
+  const now = missionState(progress, defs, today)
+  const add = (s: MissionState): MissionState => {
+    if (s.done) return s
+    const value = valueOf(s.mission, run)
+    const total = Math.min(s.mission.goal, s.mission.best ? Math.max(s.value, value) : s.value + value)
+    return { ...s, value: total, done: total >= s.mission.goal }
+  }
+  return { day: now.day.map(add), month: now.month.map(add) }
+}
+
 /** Suma una partida terminada a las misiones y paga las que se cumplen (cambia `progress`, no lo guarda); devuelve esas */
 export function addToMissions(progress: Progress, run: RunStats, today = dayOf()): MissionDef[] {
   const now = missionsFor(saved, today)

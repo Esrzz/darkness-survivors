@@ -1,7 +1,8 @@
 // Oro en vivo y control de usuarios (un solo Durable Object): cada jugador con el juego abierto deja una conexión. El
 // desarrollador da o quita oro, cambia logros, pasivas, personajes y demás, toca la partida en curso, borra récords y
 // bloquea cuentas; el navegador del usuario lo aplica en el momento y, si no está, lo de la cuenta espera a que entre.
-import { cleanMission, isBaseMission, MISSIONS_MAX, type MissionDef } from '../shared/missions'
+import { dayOf } from '../shared/daily'
+import { cleanMission, isBaseMission, MISSIONS_MAX, missionsFor, type MissionDef } from '../shared/missions'
 import { DurableObject } from 'cloudflare:workers'
 import { REWARD_DISCORD } from '../shared/account'
 import { profileRef } from '../shared/profile'
@@ -141,6 +142,8 @@ export class Gold extends DurableObject<GoldEnv> {
     sql.exec('CREATE TABLE IF NOT EXISTS friends (a TEXT NOT NULL, b TEXT NOT NULL, ok INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, PRIMARY KEY (a, b))')
     sql.exec('CREATE INDEX IF NOT EXISTS friends_b ON friends (b)')
     // Misiones que creó o cambió el Owner (`def`: ver shared/missions.ts)
+    // Quién cumplió cada misión y cuándo (`date`: el día o el mes); la de id vacío es haber jugado ese día o ese mes
+    sql.exec('CREATE TABLE IF NOT EXISTS mission_done (date TEXT NOT NULL, id TEXT NOT NULL, user TEXT NOT NULL, PRIMARY KEY (date, id, user)) WITHOUT ROWID')
     sql.exec('CREATE TABLE IF NOT EXISTS missions (id TEXT PRIMARY KEY, def TEXT NOT NULL, at INTEGER NOT NULL)')
     sql.exec('CREATE TABLE IF NOT EXISTS secrets (name TEXT PRIMARY KEY, value TEXT NOT NULL)')
     sql.exec("INSERT OR IGNORE INTO secrets (name, value) VALUES ('pass', ?)", crypto.randomUUID() + crypto.randomUUID())
@@ -186,6 +189,8 @@ export class Gold extends DurableObject<GoldEnv> {
       await this.tellFriends(seat.id)
     } else if (msg.t === 'friend') await this.friend(ws, seat, msg)
     else if (msg.t === 'invite') await this.invite(seat, msg)
+    else if (msg.t === 'missionsDone') this.missionsDone(seat, msg)
+    else if (msg.t === 'missionStats') this.missionStats(ws, seat)
     else if (msg.t === 'mission' || msg.t === 'missionDrop') this.mission(seat, msg)
     else if (this.isAdmin(seat)) await this.admin(ws, seat, msg)
   }
@@ -493,6 +498,38 @@ export class Gold extends DurableObject<GoldEnv> {
     }
     const list = this.missions()
     for (const s of this.seats()) this.send(s.ws, { t: 'missions', list })
+  }
+
+  /** Anota las misiones que cumplió hoy y este mes: solo las que tocan, y una vez por persona */
+  private missionsDone(seat: Seat, msg: Extract<GoldClientMessage, { t: 'missionsDone' }>): void {
+    const today = dayOf()
+    if (seat.guest || msg.day !== today) return
+    const month = today.slice(0, 7)
+    const now = missionsFor(this.missions(), today)
+    const sql = this.ctx.storage.sql
+    const note = (date: string, ids: unknown, list: MissionDef[]) => {
+      const met = list.filter((m) => Array.isArray(ids) && ids.includes(m.id)).map((m) => m.id)
+      for (const id of ['', ...met]) sql.exec('INSERT OR IGNORE INTO mission_done (date, id, user) VALUES (?, ?, ?)', date, id, seat.id)
+    }
+    note(today, msg.ids, now.day)
+    note(month, msg.month, now.month)
+  }
+
+  private missionStats(ws: WebSocket, seat: Seat): void {
+    if (seat.guest || this.role(seat.id) !== 'owner') return
+    const sql = this.ctx.storage.sql
+    const today = dayOf()
+    const month = today.slice(0, 7)
+    const DAY = 24 * 60 * 60 * 1000
+    const firstDay = dayOf(Date.now() - 29 * DAY)
+    const firstMonth = dayOf(Date.now() - 335 * DAY).slice(0, 7)
+    // Lo más viejo ya no se cuenta: se borra
+    sql.exec('DELETE FROM mission_done WHERE (length(date) = 10 AND date < ?) OR (length(date) = 7 AND date < ?)', firstDay, firstMonth)
+    const rows = sql
+      .exec<{ id: string; now: number; total: number }>('SELECT id, SUM(date IN (?, ?)) AS now, COUNT(*) AS total FROM mission_done WHERE id <> \'\' GROUP BY id', today, month)
+      .toArray()
+    const count = (date: string) => sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM mission_done WHERE date = ? AND id = \'\'', date).one().n
+    this.send(ws, { t: 'missionStats', stats: { players: { dia: count(today), mes: count(month) }, rows } })
   }
 
   private missions(): MissionDef[] {

@@ -6,7 +6,7 @@ import { ENEMY_INFO } from '../game/engine'
 import { CHARACTERS } from '../game/sprite'
 import { WEAPONS } from '../game/upgrades'
 import { useDialog } from '../lib/dialog'
-import { dropMission, saveMission, useGold } from '../lib/gold'
+import { askMissionStats, dropMission, saveMission, useGold } from '../lib/gold'
 import { iconOf, needsFull, textOf, useMissionDefs } from '../lib/missions'
 import ConfirmModal from './ConfirmModal'
 
@@ -61,7 +61,10 @@ function finish(d: Draft): MissionDef | string {
 /** Solo el Owner: crear, cambiar, apagar y borrar las misiones del día y del mes. Le llegan en el momento a todos. */
 export default function MissionsModal({ onClose }: { onClose: () => void }) {
   const dialog = useDialog()
-  const { connected } = useGold()
+  const { connected, missionStats: stats } = useGold()
+  useEffect(() => {
+    if (connected) askMissionStats()
+  }, [connected])
   const saved = useMissionDefs()
   const [period, setPeriod] = useState<'dia' | 'mes'>('dia')
   const [draft, setDraft] = useState<Draft | null>(null)
@@ -90,6 +93,15 @@ export default function MissionsModal({ onClose }: { onClose: () => void }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose, draft, dropping])
 
+  /** Cuántos la cumplieron: los de hoy (o este mes), de los que jugaron, y el total de los últimos días */
+  const countText = (m: MissionDef) => {
+    const row = stats?.rows.find((r) => r.id === m.id)
+    const players = stats?.players[m.period] ?? 0
+    const now = row?.now ?? 0
+    const total = row?.total ?? 0
+    const when = m.period === 'dia' ? 'Hoy' : 'Este mes'
+    return `${active.has(m.id) || now ? `${when} la cumplieron ${now} de ${players} ${players === 1 ? 'jugador' : 'jugadores'}${players ? ` (${Math.round((now / players) * 100)} %)` : ''} · ` : ''}${m.period === 'dia' ? 'Últimos 30 días' : 'Últimos 12 meses'}: ${total} ${total === 1 ? 'vez' : 'veces'}`
+  }
   const send = (ok: boolean) => (ok ? (setProblem(''), setSending(true)) : setProblem('Sin conexión. Probá de nuevo en un rato.'))
   const all = allMissions(saved)
   const now = missionsFor(saved, dayOf())
@@ -147,6 +159,7 @@ export default function MissionsModal({ onClose }: { onClose: () => void }) {
                           {needsFull(m) && ' · Pide la versión completa'}
                           {isBaseMission(m.id) && saved.some((s) => s.id === m.id) && ' · Cambiada'}
                         </small>
+                        {stats && <small className="mission-count">{countText(m)}</small>}
                       </span>
                       <button type="button" className="btn small" disabled={!connected || sending} onClick={() => send(saveMission({ ...m, off: !m.off }))}>{m.off ? 'Prender' : 'Apagar'}</button>
                       <button type="button" className="btn small" disabled={!connected} onClick={() => (setProblem(''), setDraft(draftOf(m)))}>Cambiar</button>

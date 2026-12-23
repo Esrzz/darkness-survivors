@@ -46,7 +46,8 @@ import { playMusic } from './lib/audio'
 import { useSettings } from './lib/settingsStore'
 import { ACCOUNT_ERRORS, accountMe, listTickets, logoutAccount, moveLocalData, readAccount, storeAccount, type StoredAccount, myTickets } from './lib/account'
 import { cloudSettled, startCloud } from './lib/cloud'
-import { recoverRuns } from './lib/runSave'
+import { isCut, recoverRuns, runsAlive } from './lib/runSave'
+import { clearLive, readLive, type LiveRun } from './lib/runLive'
 import { findLastRoom } from './net/room'
 import { newAchievements } from './lib/news'
 import { connectGold, useGold } from './lib/gold'
@@ -142,6 +143,8 @@ export default function App() {
   }, [])
   const [dailyOpen, setDailyOpen] = useState(false)
   const [daily, setDaily] = useState<Daily | null>(null)
+  /** Partida cortada que se está siguiendo */
+  const [resume, setResume] = useState<LiveRun | null>(null)
   const [patchNotesOpen, setPatchNotesOpen] = useState(false)
   /** Última versión cuyas notas vio en este navegador (el que recién llega arranca en esta) */
   const [seenPatch, setSeenPatch] = useState(readSeenPatch)
@@ -161,8 +164,8 @@ export default function App() {
       ? chosenCharacter.character
       : (readCharacter(session.id) ?? DEFAULT_CHARACTER)
   // Ropa y pelo guardados para ese personaje (se fija al empezar: en plena partida no cambia)
-  const playedCharacter = daily?.character ?? character
-  const look = useMemo(() => (session ? lookText(readLook(session.id, playedCharacter)) : ''), [session?.id, playedCharacter, playing])
+  const playedCharacter = resume?.character ?? daily?.character ?? character
+  const look = useMemo(() => (resume ? resume.color : session ? lookText(readLook(session.id, playedCharacter)) : ''), [session?.id, playedCharacter, playing, resume])
 
   // Música del menú fuera de la partida (la de la partida la pone GameScreen)
   const { menuMusic } = useSettings().other
@@ -195,15 +198,33 @@ export default function App() {
   const [lastRoom, setLastRoom] = useState<Awaited<ReturnType<typeof findLastRoom>>>(null)
   const [rejoining, setRejoining] = useState(false)
   const [recovered, setRecovered] = useState<{ runs: number; coins: number } | null>(null)
+  /** Partida de un solo jugador que se cortó y puede seguir */
+  const [live, setLive] = useState<LiveRun | null>(null)
+  /** Cobra las partidas cortadas; con `all`, también la que se podía seguir */
+  const settleRuns = async (id: string, room?: string, all = false) => {
+    const alive = await runsAlive()
+    const saved = readLive(id)
+    const open = saved && isCut(saved.key, alive) ? saved : null
+    if (open && all) clearLive(open.key)
+    setLive(all ? null : open)
+    return recoverRuns(id, alive, room, all ? undefined : open?.key)
+  }
+  // Al empezar otra partida jugando solo, la que había quedado se cobra
   useEffect(() => {
+    if (playing && accountId && live && !resume && !net) void settleRuns(accountId, undefined, true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playing])
+  useEffect(() => {
+    setLive(null)
     setRecovered(null)
     if (!accountId) return
     let off = false
     setLastRoom(null)
-    void Promise.all([findLastRoom(accountId), cloudSettled()]).then(([room]) => {
+    void Promise.all([findLastRoom(accountId), cloudSettled()]).then(async ([room]) => {
       if (off) return
       setLastRoom(room)
-      const found = recoverRuns(accountId, room?.playing ? room.code : undefined)
+      const found = await settleRuns(accountId, room?.playing ? room.code : undefined)
+      if (off) return
       if (found.runs) setRecovered(found)
     })
     return () => {
@@ -318,6 +339,7 @@ export default function App() {
     setMissionsOpen(false)
     setDailyOpen(false)
     setDaily(null)
+    setResume(null)
     setRankingOpen(false)
     setFullOpen(false)
     openProfile(null)
@@ -384,7 +406,7 @@ export default function App() {
         <>
           {!playing && <Header accountId={session.id} name={name} avatar={member?.avatar ?? null} onLogout={guest ? () => setLeavingGuest(true) : logout} onSettings={() => (setSettingsTab(undefined), setSettingsOpen(true))} onSave={guest ? () => (setSettingsTab('cuenta'), setSettingsOpen(true)) : undefined} onGold={isDev ? () => setGoldOpen(true) : undefined} role={role} />}
           {!playing ? (
-            <StartScreen lastRoom={roomOpen ? null : lastRoom} onRejoin={() => (setRejoining(true), setRoomOpen(true))} onForgetRoom={() => setLastRoom(null)} recovered={recovered} onRecovered={() => setRecovered(null)} accountId={session.id} character={character} map={map} onFull={fullKnown && !hasFull ? () => setFullOpen(true) : undefined} onRepeat={ownsCharacter(session.id, character) ? () => setPlaying(true) : undefined} news={collection ? 0 : newAchievements(session.id).length} onPlay={() => setMapSelectOpen(true)} onCollection={setCollection} daily={today} onDaily={() => setDailyOpen(true)} onMissions={role === 'owner' ? () => setMissionsOpen(true) : undefined} onFriends={() => setFriendsOpen(true)} friendsOnline={friends?.filter((f) => f.online).length ?? 0} friendsAsking={friends?.filter((f) => f.state === 'asked').length ?? 0} onInvite={() => (hasFull ? setRoomOpen(true) : setFullOpen(true))} onRanking={() => setRankingOpen(true)} onShop={() => setShopOpen(true)} onPatchNotes={() => setPatchNotesOpen(true)} newPatch={seenPatch !== PATCH} onSupport={() => setSupportOpen(true)} replies={replies} onTickets={ticketDev ? () => setTicketsOpen(true) : undefined} openTickets={openTickets} onDevMenu={isDev ? () => setGoldOpen(true) : undefined} />
+            <StartScreen lastRoom={roomOpen ? null : lastRoom} onRejoin={() => (setRejoining(true), setRoomOpen(true))} onForgetRoom={() => setLastRoom(null)} live={live && (hasFull || (live.map === DEMO_MAP && live.character === DEFAULT_CHARACTER)) ? live : null} onResume={() => { setResume(live); setLive(null); setDaily(live?.day ? dailyOf(live.day) : null); setPlaying(true) }} onSettle={() => void settleRuns(session.id, undefined, true).then((found) => found.runs && setRecovered(found))} recovered={recovered} onRecovered={() => setRecovered(null)} accountId={session.id} character={character} map={map} onFull={fullKnown && !hasFull ? () => setFullOpen(true) : undefined} onRepeat={ownsCharacter(session.id, character) ? () => setPlaying(true) : undefined} news={collection ? 0 : newAchievements(session.id).length} onPlay={() => setMapSelectOpen(true)} onCollection={setCollection} daily={today} onDaily={() => setDailyOpen(true)} onMissions={role === 'owner' ? () => setMissionsOpen(true) : undefined} onFriends={() => setFriendsOpen(true)} friendsOnline={friends?.filter((f) => f.online).length ?? 0} friendsAsking={friends?.filter((f) => f.state === 'asked').length ?? 0} onInvite={() => (hasFull ? setRoomOpen(true) : setFullOpen(true))} onRanking={() => setRankingOpen(true)} onShop={() => setShopOpen(true)} onPatchNotes={() => setPatchNotesOpen(true)} newPatch={seenPatch !== PATCH} onSupport={() => setSupportOpen(true)} replies={replies} onTickets={ticketDev ? () => setTicketsOpen(true) : undefined} openTickets={openTickets} onDevMenu={isDev ? () => setGoldOpen(true) : undefined} />
           ) : (
             <GameScreen
               key={netRound}
@@ -393,7 +415,8 @@ export default function App() {
               color={look}
               name={name}
               net={net ?? undefined}
-              soloMap={daily?.map ?? map}
+              soloMap={resume?.map ?? daily?.map ?? map}
+              resume={resume ?? undefined}
               daily={daily ?? undefined}
               full={canAll}
               onFull={fullKnown && !hasFull ? () => setFullOpen(true) : undefined}
@@ -403,6 +426,7 @@ export default function App() {
               onEditHudDone={() => setHudEditing(false)}
               onSettings={() => (setSettingsTab(undefined), setSettingsOpen(true))}
               onRetry={(next) => {
+                setResume(null)
                 if (next) {
                   setSoloMap(next)
                   storeLastMap(next)
@@ -426,6 +450,7 @@ export default function App() {
                 net?.link.close()
                 setNet(null)
                 setDaily(null)
+                setResume(null)
                 setPlaying(false)
               }}
             />

@@ -1238,7 +1238,7 @@ function drawMerchant(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprite
   ctx.textBaseline = 'middle'
   if (m.greet > 0 && m.gone < 0) {
     // Globo: aparece y se va de a poco
-    drawBubble(ctx, 'Otro padre ausente.', x, y + PLAYER_FEET - PLAYER_HEIGHT - 40, Math.min(1, m.greet / 0.4))
+    drawBubble(ctx, 'Otro padre ausente.', x, y + PLAYER_FEET - PLAYER_HEIGHT - 66, Math.min(1, m.greet / 0.4))
   }
   const p = game.player
   if (m.gone < 0 && !m.shopper && !p.down && Math.hypot(p.x - m.x, p.y - m.y) <= TALK_RADIUS) {

@@ -1,6 +1,7 @@
 import { installGamepad } from './lib/gamepad'
 import { installTouch } from './lib/touch'
-import { installApp } from './lib/install'
+import { installApp, installed } from './lib/install'
+import { installOffline } from './lib/offline'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
@@ -15,6 +16,7 @@ installAudio()
 installGamepad()
 installTouch()
 installApp()
+installOffline(installed)
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -2,7 +2,7 @@
 // `step`, así que pausar (no llamar a `step`) congela también los cooldowns.
 import { wisdomOf, evolutionOf, evolvedAway, EVOLUTIONS, LUCKY_CHEST, luckyExtras, MAX_PASSIVES, MAX_WEAPONS, offerChoices, PASSIVES, passiveBonus, withShop, WEAPONS, type Choice, type Passive, type PassiveBonus, type PassiveId } from './upgrades'
 import { attackSpeedAt, growthAt, statsOf } from './characters'
-import { MAP_RULES, type MapId } from './maps'
+import { MAP_RULES, type MapId, type WaveKind } from './maps'
 import type { SoundId } from '../lib/audio'
 import { sound } from './sound'
 import { callMerchant, createMerchant, leaveMerchant, shopperOf, updateMerchant, type Merchant } from './merchant'
@@ -28,10 +28,20 @@ const RAVEN_EXTRA_START = 60
 const RAVEN_EXTRA_SPEED = 110
 const RAVEN_EXTRA_RAMP = 240
 export const ravenExtraSpeed = (clock: number): number => RAVEN_EXTRA_START + (RAVEN_EXTRA_SPEED - RAVEN_EXTRA_START) * Math.min(1, clock / RAVEN_EXTRA_RAMP)
-/** Oleadas de cuervos: cada 90 s una bandada junta por un borde, de 25 y +5 por cada oleada que pasó */
+/**
+ * Oleadas: cada 90 s entran muchos enemigos juntos por un borde. 25 y +5 por cada oleada que pasó; desde la séptima crecen
+ * cada vez más (la 10 trae 78; la 20, 218; la 30, 458). De los que aguantan más vienen menos (`WAVE_SHARE`). Con las que
+ * ya hay, no pasan de `WAVE_ROOM` veces el tope de vivos.
+ */
 export const WAVE_INTERVAL = 90
 const WAVE_BASE = 25
 const WAVE_GROWTH = 5
+const WAVE_SURGE = { from: 6, times: 0.5 }
+const WAVE_SHARE = { cuervo: 1, zombie: 0.8, ghost: 0.8, esqueleto: 0.4 }
+const WAVE_ROOM = 1.3
+export const waveSize = (number: number): number => WAVE_BASE + WAVE_GROWTH * (number - 1) + WAVE_SURGE.times * Math.max(0, number - WAVE_SURGE.from) ** 2
+/** De qué es cada oleada: la lista del mapa, dando vueltas */
+export const waveKind = (map: MapId, number: number): WaveKind => MAP_RULES[map].waves[(number - 1) % MAP_RULES[map].waves.length]
 /** Zombis (y en otros mapas, fantasmas) entran de a poco: nada hasta el minuto 1 y a los 4 minutos son el 60 % de los que aparecen */
 const OTHERS_START = 60
 const OTHERS_RAMP = 180
@@ -140,7 +150,7 @@ export const ENEMY_INFO: Record<Exclude<EnemyKind, 'cerco'>, { name: string; hp:
     speed: ENEMY_SPEED + RAVEN_EXTRA_START,
     hpPerMinute: HP_PER_MINUTE / 2,
     speedPerMinute: ENEMY_SPEED_PER_MINUTE,
-    note: `Los primeros ${RAVEN_EXTRA_RAMP / 60} minutos acelera además ${(((RAVEN_EXTRA_SPEED - RAVEN_EXTRA_START) * 60) / RAVEN_EXTRA_RAMP).toLocaleString('es-AR')} por minuto. Llega en bandadas cada ${WAVE_INTERVAL} s.`,
+    note: `Los primeros ${RAVEN_EXTRA_RAMP / 60} minutos acelera además ${(((RAVEN_EXTRA_SPEED - RAVEN_EXTRA_START) * 60) / RAVEN_EXTRA_RAMP).toLocaleString('es-AR')} por minuto. Llega en bandadas.`,
   },
   zombie: { name: 'Zombi', hp: ENEMY_HP, damage: ENEMY_DAMAGE, speed: ENEMY_SPEED, hpPerMinute: HP_PER_MINUTE, speedPerMinute: ENEMY_SPEED_PER_MINUTE, note: 'Su vida sube cada vez más rápido con los minutos.' },
   ghost: { name: 'Fantasma', hp: ENEMY_HP, damage: ENEMY_DAMAGE, speed: ENEMY_SPEED, hpPerMinute: HP_PER_MINUTE, speedPerMinute: ENEMY_SPEED_PER_MINUTE, note: 'Su vida sube cada vez más rápido con los minutos.' },
@@ -283,7 +293,7 @@ export const APPLE_CHANCE = 0.003
 /** Parte de la vida máxima que cura la manzana */
 export const APPLE_HEAL = 0.8
 /** Imán del suelo: cae como la manzana y, al tocarlo, toda la experiencia del mapa va hacia los jugadores */
-export const MAGNET_CHANCE = 0.0015
+export const MAGNET_CHANCE = 0.00075
 /** Como mucho una manzana cada tanto (s) y un imán cada tanto; en el mapa, a lo sumo tantas: si cae otra, se va la más vieja */
 const APPLE_EVERY = 15
 const MAGNET_EVERY = 45
@@ -585,8 +595,9 @@ export interface Game {
   /** Quién tiene abierta su propia tienda (el personaje Criatura) */
   stall: string | null
   spawnTimer: number
-  /** Reloj en que cae la próxima oleada de cuervos */
+  /** Reloj en que cae la próxima oleada, y por qué borde de la pantalla (0 izquierda, 1 derecha, 2 arriba, 3 abajo) */
   nextWave: number
+  waveEdge: number
   /** Signos de pregunta que todavía no se tocaron */
   chests: Chest[]
   /** Enemigos recién muertos, del más viejo al más nuevo (ver `DEATH_TIME`) */
@@ -715,6 +726,7 @@ export function createGame(seeds: PlayerSeed[], width: number, height: number, r
     stall: null,
     spawnTimer: SPAWN_INTERVAL,
     nextWave: WAVE_INTERVAL,
+    waveEdge: 0,
     nextBoss: BOSS.every,
     nextRing: Infinity,
     speed: 1,
@@ -734,6 +746,7 @@ export function createGame(seeds: PlayerSeed[], width: number, height: number, r
     rng,
   }
   placeChests(game)
+  game.waveEdge = Math.floor(rng() * 4)
   if (MAP_RULES[map].merchant) game.merchant = createMerchant(game)
   for (const p of players) {
     // Con la vida comprada en la tienda, la barra arranca llena
@@ -964,25 +977,35 @@ function closeRings(game: Game, alive: Player[]): void {
   }
 }
 
-/** Oleada: una bandada de cuervos aparece junta, repartida a lo largo de un borde de la pantalla, por afuera. */
-function spawnWave(game: Game, number: number, p: Player): void {
-  sound(game, 'oleada')
-  const count = Math.round((WAVE_BASE + WAVE_GROWTH * (number - 1)) * factorOf(game))
+/** Por dónde cae la próxima oleada en la pantalla de ese jugador: el borde que tocó o, si cae fuera del mapa, el siguiente */
+export function waveSide(game: Game, p: Player): { edge: number; line: number } | null {
   const { x: cx, y: cy } = p.view
-  const first = Math.floor(game.rng() * 4)
   for (let i = 0; i < 4; i++) {
-    const edge = (first + i) % 4
-    const horizontal = edge >= 2 // arriba o abajo: la bandada se reparte a lo ancho
+    const edge = (game.waveEdge + i) % 4
     const line = edge === 0 ? cx - SPAWN_MARGIN : edge === 1 ? cx + p.view.width + SPAWN_MARGIN : edge === 2 ? cy - SPAWN_MARGIN : cy + p.view.height + SPAWN_MARGIN
-    if (line < 0 || line > (horizontal ? game.worldHeight : game.worldWidth)) continue
-    for (let k = 0; k < count; k++) {
-      const along = ((k + game.rng()) / count) * (horizontal ? p.view.width : p.view.height)
-      const depth = game.rng() * 70 * (edge % 2 === 0 ? -1 : 1) // se escalonan hacia afuera
-      const x = horizontal ? cx + along : line + depth
-      const y = horizontal ? line + depth : cy + along
-      addEnemy(game, 'cuervo', Math.max(0, Math.min(game.worldWidth, x)), Math.max(0, Math.min(game.worldHeight, y)))
-    }
-    return
+    if (line >= 0 && line <= (edge >= 2 ? game.worldHeight : game.worldWidth)) return { edge, line }
+  }
+  return null
+}
+
+/** Oleada: muchos enemigos del mismo tipo aparecen juntos, repartidos a lo largo de un borde de la pantalla, por afuera. */
+function spawnWave(game: Game, number: number, p: Player): void {
+  const side = waveSide(game, p)
+  if (!side) return
+  const { edge, line } = side
+  const kind = waveKind(game.map, number)
+  const room = Math.max(0, Math.round(maxEnemies(game.clock) * WAVE_ROOM) - game.enemies.length)
+  const count = Math.min(room, Math.round(waveSize(number) * WAVE_SHARE[kind] * factorOf(game)))
+  const { x: cx, y: cy } = p.view
+  const horizontal = edge >= 2 // arriba o abajo: se reparten a lo ancho
+  // Se escalonan hacia afuera: cuantos más son, más atrás llega la fila
+  const deep = Math.max(70, count) * (edge % 2 === 0 ? -1 : 1)
+  for (let k = 0; k < count; k++) {
+    const along = ((k + game.rng()) / count) * (horizontal ? p.view.width : p.view.height)
+    const depth = game.rng() * deep
+    const x = horizontal ? cx + along : line + depth
+    const y = horizontal ? line + depth : cy + along
+    addEnemy(game, kind, Math.max(0, Math.min(game.worldWidth, x)), Math.max(0, Math.min(game.worldHeight, y)))
   }
 }
 
@@ -1560,6 +1583,7 @@ const inView = (p: Player, x: number, y: number) => x >= p.view.x && x <= p.view
  * Pentagrama y Profecía sangrienta, al llegar al cuadro más brillante: los dos matan a los enemigos de la
  * pantalla, que sueltan sus gemas. Antes de eso, el Pentagrama puede borrar lo que ya estaba en el suelo: las gemas, con una
  * sola tirada para todas, y cada signo de pregunta con la suya. La Luna, en cambio, atrae toda la experiencia del mapa.
+ * Los dos juntan todas las monedas del mapa.
  */
 function updateErasers(game: Game, p: Player): void {
   for (const weapon of p.weapons) {
@@ -1567,6 +1591,7 @@ function updateErasers(game: Game, p: Player): void {
     if (game.clock < weapon.firedAt + eraseDelay(weapon.id)) continue
     weapon.erased = true
     const moon = weapon.id === 'luna'
+    for (const coin of game.coins) coin.pull = true
     for (const enemy of game.enemies) {
       // Al jefe y a su cerco no los borra nada: hay que pelear
       if (enemy.hp <= 0 || heavy(enemy.kind) || !inView(p, enemy.x, enemy.y)) continue
@@ -2533,12 +2558,13 @@ export function step(game: Game, dt: number): void {
     for (const p of alive) if (game.enemies.length < maxEnemies(game.clock)) spawnEnemy(game, p)
   }
 
-  // Oleadas de cuervos, una bandada por jugador en pie (si se salta tiempo con la tecla de desarrollo, cae una sola y la próxima sigue el calendario)
+  // Oleadas, una por jugador en pie (si se salta tiempo con la tecla de desarrollo, cae una sola y la próxima sigue el calendario)
   if (game.clock >= game.nextWave) {
     const number = Math.floor(game.clock / WAVE_INTERVAL)
     sound(game, 'oleada')
     for (const p of alive) spawnWave(game, number, p)
     game.nextWave = (number + 1) * WAVE_INTERVAL
+    game.waveEdge = Math.floor(game.rng() * 4)
   }
 
   // Jefe cada 10 minutos. Un cerco sin nadie en pie adentro se deshace (si no, taparía el paso para revivir)

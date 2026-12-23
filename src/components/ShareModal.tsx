@@ -2,7 +2,13 @@ import { useEffect, useState } from 'react'
 import { useDialog } from '../lib/dialog'
 import { cardBlob, drawShareCard, type ShareData } from '../lib/shareCard'
 
-/** La imagen de la partida, para copiarla o guardarla */
+/** ¿Este aparato puede mandar la imagen a otra app? (solo con pantalla táctil: en la computadora es más cómodo copiarla) */
+function sendable(blob: Blob): File | null {
+  const file = new File([blob], 'darkness-survivors.png', { type: 'image/png' })
+  return matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] }) ? file : null
+}
+
+/** La imagen de la partida, para mandarla a otra app (en el celular), copiarla o guardarla */
 export default function ShareModal({ data, onClose }: { data: ShareData; onClose: () => void }) {
   const dialog = useDialog()
   const [image, setImage] = useState<{ url: string; blob: Blob } | null | undefined>(undefined)
@@ -45,6 +51,11 @@ export default function ShareModal({ data, onClose }: { data: ShareData; onClose
     }
   }
 
+  const file = image ? sendable(image.blob) : null
+  const send = () => {
+    navigator.share({ files: [file!] }).catch((e: unknown) => (e as Error).name !== 'AbortError' && setNote('No se pudo compartir: guardá la imagen.'))
+  }
+
   return (
     <div ref={dialog} className="modal-backdrop confirm-backdrop" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <section className="modal share-modal" role="dialog" aria-modal="true" aria-labelledby="share-title">
@@ -59,7 +70,8 @@ export default function ShareModal({ data, onClose }: { data: ShareData; onClose
         <div className="over-actions">
           <button type="button" className="btn" onClick={onClose}>Volver</button>
           {image && <a className="btn" href={image.url} download="darkness-survivors.png">Guardar</a>}
-          {image && <button type="button" className="btn primary" autoFocus onClick={copy}>Copiar imagen</button>}
+          {image && <button type="button" className={`btn${file ? '' : ' primary'}`} autoFocus={!file} onClick={copy}>Copiar imagen</button>}
+          {file && <button type="button" className="btn primary" autoFocus onClick={send}>Compartir</button>}
         </div>
       </section>
     </div>
