@@ -23,14 +23,14 @@ export const MAX_WEAPONS = 8
 export const MASTERY_IDS = ['guantelete', 'botas', 'corazon', 'armadura'] as const
 export type MasteryId = (typeof MASTERY_IDS)[number]
 export type Mastery = Partial<Record<MasteryId, number>>
-/** Lo que da cada una: puntos de daño por golpe, de velocidad y de vida, y parte del daño recibido que resta (0.0005 = 0,05 %) */
-export const MASTERY_GAIN: Record<MasteryId, number> = { guantelete: 0.05, botas: 0.05, corazon: 0.1, armadura: 0.0005 }
+/** Lo que da cada una: puntos de daño por golpe, de velocidad y de vida, y parte del daño recibido que resta (0.00025 = 0,025 %) */
+export const MASTERY_GAIN: Record<MasteryId, number> = { guantelete: 0.025, botas: 0.05, corazon: 0.1, armadura: 0.00025 }
 const masteryGain = (mastery: Mastery | undefined, id: MasteryId): number => (mastery?.[id] ?? 0) * MASTERY_GAIN[id]
 /** Lo más que se le puede restar al daño recibido, sumando todo (partida, Tienda y Maestría) */
 export const ARMOR_CAP = 0.9
 /** Lo que suma esa cantidad a la próxima partida, en corto («+0,8 de daño») */
 export function masteryText(id: MasteryId, count: number): string {
-  const n = (v: number) => v.toLocaleString('es-AR', { maximumFractionDigits: 2 })
+  const n = (v: number) => v.toLocaleString('es-AR', { maximumFractionDigits: 3 })
   const gain = masteryGain({ [id]: count }, id)
   if (id === 'guantelete') return `+${n(gain)} de daño`
   if (id === 'botas') return `+${n(gain)} de velocidad`
