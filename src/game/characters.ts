@@ -141,6 +141,6 @@ export function growthText(characterId: string): string {
   if (g.burn) parts.push(`+${g.burn.toLocaleString('es-AR')} s de quemadura del Sol (hasta 10 s)`)
   if (g.moons) parts.push(`+1 orbe de Luna cada ${MOON_LEVELS} niveles (hasta +${g.moons})`)
   if (g.thirst) parts.push(`-${g.thirst.toLocaleString('es-AR')} s de espera entre cervezas`)
-  if (g.steady) parts.push(`-${pct(g.steady)} de zigzag borracho`)
+  if (g.steady) parts.push(`-${pct(g.steady)} de tambaleo`)
   return parts.join(', ')
 }
