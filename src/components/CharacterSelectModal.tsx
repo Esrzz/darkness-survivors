@@ -42,6 +42,14 @@ export function Portrait({ character, color, size, locked = false, walking = fal
       const paint = () => {
         // El cuadro 0 es parado; los demás, la caminata
         const frame = walking ? 1 + (step++ % WALK_FRAMES) : 0
+        // En grande, el lienzo mide justo lo que ocupa en la pantalla: así el navegador no lo vuelve a estirar ni a achicar
+        if (sharp && ctx.canvas.clientHeight) {
+          const tall = Math.min(FRAME_HEIGHT * SHARP, Math.round(ctx.canvas.clientHeight * window.devicePixelRatio))
+          if (ctx.canvas.height !== tall) {
+            ctx.canvas.height = tall
+            ctx.canvas.width = Math.round((tall * PREVIEW_WIDTH) / FRAME_HEIGHT)
+          }
+        }
         const { width, height } = ctx.canvas
         const k = large ? SHARP : 1
         ctx.imageSmoothingEnabled = true
