@@ -92,7 +92,7 @@ export const SOUNDS: Record<SoundId, SoundDef> = {
   calavera: { files: sfx('antorcha', 2), volume: 0.2, gap: 0.12, voices: 2, pitch: 0.06, rate: 0.7 },
   // La patada: el golpe, más grave
   guinda: { files: sfx('golpe', 2), volume: 0.3, gap: 0.1, voices: 2, pitch: 0.06, rate: 0.6 },
-  critico: { files: sfx('critico'), volume: 0.4, gap: 0.08, voices: 2, pitch: 0.05 },
+  critico: { files: sfx('critico', 3), volume: 0.4, gap: 0.08, voices: 2, pitch: 0.05 },
   // Impacto en un enemigo: en grupos grandes pegan decenas a la vez; con el espacio mínimo y 2 voces no se amontona
   golpe: { files: sfx('golpe', 2), volume: 0.2, gap: 0.12, voices: 2, pitch: 0.1 },
   espinas: { files: sfx('espinas'), volume: 0.25, gap: 0.15, voices: 2, pitch: 0.08 },
