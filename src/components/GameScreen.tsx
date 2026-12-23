@@ -330,7 +330,7 @@ export default function GameScreen({ accountId, character, color, name: givenNam
   /** Jefe a la vista (barra de arriba); su vida se mueve por fuera de React */
   const [boss, setBoss] = useState<BossState | null>(null)
   /** Arma que acaba de evolucionar (presentación) y logros recién ganados */
-  const [evo, setEvo] = useState<{ id: WeaponId; brief: boolean } | null>(null)
+  const [evo, setEvo] = useState<WeaponId | null>(null)
   const evoRef = useRef<WeaponId | null>(null)
   const [toasts, setToasts] = useState<Toast[]>([])
   /** Los últimos segundos antes de una oleada: por qué borde viene */
@@ -1650,10 +1650,8 @@ export default function GameScreen({ accountId, character, color, name: givenNam
         const before = shownWeaponIds.split(',')
         const evolved = shownWeaponIds && !game.over ? me.weapons.find((w) => EVOLUTIONS[w.id] && !before.includes(w.id)) : undefined
         if (evolved) {
-          // La ceremonia entera (que frena la partida) es de la primera vez; después, un cartel corto
-          const known = readProgress(accountId).weapons.includes(evolved.id)
-          if (!known) evoRef.current = evolved.id
-          setEvo({ id: evolved.id, brief: known })
+          evoRef.current = evolved.id
+          setEvo(evolved.id)
           playSound('evolucion')
         }
         shownWeaponIds = weaponIds
@@ -2401,10 +2399,9 @@ export default function GameScreen({ accountId, character, color, name: givenNam
       {dying && <div className="game-dying" aria-hidden="true" />}
       {evo && (
         <EvolutionCeremony
-          key={evo.id}
-          id={evo.id}
+          key={evo}
+          id={evo}
           quick={!!net}
-          brief={evo.brief}
           low={settings.video.quality === 'baja'}
           onDone={() => {
             evoRef.current = null

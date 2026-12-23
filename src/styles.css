@@ -1712,12 +1712,6 @@ a[href], summary, select, input[type='checkbox'], input[type='radio'], input[typ
 .game-slots.inspect:hover, .party.inspect:hover { z-index: 15; }
 
 /* ---------- Evolución que ya se conocía: un cartel corto, sin frenar la partida ---------- */
-.evo-brief { position: absolute; left: 50%; top: 20%; z-index: 9; display: flex; align-items: center; gap: 14px; padding: 8px 26px 8px 14px; background: linear-gradient(90deg, #3d1f5cf0, #14100fe6); border: 1px solid #c06bff; box-shadow: 0 0 22px #c06bff66; pointer-events: none; transform: translateX(-50%); animation: evo-brief 1.5s ease-out both; }
-.evo-brief img { width: 56px; height: 56px; object-fit: contain; filter: drop-shadow(0 0 8px #c06bff); }
-.evo-brief span { display: flex; flex-direction: column; }
-.evo-brief small { color: #c9a0ff; font: 600 calc(14px * var(--fs, 1)) var(--serif); letter-spacing: 0.2em; text-transform: uppercase; }
-.evo-brief strong { color: #f6e9ff; font: 700 calc(22px * var(--fs, 1)) var(--serif); }
-@keyframes evo-brief { 0% { opacity: 0; transform: translate(-50%, 14px); } 12%, 78% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, -8px); } }
 
 /* ---------- Bestiario: los descubiertos caminan; los demás, una silueta gris que se distingue ---------- */
 .bestiary-portrait.moving { animation: bestiary-walk 1.2s steps(12) infinite; }
@@ -1896,7 +1890,6 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   .game-choice-meta { flex-wrap: wrap; gap: 2px 8px; }
   .over-actions .btn { flex: 1 1 auto; min-width: 0; padding-inline: 10px; }
   .invite-notice p { flex-wrap: wrap; justify-content: center; gap: 8px 14px; }
-  .evo-brief { top: 30%; width: max-content; max-width: calc(100vw - 24px); box-sizing: border-box; }
   .guide-modal li { grid-template-columns: 74px 1fr; gap: 12px; }
   /* Mover la interfaz: esquinas fáciles de agarrar, y el panel deja ver la partida */
   .hud-editor-handle { right: -14px; bottom: -14px; width: 28px; height: 28px; }

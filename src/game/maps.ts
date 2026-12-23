@@ -240,5 +240,6 @@ export const MAP_RULES: Record<MapId, MapRules> = {
     floorWeapons: ['kunai', 'sigilo'],
     difficulty: { label: 'Media-difícil', factor: 2.5 },
     song: 'cursed-woods',
+    merchant: true,
   },
 }

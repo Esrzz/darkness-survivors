@@ -63,6 +63,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'castillo-30', group: 'supervivencia', name: 'Dueño del castillo', description: 'Sobreviví 30 minutos en el Salón del Castillo de Teodelina.', metric: 'timeByMap', goal: 30 * 60, of: 'castillo' },
   { id: 'bosque-10', group: 'supervivencia', name: 'Perdido en el bosque', description: 'Sobreviví 10 minutos en el Bosque maldito.', metric: 'timeByMap', goal: 10 * 60, of: 'bosque' },
   { id: 'bosque-30', group: 'supervivencia', name: 'Raíces profundas', description: 'Sobreviví 30 minutos en el Bosque maldito.', metric: 'timeByMap', goal: 30 * 60, of: 'bosque' },
+  { id: 'bosque-45', group: 'supervivencia', name: 'Guardián del bosque', description: 'Sobreviví 45 minutos en el Bosque maldito.', metric: 'timeByMap', goal: 45 * 60, of: 'bosque' },
   { id: 'matar-1000', group: 'matanza', name: 'Cazador', description: 'Eliminá 1.000 enemigos en total.', metric: 'killsTotal', goal: 1000 },
   { id: 'matar-10000', group: 'matanza', name: 'Verdugo', description: 'Eliminá 10.000 enemigos en total.', metric: 'killsTotal', goal: 10000 },
   { id: 'matar-100000', group: 'matanza', name: 'Azote de la noche', description: 'Eliminá 100.000 enemigos en total.', metric: 'killsTotal', goal: 100000 },
@@ -70,7 +71,10 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'sepulturero-10', group: 'matanza', name: 'Exhumador', description: 'Derrotá 10 veces al Sepulturero.', metric: 'killsByKind', goal: 10, of: 'sepulturero' },
   { id: 'rey-esqueleto', group: 'matanza', name: 'Jaque mate', description: 'Derrotá al Rey esqueleto.', metric: 'killsByKind', goal: 1, of: 'rey' },
   { id: 'arbol-maldito', group: 'matanza', name: 'Leña del árbol caído', description: 'Derrotá al Árbol maldito.', metric: 'killsByKind', goal: 1, of: 'arbol' },
+  { id: 'arbol-10', group: 'matanza', name: 'Leñador', description: 'Derrotá 10 veces al Árbol maldito.', metric: 'killsByKind', goal: 10, of: 'arbol' },
+  { id: 'cazador-1', group: 'matanza', name: 'Primera presa', description: 'Eliminá un cazador maldito.', metric: 'killsByKind', goal: 1, of: 'cazador' },
   { id: 'cazadores-500', group: 'matanza', name: 'Cazador cazado', description: 'Eliminá 500 cazadores malditos en total.', metric: 'killsByKind', goal: 500, of: 'cazador' },
+  { id: 'cazadores-2500', group: 'matanza', name: 'Temporada de caza', description: 'Eliminá 2.500 cazadores malditos en total.', metric: 'killsByKind', goal: 2500, of: 'cazador' },
   { id: 'esqueletos-5000', group: 'matanza', name: 'Rompehuesos', description: 'Eliminá 5.000 esqueletos en total.', metric: 'killsByKind', goal: 5000, of: 'esqueleto' },
   { id: 'masacre', group: 'matanza', name: 'Masacre', description: 'Eliminá 1.000 enemigos en una sola partida.', metric: 'bestKills', goal: 1000 },
   { id: 'danio-millon', group: 'matanza', name: 'Devastador', description: 'Hacé 1.000.000 de daño en una partida.', metric: 'bestDamage', goal: 1000000 },
@@ -272,8 +276,8 @@ const BASE_REWARD = 50
 const REWARDS: Record<number, string[]> = {
   100: ['sobrevivir-20', 'castillo-10', 'matar-10000', 'sepulturero-10', 'esqueletos-5000', 'masacre', 'nivel-50', 'arsenal', 'evo-dos', 'robo-partida', 'curar-partida', 'monedas-partida', 'color-10', 'grupo-15', 'criatura-50', 'novena', 'cazadores-500'],
   150: ['sobrevivir-30', 'bosque-10', 'rey-esqueleto', 'danio-millon', 'personajes', 'guinda-danio', 'camino-danio', 'criatura-gasto', 'monedas-total', 'robo-total'],
-  250: ['sobrevivir-45', 'bosque-30', 'arbol-maldito', 'castillo-30', 'criatura-250', 'cuervo-critico', 'color-personaje', 'intocable'],
-  500: ['sobrevivir-60', 'matar-100000', 'evo-todas', 'criatura-1000', 'color-todos'],
+  250: ['sobrevivir-45', 'bosque-30', 'arbol-maldito', 'castillo-30', 'criatura-250', 'cuervo-critico', 'color-personaje', 'intocable', 'cazadores-2500'],
+  500: ['sobrevivir-60', 'bosque-45', 'arbol-10', 'matar-100000', 'evo-todas', 'criatura-1000', 'color-todos'],
 }
 const REWARD_OF = new Map(Object.entries(REWARDS).flatMap(([coins, ids]) => ids.map((id) => [id, Number(coins)] as const)))
 export function rewardOf(a: Achievement): number {
@@ -283,7 +287,7 @@ export function rewardOf(a: Achievement): number {
 export const rewardSum = (list: Achievement[]): number => list.reduce((sum, a) => sum + rewardOf(a), 0)
 
 /** Los que no se pueden ganar en la demo (un mapa, un personaje y sin jugar en red). El color negro pide fantasmas, que ahí no hay */
-const FULL_ONLY = ['personajes', 'rey-esqueleto', 'arbol-maldito', 'cazadores-500', 'novena', 'color-10', 'color-personaje', 'color-todos']
+const FULL_ONLY = ['personajes', 'rey-esqueleto', 'arbol-maldito', 'arbol-10', 'cazador-1', 'cazadores-500', 'cazadores-2500', 'novena', 'color-10', 'color-personaje', 'color-todos']
 export const inDemo = (a: Achievement): boolean =>
   !(FULL_ONLY.includes(a.id) || a.group === 'grupo' || a.group === 'criatura' || (a.metric === 'timeByMap' && a.of !== DEMO_MAP) || (a.character && a.character !== CHARACTERS[0].id))
 
