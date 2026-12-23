@@ -6,6 +6,7 @@ import { sceneOf } from '../game/maps'
 import { CHARACTERS } from '../game/sprite'
 import { useDialog } from '../lib/dialog'
 import { fetchRanking, fetchStanding, formatTime, readBest } from '../lib/ranking'
+import { openMaps, ownsCharacter } from '../lib/progress'
 import { Portrait } from './CharacterSelectModal'
 import { useLook } from './LookEditor'
 import { leftText } from './Missions'
@@ -19,6 +20,13 @@ interface Props {
   onPlay: () => void
   onRanking: () => void
   onClose: () => void
+}
+
+/** Qué presta hoy el desafío: lo que la cuenta todavía no tiene (null: lo tiene todo) */
+export function dailyTrial(accountId: string, daily: Daily): string | null {
+  const map = !openMaps(accountId).includes(daily.map)
+  const character = !ownsCharacter(accountId, daily.character)
+  return map && character ? 'Todavía no abriste este mapa ni tenés a este personaje.' : map ? 'Todavía no abriste este mapa.' : character ? 'Todavía no tenés a este personaje.' : null
 }
 
 /** Desafío del día: qué toca hoy, sus reglas, cómo van los demás y a jugar. */
@@ -57,6 +65,7 @@ export default function DailyModal({ accountId, daily, onFull, onPlay, onRanking
             <small>Cambia en {leftText()}</small>
           </span>
         </div>
+        {!onFull && dailyTrial(accountId, daily) && <p className="daily-trial"><span className="full-tag">Hoy lo probás gratis</span> {dailyTrial(accountId, daily)}</p>}
         <ul className="daily-rules">
           <li>Hoy todos juegan lo mismo: mapa, personaje y suerte.</li>
           <li>Sin pasivas de la Tienda, nuevos sorteos ni descartes.</li>

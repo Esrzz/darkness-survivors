@@ -3,6 +3,7 @@ import type { PatchNote } from '../../tools/patch-notes'
 import { FALLBACK_MEMBERS, findAvatar } from '../lib/profile'
 import Avatar from './Avatar'
 import { useDialog } from '../lib/dialog'
+import { useSmall } from '../lib/touch'
 
 interface Props {
   /** Versión que ya había visto: lo de arriba de ella va como nuevo (null: solo la última) */
@@ -17,6 +18,8 @@ const FIRST = 5
 const MORE = 15
 /** De las notas largas que ya no son nuevas se ven estos cambios, y el resto con un toque */
 const BRIEF = 4
+/** En el celular, además, de cada nota se ve solo el principio (de la última, un poco más) */
+const BRIEF_PHONE = 1
 
 /** Cada oración de la nota es un cambio, en su renglón */
 const changes = (title: string): string[] => title.split(/(?<=[.!?…»)])\s+(?=[«¿¡]*[A-ZÁÉÍÓÚÑ0-9])/)
@@ -52,11 +55,11 @@ function signers(author: string): { key: string; name: string; src: string | nul
   return out.length ? out : [{ key: 'owner', name: OWNER?.name ?? author, src: OWNER?.avatar }]
 }
 
-function Changes({ title, brief }: { title: string; brief: boolean }) {
+function Changes({ title, brief }: { title: string; brief: number }) {
   const [open, setOpen] = useState(false)
   const list = changes(title)
   if (list.length === 1) return <p className="patch-title">{title}</p>
-  const hidden = brief && !open && list.length > BRIEF + 1 ? list.length - BRIEF : 0
+  const hidden = brief && !open && list.length > brief + 1 ? list.length - brief : 0
   return (
     <>
       <ul className="patch-changes">{list.slice(0, list.length - hidden).map((text) => <li key={text}>{text}</li>)}</ul>
@@ -78,6 +81,7 @@ function NoteIcons({ author }: { author: string }) {
 /** Notas del parche: cada commit del repo (título, firma, fecha y el ícono de quién lo hizo), del más nuevo al más viejo. Salen de `git log` al compilar. */
 export default function PatchNotesModal({ seen, onClose }: Props) {
   const dialog = useDialog()
+  const small = useSmall()
   const [notes, setNotes] = useState<PatchNote[] | null>(null)
 
   // Se cargan aparte para no sumarle los textos de todos los commits a la carga inicial del juego
@@ -117,7 +121,7 @@ export default function PatchNotesModal({ seen, onClose }: Props) {
                 <NoteIcons author={note.author} />
                 <div>
                   {i < fresh && <span className="new-tag">Nuevo</span>}
-                  <Changes title={note.title} brief={i > 0 && i >= fresh} />
+                  <Changes title={note.title} brief={small ? (i ? BRIEF_PHONE : BRIEF) : i > 0 && i >= fresh ? BRIEF : 0} />
                   <span className="patch-meta">{note.author} · {date(note.date)}</span>
                 </div>
               </li>

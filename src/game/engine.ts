@@ -409,6 +409,12 @@ const APPLE_REACH_DOWN = PLAYER_BOTTOM + 12
 export const COIN_CHANCE = 0.035
 /** Monedas que suelta un jefe, y las de los que llegan cada 30 minutos */
 const BOSS_COINS = 50
+/**
+ * Élites: un enemigo común con aura y mejores números. Llega uno por jugador en pie cada `every` segundos (desde `start`;
+ * cada `least` como mínimo, a medida que pasan los minutos), con `max` a la vez. Al morir suelta `coins` monedas, y su
+ * experiencia sale de su vida, como la de todos.
+ */
+export const ELITE = { start: 120, every: 40, least: 20, faster: 0.7, max: 6, hp: 6, damage: 1.6, speed: 1.15, knock: 0.5, coins: 3, size: 1.35 }
 const KING_COINS = 100
 
 /** Flecha en vuelo */
@@ -450,6 +456,10 @@ export interface Enemy {
   /** Monedas que suelta al morir (los jefes) */
   coins?: number
   kind: EnemyKind
+  /** Jefe: cuándo llegó (no viaja en red) */
+  bornAt?: number
+  /** Élite (ver `ELITE`) */
+  elite?: boolean
   x: number
   y: number
   hp: number
@@ -622,6 +632,8 @@ export interface Player {
   killsByKind: Partial<Record<EnemyKind, number>>
   /** Jefes que cayeron en la partida estando él (los cuenta todo el grupo, lo mate quien lo mate) */
   bosses: Partial<Record<EnemyKind, number>>
+  /** Lo que tardó en caer el más rápido de cada tipo (segundos desde que llegó) */
+  bossTimes?: Partial<Record<EnemyKind, number>>
   /** Compañeros que revivió (para los logros) */
   revives: number
   /** Para las tareas de los colores: vida curada, daño hecho con críticos, manzanas comidas y signos de pregunta abiertos */
@@ -766,6 +778,8 @@ export interface Game {
   seen: Set<EnemyKind>
   /** Cuándo llega el próximo jefe y encierros en curso (no viajan en red) */
   nextBoss: number
+  /** Cuándo llega el próximo élite (no viaja en red) */
+  nextElite: number
   nextRing: number
   /** Velocidad de la partida (1, 2 o 3): cuántos pasos se dan por cuadro. La maneja el anfitrión */
   speed: number
@@ -826,6 +840,7 @@ function createPlayer(seed: PlayerSeed, x: number, y: number, width: number, hei
     fires: [],
     trail: [],
     bosses: {},
+    bossTimes: {},
     flashes: [],
     pendingLevels: 0,
     choices: null,
@@ -890,6 +905,7 @@ export function createGame(seeds: PlayerSeed[], width: number, height: number, r
     nextWave: WAVE_INTERVAL,
     waveEdge: 0,
     nextBoss: BOSS.every,
+    nextElite: ELITE.start,
     nextRing: Infinity,
     speed: 1,
     arenas: [],
@@ -1031,7 +1047,7 @@ function hurt(game: Game, p: Player, enemy: Enemy, damage: number, dirX: number,
   }
   // Maestría: puntos fijos por golpe, sin que nada los multiplique
   dealt += m.hit
-  knock *= heavy(enemy.kind) ? 0 : m.knock
+  knock *= heavy(enemy.kind) ? 0 : m.knock * (enemy.elite ? ELITE.knock : 1)
   if (enemy.hp > 0) {
     const done = Math.min(dealt, enemy.hp)
     p.damageDone += done
@@ -1103,6 +1119,52 @@ function spawnEnemy(game: Game, p: Player): void {
   }
 }
 
+/** El último enemigo que apareció pasa a ser élite. Los cuervos no corren más: alcanzarían siempre al jugador */
+function crown(game: Game): void {
+  const e = game.enemies[game.enemies.length - 1]
+  e.elite = true
+  e.hp = e.maxHp = Math.round(e.maxHp * ELITE.hp)
+}
+const eliteSpeed = (e: Pick<Enemy, 'kind' | 'elite'>): number => (e.elite && e.kind !== 'cuervo' ? ELITE.speed : 1)
+
+/** Cuánto se abren al perseguir: apuntan a un costado del jugador, hasta `most` px, y menos cuanto más cerca están. Entra de a poco (de `from` a `full` segundos): al empezar son pocos y no hace falta */
+const SPREAD = { share: 0.4, most: 120, from: 60, full: 300 }
+/** Lado de cada celda (px) en la que cabe un solo enemigo sin que lo empujen, y con qué fuerza (px/s) */
+const APART = { cell: 30, push: 60 }
+const crowd = new Map<number, Enemy>()
+
+/**
+ * Hacia dónde camina un enemigo que tiene al jugador a (`dx`, `dy`): los comunes se abren, cada uno siempre para el mismo
+ * lado, así no terminan todos en fila detrás del que escapa. Devuelve cuánto avanza en cada eje, ya con su velocidad.
+ */
+export function heading(e: Pick<Enemy, 'id' | 'kind' | 'elite'>, dx: number, dy: number, distance: number, clock: number): { x: number; y: number } {
+  const speed = eliteSpeed(e)
+  if (heavy(e.kind)) return { x: dx / distance, y: dy / distance }
+  // (en red viajan los 16 bits de abajo del id: el invitado calcula lo mismo)
+  const side = (((e.id & 0xffff) * 0.618034) % 1) * 2 - 1
+  const grown = Math.min(1, Math.max(0, (clock - SPREAD.from) / (SPREAD.full - SPREAD.from)))
+  const off = (side * grown * Math.min(SPREAD.most, Math.max(0, distance - contactOf(e.kind)) * SPREAD.share)) / distance
+  const long = Math.sqrt(1 + off * off) * distance
+  return { x: ((dx - dy * off) / long) * speed, y: ((dy + dx * off) / long) * speed }
+}
+
+/** Si otro ya ocupa su lugar, se corre un poco: así la horda no se encima en un solo punto (`crowd` se vacía en cada paso) */
+function makeRoom(e: Enemy, dt: number): void {
+  const key = (Math.floor(e.x / APART.cell) + 4096) * 65536 + Math.floor(e.y / APART.cell) + 4096
+  const other = crowd.get(key)
+  if (!other) {
+    crowd.set(key, e)
+    return
+  }
+  const angle = e.id * 2.4
+  const dx = e.x - other.x || Math.cos(angle)
+  const dy = e.y - other.y || Math.sin(angle)
+  const d = hypot(dx, dy)
+  const push = (APART.push * dt * Math.max(0, 1 - d / (APART.cell * 1.42))) / d
+  e.x += dx * push
+  e.y += dy * push
+}
+
 /** Qué enemigo toca: al empezar solo cuervos; desde el minuto 1 van entrando los demás del mapa (en la pradera, zombis; en Teodelina, zombis y fantasmas). */
 function pickKind(game: Game): EnemyKind {
   const own = MAP_RULES[game.map].skeletons
@@ -1159,7 +1221,7 @@ function addEnemy(game: Game, kind: EnemyKind, x: number, y: number, times = 1, 
   // Los que caminan no aparecen en el agua
   const at = { x, y }
   if (!overWater(kind)) ashore(game, at, FEET, SHORE)
-  game.enemies.push({ id: game.nextEnemyId++, kind, x: at.x, y: at.y, hp, maxHp: hp, hitCooldown: 0, phase: game.rng(), kx: 0, ky: 0, hurtAt: -Infinity, ...(arena === undefined ? {} : { arena }) })
+  game.enemies.push({ id: game.nextEnemyId++, kind, x: at.x, y: at.y, hp, maxHp: hp, hitCooldown: 0, phase: game.rng(), kx: 0, ky: 0, hurtAt: -Infinity, ...(arena === undefined ? {} : { arena }), ...(isBoss(kind) ? { bornAt: game.clock } : {}) })
   if (kind !== 'cerco') game.seen.add(kind)
 }
 
@@ -1501,7 +1563,10 @@ function reap(game: Game, p: Player): void {
   for (const enemy of enemies) {
     if (enemy.hp > 0 || !isBoss(enemy.kind)) continue
     game.arenas = game.arenas.filter((a) => a.boss !== enemy.arena)
-    for (const q of game.players) q.bosses[enemy.kind] = (q.bosses[enemy.kind] ?? 0) + 1
+    for (const q of game.players) {
+      q.bosses[enemy.kind] = (q.bosses[enemy.kind] ?? 0) + 1
+      if (enemy.bornAt !== undefined) (q.bossTimes ??= {})[enemy.kind] = Math.min(q.bossTimes?.[enemy.kind] ?? Infinity, Math.round((game.clock - enemy.bornAt) * 10) / 10)
+    }
     game.chests.push(dry(game, enemy.x, enemy.y))
     // Sus monedas quedan desparramadas alrededor
     for (let i = 0; i < (enemy.coins ?? BOSS_COINS); i++) {
@@ -1532,6 +1597,7 @@ function reap(game: Game, p: Player): void {
         dropPickup(game, game.magnets, enemy.x, enemy.y, MAX_MAGNETS)
         game.magnetAt = game.clock
       }
+      if (enemy.elite) for (let i = 0; i < ELITE.coins; i++) game.coins.push(dry(game, enemy.x + (i - 1) * 22, enemy.y + 10 - (i % 2) * 16))
       if (game.rng() < COIN_CHANCE) game.coins.push(dry(game, enemy.x + 8, enemy.y + 4))
       game.dying.push({ kind: enemy.kind, x: enemy.x, y: enemy.y, phase: enemy.phase, at: game.clock })
     }
@@ -2802,6 +2868,7 @@ export function devApply(game: Game, p: Player, action: DevAction): void {
     game.clock = seconds
     game.nextWave = (Math.floor(seconds / WAVE_INTERVAL) + 1) * WAVE_INTERVAL
     game.nextBoss = (Math.floor(seconds / BOSS.every) + 1) * BOSS.every
+    game.nextElite = Math.max(ELITE.start, seconds + 5)
     // Lo que estaba en curso se midió con el reloj anterior: se descarta y las armas quedan listas
     game.dying = []
     game.shots = []
@@ -3045,6 +3112,17 @@ export function step(game: Game, dt: number): void {
     for (const p of alive) if (game.enemies.length < maxEnemies(game.clock)) spawnEnemy(game, p)
   }
 
+  // Élites, uno por jugador en pie
+  if (game.clock >= game.nextElite) {
+    game.nextElite = game.clock + Math.max(ELITE.least, ELITE.every - (ELITE.faster * (game.clock - ELITE.start)) / 60)
+    for (const p of alive) {
+      if (game.enemies.length >= maxEnemies(game.clock) || game.enemies.reduce((n, e) => n + (e.elite ? 1 : 0), 0) >= ELITE.max) break
+      const id = game.nextEnemyId
+      spawnEnemy(game, p)
+      if (game.nextEnemyId > id) crown(game)
+    }
+  }
+
   // Oleadas, una por jugador en pie (si se salta tiempo con la tecla de desarrollo, cae una sola y la próxima sigue el calendario)
   if (game.clock >= game.nextWave) {
     const number = Math.floor(game.clock / WAVE_INTERVAL)
@@ -3071,6 +3149,7 @@ export function step(game: Game, dt: number): void {
   const knockFade = Math.exp(-KNOCK_DECAY * dt)
   let kept = 0
   const thornKills = new Set<Player>()
+  crowd.clear()
   for (let i = 0; i < enemies.length; i++) {
     const e = enemies[i]
     if (e.hitCooldown > 0) e.hitCooldown -= dt
@@ -3129,11 +3208,13 @@ export function step(game: Game, dt: number): void {
     }
     if (distance > contactOf(e.kind) + (e.kind === 'cerco' ? 2 : 0)) {
       const speed = own * speeds[e.kind] * (slowed ? 1 - (1 - e.slow!) * (1 - (e.resist ?? 0)) : 1)
-      e.x += (ex / distance) * speed * dt
-      e.y += (ey / distance) * speed * dt
+      const to = heading(e, ex, ey, distance, game.clock)
+      e.x += to.x * speed * dt
+      e.y += to.y * speed * dt
+      if (!heavy(e.kind)) makeRoom(e, dt)
       if (!overWater(e.kind)) ashore(game, e, FEET, SHORE, p, speed * dt, e.id % 2 ? 1 : -1)
     } else if (e.hitCooldown <= 0 && !untouchable(p, game.clock)) {
-      wound(game, p, e.kind, damage * (isBoss(e.kind) ? BOSS.damage : e.kind === 'cerco' ? BOSS.wallDamage : 1))
+      wound(game, p, e.kind, damage * (isBoss(e.kind) ? BOSS.damage : e.kind === 'cerco' ? BOSS.wallDamage : e.elite ? ELITE.damage : 1))
       e.hitCooldown = ENEMY_HIT_INTERVAL
       // Espinas: el que golpea recibe daño y sale despedido (lo afectan daño, críticos, Rabia, Ejecutor, robo de vida y empuje)
       const thorns = p.weapons.find((w) => w.id === 'espinas')

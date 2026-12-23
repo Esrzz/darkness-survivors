@@ -21,7 +21,7 @@ import { SAVE_MAX } from '../shared/account'
 import { Accounts } from './accounts'
 import { Gold } from './gold'
 import { dailyBoard, dayOf } from '../shared/daily'
-import { isBoard, RANKING_MAX_TIME, RANKING_PAGE, RANKING_SIZE, type RankingBoard, type RankingEntry, type RankingMode, type RankingPlayer, type RankingResult, type RankingReview, type RankingStanding, type ReviewReason } from '../shared/ranking'
+import { isBoard, RANKING_MAX_TIME, RANKING_MIN_TIME, RANKING_PAGE, RANKING_SIZE, type RankingBoard, type RankingEntry, type RankingMode, type RankingPlayer, type RankingResult, type RankingReview, type RankingStanding, type ReviewReason } from '../shared/ranking'
 
 import { allowed, Flood, ipOf, readBody } from './limit'
 import { DEMO_MAP } from '../shared/full'
@@ -185,7 +185,7 @@ async function submitRun(env: Env, map: string, who: { id: string }, body: Recor
   const mode: RankingMode | null = body.mode === 'solo' || body.mode === 'grupo' ? body.mode : null
   const time = Math.round(Number(body.time) * 10) / 10
   const bad = () => json({ error: 'Tiempo inválido.' }, 400)
-  if (!mode || !Number.isFinite(time) || time <= 0 || time > RANKING_MAX_TIME || !Array.isArray(body.players) || !body.players.length || body.players.length > ROOM_MAX_PLAYERS) return bad()
+  if (!mode || !Number.isFinite(time) || time < RANKING_MIN_TIME || time > RANKING_MAX_TIME || !Array.isArray(body.players) || !body.players.length || body.players.length > ROOM_MAX_PLAYERS) return bad()
   const sent = body.players.map((p: Partial<RankingPlayer & { id: string }> | null) => ({ id: clean(String(p?.id ?? ''), 64), character: clean(String(p?.character ?? ''), 24), color: clean(String(p?.color ?? ''), 24) }))
   if (new Set(sent.map((p) => p.id)).size !== sent.length || !sent.some((p) => p.id === who.id)) return bad()
   // En el ranking de lo que no está en la demo solo entran los que tienen el juego completo
@@ -635,13 +635,24 @@ export class Ranking extends DurableObject<Env> {
     }
   }
 
+  /** Los que figuran, del mejor al peor: cada jugador (o cada grupo) una sola vez, con su mejor tiempo */
+  private ranked(map: string, mode: RankingMode): RankedRow[] {
+    const seen = new Set<string>()
+    return this.ctx.storage.sql
+      .exec<RankedRow>("SELECT id, time, players, at, ids FROM runs WHERE map = ? AND mode = ? AND review = '' AND time >= ? ORDER BY time DESC, at ASC", map, mode, RANKING_MIN_TIME)
+      .toArray()
+      .filter((row) => {
+        const key = teamKey(row)
+        if (seen.has(key)) return false
+        seen.add(key)
+        return true
+      })
+  }
+
   /** Con la referencia al perfil de cada jugador (los tiempos de antes no la tienen); los ids no se muestran */
   private async list(map: string, mode: RankingMode, limit = RANKING_SIZE): Promise<RankingEntry[]> {
-    const rows = this.ctx.storage.sql
-      .exec<{ time: number; players: string; at: number; ids: string }>("SELECT time, players, at, ids FROM runs WHERE map = ? AND mode = ? AND review = '' ORDER BY time DESC, at ASC LIMIT ?", map, mode, limit)
-      .toArray()
     return Promise.all(
-      rows.map(async (row) => {
+      this.ranked(map, mode).slice(0, limit).map(async (row) => {
         const ids = JSON.parse(row.ids) as string[]
         const players = JSON.parse(row.players) as RankingPlayer[]
         return { time: row.time, at: row.at, players: await Promise.all(players.map(async (p, i) => (ids[i] ? { ...p, ref: await profileRef(ids[i]) } : p))) }
@@ -656,7 +667,7 @@ export class Ranking extends DurableObject<Env> {
   /** El mejor tiempo de esa cuenta y su puesto (los tiempos viejos, que no guardaban ids, no se encuentran) */
   async standing(map: string, id: string): Promise<RankingStanding> {
     const find = (mode: RankingMode) => {
-      const rows = this.ctx.storage.sql.exec<{ time: number; ids: string }>("SELECT time, ids FROM runs WHERE map = ? AND mode = ? AND review = '' ORDER BY time DESC, at ASC LIMIT ?", map, mode, RANKING_SIZE).toArray()
+      const rows = this.ranked(map, mode).slice(0, RANKING_SIZE)
       const index = rows.findIndex((row) => (JSON.parse(row.ids) as string[]).includes(id))
       return index < 0 ? null : { position: index + 1, time: rows[index].time }
     }
@@ -673,8 +684,12 @@ export class Ranking extends DurableObject<Env> {
     if (!isBoard(run.map) || players.some((p) => !p.name || !p.id || p.id.startsWith('guest-'))) return null
     const sql = this.ctx.storage.sql
     const at = Date.now()
-    const better = sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM runs WHERE map = ? AND mode = ? AND review = '' AND time >= ?", run.map, mode, time).one().n
     const ids = JSON.stringify(players.map((p) => p.id))
+    const above = this.ranked(run.map, mode).filter((row) => row.time >= time)
+    const better = above.length
+    // Si ya figura con un tiempo mejor, este no cambia nada
+    const own = teamKey({ ids, players: JSON.stringify(players) })
+    if (above.some((row) => teamKey(row) === own)) return { position: null, top: await this.list(run.map, mode, RANKING_PAGE) }
     if (why) {
       // Solo se mira si llegaría a figurar; de cada uno, sus cinco mejores
       if (better >= RANKING_SIZE) why = ''
@@ -687,7 +702,7 @@ export class Ranking extends DurableObject<Env> {
       return { position: null, top: await this.list(run.map, mode, RANKING_PAGE) }
     }
     this.insert(run, ids, at, '')
-    this.trim(run.map, mode, ids)
+    this.trim(run.map, mode)
     return { position: better < RANKING_SIZE ? better + 1 : null, top: await this.list(run.map, mode, RANKING_PAGE) }
   }
 
@@ -696,15 +711,13 @@ export class Ranking extends DurableObject<Env> {
     this.ctx.storage.sql.exec('INSERT INTO runs (map, mode, time, players, at, ids, review) VALUES (?, ?, ?, ?, ?, ?, ?)', run.map, run.mode, run.time, JSON.stringify(shown), at, ids, why)
   }
 
-  /** Deja los que se muestran: en un desafío, uno por cuenta */
-  private trim(map: string, mode: RankingMode, ids: string): void {
+  /** Deja solo los que se muestran; los desafíos de hace más de dos semanas se borran */
+  private trim(map: string, mode: RankingMode): void {
     const sql = this.ctx.storage.sql
-    if (dailyBoard(map)) {
-      // Cada uno figura una sola vez, con su mejor tiempo; los de hace más de dos semanas se borran
-      sql.exec("DELETE FROM runs WHERE map = ? AND ids = ? AND review = '' AND id NOT IN (SELECT id FROM runs WHERE map = ? AND ids = ? AND review = '' ORDER BY time DESC, at ASC LIMIT 1)", map, ids, map, ids)
-      sql.exec("DELETE FROM runs WHERE map LIKE 'dia-%' AND map < ?", `dia-${dayOf(Date.now() - 14 * 24 * 60 * 60 * 1000)}`)
-    }
-    sql.exec("DELETE FROM runs WHERE map = ? AND mode = ? AND review = '' AND id NOT IN (SELECT id FROM runs WHERE map = ? AND mode = ? AND review = '' ORDER BY time DESC, at ASC LIMIT ?)", map, mode, map, mode, RANKING_SIZE)
+    if (dailyBoard(map)) sql.exec("DELETE FROM runs WHERE map LIKE 'dia-%' AND map < ?", `dia-${dayOf(Date.now() - 14 * 24 * 60 * 60 * 1000)}`)
+    const keep = new Set(this.ranked(map, mode).slice(0, RANKING_SIZE).map((row) => row.id))
+    const all = sql.exec<{ id: number }>("SELECT id FROM runs WHERE map = ? AND mode = ? AND review = ''", map, mode).toArray()
+    for (const { id } of all) if (!keep.has(id)) sql.exec('DELETE FROM runs WHERE id = ?', id)
   }
 
   /** Los que esperan, del más viejo al más nuevo */
@@ -725,10 +738,16 @@ export class Ranking extends DurableObject<Env> {
     if (!row) return false
     if (ok) {
       sql.exec("UPDATE runs SET review = '' WHERE id = ?", id)
-      this.trim(row.map, row.mode, row.ids)
+      this.trim(row.map, row.mode)
     } else sql.exec('DELETE FROM runs WHERE id = ?', id)
     return true
   }
 }
+/** Quiénes jugaron, sin importar el orden (los tiempos viejos no guardaban ids: se comparan los nombres) */
+const teamKey = (row: { ids: string; players: string }): string => {
+  const ids = JSON.parse(row.ids) as string[]
+  return ids.length ? [...ids].sort().join('|') : `nombres ${(JSON.parse(row.players) as { name: string }[]).map((p) => p.name).sort().join('|')}`
+}
+type RankedRow = { id: number; time: number; players: string; at: number; ids: string }
 /** Tope de tiempos esperando revisión */
 const REVIEWS_MAX = 300

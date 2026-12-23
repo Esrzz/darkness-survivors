@@ -7,6 +7,8 @@ export const RANKING_SIZE = 100
 export const RANKING_PAGE = 10
 /** Solo: un jugador. Grupo: partida en red (2 a 4) */
 export type RankingMode = 'solo' | 'grupo'
+/** Los tiempos más cortos (segundos) no entran */
+export const RANKING_MIN_TIME = 60
 /** Tope de tiempo que se acepta (10 horas) */
 export const RANKING_MAX_TIME = 36000
 

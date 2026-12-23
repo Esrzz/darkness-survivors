@@ -9,8 +9,9 @@ import { Portrait } from './CharacterSelectModal'
 import { CHARACTERS } from '../game/sprite'
 import { DEMO_MAP } from '../../shared/full'
 import { mapOpenedBy, ROOM_MAPS } from '../../shared/room'
-import { sceneOf } from '../game/maps'
+import { sceneOf, type MapId } from '../game/maps'
 import type { MissionDef } from '../../shared/missions'
+import { BreakingLock } from './MapParts'
 import Missions from './Missions'
 import { achievementIcon, claimAchievements, rewardSum, unclaimed, type Achievement } from '../lib/achievements'
 import type { RunRecord } from '../../shared/profile'
@@ -54,6 +55,8 @@ export interface RecordInfo {
   tied?: boolean
   /** Primer puesto del ranking del mapa (con este tiempo incluido) */
   mapBest: { time: number; names: string[] } | null
+  /** Duró menos de lo que pide el ranking (`RANKING_MIN_TIME`) */
+  short?: boolean
   position: number | null
   loading: boolean
 }
@@ -88,6 +91,8 @@ interface Props {
   onRetry?: () => void
   /** Jugando solo: elegir otro mapa y volver a jugar con el mismo personaje */
   onMap?: () => void
+  /** Jugando solo: jugar el mapa que se acaba de abrir */
+  onNewMap?: (map: MapId) => void
   /** Muestra la imagen para compartir */
   onShare: () => void
   /** En red: otra partida con los mismos personajes y mapa, y volver a la sala (sin volver a poner el código) */
@@ -163,7 +168,7 @@ const readVersus = (): Versus => {
 }
 
 /** Final de partida: tiempo, récord, nivel, enemigos, armas y (en red) cómo le fue a cada uno. */
-export default function GameOver({ accountId, note, time, mapName, me, players, history, record, achievements, missions, daily, onFull, coins, previous, onRanking, onExit, onRetry, onMap, onShare, net }: Props) {
+export default function GameOver({ accountId, note, time, mapName, me, players, history, record, achievements, missions, daily, onFull, coins, previous, onRanking, onExit, onRetry, onMap, onNewMap, onShare, net }: Props) {
   const dialog = useDialog()
   // En el celular va en pestañas; en la computadora entra todo junto
   const small = useSmall()
@@ -237,7 +242,7 @@ export default function GameOver({ accountId, note, time, mapName, me, players, 
             {record.status === 'ok' && record.loading && <span className="muted">Mandando el tiempo al ranking…</span>}
             {record.status === 'offline' && <span className="muted">No se pudo mandar el tiempo al ranking.</span>}
             {record.review && <span className="over-badge muted">Tu tiempo quedó en revisión: entra al ranking cuando lo apruebe un desarrollador</span>}
-            {newMaps.map((m) => <span key={m.id} className="over-badge gold">Mapa desbloqueado: {m.name}</span>)}
+            {record.short && <span className="over-badge muted">Los tiempos de menos de 1 minuto no entran al ranking</span>}
             {record.position !== null && <span className="over-badge">Puesto {record.position} del ranking</span>}
             {record.mapBest && (
               <span>{daily ? 'Mejor de hoy' : 'Récord del mapa'}: <b>{formatTime(record.mapBest.time)}</b> <small>({record.mapBest.names.join(', ')})</small></span>
@@ -245,6 +250,14 @@ export default function GameOver({ accountId, note, time, mapName, me, players, 
           </div>
           </div>
         </div>
+
+        {newMaps.map((m) => (
+          <div key={m.id} className="over-map">
+            <span className="over-map-scene opening" style={{ backgroundImage: `url('${sceneOf(m.id)}')` }}><BreakingLock /></span>
+            <span className="over-map-text"><small>Mapa desbloqueado</small><strong>{m.name}</strong></span>
+            {onNewMap && !net && !onFull && <button type="button" className="btn primary" onClick={() => onNewMap(m.id)}>Jugar ese mapa</button>}
+          </div>
+        ))}
 
         <div className="over-grid">
           <div className="over-box">

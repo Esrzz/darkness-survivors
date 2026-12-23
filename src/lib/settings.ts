@@ -185,7 +185,7 @@ export const QUALITIES: { id: Quality; label: string }[] = [
   { id: 'baja', label: 'Baja' },
 ]
 
-/** Mouses para elegir en Configuración → Otros; las imágenes están en public/ui/cursor (ver styles.css) */
+/** Mouses para elegir en Configuración → Video; las imágenes están en public/ui/cursor (ver styles.css) */
 export type CursorId = 'ds' | 'legacy' | 'system'
 export const CURSORS: { id: CursorId; label: string }[] = [
   { id: 'ds', label: 'Darkness survivors click' },

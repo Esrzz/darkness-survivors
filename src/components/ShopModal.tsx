@@ -135,10 +135,11 @@ export default function ShopModal({ accountId, onClose }: Props) {
                   <strong>{PASSIVES[id].name}</strong>
                   <small>{shopIntroOf(id)}</small>
                   <span className="shop-level">
-                    Nivel {level}/{max}
+                    Nivel {level}/{max}<span className="shop-each"> · {passiveTotal(id, 1, true)} por nivel</span>
                   </span>
                   <span className="shop-steps">
-                    {full ? <b>{passiveTotal(id, level, true)}</b> : <>{passiveTotal(id, level, true)} → <b>{passiveTotal(id, level + 1, true)}</b></>}
+                    <span>Ahora: <b>{passiveTotal(id, level, true)}</b></span>
+                    {!full && <span>Con esta compra: <b className="up">{passiveTotal(id, level + 1, true)}</b></span>}
                   </span>
                 </div>
                 <div className="shop-actions">

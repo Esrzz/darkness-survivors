@@ -7,7 +7,7 @@ import { depthAt, pondsIn, shoreOf, type Pond } from './ponds'
 import { bonusOf, PASSIVES, WEAPONS, type PassiveId } from './upgrades'
 import { drawSigil } from './sigil'
 import { drawFires, drawTorches, drawFlames } from './torch'
-import { CHEST_PICKUP, isBoss, BURST_TIME, DEATH_TIME, HIT_TIME, MARK_TIME, SAY_TIME, SAYINGS, maxHealth, PLAYER_HURT_TIME, type EnemyKind, type Game, type Player, drinkingFor, drunkLeft, radiusOf, ENEMY_SPEED, ENEMY_SPEED_PER_MINUTE, HUNTER, ROOTS, shotAt, DROWNED, faded, FEET, FIND_OPEN, FIND_TIME, masteryFind, WAIL, type Enemy } from './engine'
+import { CHEST_PICKUP, isBoss, BURST_TIME, DEATH_TIME, HIT_TIME, MARK_TIME, SAY_TIME, SAYINGS, maxHealth, PLAYER_HURT_TIME, type EnemyKind, type Game, type Player, drinkingFor, drunkLeft, radiusOf, ENEMY_SPEED, ENEMY_SPEED_PER_MINUTE, HUNTER, ELITE, ROOTS, shotAt, DROWNED, faded, FEET, FIND_OPEN, FIND_TIME, masteryFind, WAIL, type Enemy } from './engine'
 import { TALK_RADIUS } from './merchant'
 import { actionLabel } from '../lib/gamepad'
 import { touchInUse } from '../lib/touch'
@@ -72,6 +72,9 @@ const ZOMBIE_SHIFT = [0, 0, 0, 2.3, 0.9, 1.7, 2.2, 2.9, 4.4, 2.6, 0]
 const ENEMY_FPS: Record<EnemyKind, number> = { zombie: 9, ghost: 9, cuervo: 17, esqueleto: 8, sepulturero: 5, cerco: 0, rey: 6, cazador: 9, arbol: 7, ahogado: 15, llorona: 8 }
 /** Altura de la barra de vida de un enemigo, arriba de su cabeza (que queda a unos 44 px sobre el centro de colisión) */
 const ENEMY_BAR_Y = -49
+/** Aura y barra de los élites */
+const ELITE_COLOR = '255, 176, 48'
+const ELITE_SPARKS = 6
 /** La del jefe: más grande, arriba de la lápida */
 const BOSS_BAR = { y: -186, width: 150, height: 10 }
 /** La del Rey esqueleto, arriba de la corona */
@@ -988,7 +991,7 @@ function imageCell(batch: Batch, image: HTMLImageElement, width: number, height:
 const SHADOW = { width: 50, height: 20 }
 const shadowCell = (batch: Batch): Cell => batch.cell('sombra', SHADOW.width, SHADOW.height, (ctx) => drawShadow(ctx, SHADOW.width / 2, SHADOW.height / 2))
 
-/** `numbers`: los números de daño (se apagan en Configuración → Otros); el destello de los críticos se ve siempre */
+/** `numbers`: los números de daño (se apagan en Configuración → Jugabilidad); el destello de los críticos se ve siempre */
 /** Calidad visual baja: sin brillos sumados ni desenfoques, menos partículas, números y estela (ver `draw`) */
 let low = false
 /** Adornos del mapa (luces que tiemblan, polvo, clima, destellos): solo en calidad Alta */
@@ -1180,9 +1183,11 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   const accel = ENEMY_SPEED_PER_MINUTE / 60 / ENEMY_SPEED
   const walkTime = (game.clock + (accel * game.clock * game.clock) / 2) * ENEMY_FPS.zombie
   const g = SHEET_GUTTER
+  for (const e of enemies) if (e.elite && e.x > left && e.x < right && e.y > top && e.y < bottom) drawAura(batch, e, game.clock)
   for (let i = 0; i < enemies.length; i++) {
     const e = enemies[i]
     if (e.x < left || e.x > right || e.y < top || e.y > bottom) continue
+    const big = e.elite ? ELITE.size : 1
     const cells = enemyFrames(sprites, e.kind)
     if (!cells) continue
     const look = ENEMY_LOOKS[e.kind]
@@ -1200,7 +1205,7 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
       const lean = 0.045 * Math.sin(step * 2)
       const bob = 1.6 * Math.abs(Math.sin(step))
       const shift = (ZOMBIE_SHIFT[frame] * look.width) / look.frameWidth
-      batch.sprite(cells[frame], e.x, e.y + look.feet + bob, Math.cos(lean), Math.sin(lean), mirror, -look.width / 2 - g - shift, -look.height - g, cw, ch, 1, hurt)
+      batch.sprite(cells[frame], e.x, e.y + look.feet + bob, Math.cos(lean), Math.sin(lean), mirror, (-look.width / 2 - g - shift) * big, (-look.height - g) * big, cw * big, ch * big, 1, hurt)
       continue
     }
     // El cerco está parado: siempre el primer cuadro
@@ -1218,7 +1223,7 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
       frame = HUNTER_WALK + (aim < 0.25 ? 0 : aim < 0.6 ? 1 : aim < 1 ? 2 : 3)
     }
     // Al jefe le pegan sin parar: el destello va suave
-    batch.sprite(cells[frame], e.x, e.y + look.feet, 1, 0, mirror, -look.width / 2 - g, -look.height - g, cw, ch, 1, isBoss(e.kind) ? hurt * 0.4 : hurt)
+    batch.sprite(cells[frame], e.x, e.y + look.feet, 1, 0, mirror, (-look.width / 2 - g) * big, (-look.height - g) * big, cw * big, ch * big, 1, isBoss(e.kind) ? hurt * 0.4 : hurt)
   }
   // Kunais clavados: entran por donde venían y asoman del cuerpo
   for (const e of enemies) {
@@ -1258,11 +1263,20 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   for (let i = 0; i < enemies.length; i++) {
     const e = enemies[i]
     // (solo los que ya recibieron algún golpe: los sanos no la necesitan)
-    if (!isBoss(e.kind) && e.hp < e.maxHp && e.maxHp > 1 && e.x > left && e.x < right && e.y > top && e.y < bottom) bars.push(e)
+    if (!isBoss(e.kind) && !e.elite && e.hp < e.maxHp && e.maxHp > 1 && e.x > left && e.x < right && e.y > top && e.y < bottom) bars.push(e)
   }
   for (const e of bars) batch.rect(barEdge, e.x - 18, e.y + ENEMY_BAR_Y, 36, 6)
   for (const e of bars) batch.rect(barBack, e.x - 17, e.y + ENEMY_BAR_Y + 1, 34, 4)
   for (const e of bars) batch.rect(barFill, e.x - 17, e.y + ENEMY_BAR_Y + 1, (34 * Math.max(0, e.hp)) / e.maxHp, 4)
+  // La de los élites: dorada, más ancha y siempre a la vista
+  const gold = batch.solid(`rgb(${ELITE_COLOR})`)
+  for (const e of enemies) {
+    if (!e.elite || e.x < left || e.x > right || e.y < top || e.y > bottom) continue
+    const y = e.y + ENEMY_BAR_Y * ELITE.size - 4
+    batch.rect(barEdge, e.x - 27, y - 1, 54, 8)
+    batch.rect(batch.solid('#4a3d38'), e.x - 26, y, 52, 6)
+    batch.rect(gold, e.x - 26, y, (52 * Math.max(0, e.hp)) / e.maxHp, 6)
+  }
   // La vida del jefe está en la barra de arriba; sobre él va solo si hay más de uno (en grupo)
   const crowns = enemies.reduce((n, e) => n + (isBoss(e.kind) ? 1 : 0), 0)
   if (crowns > 1) for (const e of enemies) {
@@ -1362,6 +1376,10 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   // Marcas de los jugadores en el campo, un poco más arriba del lugar marcado
   for (const m of game.marks) drawMarkSign(ctx, m.x, m.y - 14, game.clock - m.at, 1.3)
 }
+
+/** Letra de los nombres de los jugadores (la misma que `--name` en styles.css) */
+const nameFont = (size: number): string => `800 ${size}px 'Alegreya Sans SC', 'Trebuchet MS', sans-serif`
+const NAME_EDGE = 'rgba(18, 12, 10, 0.95)'
 
 /** Globo de texto con la punta hacia abajo (`top`: su borde de arriba) */
 function drawBubble(ctx: CanvasRenderingContext2D, text: string, x: number, top: number, alpha: number): void {
@@ -1479,6 +1497,25 @@ function drawBursts(batch: Batch, game: Game, left: number, right: number, top: 
 }
 
 const fract = (v: number) => v - Math.floor(v)
+
+/** Élite: un resplandor dorado que late alrededor del cuerpo y chispas que suben */
+function drawAura(batch: Batch, e: Enemy, clock: number): void {
+  // (el Ahogado que todavía está saliendo del agua no la tiene)
+  if (e.kind === 'ahogado' && e.aimAt !== undefined) return
+  const cell = glowCell(batch, 'aura-elite', ELITE_COLOR)
+  const beat = calm ? 0.5 : 0.5 + 0.5 * Math.sin(clock * 4.5 + e.phase * 6)
+  const size = 150 + beat * 16
+  batch.rect(cell, e.x - size / 2, e.y - 18 - size * 0.55, size, size * 1.1, 0.85, 1)
+  batch.rect(cell, e.x - 52, e.y + 10, 104, 44, 0.9, 1)
+  if (low || calm) return
+  const spark = batch.solid(`rgb(${ELITE_COLOR})`)
+  for (let i = 0; i < ELITE_SPARKS; i++) {
+    const k = fract(clock * 0.8 + i / ELITE_SPARKS + e.phase)
+    const x = e.x + Math.sin(i * 2.4 + e.phase * 9) * 34 + Math.sin(clock * 3 + i) * 4
+    const s = 4.5 * (1 - k)
+    batch.rect(spark, x - s / 2, e.y + 28 - k * 105 - s / 2, s, s, 1 - k)
+  }
+}
 
 /** Destellos de gemas de este cuadro: x, y y tamaño de cada uno */
 const sparks: number[] = []
@@ -1620,6 +1657,7 @@ function drawShimmer(batch: Batch, ponds: Pond[], clock: number): void {
 function drawDrowned(batch: Batch, game: Game, sprites: Sprites, e: Enemy, cells: Cell[], cycle: number, mirror: 1 | -1, hurt: number): void {
   const look = ENEMY_LOOKS.ahogado
   const g = SHEET_GUTTER
+  const big = e.elite ? ELITE.size : 1
   const footY = e.y + look.feet
   let sunk = sinking(e, depthAt(game, e.x, e.y + FEET, DROWNED_DEPTH.shore) * DROWNED_DEPTH.deep, game.clock)
   let frame = Math.floor(cycle) % DROWNED_WALK
@@ -1641,7 +1679,7 @@ function drawDrowned(batch: Batch, game: Game, sprites: Sprites, e: Enemy, cells
   const ch = look.height + g * 2
   const shown = Math.max(0, look.height + g - 3 - sunk)
   const part = sunk > 1 ? { u: cell.u, v: cell.v, w: cell.w, h: (cell.h * shown) / ch } : cell
-  batch.sprite(part, e.x, footY, 1, 0, mirror, -look.width / 2 - g, -look.height - g + sunk, look.width + g * 2, sunk > 1 ? shown : ch, 1, hurt)
+  batch.sprite(part, e.x, footY, 1, 0, mirror, (-look.width / 2 - g) * big, (-look.height - g + sunk) * big, (look.width + g * 2) * big, (sunk > 1 ? shown : ch) * big, 1, hurt)
   if (water) batch.rect(water[w.frames + turn], x - w.width / 2, footY - w.line - 2, w.width, w.height, wet)
 }
 
@@ -2015,8 +2053,8 @@ function drawOpenings(batch: Batch, game: Game): void {
   }
 }
 /** Cuántos números de daño se dibujan como mucho (los más nuevos) */
-const MAX_NUMBERS = 100
-const MAX_NUMBERS_LOW = 40
+const MAX_NUMBERS = 45
+const MAX_NUMBERS_LOW = 25
 /** Texto de cada cantidad ya armado (`toLocaleString` es lento para hacerlo en cada cuadro) */
 const hitTexts = new Map<number, string>()
 function hitText(amount: number): string {
@@ -2079,7 +2117,11 @@ interface DamageNumber {
   crit: boolean
   at: number
   who?: number
+  /** Nació pegado a otro reciente: no se muestra, así no se enciman */
+  hidden?: boolean
 }
+/** Lugar que ocupa cada número recién nacido (px a cada lado) y durante cuánto (s): otro ahí mismo no se muestra, salvo un crítico sobre uno común */
+const NUMBER_ROOM = { x: 34, y: 17, time: 0.45 }
 /** Los golpes comunes seguidos a un mismo enemigo se suman en un solo número durante este rato (segundos de partida) */
 const JOIN_TIME = 0.35
 /** En red el invitado no sabe a qué enemigo fue cada golpe: junta los que caen así de cerca (px) */
@@ -2110,8 +2152,17 @@ function joinHits(game: Game): DamageNumber[] {
         if (!d.crit && (h.who !== undefined ? d.who === h.who : Math.abs(d.x - h.x) <= JOIN_NEAR && Math.abs(d.y - h.y) <= JOIN_NEAR)) same = d
       }
     }
-    if (same) same.amount += h.amount
-    else damageNumbers.push({ x: h.x, y: h.y, amount: h.amount, crit: h.crit, at: h.at, who: h.who })
+    if (same) {
+      same.amount += h.amount
+      continue
+    }
+    let hidden = false
+    for (let j = damageNumbers.length - 1; j >= 0 && !hidden; j--) {
+      const d = damageNumbers[j]
+      if (h.at - d.at > NUMBER_ROOM.time) break
+      hidden = !d.hidden && (d.crit || !h.crit) && Math.abs(d.x - h.x) < NUMBER_ROOM.x && Math.abs(d.y - h.y) < NUMBER_ROOM.y
+    }
+    damageNumbers.push({ x: h.x, y: h.y, amount: h.amount, crit: h.crit, at: h.at, who: h.who, ...(hidden ? { hidden } : {}) })
   }
   return damageNumbers
 }
@@ -2156,7 +2207,7 @@ function drawHits(ctx: CanvasRenderingContext2D, batch: Batch, game: Game, camX:
       const h = joined[i]
       const age = game.clock - h.at
       if (age >= HIT_TIME) break
-      if (age < 0 || h.x < camX - 40 || h.x > camX + width + 40 || h.y < camY - 40 || h.y > camY + height + 40) continue
+      if (h.hidden || age < 0 || h.x < camX - 40 || h.x > camX + width + 40 || h.y < camY - 40 || h.y > camY + height + 40) continue
       drawn++
       const k = age / HIT_TIME
       const rise = 30 * (1 - (1 - k) ** 2)
@@ -2332,26 +2383,16 @@ function drawPlayer(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites,
     ctx.fillRect(px - 25, barY + 8, (50 * drunk) / BEER.time, 3)
   }
   if (named) {
-    // Igual que el nombre propio (`.game-player-identity` en styles.css): oscuro con un halo blanco
+    // Como el nombre propio (`.game-player-identity` en styles.css): claro con un borde oscuro; los compañeros, celestes
     ctx.save()
-    ctx.font = `13px Cinzel, 'Times New Roman', serif`
+    ctx.font = nameFont(touchInUse() ? 24 : 17)
     ctx.textAlign = 'center'
-    ctx.fillStyle = '#241c18'
-    if (low) {
-      // Sin desenfoque: un borde blanco hace de halo
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)'
-      ctx.lineWidth = 3
-      ctx.lineJoin = 'round'
-      ctx.strokeText(p.name, px, py - 58)
-      ctx.fillText(p.name, px, py - 58)
-    } else {
-      ctx.shadowColor = '#fff'
-      ctx.shadowBlur = 5
-      ctx.fillText(p.name, px, py - 58)
-      ctx.shadowBlur = 2
-      ctx.shadowOffsetY = 1
-      ctx.fillText(p.name, px, py - 58)
-    }
+    ctx.lineJoin = 'round'
+    ctx.lineWidth = touchInUse() ? 6 : 4.5
+    ctx.strokeStyle = NAME_EDGE
+    ctx.fillStyle = '#c4e9ff'
+    ctx.strokeText(p.name, px, py - 59)
+    ctx.fillText(p.name, px, py - 59)
     ctx.restore()
   }
 
@@ -2582,6 +2623,14 @@ export function drawMinimap(ctx: CanvasRenderingContext2D, game: Game, size: num
       ctx.stroke()
     }
   }
+  // Élites, en dorado
+  ctx.fillStyle = `rgb(${ELITE_COLOR})`
+  for (const e of game.enemies) {
+    if (!e.elite) continue
+    const dx = (e.x - p.x) * scale
+    const dy = (e.y - p.y) * scale
+    if (Math.hypot(dx, dy) <= r - 4) ctx.fillRect(r + dx - 2.5, r + dy - 2.5, 5, 5)
+  }
   // Compañeros, en celeste (pegados al borde si quedan lejos)
   ctx.fillStyle = TEAMMATE_COLOR
   ctx.strokeStyle = '#000000'
@@ -2733,9 +2782,9 @@ export function drawBigMap(ctx: CanvasRenderingContext2D, game: Game, width: num
   ctx.fill()
   ctx.stroke()
   // Nombres, para saber quién es cada punto (el propio también)
-  ctx.font = `600 13px Cinzel, 'Times New Roman', serif`
+  ctx.font = nameFont(16)
   ctx.textAlign = 'center'
-  ctx.lineWidth = 3
+  ctx.lineWidth = 4
   ctx.lineJoin = 'round'
   ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)'
   for (const q of game.players) {

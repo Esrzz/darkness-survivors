@@ -91,10 +91,20 @@ function EnemyPortrait({ kind, known }: { kind: Listed; known: boolean }) {
   )
 }
 
+/** Lo que falta de una lista larga: se ven los primeros, y el resto con un toque */
+function useRest<T>(list: T[], first: number): { shown: T[]; more: React.ReactNode } {
+  const [open, setOpen] = useState(false)
+  const hidden = open || list.length <= first + 1 ? 0 : list.length - first
+  return { shown: hidden ? list.slice(0, first) : list, more: hidden ? <button type="button" className="btn ghost unlocked-more" onClick={() => setOpen(true)}>Ver las {hidden} que faltan</button> : null }
+}
+
 function Bestiary({ known }: { known: EnemyKind[] }) {
+  // Primero los que ya encontró
+  const order = [...ORDER.filter((kind) => known.includes(kind)), ...ORDER.filter((kind) => !known.includes(kind))]
   return (
     <div className="bestiary">
-      {ORDER.map((kind) => {
+      <p className="st-hint">{ORDER.filter((kind) => known.includes(kind)).length} de {ORDER.length} enemigos descubiertos.</p>
+      {order.map((kind) => {
         const found = known.includes(kind)
         const info = ENEMY_INFO[kind]
         return (
@@ -142,16 +152,19 @@ function Achievements({ accountId, progress, onFull }: { accountId: string; prog
     playSound('compra')
     purchaseFx(button)
   }
+  /** Orden dentro de cada grupo: los que tienen premio para cobrar, los ganados y después los que están más cerca */
+  const rank = (a: Achievement) => (prizes.includes(a) ? 3 : progress.achievements[a.id] ? 2 : Math.min(1, metricValue(progress.stats, a) / a.goal))
+  const near = nearest(progress, !!onFull)
   const groups =
     filter === 'cerca'
-      ? [{ id: 'cerca', label: 'Los más cercanos', list: nearest(progress, !!onFull).slice(0, 12) }]
-      : ACHIEVEMENT_GROUPS.map((g) => ({
+      ? [{ id: 'cerca', label: 'Los más cercanos', list: near.slice(0, 12) }]
+      : [...(filter === 'todos' && near.length ? [{ id: 'cerca', label: 'Los más cercanos', list: near.slice(0, 3) }] : []), ...ACHIEVEMENT_GROUPS.map((g) => ({
           id: g.id as string,
           label: g.label,
           list: ACHIEVEMENTS.filter((a) => a.group === g.id && (filter === 'todos' || (filter === 'ganados') === !!progress.achievements[a.id]))
             // En la demo, los que no se pueden ganar van al final de su grupo
-            .sort((a, b) => (onFull ? Number(inDemo(b)) - Number(inDemo(a)) : 0)),
-        })).filter((g) => g.list.length)
+            .sort((a, b) => (onFull ? Number(inDemo(b)) - Number(inDemo(a)) : 0) || rank(b) - rank(a)),
+        })).filter((g) => g.list.length)]
   const won = ACHIEVEMENTS.filter((a) => progress.achievements[a.id]).length
   return (
     <div className="achievements">
@@ -225,12 +238,16 @@ const DISCS: WeaponId[] = ['sigilo', 'pentagrama', 'sol', 'lunar']
 function Arsenal({ known }: { known: WeaponId[] }) {
   const evolutions = (Object.keys(EVOLUTIONS) as WeaponId[]).filter((id) => known.includes(id))
   const used = BASE_WEAPONS.filter((id) => known.includes(id)).length
+  const missing = useRest(BASE_WEAPONS.filter((id) => !known.includes(id)), 3)
+  // Las evoluciones que faltan: primero las de armas que ya usó
+  const seenFrom = (id: WeaponId) => EVOLUTIONS[id]!.from.every((w) => known.includes(w))
+  const pending = useRest((Object.keys(EVOLUTIONS) as WeaponId[]).filter((id) => !known.includes(id)).sort((a, b) => Number(seenFrom(b)) - Number(seenFrom(a))), 3)
   return (
     <>
       <section className="unlocked-section">
         <h3>Armas <small>{used} / {BASE_WEAPONS.length}</small></h3>
         <div className="unlocked-grid">
-          {BASE_WEAPONS.map((id) => {
+          {[...BASE_WEAPONS.filter((id) => known.includes(id)), ...missing.shown].map((id) => {
             const has = known.includes(id)
             return (
               <article key={id} className={`unlocked-card${has ? '' : ' locked'}`}>
@@ -260,6 +277,7 @@ function Arsenal({ known }: { known: WeaponId[] }) {
             )
           })}
         </div>
+        {missing.more}
       </section>
       <section className="unlocked-section">
         <h3>Evoluciones <small>{evolutions.length} / {Object.keys(EVOLUTIONS).length}</small></h3>
@@ -284,9 +302,9 @@ function Arsenal({ known }: { known: WeaponId[] }) {
             )
           })}
           {/* Las que faltan: de qué arma salen (solo si ya se usó), sin decir con qué pasiva */}
-          {(Object.keys(EVOLUTIONS) as WeaponId[]).filter((id) => !known.includes(id)).map((id) => {
+          {pending.shown.map((id) => {
             const from = EVOLUTIONS[id]!.from
-            const seen = from.every((w) => known.includes(w))
+            const seen = seenFrom(id)
             return (
               <article key={id} className="unlocked-card locked">
                 <img src={WEAPONS[id].icon} alt="" draggable={false} />
@@ -298,10 +316,14 @@ function Arsenal({ known }: { known: WeaponId[] }) {
             )
           })}
         </div>
+        {pending.more}
       </section>
     </>
   )
 }
+
+/** Los personajes que tiene, primero */
+const ownedFirst = (owns: (id: string) => boolean) => [...CHARACTERS.filter((c) => owns(c.id)), ...CHARACTERS.filter((c) => !owns(c.id))]
 
 /**
  * Colores: cada personaje una sola vez (con sus colores en chiquito); al pasar el mouse o hacer clic se despliega con cada
@@ -316,7 +338,7 @@ function Cosmetics({ accountId, progress }: { accountId: string; progress: Progr
     <div className="cosmetics">
       <h3 className="unlocked-title">Colores</h3>
       <p className="st-hint">Cada color se gana cumpliendo su tarea con ese personaje, sumando sus partidas. Sirve para la ropa y para el pelo: se eligen en Personalizar.</p>
-      {CHARACTERS.map((character) => {
+      {ownedFirst(owns).map((character) => {
         const owned = unlockedColors(accountId, character.id)
         const base = defaultColorOf(character.id)
         const stats = progress.characterStats[character.id] ?? emptyCharacterStats()
@@ -402,10 +424,11 @@ function CustomizeCard({ accountId, character, onFull }: { accountId: string; ch
 
 /** Personalizar: la ropa y el pelo (o capucha, o casco) de cada personaje, por separado */
 function Customize({ accountId, onFull }: { accountId: string; onFull?: () => void }) {
+  const owns = useOwned(accountId)
   return (
     <div className="customize">
       <p className="st-hint">Cada personaje guarda su aspecto. Los demás colores se ganan con las tareas de Desbloqueados.</p>
-      {CHARACTERS.map((character) => <CustomizeCard key={character.id} accountId={accountId} character={character} onFull={onFull} />)}
+      {ownedFirst(owns).map((character) => <CustomizeCard key={character.id} accountId={accountId} character={character} onFull={onFull} />)}
     </div>
   )
 }

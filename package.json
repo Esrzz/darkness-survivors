@@ -12,6 +12,7 @@
     "worker:deploy": "npm run build && wrangler deploy"
   },
   "dependencies": {
+    "@fontsource/alegreya-sans-sc": "^5.3.1",
     "@fontsource/cinzel": "^5.0.0",
     "@fontsource/crimson-pro": "^5.0.0",
     "fflate": "^0.8.4",

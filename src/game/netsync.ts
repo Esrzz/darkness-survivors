@@ -3,7 +3,7 @@
 // la vuelca en su propia copia de `Game` y la dibuja igual que si la corriera él.
 import type { SoundId } from '../lib/audio'
 import { ashore } from './obstacles'
-import { contactOf, FEET, followCamera, pruneHits, shotAt, walkSpeedOf, type DevAction, type EnemyKind, type Game, type Player, type SayKind } from './engine'
+import { contactOf, FEET, followCamera, heading, pruneHits, shotAt, walkSpeedOf, type DevAction, type EnemyKind, type Game, type Player, type SayKind } from './engine'
 import { bonusOf, MASTERY_IDS, type Mastery, type PassiveId } from './upgrades'
 import { moveSkull, type Echo, type Kunai } from './weapons'
 import { deflateSync, inflateSync } from 'fflate'
@@ -68,6 +68,8 @@ export interface Snapshot {
   enemies: number[]
   /** Cazadores apuntando, de a 2: id del enemigo y cuándo empezó */
   aims?: number[]
+  /** Élites: sus id */
+  elites?: number[]
   /** Kunais clavados: de a tres números (id del enemigo, 1 si es gemelo, ángulo) */
   stuck?: number[]
   /** Flechas de cazadores cerca de su pantalla, de a 5: de dónde salió, velocidad y cuándo */
@@ -141,6 +143,7 @@ function snapPlayer(p: Player, near: (x: number, y: number) => boolean): PlayerS
     lastHit: p.lastHit && { kind: p.lastHit.kind, damage: r1(p.lastHit.damage) },
     maxedLevels: p.maxedLevels,
     bosses: p.bosses,
+    bossTimes: p.bossTimes,
     revives: p.revives,
     healed: Math.round(p.healed),
     critDamage: Math.round(p.critDamage),
@@ -194,10 +197,12 @@ export function makeSnapshot(game: Game, to: Player, n: number, sounds: SoundId[
   const enemies: number[] = []
   const aims: number[] = []
   const stuck: number[] = []
+  const elites: number[] = []
   for (const e of game.enemies) {
     if (Math.abs(e.x - cx) > reachX || Math.abs(e.y - cy) > reachY) continue
     enemies.push(e.id, KINDS.indexOf(e.kind), r1(e.x), r1(e.y), r1(e.hp), e.maxHp, r2(e.phase), time(e.hurtAt))
     if (e.aimAt !== undefined) aims.push(e.id & 0xffff, r2(e.aimAt))
+    if (e.elite) elites.push(e.id & 0xffff)
     if (e.stuck) for (const s of e.stuck) stuck.push(e.id & 0xffff, s.weapon === 'gemelos' ? 1 : 0, r2(s.angle))
   }
   const gems: number[] = []
@@ -244,6 +249,7 @@ export function makeSnapshot(game: Game, to: Player, n: number, sounds: SoundId[
     ...(game.marks.length ? { marks: game.marks.map((m) => ({ ...m, x: r1(m.x), y: r1(m.y), at: r2(m.at) })) } : {}),
     ...(aims.length ? { aims } : {}),
     ...(stuck.length ? { stuck } : {}),
+    ...(elites.length ? { elites } : {}),
     ...(game.shots.length ? { shots: game.shots.filter((s) => { const at = shotAt(s, game.clock); return near(at.x, at.y) }).flatMap((s) => [r1(s.x), r1(s.y), r1(s.vx), r1(s.vy), r2(s.at)]) } : {}),
     ...(game.roots.length ? { roots: game.roots.flatMap((r) => [r1(r.x), r1(r.y), r2(r.at)]) } : {}),
     ...(game.wails.length ? { wails: game.wails.flatMap((w) => [r1(w.x), r1(w.y), r2(w.at)]) } : {}),
@@ -312,6 +318,10 @@ export function applySnapshot(game: Game, snap: Snapshot, myId: string): { x: nu
   for (let i = 0; i < aims.length; i += 2) {
     const e = game.enemies.find((x) => x.id === aims[i])
     if (e) e.aimAt = aims[i + 1]
+  }
+  for (const id of snap.elites ?? []) {
+    const e = game.enemies.find((x) => x.id === id)
+    if (e) e.elite = true
   }
   const stuck = snap.stuck ?? []
   if (stuck.length) {
@@ -520,8 +530,9 @@ export class Smoother {
         const d = Math.sqrt(bestD)
         const step = Math.min(Math.max(0, d - contactOf(e.kind)), walk[e.kind] * ahead)
         if (d > 0) {
-          x += ((best.x - x) / d) * step
-          y += ((best.y - y) / d) * step
+          const to = heading(e, best.x - x, best.y - y, d, present)
+          x += to.x * step
+          y += to.y * step
           // Los que caminan no cruzan los obstáculos (en el anfitrión, las rodean)
           if (e.kind !== 'cuervo' && e.kind !== 'ghost' && e.kind !== 'llorona' && e.kind !== 'ahogado' && e.kind !== 'cerco') {
             const dry = { x, y }

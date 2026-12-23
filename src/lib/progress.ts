@@ -138,6 +138,8 @@ export interface AchievementStats {
   killsByKind: Record<string, number>
   /** Lo mismo con los jefes, mapa por mapa («teodelina:sepulturero») */
   bossesByMap: Record<string, number>
+  /** El menor tiempo en vencer a cada jefe en cada mapa («mapa:jefe», segundos) */
+  bossTimes: Record<string, number>
   /** Segundos de la partida más larga en cada mapa */
   timeByMap: Record<string, number>
   /** Más daño hecho con cada arma en una partida */
@@ -156,7 +158,7 @@ export interface AchievementStats {
   masteryByCharacter: Record<string, number>
 }
 
-const emptyStats = (): AchievementStats => ({ bestTime: 0, killsTotal: 0, bestKills: 0, bestLevel: 0, weaponMax: 0, bestWeapons: 0, characters: [], groupGames: 0, revives: 0, bestGroupTime: 0, colorsUnlocked: 0, bestCharacterColors: 0, evolutions: [], bestEvolutions: 0, bestStolen: 0, stolenTotal: 0, bestHealed: 0, bestCalm: 0, bestCoins: 0, coinsTotal: 0, bestDamage: 0, timeByCharacter: {}, levelByCharacter: {}, evolutionsByCharacter: {}, critByCharacter: {}, killsByKind: {}, bossesByMap: {}, timeByMap: {}, damageByWeapon: {}, merchantMet: 0, merchantBought: 0, bestVisit: 0, bestPassives: 0, runs: 0, damageTotal: 0, weaponDamageTotal: {}, masteryByCharacter: {} })
+const emptyStats = (): AchievementStats => ({ bestTime: 0, killsTotal: 0, bestKills: 0, bestLevel: 0, weaponMax: 0, bestWeapons: 0, characters: [], groupGames: 0, revives: 0, bestGroupTime: 0, colorsUnlocked: 0, bestCharacterColors: 0, evolutions: [], bestEvolutions: 0, bestStolen: 0, stolenTotal: 0, bestHealed: 0, bestCalm: 0, bestCoins: 0, coinsTotal: 0, bestDamage: 0, timeByCharacter: {}, levelByCharacter: {}, evolutionsByCharacter: {}, critByCharacter: {}, killsByKind: {}, bossesByMap: {}, bossTimes: {}, timeByMap: {}, damageByWeapon: {}, merchantMet: 0, merchantBought: 0, bestVisit: 0, bestPassives: 0, runs: 0, damageTotal: 0, weaponDamageTotal: {}, masteryByCharacter: {} })
 
 const KINDS: EnemyKind[] = ['cuervo', 'zombie', 'ghost', 'esqueleto', 'cazador', 'sepulturero', 'rey', 'arbol', 'ahogado', 'llorona']
 const key = (accountId: string) => `ds-progress:${accountId}`
@@ -257,7 +259,7 @@ export function readProgress(accountId: string): Progress {
         else if (k === 'evolutions') progress.stats.evolutions = Array.isArray(st.evolutions) ? st.evolutions.filter((id) => id in WEAPONS) : []
         else if (k === 'timeByCharacter' || k === 'levelByCharacter') {
           for (const [c, v] of Object.entries(st[k] ?? {})) if (CHARACTERS.some((x) => x.id === c) && Number.isFinite(v)) progress.stats[k][c] = Math.max(0, Number(v))
-        } else if (k === 'critByCharacter' || k === 'killsByKind' || k === 'bossesByMap' || k === 'timeByMap' || k === 'damageByWeapon' || k === 'weaponDamageTotal') {
+        } else if (k === 'critByCharacter' || k === 'killsByKind' || k === 'bossesByMap' || k === 'bossTimes' || k === 'timeByMap' || k === 'damageByWeapon' || k === 'weaponDamageTotal') {
           for (const [c, v] of Object.entries(st[k] ?? {})) if (Number.isFinite(v)) progress.stats[k][c] = Math.max(0, Number(v))
         } else if (k === 'evolutionsByCharacter') {
           for (const [c, v] of Object.entries(st[k] ?? {})) if (CHARACTERS.some((x) => x.id === c) && Array.isArray(v)) progress.stats[k][c] = v.filter((id) => id in WEAPONS)

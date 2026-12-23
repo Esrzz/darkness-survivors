@@ -194,6 +194,8 @@ export interface RunStats {
   killsByKind: Record<string, number>
   /** Jefes derrotados, con el mapa (las partidas anotadas por una versión vieja no la traen) */
   bossesByMap?: Record<string, number>
+  /** Lo que tardó en vencer a cada jefe, con la misma clave (las partidas de una versión vieja no lo traen) */
+  bossTimes?: Record<string, number>
   weaponDamage: Record<string, number>
   met: boolean
   bought: number
@@ -214,6 +216,7 @@ export const runOf = (me: Player, time: number, group: boolean, map: string, qui
   quit,
   killsByKind: { ...me.killsByKind, ...me.bosses },
   bossesByMap: Object.fromEntries(Object.entries(me.bosses).map(([kind, n]) => [`${map}:${kind}`, n])),
+  bossTimes: Object.fromEntries(Object.entries(me.bossTimes ?? {}).map(([kind, n]) => [`${map}:${kind}`, n])),
   weaponDamage: { ...me.weaponDamage },
   met: me.met,
   bought: me.bought,
@@ -288,6 +291,7 @@ function merge(stats: AchievementStats, run: RunStats | null): AchievementStats 
     bestVisit: Math.max(stats.bestVisit, run.bestVisit),
     bestPassives: Math.max(stats.bestPassives, run.passives),
     bossesByMap: combine(stats.bossesByMap, run.bossesByMap ?? {}, (x, y) => x + y),
+    bossTimes: combine(stats.bossTimes, Object.fromEntries(Object.entries(run.bossTimes ?? {}).map(([k, v]) => [k, stats.bossTimes[k] ? Math.min(stats.bossTimes[k], v) : v])), (_, y) => y),
     timeByMap: combine(stats.timeByMap, { [run.map]: run.time }, Math.max),
     damageByWeapon: combine(stats.damageByWeapon, run.weaponDamage, Math.max),
     runs: stats.runs + 1,
@@ -358,7 +362,8 @@ export const isTimeMetric = (a: Achievement): boolean => ['bestTime', 'bestGroup
 /** Los empezados y sin ganar, del más cercano al más lejano (`demo`: solo los que se pueden ganar ahí) */
 export function nearest(progress: Progress, demo = false): Achievement[] {
   const share = (a: Achievement) => metricValue(progress.stats, a) / a.goal
-  return ACHIEVEMENTS.filter((a) => !progress.achievements[a.id] && share(a) > 0 && (!demo || inDemo(a))).sort((a, b) => share(b) - share(a))
+  // (lo ya cumplido figura como ganado recién al terminar otra partida: hasta entonces no se muestra)
+  return ACHIEVEMENTS.filter((a) => !progress.achievements[a.id] && share(a) > 0 && share(a) < 1 && (!demo || inDemo(a))).sort((a, b) => share(b) - share(a))
 }
 
 /**

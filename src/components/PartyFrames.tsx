@@ -59,7 +59,7 @@ interface Props {
 }
 
 /**
- * Marcos del grupo, al estilo de los MMO: foto de Discord (o, según Configuración → Otros, el retrato del personaje) con el
+ * Marcos del grupo, al estilo de los MMO: foto de Discord (o, según Configuración → Jugabilidad, el retrato del personaje) con el
  * borde de su color, nombre con su nivel y barra de vida; caído, en gris con lo que lleva de revivir. Los invitados sin Discord
  * muestran su personaje.
  */
@@ -80,7 +80,7 @@ export default function PartyFrames({ party, meId, style, look = {}, showSlots =
               })()}
             </div>
             <div className="party-body">
-              <span className="party-name">{m.name}<span className="party-level"> · Nv {m.level}</span></span>
+              <span className="party-name"><span className="party-who">{m.name}</span><span className="party-level"> · Nv {m.level}</span></span>
               <div className="party-bar">
                 <i style={{ transform: `scaleX(${m.down ? m.revive : ratio})` }} />
                 <span>{m.down ? `Caído · ${Math.round(m.revive * 100)} % · ${Math.floor(m.autoIn / 60)}:${String(m.autoIn % 60).padStart(2, '0')}` : `${m.health} / ${m.max}`}</span>

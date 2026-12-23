@@ -3,7 +3,7 @@ import { applyProfile, deleteProfile, isCurrent, PROFILE_NAME_MAX, PROFILES_MAX,
 import { useSettings } from '../lib/settingsStore'
 import ConfirmModal from './ConfirmModal'
 
-/** Configuración → Otros: guardar toda la configuración con un nombre y cambiar de una a otra */
+/** Configuración → Cuenta: guardar toda la configuración con un nombre y cambiar de una a otra */
 export default function SettingProfiles() {
   useSettings()
   const [profiles, setProfiles] = useState(readProfiles)
@@ -23,7 +23,7 @@ export default function SettingProfiles() {
         <span>Perfiles de configuración</span>
         <span className="st-value">{profiles.length}/{PROFILES_MAX}</span>
       </div>
-      <p className="st-hint">Guardá toda tu configuración con un nombre (teclas, joystick, video, sonido e interfaz) y cambiá de una a otra cuando quieras.</p>
+      <p className="st-hint">Guardá toda tu configuración con un nombre y cambiá de una a otra.</p>
       {profiles.length > 0 && (
         <ul className="setting-profiles">
           {profiles.map((p) => {

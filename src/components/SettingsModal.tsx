@@ -6,8 +6,8 @@ import SettingProfiles from './SettingProfiles'
 import RegisterForm from './RegisterForm'
 import { buzz, canBuzz } from '../lib/buzz'
 import { hasTouch, useDesk, usePhoneView } from '../lib/touch'
-import { hudOf, setHud, ACTIONS, ATTACK_ALPHAS, NUMBER_SIZES, QUALITIES, bindKey, CURSORS, DEFAULT_KEYS, DEFAULT_SETTINGS, FIXED_KEYS, bindPad, DEFAULT_PAD, PAD_ACTIONS, PAD_STYLES, padLabel, TEXT_SIZES, TOUCH_MOVES, VOLUME_STEP, FPS_CAPS, keyLabel, MOUSE_BUTTONS, mouseCode, RESERVED_KEYS } from '../lib/settings'
-import type { ActionId, ActionInfo, PadActionId } from '../lib/settings'
+import { hudOf, setHud, ACTIONS, ATTACK_ALPHAS, NUMBER_SIZES, QUALITIES, bindKey, CURSORS, DEFAULT_SETTINGS, FIXED_KEYS, bindPad, PAD_ACTIONS, PAD_STYLES, padLabel, TEXT_SIZES, TOUCH_MOVES, VOLUME_STEP, FPS_CAPS, keyLabel, MOUSE_BUTTONS, mouseCode, RESERVED_KEYS } from '../lib/settings'
+import type { ActionId, ActionInfo, PadActionId, Settings } from '../lib/settings'
 import { askDualSense, canReadDualSense, useDualSense } from '../lib/dualsense'
 import { capturePad, rumble } from '../lib/gamepad'
 import { resetSettings, updateSettings, useSettings } from '../lib/settingsStore'
@@ -15,16 +15,54 @@ import { useFullscreen } from '../lib/useFullscreen'
 import { useDialog } from '../lib/dialog'
 import { playSound } from '../lib/audio'
 
-export type SettingsTab = 'video' | 'sonido' | 'jugabilidad' | 'atajos' | 'cuenta' | 'otros'
+export type SettingsTab = 'video' | 'sonido' | 'jugabilidad' | 'accesibilidad' | 'atajos' | 'cuenta'
 
 const TABS: { id: SettingsTab; label: string }[] = [
   { id: 'video', label: 'Video' },
   { id: 'sonido', label: 'Sonido' },
   { id: 'jugabilidad', label: 'Jugabilidad' },
+  { id: 'accesibilidad', label: 'Accesibilidad' },
   { id: 'atajos', label: 'Atajos' },
   { id: 'cuenta', label: 'Cuenta' },
-  { id: 'otros', label: 'Otros' },
 ]
+
+/** Lo que se cambia en cada pestaña, para volver solo eso a como viene de fábrica (el acomodo de la interfaz tiene su propio botón) */
+const PARTS: Partial<Record<SettingsTab, { whole?: ('video' | 'audio' | 'keys' | 'pad')[]; other: (keyof Settings['other'])[] }>> = {
+  video: { whole: ['video'], other: ['cursor'] },
+  sonido: { whole: ['audio'], other: ['menuMusic'] },
+  jugabilidad: { other: ['touchMove', 'vibrate', 'damageNumbers', 'numberSize', 'lowHealth', 'heartbeat', 'autoPause', 'partyCharacters'] },
+  accesibilidad: { other: ['textSize', 'outline', 'attackAlpha', 'shake', 'calm', 'colorblind'] },
+  atajos: { whole: ['keys', 'pad'], other: ['padStyle', 'rumble'] },
+}
+
+/** «Volver a los de fábrica» de una pestaña */
+function ResetTab({ tab, onReset }: { tab: SettingsTab; onReset: () => void }) {
+  const settings = useSettings()
+  const parts = PARTS[tab]
+  if (!parts) return null
+  const same = (part: 'video' | 'audio' | 'keys' | 'pad') => {
+    const base = DEFAULT_SETTINGS[part] as unknown as Record<string, unknown>
+    const now = settings[part] as unknown as Record<string, unknown>
+    return Object.keys(base).every((k) => now[k] === base[k])
+  }
+  const untouched = (parts.whole ?? []).every(same) && parts.other.every((k) => settings.other[k] === DEFAULT_SETTINGS.other[k])
+  return (
+    <div className="st-reset">
+      <button
+        type="button"
+        className="btn ghost"
+        disabled={untouched}
+        onClick={() => {
+          onReset()
+          parts.whole?.forEach(resetSettings)
+          updateSettings((s) => parts.other.forEach((k) => void ((s.other as unknown as Record<string, unknown>)[k] = DEFAULT_SETTINGS.other[k])))
+        }}
+      >
+        Volver a los de fábrica
+      </button>
+    </div>
+  )
+}
 
 interface Props {
   /** Pestaña con que se abre */
@@ -156,7 +194,6 @@ export default function SettingsModal({ initialTab = 'video', onClose, onPasswor
     ;(acc[a.group] ??= []).push(a)
     return acc
   }, {})
-  const keysAreDefault = ACTIONS.every((a) => settings.keys[a.id] === DEFAULT_KEYS[a.id]) && PAD_ACTIONS.every((a) => settings.pad[a.id] === DEFAULT_PAD[a.id])
 
   return (
     <div ref={dialog} className="modal-backdrop" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -199,26 +236,6 @@ export default function SettingsModal({ initialTab = 'video', onClose, onPasswor
 
               <div className="st-row">
                 <div className="st-label">
-                  <span>Tamaño de los textos</span>
-                </div>
-                <div className="st-choices" role="radiogroup" aria-label="Tamaño de los textos">
-                  {TEXT_SIZES.map((t) => (
-                    <button
-                      key={t.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={settings.other.textSize === t.id}
-                      className={`st-choice${settings.other.textSize === t.id ? ' on' : ''}`}
-                      onClick={() => updateSettings((s) => void (s.other.textSize = t.id))}
-                    >
-                      {t.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="st-row">
-                <div className="st-label">
                   <span>Límite de cuadros por segundo</span>
                   <span className="st-value">{settings.video.fpsCap ? `${settings.video.fpsCap} FPS` : 'Sin límite'}</span>
                 </div>
@@ -236,7 +253,7 @@ export default function SettingsModal({ initialTab = 'video', onClose, onPasswor
                     </button>
                   ))}
                 </div>
-                <p className="st-hint">{desk.mouse ? 'Sin límite, el juego va a la tasa de tu monitor. Un límite más bajo calienta menos la placa de video.' : 'Sin límite, el juego va tan rápido como tu pantalla. Un límite más bajo calienta menos el celular y gasta menos batería.'}</p>
+                <p className="st-hint">{desk.mouse ? 'Con un límite, la placa de video calienta menos.' : 'Con un límite, el celular calienta menos y gasta menos batería.'}</p>
               </div>
 
               <div className="st-row">
@@ -258,12 +275,12 @@ export default function SettingsModal({ initialTab = 'video', onClose, onPasswor
                     </button>
                   ))}
                 </div>
-                <p className="st-hint">Media saca los adornos del mapa: luces que tiemblan, polvo, clima y destellos. Baja saca además los brillos, los desenfoques y el freno en los golpes fuertes, y muestra menos partículas y menos números de daño.</p>
+                <p className="st-hint">Media saca los adornos del mapa. Baja saca también los brillos, y muestra menos partículas y números de daño.</p>
                 <div className="st-label">
                   <span>Bajar sola si va lento</span>
                   <Toggle on={settings.video.autoQuality} label="Bajar sola si va lento" onChange={() => updateSettings((s) => void (s.video.autoQuality = !s.video.autoQuality))} />
                 </div>
-                <p className="st-hint">Si el juego baja de 45 cuadros por segundo durante unos segundos, pasa a la calidad siguiente y te avisa.</p>
+                <p className="st-hint">Pasa a la calidad siguiente si no llega a 45 cuadros por segundo.</p>
               </div>
 
               <div className="st-row">
@@ -271,8 +288,40 @@ export default function SettingsModal({ initialTab = 'video', onClose, onPasswor
                   <span>Métricas en partida</span>
                   <Toggle on={settings.video.showFps} label="Métricas en partida" onChange={() => updateSettings((s) => void (s.video.showFps = !s.video.showFps))} />
                 </div>
-                <p className="st-hint">Cuadros por segundo y, jugando en red, la demora (ping) con los demás.</p>
+                <p className="st-hint">Cuadros por segundo y, en red, la demora (ping).</p>
               </div>
+              {desk.mouse && (
+              <div className="st-row">
+              <div className="st-label">
+                <span>Mouse</span>
+              </div>
+              <div className="cursor-choices">
+                {CURSORS.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    data-cursor={c.id}
+                    className={`st-choice cursor-choice${settings.other.cursor === c.id ? ' on' : ''}`}
+                    onClick={() => updateSettings((s) => void (s.other.cursor = c.id))}
+                  >
+                    <span className="cursor-preview" aria-hidden="true">
+                      {c.id === 'system' ? (
+                        <small>El de tu computadora</small>
+                      ) : (
+                        <>
+                          <img src={`/ui/cursor/${c.id}@2x.png`} alt="" />
+                          <img src={`/ui/cursor/${c.id}-click@2x.png`} alt="" />
+                          <img src="/ui/cursor/cross@2x.png" alt="" />
+                        </>
+                      )}
+                    </span>
+                    {c.label}
+                  </button>
+                ))}
+              </div>
+              <p className="st-hint">Pasá por cada uno para probarlo. La cruz es para marcar el mapa en red (Alt + clic).</p>
+              </div>
+              )}
             </>
           )}
 
@@ -280,9 +329,6 @@ export default function SettingsModal({ initialTab = 'video', onClose, onPasswor
             <div className="st-row">
               <div className="st-label">
                 <span>Sonido</span>
-                <button type="button" className="link" disabled={settings.audio.master === DEFAULT_SETTINGS.audio.master && settings.audio.music === DEFAULT_SETTINGS.audio.music && settings.audio.effects === DEFAULT_SETTINGS.audio.effects} onClick={() => resetSettings('audio')}>
-                  Volver a los de fábrica
-                </button>
               </div>
               {([
                 ['master', 'General'],
@@ -341,7 +387,7 @@ export default function SettingsModal({ initialTab = 'video', onClose, onPasswor
             <div className="st-row">
               <div className="st-label"><span>Moverse con el dedo</span></div>
               <Choices label="Moverse con el dedo" list={TOUCH_MOVES} value={settings.other.touchMove} onPick={(v) => updateSettings((s) => void (s.other.touchMove = v))} />
-              <p className="st-hint">Palanca: aparece donde apoyás el dedo, y arrastrás hacia donde querés ir. Seguir el dedo: el personaje va hacia donde tocás.</p>
+              <p className="st-hint">La palanca aparece donde apoyás el dedo. Con «Seguir el dedo», vas hacia donde tocás.</p>
             </div>
           )}
           {tab === 'jugabilidad' && canBuzz() && (
@@ -357,7 +403,7 @@ export default function SettingsModal({ initialTab = 'video', onClose, onPasswor
                   }}
                 />
               </div>
-              <p className="st-hint">Vibra cuando te pegan y cuando subís de nivel.</p>
+              <p className="st-hint">Cuando te pegan y cuando subís de nivel.</p>
             </div>
           )}
           {tab === 'jugabilidad' && (
@@ -366,7 +412,7 @@ export default function SettingsModal({ initialTab = 'video', onClose, onPasswor
                 <span>Números de daño</span>
                 <Toggle on={settings.other.damageNumbers} label="Números de daño" onChange={() => updateSettings((s) => void (s.other.damageNumbers = !s.other.damageNumbers))} />
               </div>
-              <p className="st-hint">El daño de cada golpe sobre los enemigos; los críticos, más grandes y dorados.</p>
+              <p className="st-hint">Los críticos, más grandes y dorados.</p>
               {settings.other.damageNumbers && (
                 <Choices label="Tamaño de los números" list={NUMBER_SIZES} value={settings.other.numberSize} onPick={(v) => updateSettings((s) => void (s.other.numberSize = v))} />
               )}
@@ -374,47 +420,78 @@ export default function SettingsModal({ initialTab = 'video', onClose, onPasswor
                 <span>Aviso de poca vida</span>
                 <Toggle on={settings.other.lowHealth} label="Aviso de poca vida" onChange={() => updateSettings((s) => void (s.other.lowHealth = !s.other.lowHealth))} />
               </div>
-              <p className="st-hint">Un borde rojo en la pantalla cuando te queda menos del 30 % de la vida.</p>
+              <p className="st-hint">Borde rojo con menos del 30 % de la vida.</p>
               <div className="st-label">
                 <span>Latido con poca vida</span>
                 <Toggle on={settings.other.heartbeat} label="Latido con poca vida" onChange={() => updateSettings((s) => void (s.other.heartbeat = !s.other.heartbeat))} />
               </div>
-              <p className="st-hint">Se escucha tu corazón mientras te queda menos del 30 % de la vida.</p>
+              <p className="st-hint">Se escucha con menos del 30 % de la vida.</p>
               <div className="st-label">
                 <span>Pausa automática</span>
                 <Toggle on={settings.other.autoPause} label="Pausa automática" onChange={() => updateSettings((s) => void (s.other.autoPause = !s.other.autoPause))} />
               </div>
-              <p className="st-hint">Jugando solo, la partida se pausa al pasar a otra ventana o pestaña. Si la apagás, sigue corriendo aunque no la estés mirando.</p>
+              <p className="st-hint">Jugando solo, al pasar a otra ventana o pestaña.</p>
             </div>
           )}
 
           {tab === 'jugabilidad' && (
             <div className="st-row">
               <div className="st-label">
+                <span>Personajes en el grupo</span>
+                <Toggle on={settings.other.partyCharacters} label="Personajes en el grupo" onChange={() => updateSettings((s) => void (s.other.partyCharacters = !s.other.partyCharacters))} />
+              </div>
+              <p className="st-hint">En red, el retrato del personaje de cada uno en lugar de su foto.</p>
+            </div>
+          )}
+
+          {tab === 'accesibilidad' && (<>
+              <div className="st-row">
+                <div className="st-label">
+                  <span>Tamaño de los textos</span>
+                </div>
+                <div className="st-choices" role="radiogroup" aria-label="Tamaño de los textos">
+                  {TEXT_SIZES.map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={settings.other.textSize === t.id}
+                      className={`st-choice${settings.other.textSize === t.id ? ' on' : ''}`}
+                      onClick={() => updateSettings((s) => void (s.other.textSize = t.id))}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+          </>)}
+          {tab === 'accesibilidad' && (
+            <div className="st-row">
+              <div className="st-label">
                 <span>Contorno de tu personaje</span>
                 <Toggle on={settings.other.outline} label="Contorno de tu personaje" onChange={() => updateSettings((s) => void (s.other.outline = !s.other.outline))} />
               </div>
-              <p className="st-hint">Un borde claro alrededor de tu personaje, para no perderlo de vista entre los enemigos.</p>
+              <p className="st-hint">Un borde claro, para no perderlo de vista.</p>
               <div className="st-label">
                 <span>Tus ataques</span>
               </div>
               <Choices label="Opacidad de tus ataques" list={ATTACK_ALPHAS.map((id) => ({ id, label: `${id} %` }))} value={settings.other.attackAlpha} onPick={(v) => updateSettings((s) => void (s.other.attackAlpha = v))} />
-              <p className="st-hint">Cuánto se ven tus armas. Más bajo, más transparentes: los enemigos y tu personaje se distinguen mejor.</p>
+              <p className="st-hint">Más bajo, más transparentes.</p>
               <div className="st-label">
                 <span>Temblor de cámara</span>
                 <Toggle on={settings.other.shake} label="Temblor de cámara" onChange={() => updateSettings((s) => void (s.other.shake = !s.other.shake))} />
               </div>
-              <p className="st-hint">La cámara tiembla apenas con los golpes fuertes.</p>
+              <p className="st-hint">Con los golpes fuertes.</p>
               <div className="st-label">
                 <span>Menos destellos y movimiento</span>
                 <Toggle on={settings.other.calm} label="Menos destellos y movimiento" onChange={() => updateSettings((s) => void (s.other.calm = !s.other.calm))} />
               </div>
-              <p className="st-hint">Saca los destellos, los temblores y las animaciones de los menús.</p>
+              <p className="st-hint">También saca las animaciones de los menús.</p>
               <div className="st-label">
                 <span>Colores para daltonismo</span>
                 <Toggle on={settings.other.colorblind} label="Colores para daltonismo" onChange={() => updateSettings((s) => void (s.other.colorblind = !s.other.colorblind))} />
               </div>
-              <p className="st-hint">Cambia el rojo y el verde de la vida, el minimapa y las gemas por azul, naranja y blanco.</p>
+              <p className="st-hint">Azul, naranja y blanco en lugar de rojo y verde.</p>
             </div>
           )}
 
@@ -430,7 +507,7 @@ export default function SettingsModal({ initialTab = 'video', onClose, onPasswor
                 <button type="button" className="btn ghost" disabled={!onMoveAnything} onClick={onMoveAnything}>Mover la interfaz</button>
               </div>
               <p className="st-hint">
-                {onMoveAnything ? 'Mové y agrandá cada parte del HUD por separado, sobre la partida.' : 'Se usa durante la partida: Esc, Configuración.'}
+                {onMoveAnything ? 'Mové y agrandá cada parte, sobre la partida.' : 'Se usa durante la partida: Esc, Configuración.'}
               </p>
             </div>
           )}
@@ -439,7 +516,7 @@ export default function SettingsModal({ initialTab = 'video', onClose, onPasswor
             <>
               {!desk.keyboard && <p className="st-hint">Para ver y cambiar las teclas, conectá un teclado y apretá cualquiera.</p>}
               {desk.keyboard && <>
-              <p className="st-hint">Hacé clic en una tecla y apretá la nueva (también la rueda o los botones laterales del mouse). Si ya la usaba otra acción, intercambian. Esc cancela.</p>
+              <p className="st-hint">Hacé clic en una tecla y apretá la nueva (o un botón lateral del mouse). Si ya se usaba, se intercambian. Esc cancela.</p>
               {Object.entries(groups).map(([group, list]) => (
                 <div key={group} className="st-keygroup">
                   <h3>{group}</h3>
@@ -484,7 +561,7 @@ export default function SettingsModal({ initialTab = 'video', onClose, onPasswor
                     </button>
                   ))}
                 </div>
-                <p className="st-hint">Con el joystick conectado, hacé clic en un botón y apretá el nuevo. Un mismo botón puede servir para una cosa en la partida y otra en los menús.</p>
+                <p className="st-hint">Hacé clic en un botón y apretá el nuevo en el joystick.</p>
                 <div className="st-label">
                   <span>Vibración</span>
                   <Toggle
@@ -496,7 +573,7 @@ export default function SettingsModal({ initialTab = 'video', onClose, onPasswor
                     }}
                   />
                 </div>
-                <p className="st-hint">El joystick vibra cuando te pegan y cuando te eliminan, si el tuyo puede.</p>
+                <p className="st-hint">Cuando te pegan y cuando te eliminan.</p>
                 {canReadDualSense() && (
                   <>
                     <div className="st-label">
@@ -509,7 +586,7 @@ export default function SettingsModal({ initialTab = 'video', onClose, onPasswor
                         </button>
                       )}
                     </div>
-                    <p className="st-hint" role="status">{dualSenseNote ?? 'Si con cable anda y por Bluetooth no responde, conectalo desde acá. Se hace una sola vez.'}</p>
+                    <p className="st-hint" role="status">{dualSenseNote ?? 'Si por Bluetooth no responde, conectalo acá. Se hace una sola vez.'}</p>
                   </>
                 )}
                 <ul className="st-keys">
@@ -540,64 +617,7 @@ export default function SettingsModal({ initialTab = 'video', onClose, onPasswor
                 </ul>
               </div>
               {note && <p className="st-note" role="status">{note}</p>}
-              <div className="modal-actions">
-                <button
-                  type="button"
-                  className="btn ghost"
-                  disabled={keysAreDefault}
-                  onClick={() => {
-                    setCapturing(null)
-                    setPadCapturing(null)
-                    setNote(null)
-                    resetSettings('keys')
-                    resetSettings('pad')
-                  }}
-                >
-                  Restablecer atajos
-                </button>
-              </div>
             </>
-          )}
-
-          {tab === 'otros' && <SettingProfiles />}
-          {tab === 'otros' && (
-            <div className="st-row">
-              <div className="st-label">
-                <span>Personajes en el grupo</span>
-                <Toggle on={settings.other.partyCharacters} label="Personajes en el grupo" onChange={() => updateSettings((s) => void (s.other.partyCharacters = !s.other.partyCharacters))} />
-              </div>
-              <p className="st-hint">Jugando en red, los marcos del grupo muestran el retrato del personaje de cada uno en vez de su foto de Discord.</p>
-              {desk.mouse && <>
-              <div className="st-label">
-                <span>Mouse</span>
-              </div>
-              <div className="cursor-choices">
-                {CURSORS.map((c) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    data-cursor={c.id}
-                    className={`st-choice cursor-choice${settings.other.cursor === c.id ? ' on' : ''}`}
-                    onClick={() => updateSettings((s) => void (s.other.cursor = c.id))}
-                  >
-                    <span className="cursor-preview" aria-hidden="true">
-                      {c.id === 'system' ? (
-                        <small>El de tu computadora</small>
-                      ) : (
-                        <>
-                          <img src={`/ui/cursor/${c.id}@2x.png`} alt="" />
-                          <img src={`/ui/cursor/${c.id}-click@2x.png`} alt="" />
-                          <img src="/ui/cursor/cross@2x.png" alt="" />
-                        </>
-                      )}
-                    </span>
-                    {c.label}
-                  </button>
-                ))}
-              </div>
-              <p className="st-hint">Al pasar por cada uno se prueba. El brillo sale sobre lo que se puede apretar y al hacer clic; la cruz, con Alt apretado en una partida en red, para marcar en el mapa (Alt + clic marca).</p>
-              </>}
-            </div>
           )}
 
           {tab === 'cuenta' && (
@@ -612,6 +632,7 @@ export default function SettingsModal({ initialTab = 'video', onClose, onPasswor
                 </div>
               )}
               {authToken && <EmailPanel token={authToken} />}
+              <SettingProfiles />
               {onPassword && (
                 <div className="st-row">
                   <div className="st-label">
@@ -626,6 +647,14 @@ export default function SettingsModal({ initialTab = 'video', onClose, onPasswor
               <p className="st-hint">{authToken ? 'Tu progreso y tu configuración se guardan en tu cuenta.' : 'Tu configuración se guarda en este navegador.'}</p>
             </>
           )}
+          <ResetTab
+            tab={tab}
+            onReset={() => {
+              setCapturing(null)
+              setPadCapturing(null)
+              setNote(null)
+            }}
+          />
         </div>
       </div>
     </div>

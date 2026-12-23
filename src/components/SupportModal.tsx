@@ -4,6 +4,7 @@ import { SUPPORT_MESSAGE_MAX, SUPPORT_SUBJECT_MAX, TICKET_KINDS, type MyTicket, 
 import { ACCOUNT_ERRORS, accountMe, myTickets, seeTickets, sendTicket } from '../lib/account'
 import { ago } from '../lib/ago'
 import { useDialog } from '../lib/dialog'
+import { useSmall } from '../lib/touch'
 import { getSettings } from '../lib/settingsStore'
 import { QUALITIES } from '../lib/settings'
 
@@ -28,6 +29,8 @@ const techInfo = () => `Versión ${__VERSION__} · calidad ${QUALITIES.find((q) 
 /** Soporte: un mensaje para los desarrolladores, que llega como ticket. La respuesta se lee acá (con cuenta) o llega por correo. */
 export default function SupportModal({ token, name, onClose }: Props) {
   const dialog = useDialog()
+  // En el celular el formulario se abre recién al elegir qué se manda
+  const small = useSmall()
   const [mine, setMine] = useState<MyTicket[]>([])
   const [reading, setReading] = useState(false)
   // Los mensajes que ya mandó: si hay una respuesta sin leer, se abre ahí
@@ -109,11 +112,11 @@ export default function SupportModal({ token, name, onClose }: Props) {
         {reading ? (
           <div className="tickets-list support-mine">
             {mine.map((t) => (
-              <article key={t.id} className="ticket">
-                <header className="ticket-head">
+              <details key={t.id} className="ticket" open={!small || t.unread || mine.length === 1}>
+                <summary className="ticket-head">
                   <strong>{t.unread && <span className="new-tag">Nuevo</span>}{t.subject}</strong>
                   <small>{ago(t.at)}</small>
-                </header>
+                </summary>
                 <p className="ticket-message">{t.message}</p>
                 {t.replies.map((r) => (
                   <div key={r.id} className="ticket-reply">
@@ -122,7 +125,7 @@ export default function SupportModal({ token, name, onClose }: Props) {
                   </div>
                 ))}
                 {!t.replies.length && <small className="muted">{t.done ? 'Resuelto.' : 'Todavía sin respuesta.'}</small>}
-              </article>
+              </details>
             ))}
           </div>
         ) : sent ? (
@@ -138,12 +141,14 @@ export default function SupportModal({ token, name, onClose }: Props) {
                 <button key={k.id} type="button" role="radio" aria-checked={kind === k.id} className={`st-choice${kind === k.id ? ' on' : ''}`} onClick={() => setKind(k.id)}>{k.label}</button>
               ))}
             </div>
+            {(!small || kind) && (<>
             <input className="input" type="email" maxLength={120} placeholder="Tu correo" aria-label="Tu correo" autoComplete="email" value={email} aria-invalid={!!mail && !validEmail(mail)} onChange={(e) => (setEmail(e.target.value), setProblem(null))} />
             <input className="input" maxLength={SUPPORT_SUBJECT_MAX} placeholder="Asunto" aria-label="Asunto" value={subject} onChange={(e) => (setSubject(e.target.value), setProblem(null))} />
-            <textarea className="input support-message" maxLength={SUPPORT_MESSAGE_MAX} placeholder={kind === 'error' ? 'Qué pasó y qué estabas haciendo' : kind === 'idea' ? 'Contanos tu idea' : 'Mensaje'} aria-label="Mensaje" rows={7} value={message} onChange={(e) => (setMessage(e.target.value), setProblem(null))} />
+            <textarea className="input support-message" maxLength={SUPPORT_MESSAGE_MAX} placeholder={kind === 'error' ? 'Qué pasó y qué estabas haciendo' : kind === 'idea' ? 'Contanos tu idea' : 'Mensaje'} aria-label="Mensaje" rows={small ? 4 : 7} value={message} onChange={(e) => (setMessage(e.target.value), setProblem(null))} />
             <small className="muted">Se manda también: {info}.</small>
             {problem && <p className="err" role="alert">{problem}</p>}
             <button className="btn primary" type="submit" disabled={!ready || busy}>{busy ? 'Enviando…' : 'Enviar'}</button>
+            </>)}
           </form>
         )}
       </section>

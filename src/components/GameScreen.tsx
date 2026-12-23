@@ -58,7 +58,7 @@ const MERCHANT_CLICK = 48
 const lastRuns = new WeakMap<object, string>()
 
 const isMapId = (id: string | undefined): id is MapId => !!id && id in MAPS
-import type { RankingMode } from '../../shared/ranking'
+import { RANKING_MIN_TIME, type RankingMode } from '../../shared/ranking'
 
 import { ENEMY_INFO, isBoss, WAVE_INTERVAL, waveKind, waveSide, type Player } from '../game/engine'
 
@@ -323,7 +323,7 @@ export default function GameScreen({ accountId, character, color, name: givenNam
   /** Interfaz oculta para sacar capturas (dura esta partida) */
   const [hudOff, setHudOff] = useState(false)
   const hudOffRef = useRef(false)
-  // Números de daño y aviso de poca vida (Configuración → Otros): el bucle los lee en cada cuadro
+  // Números de daño y aviso de poca vida (Configuración → Jugabilidad): el bucle los lee en cada cuadro
   const otherRef = useRef(settings.other)
   otherRef.current = settings.other
   const lowRef = useRef<HTMLDivElement>(null)
@@ -1675,7 +1675,7 @@ export default function GameScreen({ accountId, character, color, name: givenNam
             runAchievements.push(...gained.achievements)
             // Vencer a un jefe puede abrir el mapa que sigue (si no lo tenía ya)
             const maps = gained.achievements.map((a) => mapOpenedBy(a.id)).filter((m) => m !== undefined && !opened.includes(m.id)).map((m) => ({ id: `mapa-${m!.id}`, map: m! }))
-            setToasts((list) => [...list, ...gained.achievements, ...maps].slice(-4))
+            setToasts((list) => [...list, ...gained.achievements, ...maps].slice(-8))
             playSound('logro')
           }
           announceColors(gained.colors)
@@ -1685,7 +1685,7 @@ export default function GameScreen({ accountId, character, color, name: givenNam
           const fresh = metMissions ? met.filter((m) => !metMissions!.has(m.id)) : []
           metMissions = new Set(met.map((m) => m.id))
           if (fresh.length) {
-            setToasts((list) => [...list, ...fresh.map((mission) => ({ id: `mision-${mission.id}`, mission }))].slice(-4))
+            setToasts((list) => [...list, ...fresh.map((mission) => ({ id: `mision-${mission.id}`, mission }))].slice(-8))
             if (!gained.achievements.length) playSound('mision')
           }
         }
@@ -1752,6 +1752,13 @@ export default function GameScreen({ accountId, character, color, name: givenNam
           shownX = screenX
           shownY = screenY
           identity.style.transform = `translate3d(${screenX}px, ${screenY}px, 0)`
+          // Contra el borde de arriba del mapa, el personaje queda detrás de la barra del jefe: se la ve a través
+          const bar = bossFillRef.current?.closest<HTMLElement>('.boss-bar')
+          if (bar) {
+            const box = p.view.y <= 0 ? bar.getBoundingClientRect() : null
+            const at = box && field.getBoundingClientRect()
+            bar.classList.toggle('through', !!box && !!at && screenY - 70 * zoom < box.bottom - at.top && screenY + 40 * zoom > box.top - at.top && Math.abs(screenX - (box.left + box.width / 2 - at.left)) < box.width / 2 + 50)
+          }
         }
         if (game.speed !== shownSpeed) {
           shownSpeed = game.speed
@@ -1981,6 +1988,11 @@ export default function GameScreen({ accountId, character, color, name: givenNam
     const bestOf = (entry: { time: number; players: { name: string }[] } | undefined) => (entry ? { time: entry.time, names: entry.players.map((p) => p.name) } : null)
     if (guest) {
       setRecord({ ...base, status: 'guest' })
+      fetchRanking(rankKey).then((ranking) => setRecord((r) => ({ ...r, mapBest: bestOf(ranking?.[mode][0]) })))
+      return
+    }
+    if (time < RANKING_MIN_TIME) {
+      setRecord({ ...base, status: 'ok', short: true })
       fetchRanking(rankKey).then((ranking) => setRecord((r) => ({ ...r, mapBest: bestOf(ranking?.[mode][0]) })))
       return
     }
@@ -2417,7 +2429,7 @@ export default function GameScreen({ accountId, character, color, name: givenNam
           }}
         />
       )}
-      {toasts.length > 0 && <AchievementToasts list={toasts} held={!!merchantKey} onDone={(id) => setToasts((list) => list.filter((a) => a.id !== id))} />}
+      {toasts.length > 0 && over === false && <AchievementToasts list={toasts} held={!!merchantKey || !!choices || !!evo || paused} onDone={(id) => setToasts((list) => list.filter((a) => a.id !== id))} />}
       {over !== false && finish && reveal && (
         <GameOver
           accountId={accountId}
@@ -2438,6 +2450,7 @@ export default function GameScreen({ accountId, character, color, name: givenNam
           onExit={onExit}
           onRetry={net || !onRetry ? undefined : () => onRetry()}
           onMap={net || daily || !onRetry ? undefined : () => setMapOpen(true)}
+          onNewMap={net || daily || !onRetry ? undefined : (map) => onRetry(map)}
           onShare={() => setSharing({ ...finish.me, map: mapId, mapName: ROOM_MAPS.find((m) => m.id === mapId)?.name ?? '', time: finish.time, record: record.newBest })}
           net={
             net && !quit
