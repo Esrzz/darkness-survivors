@@ -1370,7 +1370,7 @@ const glowCell = (batch: Batch, key: string, color: string) =>
     c.fillRect(0, 0, 96, 96)
   })
 
-/** Candelabros y braseros del castillo, faroles y hongos del bosque: su luz tiembla sobre el piso. No en calidad baja. */
+/** Candelabros y braseros del castillo, faroles del bosque: su luz tiembla sobre el piso. No en calidad baja. */
 function drawLights(batch: Batch, color = '255, 150, 60', lights: { x: number; y: number; size: number; seed: number }[], clock: number, camX: number, camY: number, width: number, height: number): void {
   if (!lights.length) return
   const cell = glowCell(batch, 'luz', color)

@@ -135,7 +135,7 @@ export const MAPS = {
     atlas: '/game/maps/4/adornos.png',
     scale: 0.42,
     cell: 235,
-    density: 0.5,
+    density: 0.4,
     noRepeat: true,
     mirror: true,
     glow: '70, 235, 170',
@@ -144,18 +144,18 @@ export const MAPS = {
       { source: [219, 0, 197, 218], weight: 2, size: 1.35 }, // Árbol que grita
       { source: [418, 0, 206, 202], weight: 1.2, size: 0.85 }, // Tocón con hacha
       { source: [626, 0, 228, 170], weight: 1.5 }, // Tronco caído
-      { source: [856, 0, 205, 200], weight: 1.5, size: 0.75, light: { y: 0.4, size: 190 } }, // Hongos que brillan
+      { source: [856, 0, 205, 200], weight: 1.5, size: 0.75 }, // Hongos que brillan
       { source: [1063, 0, 236, 204], weight: 2, size: 0.9 }, // Zarzas
       { source: [0, 228, 123, 227], weight: 1, light: { x: 0.28, y: 0.5, size: 200 } }, // Farol
       { source: [125, 228, 146, 230], weight: 1 }, // Tótem de ciervo
-      { source: [273, 228, 212, 211], weight: 0.7, light: { y: 0.25, size: 150 } }, // Altar
+      { source: [273, 228, 212, 211], weight: 0.7 }, // Altar
       { source: [487, 228, 225, 219], weight: 1.2, size: 1.1 }, // Telaraña
       { source: [714, 228, 235, 194], weight: 1.5, size: 0.9 }, // Raíces
       { source: [951, 228, 207, 223], weight: 0.6 }, // Espantapájaros
       { source: [0, 460, 231, 193], weight: 2.5, size: 0.75 }, // Helechos
       { source: [233, 460, 229, 159], weight: 1.2, size: 0.8 }, // Huesos
       { source: [464, 460, 214, 217], weight: 0.6, size: 0.85 }, // Jaula
-      { source: [680, 460, 214, 196], weight: 1, light: { y: 0.45, size: 120 } }, // Piedra con runas
+      { source: [680, 460, 214, 196], weight: 1 }, // Piedra con runas
     ],
   },
 } satisfies Record<string, MapLook>

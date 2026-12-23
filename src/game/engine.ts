@@ -91,7 +91,7 @@ const bossTimesOf: Record<BossKind, { hp: number; xp: number }> = { sepulturero:
  * tira una flecha hacia donde está el jugador en ese momento; queda quieto `rest` y sigue. `every`: entre un tiro y otro;
  * `hp`: en veces la de un zombi; `flight`: hasta dónde llega la flecha; `max`: cuántos hay a la vez como mucho.
  */
-export const HUNTER = { start: 2 * 60, hp: 1.5, speed: 0.85, range: 430, aim: 0.85, rest: 0.4, every: 3.6, arrow: 300, flight: 680, hit: 10, damage: 1, max: 12 }
+export const HUNTER = { start: 2 * 60, hp: 1.5, speed: 0.85, range: 580, aim: 0.85, rest: 0.4, every: 3.6, arrow: 300, flight: 860, hit: 10, damage: 1, max: 12 }
 /**
  * Mientras el jefe siga vivo, cada `every` segundos aparece otro cerco alrededor de cada jugador: si se escapó, uno entero;
  * si sigue encerrado, uno `shrink` veces más chico (hasta `min`). Cada jugador tiene como mucho `max` a la vez: el más viejo se deshace.
