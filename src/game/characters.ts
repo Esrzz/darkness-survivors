@@ -78,14 +78,14 @@ export const RITUAL_CAP = 5 / 12
  * daño; después, por `time` segundos, pega `damage` veces más y camina al revés y torcido (cada
  * vez menos torcido: a nivel 51, derecho).
  */
-export const BEER = { every: 90, drink: 1.8, time: 15, damage: 10 }
+export const BEER = { every: 90, drink: 1.8, time: 15, damage: 10, rest: 10 }
 /**
- * Segundos entre el comienzo de una cerveza y el de la siguiente. Solo se acorta la parte sobria: desde el nivel 148 empieza
- * una apenas se le pasa la anterior.
+ * Segundos entre el comienzo de una cerveza y el de la siguiente. Solo se acorta la parte sobria, que nunca baja de
+ * `rest` segundos (desde el nivel 128).
  */
 export const beerPeriod = (characterId: string, level: number): number => {
   const busy = BEER.drink + BEER.time
-  return busy + Math.max(0, BEER.every - busy - growthAt(characterId, level).thirst)
+  return busy + Math.max(BEER.rest, BEER.every - busy - growthAt(characterId, level).thirst)
 }
 
 export const CHARACTER_STATS: Record<string, CharacterStats> = {
