@@ -209,6 +209,10 @@ export function sigiloStats(level: number): { interval: number; damage: number; 
 }
 
 export interface Sigil {
+  /** Se renovó antes de apagarse: desde cuándo está prendido (solo para dibujarlo sin que vuelva a aparecer) */
+  since?: number
+  /** El próximo lanzamiento llega antes de que se apague: queda prendido, no se desvanece al final */
+  steady?: boolean
   /** Reloj del juego cuando se lanzó */
   at: number
   damage: number

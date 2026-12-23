@@ -40,10 +40,10 @@ const SPARKS = 10
 /** `x`, `y` son el centro del jugador. */
 export function drawSigil(ctx: CanvasRenderingContext2D, image: HTMLImageElement, sigil: Sigil, x: number, y: number, clock: number, dpr: number, alpha = 1): void {
   if (!image.complete || !image.naturalWidth) return
-  const age = clock - sigil.at
-  const left = SIGILO.duration - age
-  if (age < 0 || left <= 0) return
-  const fade = alpha * Math.min(1, age / 0.2, left / 0.5)
+  const left = SIGILO.duration - (clock - sigil.at)
+  if (clock < sigil.at || left <= 0) return
+  const age = clock - (sigil.since ?? sigil.at)
+  const fade = alpha * Math.min(1, age / 0.2, sigil.steady ? 1 : left / 0.5)
   const grow = 0.6 + 0.4 * Math.min(1, age / 0.3)
   const pulse = 0.5 + 0.5 * Math.sin(age * Math.PI * 2)
   const circle = scaledCircle(image, Math.round(sigil.radius * 2 * dpr))

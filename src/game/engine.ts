@@ -1683,11 +1683,17 @@ function updateEchoes(game: Game, p: Player, dt: number): void {
 function castSigil(game: Game, p: Player, weapon: Weapon, bonus: Bonus): boolean {
   const juramento = weapon.id === 'juramento'
   const stats = juramento ? juramentoStats() : sigiloStats(weapon.level)
-  weapon.cooldown += stats.interval * bonus.cooldown
+  const wait = stats.interval * bonus.cooldown
+  weapon.cooldown += wait
   weapon.firedAt = game.clock
+  // Si el anterior sigue prendido, a la vista es el mismo círculo, sin apagarse ni volver a sonar. Los golpes no cambian:
+  // cada lanzamiento sigue pegando de nuevo a los que están adentro
+  const before = weapon.sigil
   weapon.sigil = { at: game.clock, damage: stats.damage * bonus.damage, radius: stats.radius * bonus.size, ticks: 0 }
   if (juramento) weapon.sigil.juramento = true
-  sound(p, 'sigilo')
+  if (wait < SIGILO.duration) weapon.sigil.steady = true
+  if (before) weapon.sigil.since = before.since ?? before.at
+  else sound(p, 'sigilo')
   return true
 }
 
