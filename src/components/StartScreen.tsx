@@ -150,6 +150,8 @@ export default function StartScreen({ onReviews, openReviews = 0, lastRoom, onRe
           <button type="button" className="link" onClick={() => clearNotices(accountId)}>Cerrar</button>
         </div>
       )}
+      {/* En la computadora son tres columnas: tu personaje y lo próximo, los botones, y las misiones */}
+      <div className="mode-board">
       <div className="mode-cards">
         <button type="button" className="mode-card survivors" onClick={onPlay} ref={playRef}>
           {/* Antorchas que titilan a los costados y tu personaje caminando */}
@@ -236,6 +238,7 @@ export default function StartScreen({ onReviews, openReviews = 0, lastRoom, onRe
         </div>
         <div className="mode-missions"><Missions progress={progress} demo={!!onFull} onEdit={onMissions} /></div>
         </div>
+      </div>
       <footer className="start-footer">
         {onFull && <button type="button" className="link start-full" onClick={onFull}>Demo · Ver la versión completa</button>}
         <button type="button" className="link start-patch" onClick={onPatchNotes}>
