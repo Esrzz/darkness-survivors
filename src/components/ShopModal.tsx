@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { passiveTotal, shopIntroOf, PASSIVES, type PassiveId } from '../game/upgrades'
 import { playSound } from '../lib/audio'
 import { purchaseFx } from '../lib/fx'
-import { BANISH_PRICE, buyBanish, buyPassive, buyReroll, onProgress, readProgress, refundOf, refundAll, refundPassive, REROLL_PRICE, shopMax, shopSpent, shopPrice } from '../lib/progress'
+import { BANISH_PRICE, buyBanish, buyPassive, buyReroll, onProgress, readProgress, refundOf, refundAll, refundPassive, REFUND_SHARE, REROLL_PRICE, shopMax, shopSpent, shopPrice } from '../lib/progress'
 import ConfirmModal from './ConfirmModal'
 import { useDialog } from '../lib/dialog'
 
@@ -32,7 +32,7 @@ const Price = ({ amount }: { amount: number }) => (
 
 /**
  * Tienda: rerolls (se gastan al usarlos, en cualquier partida) y niveles de pasivas que tienen todos los personajes desde
- * el principio de cada partida, sin ocupar casillero. Cada nivel se puede devolver por lo que costó.
+ * el principio de cada partida, sin ocupar casillero. Cada nivel se puede devolver por una parte de lo que costó (`REFUND_SHARE`).
  */
 export default function ShopModal({ accountId, onClose }: Props) {
   const dialog = useDialog()
@@ -159,7 +159,7 @@ export default function ShopModal({ accountId, onClose }: Props) {
       {refunding && (
         <ConfirmModal
           title="¿Devolver todo?"
-          text={`Se quitan todos los niveles de pasivas que compraste y recuperás ${number(spent)} monedas. Los nuevos sorteos y los descartes no se tocan.`}
+          text={`Se quitan todos los niveles de pasivas que compraste y recuperás ${number(shopSpent(progress, true))} monedas, el ${Math.round(REFUND_SHARE * 100)} % de lo que pagaste. Los nuevos sorteos y los descartes no se tocan.`}
           confirm="Devolver todo"
           onConfirm={() => (refundAll(accountId), setRefunding(false))}
           onCancel={() => setRefunding(false)}

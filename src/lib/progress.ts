@@ -383,10 +383,13 @@ export const shopMax = (id: PassiveId): number => SHOP_MAX[id] ?? PASSIVES[id].m
 const oldPrice = (level: number): number => 200 * 2 ** (level - 1)
 /** Precio del próximo nivel de la pasiva (`level` es el que se compraría) */
 export const shopPrice = (id: PassiveId, level: number): number => SHOP_FIRST[id] * SHOP_STEP ** (level - 1)
-/** Lo que vuelve al devolver el último nivel comprado: lo que se pagó (sin anotar, se compró al precio de antes) */
+/** Parte de lo pagado que vuelve al devolver */
+export const REFUND_SHARE = 0.8
+const refunded = (paid: number): number => Math.floor(paid * REFUND_SHARE)
+/** Lo que vuelve al devolver el último nivel comprado: una parte de lo que se pagó (sin anotar, se compró al precio de antes) */
 export const refundOf = (progress: Progress, id: PassiveId): number => {
   const level = progress.shop[id] ?? 0
-  return level > 0 ? (progress.shopPaid[id]?.[level - 1] ?? oldPrice(level)) : 0
+  return level > 0 ? refunded(progress.shopPaid[id]?.[level - 1] ?? oldPrice(level)) : 0
 }
 
 /** Las pasivas compradas, para empezar la partida con ellas */
@@ -483,7 +486,7 @@ export function buyCharacter(accountId: string, id: string): boolean {
   return true
 }
 
-/** Devuelve el último nivel comprado de la pasiva y recupera todo lo que costó; false si no tiene ninguno */
+/** Devuelve el último nivel comprado de la pasiva y recupera `REFUND_SHARE` de lo que costó; false si no tiene ninguno */
 export function refundPassive(accountId: string, id: PassiveId): boolean {
   const progress = readProgress(accountId)
   const level = progress.shop[id] ?? 0
@@ -520,11 +523,14 @@ export function seeShop(accountId: string): void {
   }
 }
 
-/** Lo que se lleva gastado en pasivas (lo que volvería al devolver todo) */
-export function shopSpent(progress: Progress): number {
+/** Lo que se lleva gastado en pasivas; con `back`, lo que volvería al devolver todo */
+export function shopSpent(progress: Progress, back = false): number {
   let total = 0
   for (const id of Object.keys(progress.shop) as PassiveId[]) {
-    for (let level = 1; level <= (progress.shop[id] ?? 0); level++) total += progress.shopPaid[id]?.[level - 1] ?? oldPrice(level)
+    for (let level = 1; level <= (progress.shop[id] ?? 0); level++) {
+      const paid = progress.shopPaid[id]?.[level - 1] ?? oldPrice(level)
+      total += back ? refunded(paid) : paid
+    }
   }
   return total
 }
@@ -532,7 +538,7 @@ export function shopSpent(progress: Progress): number {
 /** Devuelve todos los niveles comprados de todas las pasivas */
 export function refundAll(accountId: string): void {
   const progress = readProgress(accountId)
-  progress.coins += shopSpent(progress)
+  progress.coins += shopSpent(progress, true)
   progress.shop = {}
   progress.shopPaid = {}
   saveProgress(accountId, progress)
