@@ -340,8 +340,34 @@ export function discoverWeapons(accountId: string, ids: Iterable<WeaponId>): boo
 export const REROLL_PRICE = 100
 /** Precio de un descarte */
 export const BANISH_PRICE = 100
-/** Precio del primer nivel de cada pasiva en la tienda; cada compra duplica el de la siguiente (200, 400, 800…) */
-export const SHOP_FIRST_PRICE = 200
+/**
+ * Precio del primer nivel de cada pasiva en la tienda, según cuánto suma al daño (medido con todas las armas, al máximo:
+ * Guantelete +100 %, Lente cerca de +65 % y mucho más en algunas, Reloj +50 %, Ojo +27 %, Garra +40 % junto con el Ojo) o cuánto ayuda
+ * a sobrevivir o a juntar. Cada nivel vale `SHOP_STEP` veces el anterior.
+ */
+const SHOP_FIRST: Record<PassiveId, number> = {
+  tumba: 10000,
+  lente: 8000,
+  guantelete: 1500,
+  reloj: 1000,
+  obsidiana: 800,
+  ojo: 700,
+  garra: 600,
+  biblia: 600,
+  colmillo: 600,
+  armadura: 600,
+  ejecutor: 500,
+  corazon: 500,
+  trebol: 500,
+  codicia: 500,
+  rabia: 400,
+  botas: 400,
+  sabiduria: 400,
+  pluma: 300,
+  iman: 300,
+  mancuernas: 300,
+}
+const SHOP_STEP = 4
 /** Precio de cada personaje */
 const CHARACTER_PRICE = 100
 /** Los que cuestan otra cosa */
@@ -352,17 +378,15 @@ export const CHARACTER_ACHIEVEMENT: Record<string, string> = { criatura: 'criatu
 /** Tope de nivel de las pasivas en la tienda que no llegan al de la partida */
 const SHOP_MAX: Partial<Record<PassiveId, number>> = { lente: 2, tumba: 1 }
 
-/** Pasivas más caras: proyectiles (Lente partido) 12 veces; resurrección (Tumba bendita) y poder (Guantelete de hierro), el triple */
-const SHOP_FACTOR: Partial<Record<PassiveId, number>> = { lente: 12, tumba: 3, guantelete: 3 }
-
 export const shopMax = (id: PassiveId): number => SHOP_MAX[id] ?? PASSIVES[id].maxLevel
-const basePrice = (level: number): number => SHOP_FIRST_PRICE * 2 ** (level - 1)
+/** Lo que costaba un nivel cuando todavía no se anotaba lo pagado: solo para devolver esas compras */
+const oldPrice = (level: number): number => 200 * 2 ** (level - 1)
 /** Precio del próximo nivel de la pasiva (`level` es el que se compraría) */
-export const shopPrice = (id: PassiveId, level: number): number => basePrice(level) * (SHOP_FACTOR[id] ?? 1)
+export const shopPrice = (id: PassiveId, level: number): number => SHOP_FIRST[id] * SHOP_STEP ** (level - 1)
 /** Lo que vuelve al devolver el último nivel comprado: lo que se pagó (sin anotar, se compró al precio de antes) */
 export const refundOf = (progress: Progress, id: PassiveId): number => {
   const level = progress.shop[id] ?? 0
-  return level > 0 ? (progress.shopPaid[id]?.[level - 1] ?? basePrice(level)) : 0
+  return level > 0 ? (progress.shopPaid[id]?.[level - 1] ?? oldPrice(level)) : 0
 }
 
 /** Las pasivas compradas, para empezar la partida con ellas */
@@ -500,7 +524,7 @@ export function seeShop(accountId: string): void {
 export function shopSpent(progress: Progress): number {
   let total = 0
   for (const id of Object.keys(progress.shop) as PassiveId[]) {
-    for (let level = 1; level <= (progress.shop[id] ?? 0); level++) total += progress.shopPaid[id]?.[level - 1] ?? basePrice(level)
+    for (let level = 1; level <= (progress.shop[id] ?? 0); level++) total += progress.shopPaid[id]?.[level - 1] ?? oldPrice(level)
   }
   return total
 }
@@ -522,7 +546,7 @@ export function buyPassive(accountId: string, id: PassiveId): boolean {
   if (level > shopMax(id) || progress.coins < price) return false
   progress.coins -= price
   progress.shop[id] = level
-  progress.shopPaid[id] = Array.from({ length: level }, (_, k) => (k === level - 1 ? price : (progress.shopPaid[id]?.[k] ?? basePrice(k + 1))))
+  progress.shopPaid[id] = Array.from({ length: level }, (_, k) => (k === level - 1 ? price : (progress.shopPaid[id]?.[k] ?? oldPrice(k + 1))))
   saveProgress(accountId, progress)
   return true
 }
