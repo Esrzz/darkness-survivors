@@ -105,9 +105,9 @@ export default function MapSelectModal({ accountId, current, full, onFull, onCho
                 style={{ backgroundImage: `linear-gradient(180deg, rgba(10,7,8,0) 95px, #0a0708 160px), url('${sceneOf(m.id)}')` }}
                 onClick={() => (inFull ? onFull?.() : !lock && onChoose(m.id))}
               >
-                {opening && <BreakingLock />}
+                {(opening || lock) && <BreakingLock closed={!opening} />}
                 {inFull && <small className="full-tag">Versión completa</small>}
-                {lock && <small className="full-tag">Bloqueado</small>}
+                {lock && <small className="map-closed">Bloqueado</small>}
                 <em className="map-difficulty">Dificultad: {difficultyText(m.id)}</em>
                 <strong>{m.name}</strong>
                 <span className="map-enemies">Enemigos: {list(enemies)}</span>

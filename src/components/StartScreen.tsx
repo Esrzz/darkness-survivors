@@ -192,7 +192,7 @@ export default function StartScreen({ onReviews, openReviews = 0, lastRoom, onRe
         </div>
         <div className="mode-side">
         <button type="button" className="mode-you" onClick={() => onCollection('personalizar')}>
-          <Portrait character={character} color={look} size="card" walking />
+          <Portrait character={character} color={look} size="card" walking sharp />
           <span>
             <small>Tu personaje</small>
             <b>{hero?.name}</b>

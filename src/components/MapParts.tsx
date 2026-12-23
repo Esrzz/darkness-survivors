@@ -34,13 +34,17 @@ export function MapBoss({ progress, map }: { progress: Progress; map: MapId }) {
   )
 }
 
-/** Un mapa que se abre: el candado tiembla y se parte. Va encima de la imagen, que con `opening` pasa de gris a color. */
-export function BreakingLock() {
+/** Un mapa que se abre: el candado tiembla y se parte. Va encima de la imagen, que con `opening` pasa de gris a color. `closed`: el candado entero y quieto, para los que siguen cerrados. */
+export function BreakingLock({ closed = false }: { closed?: boolean }) {
   return (
-    <svg className="map-lock-break" viewBox="0 0 64 80" aria-hidden="true">
+    <svg className={`map-lock-break${closed ? ' closed' : ''}`} viewBox="0 0 64 80" aria-hidden="true">
       <path className="shackle" d="M18 38V24a14 14 0 0 1 28 0v14" />
-      <g className="half left"><path d="M8 36h24l-5 11 7 9-6 8 4 10H8z" /></g>
-      <g className="half right"><path d="M32 36h24v38H32l-4-10 6-8-7-9z" /></g>
+      {closed ? <path d="M8 36h48v38H8z" /> : (
+        <>
+          <g className="half left"><path d="M8 36h24l-5 11 7 9-6 8 4 10H8z" /></g>
+          <g className="half right"><path d="M32 36h24v38H32l-4-10 6-8-7-9z" /></g>
+        </>
+      )}
       <circle className="hole" cx="32" cy="53" r="4" />
     </svg>
   )

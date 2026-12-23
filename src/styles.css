@@ -2399,6 +2399,10 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 
 .over-map { display: flex; align-items: center; gap: 16px; padding: 8px 14px 8px 8px; background: linear-gradient(90deg, #2a1d12, #0b090a); border: 1px solid #a8844a; }
 .over-map-scene { position: relative; flex: none; width: 170px; height: 96px; overflow: hidden; background-size: cover; background-position: center; border: 1px solid #6b5426; }
+/* El candado ya lo dice: el texto queda para los lectores de pantalla */
+.map-card .map-closed { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.map-lock-break.closed { display: block; }
+.map-lock-break.closed, .map-lock-break.closed * { animation: none; }
 .over-map-scene .map-lock-break { top: 12px; }
 .over-map-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .over-map-text small { color: var(--ember); font: calc(14px * var(--fs, 1)) var(--serif); letter-spacing: 0.1em; text-transform: uppercase; }

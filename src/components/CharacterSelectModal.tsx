@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { CHARACTERS, FRAME_HEIGHT, FRAME_WIDTH, PREVIEW_WIDTH, WALK_FRAMES, loadPlayerSheet } from '../game/sprite'
+import { SHARP } from '../game/sharpen'
+import { loadSharpSheet } from '../game/sharpSheet'
 import { MAX_HEALTH, PLAYER_SPEED } from '../game/engine'
 import { BEER, growthText, statsOf } from '../game/characters'
 import { introOf, MASTERY_IDS, masteryText, masteryTotal, PASSIVES, WEAPONS } from '../game/upgrades'
@@ -23,35 +25,48 @@ interface Props {
 /** Cuadros por segundo al caminar en el selector (un poco más lento que en la partida) */
 const WALK_PREVIEW = 10
 
-/** Dibujo del personaje quieto, o caminando (`walking`); `locked`: todavía no lo tiene, se ve solo la silueta */
-export function Portrait({ character, color, size, locked = false, walking = false }: { character: string; color: string; size: 'card' | 'focus' | 'mini'; locked?: boolean; walking?: boolean }) {
+/** Dibujo del personaje quieto, o caminando (`walking`); `locked`: todavía no lo tiene, se ve solo la silueta; `sharp`: se muestra en grande, con el dibujo rehecho a más resolución */
+export function Portrait({ character, color, size, locked = false, walking = false, sharp = size === 'focus' }: { character: string; color: string; size: 'card' | 'focus' | 'mini'; locked?: boolean; walking?: boolean; sharp?: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => {
     let cancelled = false
     let timer = 0
+    const moves = walking && !isCalm()
+    // Primero el dibujo común, y apenas está listo, el de más resolución
+    let large: HTMLCanvasElement | null = null
     loadPlayerSheet(character, color).then((sheet) => {
       const ctx = canvas.current?.getContext('2d')
       if (!ctx || cancelled) return
-      ctx.imageSmoothingEnabled = true
-      ctx.imageSmoothingQuality = 'high'
       let step = 0
       const paint = () => {
         // El cuadro 0 es parado; los demás, la caminata
         const frame = walking ? 1 + (step++ % WALK_FRAMES) : 0
-        ctx.clearRect(0, 0, PREVIEW_WIDTH, FRAME_HEIGHT)
-        ctx.drawImage(sheet, frame * FRAME_WIDTH, 0, FRAME_WIDTH, FRAME_HEIGHT, 0, 0, PREVIEW_WIDTH, FRAME_HEIGHT)
+        const { width, height } = ctx.canvas
+        const k = large ? SHARP : 1
+        ctx.imageSmoothingEnabled = true
+        ctx.imageSmoothingQuality = 'high'
+        ctx.clearRect(0, 0, width, height)
+        ctx.drawImage(large ?? sheet, frame * FRAME_WIDTH * k, 0, FRAME_WIDTH * k, FRAME_HEIGHT * k, 0, 0, width, height)
       }
       paint()
-      if (walking && !isCalm()) timer = window.setInterval(paint, 1000 / WALK_PREVIEW)
+      if (sharp) loadSharpSheet(character, color, walking).then((made) => {
+        if (!made || cancelled) return
+        large = made
+        if (moves) return
+        step = 0
+        paint()
+      }, () => undefined)
+      if (moves) timer = window.setInterval(paint, 1000 / WALK_PREVIEW)
     }).catch(() => undefined)
     return () => {
       cancelled = true
       window.clearInterval(timer)
     }
-  }, [character, color, walking])
+  }, [character, color, walking, sharp])
 
-  return <canvas ref={canvas} className={`character-portrait character-portrait-${size}${locked ? ' locked' : ''}`} width={PREVIEW_WIDTH} height={FRAME_HEIGHT} aria-hidden="true" />
+  const scale = sharp ? SHARP : 1
+  return <canvas ref={canvas} className={`character-portrait character-portrait-${size}${locked ? ' locked' : ''}`} width={PREVIEW_WIDTH * scale} height={FRAME_HEIGHT * scale} aria-hidden="true" />
 }
 
 /** Retrato de la tarjeta, con el aspecto que tiene guardado */
