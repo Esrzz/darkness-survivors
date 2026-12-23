@@ -17,6 +17,9 @@ import PatchNotesModal from './components/PatchNotesModal'
 import MapSelectModal, { readLastMap, storeLastMap } from './components/MapSelectModal'
 import type { MapId } from './game/maps'
 import StartScreen from './components/StartScreen'
+import DailyModal from './components/DailyModal'
+import FriendsModal, { InviteNotice } from './components/FriendsModal'
+import { dailyOf, dayOf, type Daily } from '../shared/daily'
 import FullModal from './components/FullModal'
 import ProfileHost from './components/ProfileModal'
 import SupportModal from './components/SupportModal'
@@ -66,7 +69,7 @@ export default function App() {
   const session = sessionFromToken(token) ?? account ?? guest
   /** Sesión con la que se habla con el servidor (Discord, perfil de Gaming Zone o cuenta del juego); los invitados no tienen */
   const authToken = token ?? account?.token ?? null
-  const { banned: goldBanned, role: goldRole, full, fullOf, elsewhere } = useGold()
+  const { banned: goldBanned, role: goldRole, full, fullOf, elsewhere, friends } = useGold()
   // Rango: el Owner (Misunder) y los Developer que él nombra; solo con sesión de Discord o de Gaming Zone
   const role: Role | null = !token ? null : session?.id === GOLD_ADMIN ? 'owner' : goldRole === 'dev' ? 'dev' : null
   const isDev = role !== null
@@ -127,7 +130,16 @@ export default function App() {
   const [roomOpen, setRoomOpen] = useState(false)
   /** Código de la sala a la que lo invitaron con un link: se abre apenas entra a su cuenta */
   const [invite, setInvite] = useState<string | null>(takeInvite)
-  const [rankingOpen, setRankingOpen] = useState(false)
+  const [rankingOpen, setRankingOpen] = useState<boolean | string>(false)
+  const [friendsOpen, setFriendsOpen] = useState(false)
+  // Desafío del día: el de hoy (se mira cada minuto si cambió) y, si se está jugando uno, cuál
+  const [today, setToday] = useState(() => dailyOf())
+  useEffect(() => {
+    const timer = window.setInterval(() => setToday((now) => (now.day === dayOf() ? now : dailyOf())), 60_000)
+    return () => window.clearInterval(timer)
+  }, [])
+  const [dailyOpen, setDailyOpen] = useState(false)
+  const [daily, setDaily] = useState<Daily | null>(null)
   const [patchNotesOpen, setPatchNotesOpen] = useState(false)
   /** Última versión cuyas notas vio en este navegador (el que recién llega arranca en esta) */
   const [seenPatch, setSeenPatch] = useState(readSeenPatch)
@@ -147,7 +159,8 @@ export default function App() {
       ? chosenCharacter.character
       : (readCharacter(session.id) ?? DEFAULT_CHARACTER)
   // Ropa y pelo guardados para ese personaje (se fija al empezar: en plena partida no cambia)
-  const look = useMemo(() => (session ? lookText(readLook(session.id, character)) : ''), [session?.id, character, playing])
+  const playedCharacter = daily?.character ?? character
+  const look = useMemo(() => (session ? lookText(readLook(session.id, playedCharacter)) : ''), [session?.id, playedCharacter, playing])
 
   // Música del menú fuera de la partida (la de la partida la pone GameScreen)
   const { menuMusic } = useSettings().other
@@ -299,6 +312,9 @@ export default function App() {
     setCharacterSelectOpen(false)
     setMapSelectOpen(false)
     setCollection(null)
+    setFriendsOpen(false)
+    setDailyOpen(false)
+    setDaily(null)
     setRankingOpen(false)
     setFullOpen(false)
     openProfile(null)
@@ -365,17 +381,19 @@ export default function App() {
         <>
           {!playing && <Header accountId={session.id} name={name} avatar={member?.avatar ?? null} onLogout={guest ? () => setLeavingGuest(true) : logout} onSettings={() => (setSettingsTab(undefined), setSettingsOpen(true))} onSave={guest ? () => (setSettingsTab('cuenta'), setSettingsOpen(true)) : undefined} onGold={isDev ? () => setGoldOpen(true) : undefined} role={role} />}
           {!playing ? (
-            <StartScreen lastRoom={roomOpen ? null : lastRoom} onRejoin={() => (setRejoining(true), setRoomOpen(true))} onForgetRoom={() => setLastRoom(null)} recovered={recovered} onRecovered={() => setRecovered(null)} accountId={session.id} character={character} map={map} onFull={fullKnown && !hasFull ? () => setFullOpen(true) : undefined} onRepeat={ownsCharacter(session.id, character) ? () => setPlaying(true) : undefined} news={collection ? 0 : newAchievements(session.id).length} onPlay={() => setMapSelectOpen(true)} onCollection={setCollection} onInvite={() => (hasFull ? setRoomOpen(true) : setFullOpen(true))} onRanking={() => setRankingOpen(true)} onShop={() => setShopOpen(true)} onPatchNotes={() => setPatchNotesOpen(true)} newPatch={seenPatch !== PATCH} onSupport={() => setSupportOpen(true)} replies={replies} onTickets={ticketDev ? () => setTicketsOpen(true) : undefined} openTickets={openTickets} onDevMenu={isDev ? () => setGoldOpen(true) : undefined} />
+            <StartScreen lastRoom={roomOpen ? null : lastRoom} onRejoin={() => (setRejoining(true), setRoomOpen(true))} onForgetRoom={() => setLastRoom(null)} recovered={recovered} onRecovered={() => setRecovered(null)} accountId={session.id} character={character} map={map} onFull={fullKnown && !hasFull ? () => setFullOpen(true) : undefined} onRepeat={ownsCharacter(session.id, character) ? () => setPlaying(true) : undefined} news={collection ? 0 : newAchievements(session.id).length} onPlay={() => setMapSelectOpen(true)} onCollection={setCollection} daily={today} onDaily={() => setDailyOpen(true)} onFriends={() => setFriendsOpen(true)} friendsOnline={friends?.filter((f) => f.online).length ?? 0} friendsAsking={friends?.filter((f) => f.state === 'asked').length ?? 0} onInvite={() => (hasFull ? setRoomOpen(true) : setFullOpen(true))} onRanking={() => setRankingOpen(true)} onShop={() => setShopOpen(true)} onPatchNotes={() => setPatchNotesOpen(true)} newPatch={seenPatch !== PATCH} onSupport={() => setSupportOpen(true)} replies={replies} onTickets={ticketDev ? () => setTicketsOpen(true) : undefined} openTickets={openTickets} onDevMenu={isDev ? () => setGoldOpen(true) : undefined} />
           ) : (
             <GameScreen
               key={netRound}
               accountId={session.id}
-              character={character}
+              character={playedCharacter}
               color={look}
               name={name}
               net={net ?? undefined}
-              soloMap={map}
+              soloMap={daily?.map ?? map}
+              daily={daily ?? undefined}
               full={canAll}
+              onFull={fullKnown && !hasFull ? () => setFullOpen(true) : undefined}
               dev={isDev}
               menuOpen={settingsOpen || hudEditing || pwModal !== null}
               editingHud={hudEditing}
@@ -404,6 +422,7 @@ export default function App() {
                 net?.mesh.close()
                 net?.link.close()
                 setNet(null)
+                setDaily(null)
                 setPlaying(false)
               }}
             />
@@ -470,7 +489,26 @@ export default function App() {
               }}
             />
           )}
-          {fullOpen && !playing && (
+          {friendsOpen && !playing && (
+            <FriendsModal
+              guest={!!guest}
+              onRegister={() => (setFriendsOpen(false), setSettingsTab('cuenta'), setSettingsOpen(true))}
+              onRoom={() => (setFriendsOpen(false), hasFull ? setRoomOpen(true) : setFullOpen(true))}
+              onClose={() => setFriendsOpen(false)}
+            />
+          )}
+          {!playing && !roomOpen && <InviteNotice onAccept={(i) => (setFriendsOpen(false), setInvite(i.code))} />}
+          {dailyOpen && !playing && (
+            <DailyModal
+              accountId={session.id}
+              daily={today}
+              onFull={hasFull || today.free ? undefined : () => setFullOpen(true)}
+              onRanking={() => setRankingOpen(today.board)}
+              onPlay={() => (setDailyOpen(false), setDaily(today), setPlaying(true))}
+              onClose={() => setDailyOpen(false)}
+            />
+          )}
+          {fullOpen && (
             <FullModal
               accountId={session.id}
               guest={!!guest}
@@ -488,7 +526,7 @@ export default function App() {
               }}
             />
           )}
-          {rankingOpen && !playing && <RankingModal accountId={session.id} onClose={() => setRankingOpen(false)} />}
+          {rankingOpen && !playing && <RankingModal map={rankingOpen === true ? undefined : rankingOpen} accountId={session.id} onClose={() => setRankingOpen(false)} />}
           {patchNotesOpen && !playing && <PatchNotesModal seen={seenPatch} onClose={() => (setPatchNotesOpen(false), storeSeenPatch(), setSeenPatch(PATCH))} />}
           {goldOpen && !playing && <UsersModal members={members} viewer={role ?? 'dev'} initial={goldOpen === true ? undefined : goldOpen} onClose={() => {
                 setGoldOpen(false)
@@ -502,7 +540,7 @@ export default function App() {
               onClose={() => (setBackToTicket(null), setTicketsOpen(false))}
             />}
           {shopOpen && !playing && <ShopModal accountId={session.id} onClose={() => (seeShop(session.id), setShopOpen(false))} />}
-          {collection && !playing && <CollectionModal accountId={session.id} tab={collection} onClose={() => setCollection(null)} />}
+          {collection && !playing && <CollectionModal accountId={session.id} tab={collection} onFull={fullKnown && !hasFull ? () => setFullOpen(true) : undefined} onClose={() => setCollection(null)} />}
           {mapSelectOpen && !playing && (
             <MapSelectModal
               accountId={session.id}

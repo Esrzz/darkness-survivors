@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ROOM_MAPS } from '../../shared/room'
-import { difficultyText, MAP_RULES, MAPS, type MapId } from '../game/maps'
+import { difficultyText, MAP_RULES, MAPS, sceneOf, type MapId } from '../game/maps'
 import { formatTime, readBest } from '../lib/ranking'
 import { useDialog } from '../lib/dialog'
 import { DEMO_MAP } from '../../shared/full'
@@ -73,7 +73,7 @@ export default function MapSelectModal({ accountId, current, full, onFull, onCho
                 className={`map-card${m.id === current ? ' selected' : ''}${open ? '' : ' locked'}`}
                 disabled={!open && !onFull}
                 autoFocus={m.id === current}
-                style={{ backgroundImage: `linear-gradient(180deg, rgba(6,5,7,0.05) 30%, rgba(6,5,7,0.92) 92%), url('${MAPS[m.id].ground}')` }}
+                style={{ backgroundImage: `linear-gradient(180deg, rgba(10,7,8,0) 95px, #0a0708 160px), url('${sceneOf(m.id)}')` }}
                 onClick={() => (open ? onChoose(m.id) : onFull?.())}
               >
                 {!open && <small className="full-tag">Versión completa</small>}

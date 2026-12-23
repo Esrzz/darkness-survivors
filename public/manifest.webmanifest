@@ -1,0 +1,20 @@
+{
+  "id": "/",
+  "name": "Darkness Survivors",
+  "short_name": "Darkness",
+  "description": "Aguantá todo lo que puedas contra hordas de monstruos.",
+  "lang": "es-AR",
+  "start_url": "/",
+  "scope": "/",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "any",
+  "background_color": "#0b090a",
+  "theme_color": "#0b090a",
+  "categories": ["games"],
+  "icons": [
+    { "src": "/icono-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icono-512-borde.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

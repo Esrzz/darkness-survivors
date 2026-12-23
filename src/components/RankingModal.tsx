@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ROOM_MAPS } from '../../shared/room'
+import { dailyBoard, dailyOf } from '../../shared/daily'
 import { RANKING_PAGE, RANKING_SIZE, type RankingBoard, type RankingMode, type RankingStanding } from '../../shared/ranking'
 import { CHARACTERS, defaultColorOf } from '../game/sprite'
 import { fetchRanking, fetchStanding, formatTime, readBest } from '../lib/ranking'
@@ -35,6 +36,9 @@ export default function RankingModal({ accountId, map: initialMap, mode: initial
   const [size, setSize] = useState(RANKING_PAGE)
   const [character, setCharacter] = useState('')
   useEffect(() => setSize(RANKING_PAGE), [map, mode, character])
+  /** El desafío que se mira (el de hoy, o el de la partida que acaba de terminar) */
+  const challenge = dailyBoard(initialMap) ?? dailyOf()
+  const daily = map === challenge.board
   const mine = standing?.[mode] ?? null
   const own = Math.max(mine?.time ?? 0, readBest(accountId, map, mode) ?? 0)
   const showHighlight = highlight && map === initialMap && mode === initialMode
@@ -86,18 +90,20 @@ export default function RankingModal({ accountId, map: initialMap, mode: initial
             {ROOM_MAPS.map((m) => (
               <button key={m.id} type="button" className={`st-choice${map === m.id ? ' on' : ''}`} onClick={() => setMap(m.id)}>{m.name}</button>
             ))}
+            <button type="button" className={`st-choice${daily ? ' on' : ''}`} onClick={() => (setMap(challenge.board), setMode('solo'), setCharacter(''))}>Desafío del día</button>
           </div>
         )}
-        <div className="st-tabs" role="tablist">
+        {daily && <p className="st-hint">{CHARACTERS.find((c) => c.id === challenge.character)?.name} en {ROOM_MAPS.find((m) => m.id === challenge.map)?.name}. Cada uno figura una sola vez, con su mejor tiempo del día.</p>}
+        {!daily && <div className="st-tabs" role="tablist">
           {MODES.map((m) => (
             <button key={m.id} type="button" role="tab" aria-selected={mode === m.id} className={`st-tab${mode === m.id ? ' on' : ''}`} onClick={() => setMode(m.id)}>
               {m.label}
             </button>
           ))}
-        </div>
+        </div>}
         {board === undefined && <p className="st-hint ranking-empty">Cargando…</p>}
         {board === null && <p className="err ranking-empty">No se pudo cargar el ranking. Probá de nuevo en un rato.</p>}
-        {board && all.length > 0 && (
+        {board && !daily && all.length > 0 && (
           <label className="ranking-filter">
             <span>Personaje</span>
             <select className="input" value={character} onChange={(e) => setCharacter(e.target.value)}>

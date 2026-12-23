@@ -6,6 +6,7 @@ import { EVOLUTIONS, WEAPONS } from '../game/upgrades'
 import type { WeaponId } from '../game/weapons'
 import { ACHIEVEMENTS, achievementIcon } from '../lib/achievements'
 import { useDialog } from '../lib/dialog'
+import { acceptFriend, addFriend, useGold } from '../lib/gold'
 import { useMembers } from '../lib/members'
 import { findAvatar } from '../lib/profile'
 import { fetchProfile, onProfile, openProfile, ownProfile, shownProfile, type ProfileTarget } from '../lib/profileView'
@@ -160,6 +161,17 @@ function Body({ p }: { p: PublicProfile }) {
   )
 }
 
+/** Pedirle amistad desde su perfil (los invitados no tienen amigos: la lista nunca les llega) */
+function FriendButton({ refId }: { refId: string }) {
+  const { friends } = useGold()
+  if (!friends) return null
+  const now = friends.find((f) => f.ref === refId)
+  if (now?.state === 'friend') return <small className="friend-tag">Amigo</small>
+  if (now?.state === 'sent') return <small className="friend-tag">Solicitud enviada</small>
+  if (now?.state === 'asked') return <button type="button" className="btn small" onClick={() => acceptFriend(refId)}>Aceptar solicitud</button>
+  return <button type="button" className="btn small" onClick={() => addFriend({ ref: refId })}>Agregar amigo</button>
+}
+
 function ProfileModal({ target, me }: { target: ProfileTarget; me: { id: string; name: string } | null }) {
   const dialog = useDialog()
   const { members } = useMembers()
@@ -167,6 +179,7 @@ function ProfileModal({ target, me }: { target: ProfileTarget; me: { id: string;
   /** El propio, para comparar (en el propio no hay contra quién) */
   const [mine, setMine] = useState<PublicProfile | null>(null)
   const [comparing, setComparing] = useState(false)
+  const [ref, setRef] = useState('')
   useEffect(() => {
     let off = false
     setProfile(undefined)
@@ -179,6 +192,8 @@ function ProfileModal({ target, me }: { target: ProfileTarget; me: { id: string;
       if (off) return
       setProfile(next)
       if (me && !own) setMine(ownProfile(me.id, me.name))
+      const id = target.ref ?? (target.id ? await profileRef(target.id) : '')
+      if (!off) setRef(id)
     })()
     return () => {
       off = true
@@ -194,6 +209,7 @@ function ProfileModal({ target, me }: { target: ProfileTarget; me: { id: string;
             <h2 id="profile-title">{target.name}</h2>
             {profile && profile !== 'none' && profile.seen && <small className="muted">Jugó por última vez el {day(profile.seen)}</small>}
           </div>
+          {mine && ref && <FriendButton refId={ref} />}
           <button type="button" className="st-close" aria-label="Cerrar" onClick={() => openProfile(null)}>✕</button>
         </div>
         {profile === undefined && <p className="st-hint ranking-empty">Cargando…</p>}

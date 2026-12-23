@@ -141,6 +141,9 @@ export const difficultyText = (map: MapId): string => {
   return `${label} · ×${factor.toLocaleString('es-AR', { minimumFractionDigits: factor % 1 ? 2 : 0 })}`
 }
 
+/** Una escena del mapa (sacada de una partida), para elegirlo */
+export const sceneOf = (map: MapId): string => `/game/maps/escena-${map}.webp`
+
 interface MapRules {
   enemies: readonly ('cuervo' | 'zombie' | 'ghost' | 'esqueleto' | 'sepulturero' | 'rey')[]
   floorWeapons: readonly ('kunai' | 'sigilo')[]

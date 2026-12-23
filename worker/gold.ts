@@ -3,12 +3,17 @@
 // bloquea cuentas; el navegador del usuario lo aplica en el momento y, si no está, lo de la cuenta espera a que entre.
 import { DurableObject } from 'cloudflare:workers'
 import { REWARD_DISCORD } from '../shared/account'
+import { profileRef } from '../shared/profile'
+import { ROOM_CODE_LENGTH, ROOM_CODE_LETTERS } from '../shared/room'
 import {
+  FRIENDS_MAX,
   GOLD_ADMIN,
   GOLD_MAX,
   GOLD_MIN,
   GOLD_NOTE_MAX,
   isDiscordId,
+  type Friend,
+  type FriendNote,
   type Role,
   type AdminOp,
   type GoldClientMessage,
@@ -49,6 +54,8 @@ interface Seat {
 
 /** Los cambios seguidos de los jugadores se juntan en un solo envío de la lista de usuarios */
 const LIST_EVERY = 2000
+/** Cada cuánto se puede invitar a la misma persona */
+const INVITE_EVERY = 5000
 /** Cuánto historial se guarda, y cuánto se junta lo que se le toca seguido a una partida */
 const LOG_MAX = 1000
 const LOG_SHOWN = 300
@@ -106,6 +113,10 @@ function validState(state: UserState): boolean {
 export class Gold extends DurableObject<GoldEnv> {
   /** Ya hay un envío de la lista en espera */
   private listTimer = false
+  /** Referencia de perfil de cada cuenta (es un cálculo: se hace una vez) */
+  private refs = new Map<string, string>()
+  /** Última invitación de uno a otro */
+  private invites = new Map<string, number>()
 
   constructor(ctx: DurableObjectState, env: GoldEnv) {
     super(ctx, env)
@@ -125,6 +136,9 @@ export class Gold extends DurableObject<GoldEnv> {
       for (const [table, column] of [['users', 'id'], ['states', 'user'], ['rewards', 'user'], ['grants', 'user'], ['ops', 'user'], ['bans', 'user'], ['devs', 'user'], ['log', 'user']])
         sql.exec(`INSERT OR IGNORE INTO licenses (user, on_, source, at) SELECT DISTINCT ${column}, 1, 'veterano', ? FROM ${table} WHERE ${column} NOT LIKE 'guest-%'`, Date.now())
     }
+    // Amigos: `a` se lo pidió a `b`; ok: 0, sin contestar; 1, aceptada; -1, rechazada (el que la mandó la sigue viendo sin contestar)
+    sql.exec('CREATE TABLE IF NOT EXISTS friends (a TEXT NOT NULL, b TEXT NOT NULL, ok INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, PRIMARY KEY (a, b))')
+    sql.exec('CREATE INDEX IF NOT EXISTS friends_b ON friends (b)')
     sql.exec('CREATE TABLE IF NOT EXISTS secrets (name TEXT PRIMARY KEY, value TEXT NOT NULL)')
     sql.exec("INSERT OR IGNORE INTO secrets (name, value) VALUES ('pass', ?)", crypto.randomUUID() + crypto.randomUUID())
     if (!sql.exec<{ name: string }>('PRAGMA table_info(grants)').toArray().some((c) => c.name === 'note')) sql.exec("ALTER TABLE grants ADD COLUMN note TEXT NOT NULL DEFAULT ''")
@@ -166,15 +180,20 @@ export class Gold extends DurableObject<GoldEnv> {
       seat.playing = !!msg.on
       ws.serializeAttachment(seat)
       this.tellAdmin()
-    } else if (this.isAdmin(seat)) await this.admin(ws, seat, msg)
+      await this.tellFriends(seat.id)
+    } else if (msg.t === 'friend') await this.friend(ws, seat, msg)
+    else if (msg.t === 'invite') await this.invite(seat, msg)
+    else if (this.isAdmin(seat)) await this.admin(ws, seat, msg)
   }
 
   async webSocketClose(ws: WebSocket): Promise<void> {
     this.left(ws)
+    await this.friendLeft(ws)
   }
 
   async webSocketError(ws: WebSocket): Promise<void> {
     this.left(ws)
+    await this.friendLeft(ws)
   }
 
   /** Regalo de una sola vez por cuenta (`kind`: por qué); false si ya lo tenía */
@@ -442,11 +461,116 @@ export class Gold extends DurableObject<GoldEnv> {
     this.send(ws, { t: 'ready', role: who.guest ? null : this.role(who.id), full, pass })
     this.see(seat)
     this.deliver(seat.id)
+    if (!seat.guest) {
+      await this.sendFriends(seat.id)
+      await this.tellFriends(seat.id)
+    }
     this.tellAdmin()
     this.tellWatchers(seat.id)
     if (this.seats().some((s) => this.isAdmin(s.seat) && s.seat.watch === seat.id)) this.send(ws, { t: 'watching', on: true })
     // Regalo por entrar con Discord (también a los que ya jugaban): una sola vez
     if (/^\d{5,25}$/.test(seat.id)) await this.reward(seat.id, seat.name, 'discord', REWARD_DISCORD)
+  }
+
+  private async refOf(user: string): Promise<string> {
+    let ref = this.refs.get(user)
+    if (!ref) this.refs.set(user, (ref = await profileRef(user)))
+    return ref
+  }
+
+  private pairs(user: string) {
+    return this.ctx.storage.sql.exec<{ a: string; b: string; ok: number }>('SELECT a, b, ok FROM friends WHERE a = ? UNION ALL SELECT a, b, ok FROM friends WHERE b = ?', user, user).toArray()
+  }
+
+  /** De quién es la referencia, entre los amigos y solicitudes de `user` */
+  private async pairOf(user: string, ref: unknown) {
+    for (const pair of this.pairs(user)) {
+      const other = pair.a === user ? pair.b : pair.a
+      if ((await this.refOf(other)) === ref) return { ...pair, other }
+    }
+    return null
+  }
+
+  private async friend(ws: WebSocket, seat: Seat, msg: Extract<GoldClientMessage, { t: 'friend' }>): Promise<void> {
+    if (seat.guest) return
+    const sql = this.ctx.storage.sql
+    const me = seat.id
+    if (msg.op !== 'add') {
+      const pair = await this.pairOf(me, msg.ref)
+      if (!pair) return
+      if (msg.op === 'accept') {
+        if (pair.b !== me || pair.ok === 1) return
+        sql.exec('UPDATE friends SET ok = 1, at = ? WHERE a = ? AND b = ?', Date.now(), pair.a, pair.b)
+      } else if (pair.b === me && pair.ok === 0) sql.exec('UPDATE friends SET ok = -1 WHERE a = ? AND b = ?', pair.a, pair.b)
+      else if (pair.ok === -1) return
+      else sql.exec('DELETE FROM friends WHERE a = ? AND b = ?', pair.a, pair.b)
+      await this.sendFriends(me)
+      // El que la mandó no se entera de que se la rechazaron
+      if (msg.op === 'accept' || pair.ok === 1 || pair.a === me) await this.sendFriends(pair.other)
+      return
+    }
+    const answer = (note: FriendNote, name = '') => this.send(ws, { t: 'friendNote', note, name })
+    let found: { id: string; name: string }[]
+    if (typeof msg.ref === 'string') {
+      found = []
+      for (const row of sql.exec<{ id: string; name: string }>("SELECT id, name FROM users WHERE id NOT LIKE 'guest-%'").toArray()) if ((await this.refOf(row.id)) === msg.ref) found.push(row)
+    } else {
+      const name = clean(msg.name, 32)
+      if (!name) return
+      found = sql.exec<{ id: string; name: string }>("SELECT id, name FROM users WHERE name = ? COLLATE NOCASE AND id NOT LIKE 'guest-%' LIMIT 3", name).toArray()
+    }
+    if (!found.length) return answer('unknown')
+    if (found.length > 1) return answer('many')
+    const [to] = found
+    if (to.id === me) return answer('self')
+    const mine = this.pairs(me)
+    const pair = mine.find((p) => p.a === to.id || p.b === to.id)
+    if (pair?.ok === 1 || pair?.a === me) return answer('already', to.name)
+    if (!pair && mine.filter((p) => p.ok !== -1 || p.a === me).length >= FRIENDS_MAX) return answer('full')
+    // Ya se la había pedido el otro: quedan amigos
+    if (pair) sql.exec('UPDATE friends SET ok = 1, at = ? WHERE a = ? AND b = ?', Date.now(), pair.a, pair.b)
+    else sql.exec('INSERT INTO friends (a, b, ok, at) VALUES (?, ?, 0, ?)', me, to.id, Date.now())
+    answer(pair ? 'added' : 'sent', to.name)
+    await this.sendFriends(me)
+    await this.sendFriends(to.id)
+  }
+
+  private async invite(seat: Seat, msg: Extract<GoldClientMessage, { t: 'invite' }>): Promise<void> {
+    const code = String(msg.code ?? '')
+    if (seat.guest || code.length !== ROOM_CODE_LENGTH || ![...code].every((c) => ROOM_CODE_LETTERS.includes(c))) return
+    const pair = await this.pairOf(seat.id, msg.ref)
+    if (pair?.ok !== 1) return
+    const key = `${seat.id}>${pair.other}`
+    if (Date.now() - (this.invites.get(key) ?? 0) < INVITE_EVERY) return
+    this.invites.set(key, Date.now())
+    const to = this.newest(pair.other)
+    if (to) this.send(to.ws, { t: 'invited', ref: await this.refOf(seat.id), name: seat.name, code })
+  }
+
+  /** Le manda sus amigos a `user`, si está conectado */
+  private async sendFriends(user: string, except?: WebSocket): Promise<void> {
+    if (!this.seats(except).some((s) => s.seat.id === user)) return
+    const list: Friend[] = []
+    for (const { a, b, ok } of this.pairs(user)) {
+      if (ok === -1 && b === user) continue
+      const other = a === user ? b : a
+      const here = this.seats(except).filter((s) => s.seat.id === other)
+      const row = this.ctx.storage.sql.exec<{ name: string; at: number }>('SELECT name, at FROM users WHERE id = ?', other).toArray()[0]
+      // A quien todavía no aceptó no se le ve si está conectado
+      const friend = ok === 1
+      list.push({ ref: await this.refOf(other), name: here[0]?.seat.name ?? row?.name ?? '', state: friend ? 'friend' : a === user ? 'sent' : 'asked', online: friend && here.length > 0, playing: friend && here.some((s) => !!s.seat.playing), seen: friend ? (row?.at ?? null) : null })
+    }
+    for (const s of this.seats(except)) if (s.seat.id === user && !s.seat.guest) this.send(s.ws, { t: 'friends', list })
+  }
+
+  /** Entró, salió o empezó a jugar: se lo cuenta a sus amigos conectados */
+  private async tellFriends(user: string, except?: WebSocket): Promise<void> {
+    for (const { a, b, ok } of this.pairs(user)) if (ok === 1) await this.sendFriends(a === user ? b : a, except)
+  }
+
+  private async friendLeft(ws: WebSocket): Promise<void> {
+    const seat = ws.deserializeAttachment() as Seat | null
+    if (seat && !seat.guest) await this.tellFriends(seat.id, ws)
   }
 
   private left(ws: WebSocket): void {

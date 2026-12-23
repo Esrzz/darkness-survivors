@@ -1,11 +1,11 @@
 import { Batch, type Cell } from './batch'
 import { createGround, drawGround, type Ground } from './ground'
-import { MAPS, type MapId } from './maps'
+import { MAP_RULES, MAPS, type MapId } from './maps'
 import { growthAt } from './characters'
 import { passiveBonus, withShop } from './upgrades'
 import { drawSigil } from './sigil'
 import { drawFires, drawTorches, drawFlames } from './torch'
-import { CHEST_PICKUP, isBoss, BURST_TIME, DEATH_TIME, HIT_TIME, MARK_TIME, SAY_TIME, SAYINGS, ENEMY_HURT_TIME, maxHealth, PLAYER_HURT_TIME, type EnemyKind, type Game, type Player, ENEMY_SPEED, ENEMY_SPEED_PER_MINUTE } from './engine'
+import { CHEST_PICKUP, isBoss, BURST_TIME, DEATH_TIME, HIT_TIME, MARK_TIME, SAY_TIME, SAYINGS, maxHealth, PLAYER_HURT_TIME, type EnemyKind, type Game, type Player, ENEMY_SPEED, ENEMY_SPEED_PER_MINUTE } from './engine'
 import { TALK_RADIUS } from './merchant'
 import { actionLabel } from '../lib/gamepad'
 import { touchInUse } from '../lib/touch'
@@ -171,6 +171,23 @@ function outlinedArrow(arrow: HTMLImageElement, height: number, dpr: number): HT
  */
 const SHEET_GUTTER = 3
 
+/** Un dibujo que se baja recién cuando hace falta (`wake`): los pesados que no aparecen al empezar */
+const later = (src: string): HTMLImageElement => {
+  const image = new Image()
+  image.dataset.src = src
+  return image
+}
+const wake = (image: HTMLImageElement): HTMLImageElement => {
+  const { src } = image.dataset
+  if (src) {
+    delete image.dataset.src
+    image.src = src
+  }
+  return image
+}
+/** Cuánto se espera para bajar los dibujos pesados que van a hacer falta más adelante en ese mapa (ms) */
+const WAKE_AFTER = 5000
+
 /** Copia teñida de rojo de un dibujo (conserva su transparencia). */
 function tintRed(source: CanvasImageSource, width: number, height: number): HTMLCanvasElement {
   const canvas = document.createElement('canvas')
@@ -203,16 +220,11 @@ function makeSprite(size: number, dpr: number, paint: (ctx: CanvasRenderingConte
 }
 
 export function createSprites(dpr: number, map: MapId = 'pradera'): Sprites {
-  const zombie = new Image()
-  zombie.src = '/game/zombie-cartoon.png'
-  const ghost = new Image()
-  ghost.src = '/game/ghost.png'
-  const raven = new Image()
-  raven.src = '/game/raven.png'
-  const skeleton = new Image()
-  skeleton.src = '/game/esqueleto.png'
-  const boss = new Image()
-  boss.src = '/game/sepulturero.png'
+  const zombie = wake(later('/game/zombie-cartoon.webp'))
+  const ghost = later('/game/ghost.webp')
+  const raven = wake(later('/game/raven.webp'))
+  const skeleton = later('/game/esqueleto.webp')
+  const boss = later('/game/sepulturero.webp')
   // Gema: rombo azul violáceo con una cara más clara. La roja junta la experiencia cuando hay demasiadas en pantalla
   const gem = makeGem(dpr, '#3d4a8a', '#8fa0e0')
   const redGem = makeGem(dpr, '#8f1d22', '#f07a6e')
@@ -235,14 +247,12 @@ export function createSprites(dpr: number, map: MapId = 'pradera'): Sprites {
   const moonIcon = image('/game/icons/luna.png')
   const arrow = new Image()
   arrow.src = '/game/arrow.png'
-  const kunai = new Image()
-  kunai.src = '/game/kunai.png'
+  const kunai = later('/game/kunai.webp')
   const rayo = new Image()
   rayo.src = '/game/rayo.png'
   const torch = new Image()
   torch.src = '/game/antorcha/vuelo.png'
-  const fire = new Image()
-  fire.src = '/game/antorcha/fuego.png'
+  const fire = later('/game/antorcha/fuego.webp')
   const torchIcon = new Image()
   torchIcon.src = '/game/icons/antorcha.png'
   const orbs = { sol: image('/game/sol.png'), lunar: image('/game/lunar.png'), eclipse: image('/game/eclipse.png') }
@@ -262,16 +272,19 @@ export function createSprites(dpr: number, map: MapId = 'pradera'): Sprites {
     ball: image('/game/guinda.png'),
     ballIcon: image('/game/icons/guinda.png'),
     skullIcon: image('/game/icons/calavera.png'),
-    merchant: image('/game/criatura.png'),
-    king: image('/game/rey-esqueleto.png'),
+    merchant: later('/game/criatura.png'),
+    king: later('/game/rey-esqueleto.webp'),
     trailIcon: image('/game/icons/camino.png'),
     skullCoro: image('/game/calavera-coro.png'),
     coroIcon: image('/game/icons/coro.png'),
     sigilJuramento: image('/game/spells/juramento.webp'),
     juramentoIcon: image('/game/icons/juramento.png'),
-    fireAverno: image('/game/antorcha/fuego-averno.png'),
+    fireAverno: later('/game/antorcha/fuego-averno.webp'),
     avernoIcon: image('/game/icons/averno.png'),
   }
+  const rules = MAP_RULES[map]
+  const soon = [skeleton, kunai, fire, boss, ...(rules.enemies.includes('ghost') ? [ghost] : []), ...(rules.enemies.includes('rey') ? [evolved.king] : []), ...(rules.merchant ? [evolved.merchant] : [])]
+  window.setTimeout(() => soon.forEach(wake), WAKE_AFTER)
   return { ...evolved, dpr, zombie, ghost, raven, skeleton, boss, gem, redGem, arrow, kunai, rayo, rayoIcon, sigil, sigilIcon, thornsIcon, orbs, apple, magnet, coin, torch, fire, torchIcon, player: null, others: {}, sword, halberd, pentagram, moon, pentagramIcon, moonIcon, ground: createGround(MAPS[map], dpr), batch: new Batch(dpr), playerHurt: new Map(), chest: makeChest(dpr) }
 }
 
@@ -831,11 +844,30 @@ function drawShadow(ctx: CanvasRenderingContext2D, x: number, y: number) {
   ctx.restore()
 }
 
+/**
+ * Destello de los golpes: blanco y muy corto. A un enemigo que recibe golpes sin parar no lo deja pintado: vuelve a destellar
+ * recién pasado un rato. Por enemigo, cuándo fue el último (en segundos de partida).
+ */
+const flashes = new Map<number, number>()
+const FLASH_TIME = 0.09
+const FLASH_REST = 0.35
+function flashOf(id: number, hurtAt: number, clock: number): number {
+  let at = flashes.get(id) ?? -Infinity
+  if (hurtAt > at + FLASH_REST || at > clock) {
+    if (clock - hurtAt >= FLASH_TIME) return 0
+    if (flashes.size > 6000) flashes.clear()
+    flashes.set(id, (at = hurtAt))
+  }
+  const k = (clock - at) / FLASH_TIME
+  return k < 0 || k >= 1 ? 0 : (1 - k * k) * (calm ? 0.35 : 1)
+}
+
 /** Los cuadros del enemigo; se arman la primera vez que hacen falta (cuando la imagen ya cargó) */
 function enemyFrames(sprites: Sprites, kind: EnemyKind): Cell[] | null {
   const cached = sprites.batch.memo.get(kind) as Cell[] | undefined
   if (cached) return cached
   const image = { ghost: sprites.ghost, cuervo: sprites.raven, zombie: sprites.zombie, esqueleto: sprites.skeleton, cerco: sprites.skeleton, sepulturero: sprites.boss, rey: sprites.king }[kind]
+  wake(image)
   if (!image.complete || !image.naturalWidth) return null
   const frames = buildEnemyFrames(sprites.batch, image, kind)
   sprites.batch.memo.set(kind, frames)
@@ -924,6 +956,8 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   const players = game.players
 
   // Camino infernal y fuego de las antorchas, en el suelo
+  if (players.some((q) => q.fires.length || q.trail.length)) wake(sprites.fire)
+  for (const q of players) if (q.trail[0]?.averno) wake(sprites.fireAverno)
   for (const q of players) drawFlames(ctx, q.trail[0]?.averno ? sprites.fireAverno : sprites.fire, q.trail, game.clock, dpr, effectAlpha(q, q !== game.player))
   for (const q of players) drawFires(ctx, sprites.fire, q.fires, game.clock, dpr, low, effectAlpha(q, q !== game.player))
 
@@ -1029,7 +1063,7 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
     const look = ENEMY_LOOKS[e.kind]
     const cw = look.width + g * 2
     const ch = look.height + g * 2
-    const hurt = game.clock - e.hurtAt < ENEMY_HURT_TIME ? 1 : 0
+    const hurt = flashOf(e.id, e.hurtAt, game.clock)
     // Las hojas miran a la derecha: si el jugador que persigue está a la izquierda se espejan
     const mirror = chasedX(players, e.x, e.y) < e.x ? -1 : 1
     if (e.kind === 'zombie') {
@@ -1046,10 +1080,10 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
     }
     // El cerco está parado: siempre el primer cuadro
     const frame = e.kind === 'cerco' ? 0 : Math.floor(game.clock * ENEMY_FPS[e.kind] + e.phase * framesOf(e.kind)) % framesOf(e.kind)
-    // Al jefe le pegan sin parar: el rojo va suave, si no quedaría todo el tiempo teñido
-    batch.sprite(cells[frame], e.x, e.y + look.feet, 1, 0, mirror, -look.width / 2 - g, -look.height - g, cw, ch, 1, isBoss(e.kind) ? hurt * 0.3 : hurt)
+    // Al jefe le pegan sin parar: el destello va suave
+    batch.sprite(cells[frame], e.x, e.y + look.feet, 1, 0, mirror, -look.width / 2 - g, -look.height - g, cw, ch, 1, isBoss(e.kind) ? hurt * 0.4 : hurt)
   }
-  // Recién muertos: quedan un instante en rojo y se apagan
+  // Recién muertos: un destello blanco y se apagan
   for (const d of game.dying) {
     if (d.x < left || d.x > right || d.y < top || d.y > bottom) continue
     if (game.clock - d.at >= DEATH_TIME) continue
@@ -1058,7 +1092,7 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
     const look = ENEMY_LOOKS[d.kind]
     const frame = d.kind === 'cerco' ? 0 : Math.floor(d.at * ENEMY_FPS[d.kind] + d.phase * framesOf(d.kind)) % framesOf(d.kind)
     const mirror = chasedX(players, d.x, d.y) < d.x ? -1 : 1
-    batch.sprite(cells[frame], d.x, d.y + look.feet, 1, 0, mirror, -look.width / 2 - g, -look.height - g, look.width + g * 2, look.height + g * 2, Math.max(0, 1 - (game.clock - d.at) / DEATH_TIME), 1)
+    batch.sprite(cells[frame], d.x, d.y + look.feet, 1, 0, mirror, -look.width / 2 - g, -look.height - g, look.width + g * 2, look.height + g * 2, Math.max(0, 1 - (game.clock - d.at) / DEATH_TIME), Math.max(0, 1 - (game.clock - d.at) / FLASH_TIME) * (calm ? 0.35 : 1))
   }
   drawBursts(batch, game, left, right, top, bottom)
   drawOpenings(batch, game)
@@ -1100,7 +1134,7 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   // Kunais en vuelo, girados hacia donde van (al volver, el mismo dibujo apunta hacia el jugador)
   for (const q of players) for (const k of q.kunais) {
     const twin = k.weapon === 'gemelos'
-    const image = twin ? sprites.kunaiGemelos : sprites.kunai
+    const image = twin ? sprites.kunaiGemelos : wake(sprites.kunai)
     if (!image.complete || !image.naturalWidth) continue
     const length = twin ? GEMELOS.length : KUNAI_LENGTH
     const kh = (length * image.naturalHeight) / image.naturalWidth
@@ -1184,6 +1218,7 @@ function drawMerchant(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprite
   const m = game.merchant
   const sheet = sprites.merchant
   const view = game.player.view
+  if (m) wake(sheet)
   if (!m || !sheet.complete || !sheet.naturalWidth) return
   if (m.x < camX - 200 || m.x > camX + view.width + 200 || m.y < camY - 120 || m.y > camY + view.height + 120) return
   const x = m.x

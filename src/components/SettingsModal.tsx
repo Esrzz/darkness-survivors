@@ -4,6 +4,7 @@ import type { StoredAccount } from '../lib/account'
 import EmailPanel from './EmailPanel'
 import SettingProfiles from './SettingProfiles'
 import RegisterForm from './RegisterForm'
+import { buzz, canBuzz } from '../lib/buzz'
 import { hasTouch } from '../lib/touch'
 import { ACTIONS, ATTACK_ALPHAS, NUMBER_SIZES, QUALITIES, bindKey, CURSORS, DEFAULT_KEYS, DEFAULT_SETTINGS, FIXED_KEYS, bindPad, DEFAULT_PAD, PAD_ACTIONS, PAD_STYLES, padLabel, TEXT_SIZES, TOUCH_MOVES, VOLUME_STEP, FPS_CAPS, keyLabel, MOUSE_BUTTONS, mouseCode, RESERVED_KEYS } from '../lib/settings'
 import type { ActionId, ActionInfo, PadActionId } from '../lib/settings'
@@ -338,6 +339,22 @@ export default function SettingsModal({ initialTab = 'video', onClose, onPasswor
               <div className="st-label"><span>Moverse con el dedo</span></div>
               <Choices label="Moverse con el dedo" list={TOUCH_MOVES} value={settings.other.touchMove} onPick={(v) => updateSettings((s) => void (s.other.touchMove = v))} />
               <p className="st-hint">Palanca: aparece donde apoyás el dedo, y arrastrás hacia donde querés ir. Seguir el dedo: el personaje va hacia donde tocás.</p>
+            </div>
+          )}
+          {tab === 'jugabilidad' && canBuzz() && (
+            <div className="st-row">
+              <div className="st-label">
+                <span>Vibración del celular</span>
+                <Toggle
+                  on={settings.other.vibrate}
+                  label="Vibración del celular"
+                  onChange={() => {
+                    if (!settings.other.vibrate) buzz(60, true)
+                    updateSettings((s) => void (s.other.vibrate = !s.other.vibrate))
+                  }}
+                />
+              </div>
+              <p className="st-hint">Vibra cuando te pegan y cuando subís de nivel.</p>
             </div>
           )}
           {tab === 'jugabilidad' && (

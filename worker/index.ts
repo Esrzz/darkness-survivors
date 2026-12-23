@@ -18,7 +18,8 @@ import {
 } from '../shared/room'
 import { Accounts } from './accounts'
 import { Gold } from './gold'
-import { isRankingMap, RANKING_MAX_TIME, RANKING_PAGE, RANKING_SIZE, type RankingBoard, type RankingEntry, type RankingMode, type RankingPlayer, type RankingResult, type RankingStanding, type RankingSubmit } from '../shared/ranking'
+import { dailyBoard, dayOf } from '../shared/daily'
+import { isBoard, RANKING_MAX_TIME, RANKING_PAGE, RANKING_SIZE, type RankingBoard, type RankingEntry, type RankingMode, type RankingPlayer, type RankingResult, type RankingStanding, type RankingSubmit } from '../shared/ranking'
 
 import { DEMO_MAP } from '../shared/full'
 import { profileRef } from '../shared/profile'
@@ -181,13 +182,14 @@ export default {
     const ranking = url.pathname.match(/^\/api\/ranking\/([a-z0-9-]+)$/)
     if (ranking) {
       const board = env.RANKING.get(env.RANKING.idFromName('global'))
-      if (!isRankingMap(ranking[1])) return json({ error: 'Ese mapa no existe.' }, 404)
+      if (!isBoard(ranking[1])) return json({ error: 'Ese mapa no existe.' }, 404)
       if (request.method === 'GET') return json(await board.top(ranking[1]))
       if (request.method === 'POST') {
         const body = (await request.json().catch(() => null)) as (Partial<RankingSubmit> & { mine?: unknown }) | null
         if (typeof body?.mine === 'string') return json(await board.standing(ranking[1], body.mine.slice(0, 64)))
         // En el ranking de lo que no está en la demo solo entran los que tienen el juego completo
-        if (body && (ranking[1] !== DEMO_MAP || body.mode === 'grupo') && Array.isArray(body.players)) {
+        const daily = dailyBoard(ranking[1])
+        if (body && ((ranking[1] !== DEMO_MAP && !daily?.free) || body.mode === 'grupo') && Array.isArray(body.players)) {
           const gold = env.GOLD.get(env.GOLD.idFromName('global'))
           const full = await Promise.all(body.players.slice(0, ROOM_MAX_PLAYERS).map((p) => gold.isFull(String(p?.id ?? ''))))
           if (full.includes(false)) return json({ error: 'No tiene el juego completo.' }, 403)
@@ -542,12 +544,20 @@ export class Ranking extends DurableObject<Env> {
     const time = Math.round(Number(run.time) * 10) / 10
     const players = Array.isArray(run.players) ? run.players : []
     const size = mode === 'solo' ? players.length === 1 : mode === 'grupo' ? players.length >= 2 && players.length <= ROOM_MAX_PLAYERS : false
-    if (!isRankingMap(run.map) || !size || !Number.isFinite(time) || time <= 0 || time > RANKING_MAX_TIME) return null
+    const daily = dailyBoard(run.map)
+    // El desafío: solo, con el personaje que toca y el mismo día (o el anterior, si la partida cruzó la medianoche)
+    if (daily && (mode !== 'solo' || players[0]?.character !== daily.character || ![dayOf(), dayOf(Date.now() - 24 * 60 * 60 * 1000)].includes(daily.day))) return null
+    if (!isBoard(run.map) || !size || !Number.isFinite(time) || time <= 0 || time > RANKING_MAX_TIME) return null
     const cleanPlayers = players.map((p) => ({ name: clean(String(p?.name ?? ''), 32), character: clean(String(p?.character ?? ''), 24), color: clean(String(p?.color ?? ''), 24), id: clean(String(p?.id ?? ''), 64) }))
     if (cleanPlayers.some((p) => !p.name || !p.id || p.id.startsWith('guest-'))) return null
     const shown = cleanPlayers.map(({ name, character, color }) => ({ name, character, color }))
     const at = Date.now()
     this.ctx.storage.sql.exec('INSERT INTO runs (map, mode, time, players, at, ids) VALUES (?, ?, ?, ?, ?, ?)', run.map, mode, time, JSON.stringify(shown), at, JSON.stringify(cleanPlayers.map((p) => p.id)))
+    if (daily) {
+      // Cada uno figura una sola vez, con su mejor tiempo; los de hace más de dos semanas se borran
+      this.ctx.storage.sql.exec('DELETE FROM runs WHERE map = ? AND ids = ? AND id NOT IN (SELECT id FROM runs WHERE map = ? AND ids = ? ORDER BY time DESC, at ASC LIMIT 1)', run.map, JSON.stringify([cleanPlayers[0].id]), run.map, JSON.stringify([cleanPlayers[0].id]))
+      this.ctx.storage.sql.exec("DELETE FROM runs WHERE map LIKE 'dia-%' AND map < ?", `dia-${dayOf(at - 14 * 24 * 60 * 60 * 1000)}`)
+    }
     const better = this.ctx.storage.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM runs WHERE map = ? AND mode = ? AND (time > ? OR (time = ? AND at < ?))', run.map, mode, time, time, at).one().n
     this.ctx.storage.sql.exec(
       'DELETE FROM runs WHERE map = ? AND mode = ? AND id NOT IN (SELECT id FROM runs WHERE map = ? AND mode = ? ORDER BY time DESC, at ASC LIMIT ?)',

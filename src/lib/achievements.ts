@@ -11,6 +11,8 @@ import { addRun, readProgress, saveProgress, unlockByAchievement, unlockColors, 
 import { COLORS } from './color'
 import { readBest } from './ranking'
 import { HISTORY_MAX, type RunRecord } from '../../shared/profile'
+import { DEMO_MAP } from '../../shared/full'
+import { addToMissions, type Mission } from './missions'
 import { defaultColorOf } from '../game/sprite'
 
 export type AchievementGroup = 'supervivencia' | 'matanza' | 'armas' | 'evoluciones' | 'vida' | 'monedas' | 'colores' | 'grupo' | 'personajes' | 'criatura'
@@ -153,6 +155,8 @@ export interface RunStats {
   passives: number
   /** Salió antes de morir: no cuenta como mejor partida */
   quit: boolean
+  /** Fue un desafío del día: tiene sus propias reglas, no se compara con las demás */
+  daily?: boolean
   /** Lo que la partida suma a las tareas de los colores del personaje */
   characterRun: CharacterStats
 }
@@ -255,11 +259,28 @@ function remember(accountId: string, progress: Progress, run: RunStats, at: numb
   const record: RunRecord = { at, map, mode, character, level, kills, time: Math.round(run.time), damage: Math.round(run.damage), coins: Math.round(run.coins), ...(run.quit ? { quit: true } : {}) }
   progress.history = [record, ...progress.history].slice(0, HISTORY_MAX)
   const key = `${map}:${mode}`
-  if (!run.quit && run.time >= (readBest(accountId, map, mode) ?? 0)) progress.bestRuns[key] = record
+  if (!run.quit && !run.daily && run.time >= (readBest(accountId, map, mode) ?? 0)) progress.bestRuns[key] = record
 }
 
-/** Monedas que da cada logro */
-export const ACHIEVEMENT_REWARD = 50
+/** Monedas que da un logro según lo que cuesta: los que no están acá dan BASE_REWARD */
+const BASE_REWARD = 50
+const REWARDS: Record<number, string[]> = {
+  100: ['sobrevivir-20', 'castillo-10', 'matar-10000', 'sepulturero-10', 'esqueletos-5000', 'masacre', 'nivel-50', 'arsenal', 'evo-dos', 'robo-partida', 'curar-partida', 'monedas-partida', 'color-10', 'grupo-15', 'criatura-50', 'novena'],
+  150: ['sobrevivir-30', 'rey-esqueleto', 'danio-millon', 'personajes', 'guinda-danio', 'camino-danio', 'criatura-gasto', 'monedas-total', 'robo-total'],
+  250: ['sobrevivir-45', 'castillo-30', 'criatura-250', 'cuervo-critico', 'color-personaje', 'intocable'],
+  500: ['sobrevivir-60', 'matar-100000', 'evo-todas', 'criatura-1000', 'color-todos'],
+}
+const REWARD_OF = new Map(Object.entries(REWARDS).flatMap(([coins, ids]) => ids.map((id) => [id, Number(coins)] as const)))
+export function rewardOf(a: Achievement): number {
+  // Los de cada personaje: 10 minutos es lo de siempre; nivel 50, bastante más
+  return REWARD_OF.get(a.id) ?? (a.metric === 'levelByCharacter' ? 150 : a.metric === 'evolutions' || a.metric === 'evolutionsByCharacter' ? 100 : BASE_REWARD)
+}
+export const rewardSum = (list: Achievement[]): number => list.reduce((sum, a) => sum + rewardOf(a), 0)
+
+/** Los que no se pueden ganar en la demo (un mapa, un personaje y sin jugar en red). El color negro pide fantasmas, que ahí no hay */
+const FULL_ONLY = ['personajes', 'rey-esqueleto', 'novena', 'color-10', 'color-personaje', 'color-todos']
+export const inDemo = (a: Achievement): boolean =>
+  !(FULL_ONLY.includes(a.id) || a.group === 'grupo' || a.group === 'criatura' || (a.metric === 'timeByMap' && a.of !== DEMO_MAP) || (a.character && a.character !== CHARACTERS[0].id))
 
 /** Logros ganados con el premio sin cobrar */
 export const unclaimed = (progress: Progress): Achievement[] => ACHIEVEMENTS.filter((a) => progress.achievements[a.id] && !progress.claimed.includes(a.id))
@@ -270,9 +291,9 @@ export function claimAchievements(accountId: string, ids: string[]): number {
   const list = unclaimed(progress).filter((a) => ids.includes(a.id))
   if (!list.length) return 0
   progress.claimed.push(...list.map((a) => a.id))
-  progress.coins += list.length * ACHIEVEMENT_REWARD
+  progress.coins += rewardSum(list)
   saveProgress(accountId, progress)
-  return list.length * ACHIEVEMENT_REWARD
+  return rewardSum(list)
 }
 
 /** Ícono de un logro: el arma que pide, o el de su grupo */
@@ -281,10 +302,10 @@ export const achievementIcon = (a: Achievement): string | undefined => (a.item &
 /** Las cifras que son segundos */
 export const isTimeMetric = (a: Achievement): boolean => ['bestTime', 'bestGroupTime', 'bestCalm', 'timeByCharacter', 'timeByMap'].includes(a.metric)
 
-/** Los empezados y sin ganar, del más cercano al más lejano */
-export function nearest(progress: Progress): Achievement[] {
+/** Los empezados y sin ganar, del más cercano al más lejano (`demo`: solo los que se pueden ganar ahí) */
+export function nearest(progress: Progress, demo = false): Achievement[] {
   const share = (a: Achievement) => metricValue(progress.stats, a) / a.goal
-  return ACHIEVEMENTS.filter((a) => !progress.achievements[a.id] && share(a) > 0).sort((a, b) => share(b) - share(a))
+  return ACHIEVEMENTS.filter((a) => !progress.achievements[a.id] && share(a) > 0 && (!demo || inDemo(a))).sort((a, b) => share(b) - share(a))
 }
 
 /**
@@ -292,7 +313,7 @@ export function nearest(progress: Progress): Achievement[] {
  * lo devuelve. Con `commit` (al terminar la partida) la partida se suma a lo guardado; si no (durante la partida), solo se
  * miran.
  */
-export function checkAchievements(accountId: string, run: RunStats | null, commit: boolean): { achievements: Achievement[]; colors: string[] } {
+export function checkAchievements(accountId: string, run: RunStats | null, commit: boolean): { achievements: Achievement[]; colors: string[]; missions: Mission[] } {
   const progress = readProgress(accountId)
   const stats = merge(progress.stats, run)
   // Colores: las tareas del personaje de la partida
@@ -307,18 +328,22 @@ export function checkAchievements(accountId: string, run: RunStats | null, commi
   stats.colorsUnlocked = COMMON.reduce((sum, c) => sum + extraOf(c), 0)
   stats.bestCharacterColors = Math.max(0, ...extra)
   const gained = ACHIEVEMENTS.filter((a) => !progress.achievements[a.id] && metricValue(stats, a) >= a.goal)
-  if (!gained.length && !colors.length && !commit) return { achievements: [], colors }
+  if (!gained.length && !colors.length && !commit) return { achievements: [], colors, missions: [] }
   const now = Date.now()
   for (const a of gained) {
     progress.achievements[a.id] = now
     unlockByAchievement(progress, a.id)
   }
+  let missions: Mission[] = []
   if (commit) {
     progress.stats = stats
-    if (run) remember(accountId, progress, run, now)
+    if (run) {
+      remember(accountId, progress, run, now)
+      missions = addToMissions(progress, run)
+    }
   }
   saveProgress(accountId, progress)
-  return { achievements: gained, colors }
+  return { achievements: gained, colors, missions }
 }
 
 /** Lo guardado más la partida en curso, sin guardar nada (para mostrar el progreso) */

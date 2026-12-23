@@ -25,6 +25,8 @@ export function readBest(accountId: string, map: string, mode: RankingMode): num
 export function storeBest(accountId: string, map: string, mode: RankingMode, time: number) {
   try {
     localStorage.setItem(bestKey(accountId, map, mode), String(time))
+    // De los desafíos de otros días no hace falta acordarse
+    if (map.startsWith('dia-')) for (const k of Object.keys(localStorage)) if (k.startsWith(`ds-best:${accountId}:dia-`) && !k.startsWith(`ds-best:${accountId}:${map}:`)) localStorage.removeItem(k)
   } catch {
     /* sin almacenamiento: no se guarda */
   }

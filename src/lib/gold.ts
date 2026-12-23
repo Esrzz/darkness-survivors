@@ -4,11 +4,12 @@
  * usuarios y el estado del que mira (ver worker/gold.ts).
  */
 import { useSyncExternalStore } from 'react'
-import type { AdminOp, GoldClientMessage, GoldServerMessage, GoldUser, LogEntry, Role, RunOp, UserState } from '../../shared/gold'
+import type { AdminOp, Friend, FriendNote, GoldClientMessage, GoldServerMessage, GoldUser, LogEntry, Role, RunOp, UserState } from '../../shared/gold'
 import { applyAdminOp, applyRunOp, currentRun, onRunSource } from './admin'
 import { cloudSettled } from './cloud'
 import { readPass, storePass } from './full'
 import { addNotice } from './notices'
+import { playSound } from './audio'
 import { applyGrant, onProgress, readProgress } from './progress'
 
 const RETRY = [1000, 2000, 5000, 15000, 30000]
@@ -18,6 +19,14 @@ const REPORT_AFTER = 400
 /** Mientras el desarrollador lo mira, cada cuánto se informa la partida */
 const RUN_EVERY = 3000
 
+/** Una invitación a jugar deja de ofrecerse pasado este tiempo */
+const INVITE_LASTS = 5 * 60 * 1000
+
+export interface Invite {
+  ref: string
+  name: string
+  code: string
+}
 export interface Watched {
   id: string
   state: UserState | null
@@ -43,8 +52,14 @@ interface GoldState {
   pass: string
   /** La cuenta se abrió en otro navegador: este queda cortado */
   elsewhere: boolean
+  /** Amigos y solicitudes; null hasta que llegan */
+  friends: Friend[] | null
+  /** Lo que pasó con la última solicitud que mandó */
+  friendNote: { note: FriendNote; name: string } | null
+  /** Amigos que lo invitan a su sala (la última de cada uno) */
+  invites: Invite[]
 }
-let state: GoldState = { connected: false, users: [], banned: false, role: null, watched: null, log: null, full: false, fullOf: null, pass: '', elsewhere: false }
+let state: GoldState = { connected: false, users: [], banned: false, role: null, watched: null, log: null, full: false, fullOf: null, pass: '', elsewhere: false, friends: null, friendNote: null, invites: [] }
 let current: WebSocket | null = null
 const listeners = new Set<() => void>()
 const setState = (change: Partial<GoldState>) => {
@@ -62,6 +77,17 @@ function adminSend(msg: GoldClientMessage): boolean {
   current.send(JSON.stringify(msg))
   return true
 }
+/** Pide una amistad, por nombre o por la referencia de su perfil (lo que pasa llega a `friendNote`) */
+export function addFriend(who: { name: string } | { ref: string }): boolean {
+  setState({ friendNote: null })
+  return adminSend({ t: 'friend', op: 'add', ...who })
+}
+export const acceptFriend = (ref: string) => adminSend({ t: 'friend', op: 'accept', ref })
+/** Rechaza la solicitud, la cancela o saca al amigo */
+export const removeFriend = (ref: string) => adminSend({ t: 'friend', op: 'remove', ref })
+export const inviteFriend = (ref: string, code: string) => adminSend({ t: 'invite', ref, code })
+export const dropInvite = (invite: Invite) => setState({ invites: state.invites.filter((i) => i !== invite) })
+export const clearFriendNote = () => setState({ friendNote: null })
 /** Da (o quita, en negativo) oro a un usuario; false si no hay conexión */
 export const giveGold = (to: string, amount: number, note = '') => adminSend({ t: 'give', to, amount, ...(note ? { note } : {}) })
 /** Deshace un envío de `amount` */
@@ -117,7 +143,7 @@ export function connectGold(account: { id: string; name: string }, token: string
   let stopped = false
   const known = token ? readPass(account.id) : null
   // Un invitado siempre está en la demo
-  setState({ banned: false, elsewhere: false, full: !!known?.full, fullOf: !token || known ? account.id : null, pass: known?.pass ?? '' })
+  setState({ banned: false, elsewhere: false, full: !!known?.full, fullOf: !token || known ? account.id : null, pass: known?.pass ?? '', friends: null, friendNote: null, invites: [] })
   /** Ya entró una vez: lo que sigue son reconexiones */
   let entered = false
   let tries = 0
@@ -195,7 +221,14 @@ export function connectGold(account: { id: string; name: string }, token: string
         watched = msg.on
         if (watched) tellState()
       } else if (msg.t === 'role') setState(msg.role ? { role: msg.role } : { role: null, users: [], watched: null, log: null })
-      else if (msg.t === 'log') setState({ log: msg.rows })
+      else if (msg.t === 'friends') setState({ friends: msg.list })
+      else if (msg.t === 'friendNote') setState({ friendNote: { note: msg.note, name: msg.name } })
+      else if (msg.t === 'invited') {
+        const invite: Invite = { ref: msg.ref, name: msg.name, code: msg.code }
+        setState({ invites: [...state.invites.filter((i) => i.ref !== msg.ref), invite] })
+        if (!currentRun()) playSound('logro')
+        window.setTimeout(() => dropInvite(invite), INVITE_LASTS)
+      } else if (msg.t === 'log') setState({ log: msg.rows })
       else if (msg.t === 'users') setState({ users: msg.users })
       else if (msg.t === 'watched') setState({ watched: { id: msg.id, state: msg.state, online: msg.online, at: msg.at } })
       else if (msg.t === 'full') {

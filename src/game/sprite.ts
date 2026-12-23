@@ -84,23 +84,31 @@ function paintHair(ctx: CanvasRenderingContext2D, mask: HTMLImageElement, row: n
   ctx.putImageData(image, 0, 0)
 }
 
+/** La fila de un atlas: su archivo liviano (ver tools/pack-art.py) o, si no está, recortada del atlas entero */
+async function loadRow(atlas: string, row: number): Promise<{ image: HTMLImageElement; row: number }> {
+  try {
+    return { image: await loadImage(atlas.replace('/game/', '/game/filas/').replace('.png', `-${row}.webp`)), row: 0 }
+  } catch {
+    const image = await loadImage(atlas)
+    if (image.naturalWidth !== 1000 || image.naturalHeight !== FRAME_HEIGHT * COLOR_ROWS) throw new Error(`Unexpected player atlas size: ${image.naturalWidth}x${image.naturalHeight}`)
+    return { image, row }
+  }
+}
+
 /** Arma la fila del personaje con el aspecto pedido («ropa/pelo», ver `look.ts`) en un canvas. */
 export async function loadPlayerSheet(characterId: string, look: string): Promise<HTMLCanvasElement> {
   const character = CHARACTERS.find((item) => item.id === characterId) ?? CHARACTERS[0]
   const cloth = clothOf(look) || character.defaultColor
   const hair = hairOf(look) in HAIR_TONES ? hairOf(look) : character.hair
   // El pelo, la capucha o el casco se pintan siempre: el dibujo los trae de un solo color, sin importar el de la ropa
-  const [atlas, mask] = await Promise.all([loadImage(character.atlas), loadImage(character.atlas.replace('-cartoon', '-pelo'))])
-  if (atlas.naturalWidth !== 1000 || atlas.naturalHeight !== FRAME_HEIGHT * COLOR_ROWS) {
-    throw new Error(`Unexpected player atlas size: ${atlas.naturalWidth}x${atlas.naturalHeight}`)
-  }
-  const row = COLORS.find((color) => color.id === cloth)?.row ?? 0
+  const line = COLORS.find((color) => color.id === cloth)?.row ?? 0
+  const [{ image: atlas, row }, mask] = await Promise.all([loadRow(character.atlas, line), loadRow(character.atlas.replace('-cartoon', '-pelo'), line)])
   const sheet = document.createElement('canvas')
   sheet.width = atlas.naturalWidth
   sheet.height = FRAME_HEIGHT
   const ctx = sheet.getContext('2d')
   if (!ctx) throw new Error('Could not create player sprite canvas')
   ctx.drawImage(atlas, 0, row * FRAME_HEIGHT, atlas.naturalWidth, FRAME_HEIGHT, 0, 0, atlas.naturalWidth, FRAME_HEIGHT)
-  paintHair(ctx, mask, row, hair)
+  paintHair(ctx, mask.image, mask.row, hair)
   return sheet
 }

@@ -15,8 +15,8 @@ export interface Cell {
   h: number
 }
 
-/** Cuánto tiñe de rojo un golpe (la misma mezcla que `tintRed`) */
-const TINT = 'rgba(255, 36, 36, 0.62)'
+/** Cuánto aclara el destello de un golpe (la misma mezcla que el `mix` de FRAGMENT) */
+const TINT = 'rgba(255, 255, 255, 0.72)'
 /** Números por dibujo: sus cuatro esquinas, lugar en la hoja, y opacidad, tinte y si suma luz */
 const STRIDE = 15
 /** Aire entre dibujos vecinos de la hoja */
@@ -42,7 +42,7 @@ in vec2 at; flat in vec3 how;
 out vec4 color;
 void main() {
   vec4 c = texture(art, at);
-  c.rgb = mix(c.rgb, vec3(1.0, 0.141, 0.141) * c.a, how.y * 0.62);
+  c.rgb = mix(c.rgb, vec3(c.a), how.y * 0.72);
   c *= how.x;
   color = vec4(c.rgb, c.a * (1.0 - how.z));
 }`
@@ -207,7 +207,7 @@ export class Batch {
 
   /**
    * Un dibujo girado (`cos`, `sin`) alrededor de (x, y): su esquina queda a (left, top) de ese punto. `mirror` -1 lo espeja.
-   * `red`: cuánto se tiñe, de 0 a 1. `glow`: 1 si suma luz en vez de tapar.
+   * `red`: cuánto se aclara (destello de un golpe), de 0 a 1. `glow`: 1 si suma luz en vez de tapar.
    */
   sprite(cell: Cell, x: number, y: number, cos: number, sin: number, mirror: number, left: number, top: number, width: number, height: number, alpha = 1, red = 0, glow = 0): void {
     const d = this.dpr

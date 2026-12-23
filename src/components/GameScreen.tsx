@@ -21,6 +21,10 @@ import PauseModal from './PauseModal'
 import AchievementToasts from './AchievementToasts'
 import EvolutionCeremony from './EvolutionCeremony'
 import BossBar, { type BossState } from './BossBar'
+import type { Daily } from '../../shared/daily'
+import { seeded } from '../../shared/daily'
+import { buzz } from '../lib/buzz'
+import type { Mission } from '../lib/missions'
 import { actionLabel, pad, padAim, padInUse, rumble, usePad } from '../lib/gamepad'
 import { isSmall, pushStick, releaseStick, stick, touchInUse, useSmall, useTouch } from '../lib/touch'
 import TouchControls from './TouchControls'
@@ -50,9 +54,8 @@ const MERCHANT_CLICK = 48
 const lastRuns = new WeakMap<object, string>()
 
 const isMapId = (id: string | undefined): id is MapId => !!id && id in MAPS
-import type { RankingMode, RankingSubmit } from '../../shared/ranking'
+import type { RankingMode } from '../../shared/ranking'
 
-type RankingSubmitMap = RankingSubmit['map']
 import { ENEMY_INFO, isBoss, WAVE_INTERVAL, type Player } from '../game/engine'
 
 interface Props {
@@ -64,8 +67,12 @@ interface Props {
   net?: NetSession
   /** Mapa elegido para jugar solo (en red lo decide la votación) */
   soloMap: MapId
+  /** Es el desafío del día: suerte fija, sin nada de la Tienda y con su propio ranking */
+  daily?: Daily
   /** Tiene el juego completo (al elegir otro mapa) */
   full: boolean
+  /** Está en la demo: abre la ventana de la versión completa */
+  onFull?: () => void
   /** El desarrollador (Misunder): solo él tiene las teclas 0 (menú de desarrollo) y 9 (adelantar un minuto) */
   dev?: boolean
   /** Hay un menú abierto encima (Configuración y lo que se abre desde ahí): solo, la partida espera; en red, según la pausa compartida */
@@ -153,6 +160,8 @@ function previousRun(accountId: string, map: string, mode: 'solo' | 'grupo'): { 
 /** Lo que muestra el final de partida */
 interface Finish {
   previous: { run: RunRecord; best: boolean } | null
+  /** Misiones del día que se cumplieron en esta */
+  missions: Mission[]
   time: number
   me: PlayerSummary
   players: PlayerSummary[]
@@ -273,7 +282,7 @@ function lookVars(look: HudLook | undefined): React.CSSProperties | undefined {
   return vars as React.CSSProperties
 }
 
-export default function GameScreen({ accountId, character, color, name, net, soloMap, full, dev = false, menuOpen, onSettings, onExit, onRetry, onNetStart, onNetLobby, editingHud, onEditHudDone }: Props) {
+export default function GameScreen({ accountId, character, color, name, net, soloMap, daily, full, onFull, dev = false, menuOpen, onSettings, onExit, onRetry, onNetStart, onNetLobby, editingHud, onEditHudDone }: Props) {
   const fieldRef = useRef<HTMLElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const xpRef = useRef<HTMLDivElement>(null)
@@ -310,7 +319,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
   /** Jefe a la vista (barra de arriba); su vida se mueve por fuera de React */
   const [boss, setBoss] = useState<BossState | null>(null)
   /** Arma que acaba de evolucionar (presentación) y logros recién ganados */
-  const [evo, setEvo] = useState<WeaponId | null>(null)
+  const [evo, setEvo] = useState<{ id: WeaponId; brief: boolean } | null>(null)
   const evoRef = useRef<WeaponId | null>(null)
   const [toasts, setToasts] = useState<Achievement[]>([])
   /** Al terminar: la pantalla se apaga (dying) y un momento después sale el resumen (reveal) */
@@ -364,6 +373,8 @@ export default function GameScreen({ accountId, character, color, name, net, sol
   const devRef = useRef<(action: DevAction) => void>(() => undefined)
   const mapId: MapId = isMapId(net?.map) ? net.map : soloMap
   const mode: RankingMode = net ? 'grupo' : 'solo'
+  /** Ranking y récord en los que se anota */
+  const rankKey = daily?.board ?? mapId
   const [choices, setChoices] = useState<Choice[] | null>(null)
   /** Tienda de la Criatura abierta en esta pantalla: cambia con cada compra (null: cerrada) */
   const [merchantKey, setMerchantKey] = useState<string | null>(null)
@@ -411,17 +422,19 @@ export default function GameScreen({ accountId, character, color, name, net, sol
   /** Descartar la mejora de esa posición: no vuelve a salir en la partida */
   const banishRef = useRef<(index: number) => void>(() => undefined)
   /** Descartes comprados sin usar */
-  const [banishes, setBanishes] = useState(() => readProgress(accountId).banishes)
+  const [banishes, setBanishes] = useState(() => (daily ? 0 : readProgress(accountId).banishes))
   /** Rerolls comprados sin usar */
-  const [rerolls, setRerolls] = useState(() => readProgress(accountId).rerolls)
+  const [rerolls, setRerolls] = useState(() => (daily ? 0 : readProgress(accountId).rerolls))
   /** Armas conocidas (Desbloqueados): las recetas de evolución se muestran solo de las evoluciones ya conocidas */
   const [known, setKnown] = useState<string[]>(() => readProgress(accountId).weapons)
   useEffect(
     () =>
       onProgress(() => {
         const progress = readProgress(accountId)
-        setRerolls(progress.rerolls)
-        setBanishes(progress.banishes)
+        if (!daily) {
+          setRerolls(progress.rerolls)
+          setBanishes(progress.banishes)
+        }
         setKnown(progress.weapons)
       }),
     [accountId],
@@ -457,7 +470,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
     let disposed = false
     const seeds: PlayerSeed[] = net
       ? net.state.players.map((p) => ({ id: p.id, name: p.name, character: p.character ?? CHARACTERS[0].id, color: p.color, ...(p.id === accountId ? { shop: shopPassives(accountId) } : {}) }))
-      : [{ id: accountId, name, character, color, shop: shopPassives(accountId) }]
+      : [{ id: accountId, name, character, color, shop: daily ? [] : shopPassives(accountId) }]
     /** Las monedas de la partida ya se sumaron a la cuenta */
     let coinsSaved = false
     /** Con qué nombre se anota mientras dura (ver lib/runSave.ts) */
@@ -478,7 +491,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
     /** Anota la partida por si la pestaña se cierra sin terminarla */
     const keepRun = (closed = false) => {
       if (coinsSaved || game.over || game.dev || game.clock < 1) return
-      saveRun(runKey, { account: accountId, closed, coins: groupCoins(game), run: runOf(game.player, game.clock, !!net, mapId, true), room: isGuest ? net!.state.code : undefined })
+      saveRun(runKey, { account: accountId, closed, coins: groupCoins(game), run: { ...runOf(game.player, game.clock, !!net, mapId, true), daily: !!daily }, room: isGuest ? net!.state.code : undefined })
     }
     const runTimer = window.setInterval(() => keepRun(), RUN_SAVE_EVERY)
     const onPageHide = () => keepRun(true)
@@ -537,7 +550,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
     const startWidth = rect.width || window.innerWidth
     const startHeight = rect.height || window.innerHeight
     const startZoom = zoomFor(startWidth, startHeight)
-    const game = createGame(seeds, startWidth / startZoom, startHeight / startZoom, Math.random, accountId, mapId)
+    const game = createGame(seeds, startWidth / startZoom, startHeight / startZoom, daily ? seeded(daily.seed) : Math.random, accountId, mapId)
     gameRef.current = game
     // En red, el anfitrión no mueve a los invitados: cada uno se mueve en su navegador y avisa dónde está
     if (net && isHost) for (const p of game.players) p.remote = p.id !== accountId
@@ -1082,7 +1095,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
     let banishedKey: string | null = null
     banishRef.current = (index) => {
       const key = choiceKey(game.player)
-      if (!shownChoices || !key || key === banishedKey || !canBanish(game.player, shownChoices[index]) || !spendBanish(accountId)) return
+      if (!shownChoices || !key || key === banishedKey || daily || !canBanish(game.player, shownChoices[index]) || !spendBanish(accountId)) return
       playSound('elegir')
       if (isGuest) {
         banishedKey = key
@@ -1126,7 +1139,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
     const offRunOp = onRunOp((op) => devRef.current(op as DevAction))
     rerollRef.current = () => {
       const key = choiceKey(game.player)
-      if (!shownChoices || !key || key === rerolledKey || !spendReroll(accountId)) return
+      if (!shownChoices || !key || key === rerolledKey || daily || !spendReroll(accountId)) return
       playSound('elegir')
       if (isGuest) {
         rerolledKey = key
@@ -1342,9 +1355,13 @@ export default function GameScreen({ accountId, character, color, name, net, sol
       healthBefore = me.health
       if (lost >= SHAKE.from && !game.over) shake(lost * SHAKE.perLife, now)
       // Vibración del joystick: más fuerte cuanta más vida se va, y no en cada golpecito seguido
-      if (me.down && !wasDown) rumble(1, 450)
+      if (me.down && !wasDown) {
+        rumble(1, 450)
+        buzz([90, 60, 180])
+      }
       else if (lost > 0.004 && !game.over && now >= nextRumble) {
         rumble(0.25 + lost * 4, 130)
+        buzz(Math.round(Math.min(90, 18 + lost * 250)))
         nextRumble = now + 220
       }
       wasDown = me.down
@@ -1424,20 +1441,23 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         sampleHistory(game.clock)
         const players = game.players.map(summaryOf)
         // Contra qué se compara: hay que mirarlo antes de anotar esta
-        const previous = game.dev ? null : previousRun(accountId, mapId, net ? 'grupo' : 'solo')
+        const previous = game.dev || daily ? null : previousRun(accountId, mapId, net ? 'grupo' : 'solo')
         // La partida se suma a las cifras de los logros (y se revisan por última vez)
+        let missions: Mission[] = []
         if (!game.dev) {
-          const gained = checkAchievements(accountId, runOf(me, game.clock, !!net, mapId, interrupted), true)
+          const gained = checkAchievements(accountId, { ...runOf(me, game.clock, !!net, mapId, interrupted), daily: !!daily }, true)
+          missions = gained.missions
           runAchievements.push(...gained.achievements)
           announceColors(gained.colors)
         }
-        setFinish({ time: game.clock, me: summaryOf(me), players, history, achievements: [...runAchievements], coins: saveCoins(), previous })
+        setFinish({ time: game.clock, me: summaryOf(me), players, history, achievements: [...runAchievements], coins: saveCoins(), previous, missions })
         finishRun(game.clock, game.dev, interrupted, game.players, quitting)
         setOver((current) => current || '')
         // Se terminó peleando: la pantalla se apaga de a poco antes del resumen; si se cortó, sale enseguida
         const natural = !interrupted && !background
         if (natural) setDying(true)
         if (natural) rumble(1, 600)
+        if (natural) buzz([120, 70, 260])
         if (natural && !net) slowUntil = now + REVEAL_TIME
         revealTimer = window.setTimeout(() => setReveal(true), natural ? REVEAL_TIME : 0)
       }
@@ -1458,6 +1478,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         keys.clear()
         if (shownChoices) me.target = null
         setChoices(shownChoices)
+        if (shownChoices) buzz(35)
         setSelected(0)
       } else if (shownChoices !== me.choices) shownChoices = me.choices
       // Tienda de la Criatura
@@ -1555,8 +1576,10 @@ export default function GameScreen({ accountId, character, color, name, net, sol
         const before = shownWeaponIds.split(',')
         const evolved = shownWeaponIds && !game.over ? me.weapons.find((w) => EVOLUTIONS[w.id] && !before.includes(w.id)) : undefined
         if (evolved) {
-          evoRef.current = evolved.id
-          setEvo(evolved.id)
+          // La ceremonia entera (que frena la partida) es de la primera vez; después, un cartel corto
+          const known = readProgress(accountId).weapons.includes(evolved.id)
+          if (!known) evoRef.current = evolved.id
+          setEvo({ id: evolved.id, brief: known })
           playSound('evolucion')
         }
         shownWeaponIds = weaponIds
@@ -1742,7 +1765,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
       disposed = true
       liftRef.current()
       // Salir a mitad de partida: lo jugado igual suma a las cifras de los logros
-      if (!game.over && !game.dev && game.clock > 0) checkAchievements(accountId, runOf(game.player, game.clock, !!net, mapId, true), true)
+      if (!game.over && !game.dev && game.clock > 0) checkAchievements(accountId, { ...runOf(game.player, game.clock, !!net, mapId, true), daily: !!daily }, true)
       saveCoins()
       clearRun(runKey)
       window.clearInterval(runTimer)
@@ -1849,33 +1872,33 @@ export default function GameScreen({ accountId, character, color, name, net, sol
    */
   const finishRun = (time: number, dev: boolean, interrupted: boolean, players: Player[], quitting = false) => {
     const none: RecordInfo = { status: 'none', previousBest: null, newBest: false, mapBest: null, position: null, loading: false }
-    if (interrupted) return setRecord(quitting && !dev ? { ...none, status: 'quit', previousBest: readBest(accountId, mapId, mode) } : none)
+    if (interrupted) return setRecord(quitting && !dev ? { ...none, status: 'quit', previousBest: readBest(accountId, rankKey, mode) } : none)
     if (dev) return setRecord({ ...none, status: 'dev' })
-    const previousBest = readBest(accountId, mapId, mode)
+    const previousBest = readBest(accountId, rankKey, mode)
     const newBest = previousBest === null || time > previousBest
-    if (newBest) storeBest(accountId, mapId, mode, time)
+    if (newBest) storeBest(accountId, rankKey, mode, time)
     const guest = players.some((p) => p.id.startsWith('guest-'))
     const base = { ...none, previousBest, newBest }
     const bestOf = (entry: { time: number; players: { name: string }[] } | undefined) => (entry ? { time: entry.time, names: entry.players.map((p) => p.name) } : null)
     if (guest) {
       setRecord({ ...base, status: 'guest' })
-      fetchRanking(mapId).then((board) => setRecord((r) => ({ ...r, mapBest: bestOf(board?.[mode][0]) })))
+      fetchRanking(rankKey).then((ranking) => setRecord((r) => ({ ...r, mapBest: bestOf(ranking?.[mode][0]) })))
       return
     }
     setRecord({ ...base, status: 'ok', loading: true })
     if (!net || net.mesh.isHost) {
-      submitRun({ map: mapId as RankingSubmitMap, mode, time, players: players.map((p) => ({ id: p.id, name: p.name, character: p.character, color: p.color })) }).then((result) =>
+      submitRun({ map: rankKey, mode, time, players: players.map((p) => ({ id: p.id, name: p.name, character: p.character, color: p.color })) }).then((result) =>
         setRecord((r) => (result ? { ...r, loading: false, position: result.position, mapBest: bestOf(result.top[0]) } : { ...r, loading: false, status: 'offline' })),
       )
       return
     }
     // Invitado del grupo: el anfitrión ya lo mandó; se busca la fila de esta partida
     window.setTimeout(() => {
-      fetchRanking(mapId).then((board) => {
-        if (!board) return setRecord((r) => ({ ...r, loading: false, status: 'offline' }))
+      fetchRanking(rankKey).then((ranking) => {
+        if (!ranking) return setRecord((r) => ({ ...r, loading: false, status: 'offline' }))
         const names = players.map((p) => p.name).sort().join('|')
-        const index = board[mode].findIndex((e) => Math.abs(e.time - time) < 1 && e.players.map((p) => p.name).sort().join('|') === names)
-        setRecord((r) => ({ ...r, loading: false, position: index >= 0 ? index + 1 : null, mapBest: bestOf(board[mode][0]) }))
+        const index = ranking[mode].findIndex((e) => Math.abs(e.time - time) < 1 && e.players.map((p) => p.name).sort().join('|') === names)
+        setRecord((r) => ({ ...r, loading: false, position: index >= 0 ? index + 1 : null, mapBest: bestOf(ranking[mode][0]) }))
       })
     }, 2500)
   }
@@ -2184,8 +2207,9 @@ export default function GameScreen({ accountId, character, color, name, net, sol
       {merchantKey && !over && gameRef.current && (
         <MerchantModal game={gameRef.current} onBuy={(id) => merchantRef.current('comprar', id)} onClose={() => merchantRef.current('cerrar')} />
       )}
+      {choices && <div className="choice-dim" aria-hidden="true" />}
       {choices && (
-        <div className="modal-backdrop game-pause-backdrop" role="presentation">
+        <div className="modal-backdrop game-pause-backdrop choice-backdrop" role="presentation">
           <div key={choices.map((c) => c.id).join()} ref={choiceListRef} className={`modal game-choice-modal${twoColumns(choices.length) ? " wide" : ""}`} role="dialog" aria-modal="true">
             {choices.map((choice, index) => {
               const related = relatedTo(choice, slots.weapons)
@@ -2274,9 +2298,10 @@ export default function GameScreen({ accountId, character, color, name, net, sol
       {dying && <div className="game-dying" aria-hidden="true" />}
       {evo && (
         <EvolutionCeremony
-          key={evo}
-          id={evo}
+          key={evo.id}
+          id={evo.id}
           quick={!!net}
+          brief={evo.brief}
           low={settings.video.quality === 'baja'}
           onDone={() => {
             evoRef.current = null
@@ -2290,7 +2315,10 @@ export default function GameScreen({ accountId, character, color, name, net, sol
           accountId={accountId}
           note={over}
           time={finish.time}
-          mapName={ROOM_MAPS.find((m) => m.id === mapId)?.name ?? ''}
+          mapName={`${daily ? 'Desafío del día · ' : ''}${ROOM_MAPS.find((m) => m.id === mapId)?.name ?? ''}`}
+          missions={finish.missions}
+          daily={!!daily}
+          onFull={onFull}
           me={finish.me}
           players={finish.players}
           history={finish.history}
@@ -2301,7 +2329,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
           onRanking={() => setRankingOpen(true)}
           onExit={onExit}
           onRetry={net || !onRetry ? undefined : () => onRetry()}
-          onMap={net || !onRetry ? undefined : () => setMapOpen(true)}
+          onMap={net || daily || !onRetry ? undefined : () => setMapOpen(true)}
           onShare={() => setSharing({ ...finish.me, map: mapId, mapName: ROOM_MAPS.find((m) => m.id === mapId)?.name ?? '', time: finish.time, record: record.newBest })}
           net={
             net && !quit
@@ -2315,7 +2343,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
           }
         />
       )}
-      {mapOpen && onRetry && <MapSelectModal accountId={accountId} current={mapId} full={full} onCancel={() => setMapOpen(false)} onChoose={(map) => onRetry(map)} />}
+      {mapOpen && onRetry && <MapSelectModal accountId={accountId} current={mapId} full={full} onFull={onFull} onCancel={() => setMapOpen(false)} onChoose={(map) => onRetry(map)} />}
       {sharing && <ShareModal data={sharing} onClose={() => setSharing(null)} />}
       {over !== false && !finish && (
         <div className="modal-backdrop game-pause-backdrop" role="presentation">
@@ -2325,7 +2353,7 @@ export default function GameScreen({ accountId, character, color, name, net, sol
           </div>
         </div>
       )}
-      {rankingOpen && <RankingModal map={mapId} mode={mode} accountId={accountId} highlight={record.position} onClose={() => setRankingOpen(false)} />}
+      {rankingOpen && <RankingModal map={rankKey} mode={mode} accountId={accountId} highlight={record.position} onClose={() => setRankingOpen(false)} />}
     </main>
   )
 }

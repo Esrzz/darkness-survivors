@@ -7,7 +7,12 @@ import { clothOf, COLORS } from '../lib/color'
 import { formatTime } from '../lib/ranking'
 import { Portrait } from './CharacterSelectModal'
 import { CHARACTERS } from '../game/sprite'
-import { ACHIEVEMENT_REWARD, achievementIcon, claimAchievements, unclaimed, type Achievement } from '../lib/achievements'
+import { DEMO_MAP } from '../../shared/full'
+import { ROOM_MAPS } from '../../shared/room'
+import { sceneOf } from '../game/maps'
+import type { Mission } from '../lib/missions'
+import Missions from './Missions'
+import { achievementIcon, claimAchievements, rewardSum, unclaimed, type Achievement } from '../lib/achievements'
 import type { RunRecord } from '../../shared/profile'
 import { PlayerLink } from './ProfileModal'
 import { useDialog } from '../lib/dialog'
@@ -60,6 +65,12 @@ interface Props {
   record: RecordInfo
   /** Logros ganados en esta partida */
   achievements: Achievement[]
+  /** Misiones del día que se cumplieron en esta */
+  missions: Mission[]
+  /** Fue el desafío del día */
+  daily: boolean
+  /** Está en la demo: abre la ventana de la versión completa */
+  onFull?: () => void
   /** Monedas que se sumaron a la cuenta (las de todo el grupo) */
   coins: number
   /** Con qué partida anterior de este mapa y modo se compara: la mejor, o la mejor de las últimas */
@@ -113,8 +124,27 @@ function DamageChart({ players, history }: { players: PlayerSummary[]; history: 
   )
 }
 
+/** Al terminar en la demo: lo que hay en la versión completa, con un personaje y un mapa distintos cada vez */
+function FullOffer({ onFull }: { onFull: () => void }) {
+  const [pick] = useState(() => {
+    const others = CHARACTERS.slice(1)
+    const maps = ROOM_MAPS.filter((m) => m.id !== DEMO_MAP)
+    return { character: others[Math.floor(Math.random() * others.length)], map: maps[Math.floor(Math.random() * maps.length)] }
+  })
+  return (
+    <div className="over-full" style={{ backgroundImage: `linear-gradient(90deg, rgba(10,7,8,0.25), rgba(10,7,8,0.92) 55%), url('${sceneOf(pick.map.id)}')` }}>
+      <Portrait character={pick.character.id} color={pick.character.defaultColor} size="card" walking />
+      <div>
+        <strong>¿Seguís con {pick.character.name} en {pick.map.name}?</strong>
+        <small>La versión completa trae los {ROOM_MAPS.length} mapas, los {CHARACTERS.length} personajes y el juego en red. Lo que ganaste acá sigue con vos.</small>
+        <button type="button" className="btn primary" onClick={onFull}>Ver la versión completa</button>
+      </div>
+    </div>
+  )
+}
+
 /** Final de partida: tiempo, récord, nivel, enemigos, armas y (en red) cómo le fue a cada uno. */
-export default function GameOver({ accountId, note, time, mapName, me, players, history, record, achievements, coins, previous, onRanking, onExit, onRetry, onMap, onShare, net }: Props) {
+export default function GameOver({ accountId, note, time, mapName, me, players, history, record, achievements, missions, daily, onFull, coins, previous, onRanking, onExit, onRetry, onMap, onShare, net }: Props) {
   const dialog = useDialog()
   const killsTotal = players.reduce((sum, p) => sum + p.kills, 0)
   const byKind = (kind: EnemyKind) => players.reduce((sum, p) => sum + (p.killsByKind[kind] ?? 0), 0)
@@ -161,7 +191,7 @@ export default function GameOver({ accountId, note, time, mapName, me, players, 
             {record.status === 'offline' && <span className="muted">No se pudo mandar el tiempo al ranking.</span>}
             {record.position !== null && <span className="over-badge">Puesto {record.position} del ranking</span>}
             {record.mapBest && (
-              <span>Récord del mapa: <b>{formatTime(record.mapBest.time)}</b> <small>({record.mapBest.names.join(', ')})</small></span>
+              <span>{daily ? 'Mejor de hoy' : 'Récord del mapa'}: <b>{formatTime(record.mapBest.time)}</b> <small>({record.mapBest.names.join(', ')})</small></span>
             )}
           </div>
           </div>
@@ -187,6 +217,7 @@ export default function GameOver({ accountId, note, time, mapName, me, players, 
           </div>
         </div>
 
+        {onFull && <FullOffer onFull={onFull} />}
         {(me.killer || taken.length > 0) && (
           <div className="over-taken">
             {me.killer && <span>Te eliminó: <b>{enemyName(me.killer.kind)}</b> <small>(un golpe de {number(Math.max(1, me.killer.damage))})</small></span>}
@@ -254,7 +285,7 @@ export default function GameOver({ accountId, note, time, mapName, me, players, 
               <h3 className="over-section">Logros ganados</h3>
               {toClaim.length > 0 && (
                 <button type="button" className="btn over-claim" onClick={(e) => claim(e.currentTarget)}>
-                  Cobrar <img src="/game/icons/moneda.png" alt="" draggable={false} />{toClaim.length * ACHIEVEMENT_REWARD}
+                  Cobrar <img src="/game/icons/moneda.png" alt="" draggable={false} />{rewardSum(toClaim)}
                 </button>
               )}
               {claimed > 0 && <span className="over-badge gold">+{claimed} monedas cobradas</span>}
@@ -269,6 +300,8 @@ export default function GameOver({ accountId, note, time, mapName, me, players, 
             </ul>
           </div>
         )}
+
+        <Missions progress={readProgress(accountId)} just={missions.map((m) => m.id)} />
 
         {group && (
           <>
@@ -298,11 +331,11 @@ export default function GameOver({ accountId, note, time, mapName, me, players, 
           {net && (
             <>
               <button type="button" className="btn" disabled={!!net.closed} onClick={net.onLobby}>Volver a sala</button>
-              <button type="button" className="btn primary" autoFocus disabled={!!(net.closed ?? net.againProblem)} onClick={net.onAgain}>Volver a intentar</button>
+              <button type="button" className="btn primary over-again" autoFocus disabled={!!(net.closed ?? net.againProblem)} onClick={net.onAgain}>Volver a intentar</button>
             </>
           )}
-          <button type="button" className={`btn${net || onRetry ? ' danger' : ' primary'}`} autoFocus={!net && !onRetry} onClick={onExit}>Salir</button>
-          {onRetry && !net && <button type="button" className="btn primary" autoFocus onClick={onRetry}>Volver a intentar</button>}
+          <button type="button" className={`btn over-exit${net || onRetry ? ' danger' : ' primary'}`} autoFocus={!net && !onRetry} onClick={onExit}>Salir</button>
+          {onRetry && !net && <button type="button" className="btn primary over-again" autoFocus onClick={onRetry}>Volver a intentar</button>}
         </div>
       </section>
     </div>

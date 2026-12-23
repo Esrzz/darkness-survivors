@@ -6,7 +6,8 @@ import { COLOR_TASKS, emptyCharacterStats, onProgress, readProgress, unlockedCol
 import { Portrait } from './CharacterSelectModal'
 import LookEditor, { useLook } from './LookEditor'
 import UnlockCharacter, { useOwned } from './UnlockCharacter'
-import { ACHIEVEMENT_GROUPS, ACHIEVEMENT_REWARD, achievementIcon, ACHIEVEMENTS, claimAchievements, isTimeMetric, metricValue, nearest, unclaimed, type Achievement } from '../lib/achievements'
+import { isCalm } from '../lib/settingsStore'
+import { ACHIEVEMENT_GROUPS, achievementIcon, inDemo, rewardOf, rewardSum, ACHIEVEMENTS, claimAchievements, isTimeMetric, metricValue, nearest, unclaimed, type Achievement } from '../lib/achievements'
 import { statsOf } from '../game/characters'
 import { playSound } from '../lib/audio'
 import { purchaseFx } from '../lib/fx'
@@ -29,18 +30,20 @@ const TABS: { id: CollectionTab; label: string }[] = [
 interface Props {
   accountId: string
   tab: CollectionTab
+  /** Está en la demo: abre la ventana de la versión completa */
+  onFull?: () => void
   onClose: () => void
 }
 
-/** Dibujo de cada enemigo para su ficha: el primer cuadro de su hoja (11 cuadros en fila, salvo que diga otra cosa). */
+/** Dibujo de cada enemigo para su ficha: su hoja, con 11 cuadros en fila salvo que diga otra cosa. */
 type Listed = Exclude<EnemyKind, 'cerco'>
 const ENEMY_ART: Record<Listed, { src: string; frameWidth: number; frameHeight: number; frames?: number }> = {
-  cuervo: { src: '/game/raven.png', frameWidth: 132, frameHeight: 182 },
-  zombie: { src: '/game/zombie-cartoon.png', frameWidth: 256, frameHeight: 352 },
-  ghost: { src: '/game/ghost.png', frameWidth: 132, frameHeight: 173 },
-  esqueleto: { src: '/game/esqueleto.png', frameWidth: 153, frameHeight: 240, frames: 12 },
-  sepulturero: { src: '/game/sepulturero.png', frameWidth: 270, frameHeight: 300, frames: 12 },
-  rey: { src: '/game/rey-esqueleto.png', frameWidth: 254, frameHeight: 300, frames: 12 },
+  cuervo: { src: '/game/raven.webp', frameWidth: 132, frameHeight: 182 },
+  zombie: { src: '/game/zombie-cartoon.webp', frameWidth: 256, frameHeight: 352 },
+  ghost: { src: '/game/ghost.webp', frameWidth: 132, frameHeight: 173 },
+  esqueleto: { src: '/game/esqueleto.webp', frameWidth: 153, frameHeight: 240, frames: 12 },
+  sepulturero: { src: '/game/sepulturero.webp', frameWidth: 270, frameHeight: 300, frames: 12 },
+  rey: { src: '/game/rey-esqueleto.webp', frameWidth: 254, frameHeight: 300, frames: 12 },
 }
 const ORDER: Listed[] = ['cuervo', 'zombie', 'ghost', 'esqueleto', 'sepulturero', 'rey']
 /** Dónde buscar a cada enemigo que todavía no se encontró */
@@ -59,15 +62,19 @@ const number = (v: number) => v.toLocaleString('es-AR', { maximumFractionDigits:
 function EnemyPortrait({ kind, known }: { kind: Listed; known: boolean }) {
   const art = ENEMY_ART[kind]
   const scale = PORTRAIT_HEIGHT / art.frameHeight
+  const frames = art.frames ?? 11
+  // Los descubiertos se mueven: el fondo salta de cuadro en cuadro
+  const moving = known && !isCalm()
   return (
     <div
-      className={`bestiary-portrait${known ? '' : ' unknown'}`}
+      className={`bestiary-portrait${known ? '' : ' unknown'}${moving ? ' moving' : ''}`}
       style={{
         width: art.frameWidth * scale,
         height: PORTRAIT_HEIGHT,
         backgroundImage: `url('${art.src}')`,
-        backgroundSize: `${art.frameWidth * (art.frames ?? 11) * scale}px ${PORTRAIT_HEIGHT}px`,
-      }}
+        backgroundSize: `${art.frameWidth * frames * scale}px ${PORTRAIT_HEIGHT}px`,
+        ...(moving ? { '--sheet': `${-art.frameWidth * frames * scale}px`, animationDuration: `${frames / 10}s`, animationTimingFunction: `steps(${frames})` } : {}),
+      } as React.CSSProperties}
       aria-hidden="true"
     />
   )
@@ -113,7 +120,7 @@ const FILTERS: { id: AchievementFilter; label: string }[] = [
 ]
 
 /** Logros por grupo: los ganados con su fecha; los demás en gris, con cuánto falta */
-function Achievements({ accountId, progress }: { accountId: string; progress: Progress }) {
+function Achievements({ accountId, progress, onFull }: { accountId: string; progress: Progress; onFull?: () => void }) {
   const [filter, setFilter] = useState<AchievementFilter>('todos')
   // Los nuevos se marcan mientras está abierta; al abrirla quedan vistos
   const [fresh] = useState(() => newAchievements(accountId))
@@ -126,20 +133,23 @@ function Achievements({ accountId, progress }: { accountId: string; progress: Pr
   }
   const groups =
     filter === 'cerca'
-      ? [{ id: 'cerca', label: 'Los más cercanos', list: nearest(progress).slice(0, 12) }]
+      ? [{ id: 'cerca', label: 'Los más cercanos', list: nearest(progress, !!onFull).slice(0, 12) }]
       : ACHIEVEMENT_GROUPS.map((g) => ({
           id: g.id as string,
           label: g.label,
-          list: ACHIEVEMENTS.filter((a) => a.group === g.id && (filter === 'todos' || (filter === 'ganados') === !!progress.achievements[a.id])),
+          list: ACHIEVEMENTS.filter((a) => a.group === g.id && (filter === 'todos' || (filter === 'ganados') === !!progress.achievements[a.id]))
+            // En la demo, los que no se pueden ganar van al final de su grupo
+            .sort((a, b) => (onFull ? Number(inDemo(b)) - Number(inDemo(a)) : 0)),
         })).filter((g) => g.list.length)
   const won = ACHIEVEMENTS.filter((a) => progress.achievements[a.id]).length
   return (
     <div className="achievements">
       <p className="st-hint">{won} de {ACHIEVEMENTS.length} logros. Las partidas de prueba (teclas de desarrollo) no cuentan.</p>
+      {onFull && <p className="st-hint">En la demo se pueden ganar {ACHIEVEMENTS.filter(inDemo).length}. Los demás piden la versión completa: <button type="button" className="link" onClick={onFull}>Ver la versión completa</button></p>}
       {prizes.length > 0 && (
         <div className="achievement-claim">
           <span><img src="/game/icons/moneda.png" alt="" draggable={false} />{prizes.length === 1 ? 'Tenés 1 premio sin cobrar' : `Tenés ${prizes.length} premios sin cobrar`}</span>
-          <button type="button" className="btn primary" onClick={(e) => claim(e.currentTarget, prizes)}>Reclamar todo (+{number(prizes.length * ACHIEVEMENT_REWARD)})</button>
+          <button type="button" className="btn primary" onClick={(e) => claim(e.currentTarget, prizes)}>Reclamar todo (+{number(rewardSum(prizes))})</button>
         </div>
       )}
       <div className="st-choices achievement-filters" role="radiogroup" aria-label="Qué logros ver">
@@ -160,13 +170,15 @@ function Achievements({ accountId, progress }: { accountId: string; progress: Pr
               const isTime = isTimeMetric(a)
               const prize = prizes.includes(a)
               const show = (v: number) => (isTime ? formatTime(v) : number(v))
+              const locked = !!onFull && !at && !inDemo(a)
               return (
-                <li key={a.id} className={`achievement${at ? ' won' : ''}`}>
+                <li key={a.id} className={`achievement${at ? ' won' : ''}${locked ? ' full-only' : ''}`}>
                   <img src={achievementIcon(a)} alt="" draggable={false} />
                   <div className="achievement-body">
                     <strong>{a.name}{fresh.includes(a.id) && <span className="achievement-new">Nuevo</span>}</strong>
                     <small>{a.description}</small>
-                    {!at && a.goal > 1 && (
+                    {locked && <span className="full-tag">Versión completa</span>}
+                    {!at && !locked && a.goal > 1 && (
                       <span className="achievement-progress">
                         <i style={{ width: `${(value / a.goal) * 100}%` }} />
                         <em>{show(value)} / {show(a.goal)}</em>
@@ -174,8 +186,8 @@ function Achievements({ accountId, progress }: { accountId: string; progress: Pr
                     )}
                   </div>
                   <span className="achievement-state">
-                    {prize && <button type="button" className="btn small achievement-prize" aria-label={`Reclamar el premio de ${a.name}`} onClick={(e) => claim(e.currentTarget, [a])}>Reclamar +{ACHIEVEMENT_REWARD}</button>}
-                    {at ? new Date(at).toLocaleDateString('es-AR', { day: 'numeric', month: 'short', year: 'numeric' }) : <small>+{ACHIEVEMENT_REWARD} monedas</small>}
+                    {prize && <button type="button" className="btn small achievement-prize" aria-label={`Reclamar el premio de ${a.name}`} onClick={(e) => claim(e.currentTarget, [a])}>Reclamar +{rewardOf(a)}</button>}
+                    {at ? new Date(at).toLocaleDateString('es-AR', { day: 'numeric', month: 'short', year: 'numeric' }) : <small>+{rewardOf(a)} monedas</small>}
                   </span>
                 </li>
               )
@@ -357,31 +369,38 @@ function Cosmetics({ accountId, progress }: { accountId: string; progress: Progr
   )
 }
 /** Un personaje con su aspecto y los colores de cada parte */
-function CustomizeCard({ accountId, character }: { accountId: string; character: (typeof CHARACTERS)[number] }) {
+function CustomizeCard({ accountId, character, onFull }: { accountId: string; character: (typeof CHARACTERS)[number]; onFull?: () => void }) {
   const has = useOwned(accountId)(character.id)
   return (
     <article className="customize-card">
       <Portrait character={character.id} color={useLook(accountId, character.id)} size="focus" locked={!has} />
       <div>
         <strong>{character.name}</strong>
-        {has ? <LookEditor accountId={accountId} characterId={character.id} /> : <UnlockCharacter accountId={accountId} characterId={character.id} />}
+        {/* En la demo no se vende: no lo podría usar */}
+        {has ? (
+          <LookEditor accountId={accountId} characterId={character.id} />
+        ) : onFull ? (
+          <button type="button" className="btn customize-full" onClick={onFull}>Versión completa</button>
+        ) : (
+          <UnlockCharacter accountId={accountId} characterId={character.id} />
+        )}
       </div>
     </article>
   )
 }
 
 /** Personalizar: la ropa y el pelo (o capucha, o casco) de cada personaje, por separado */
-function Customize({ accountId }: { accountId: string }) {
+function Customize({ accountId, onFull }: { accountId: string; onFull?: () => void }) {
   return (
     <div className="customize">
       <p className="st-hint">Cada personaje guarda su aspecto. Los demás colores se ganan con las tareas de Desbloqueados.</p>
-      {CHARACTERS.map((character) => <CustomizeCard key={character.id} accountId={accountId} character={character} />)}
+      {CHARACTERS.map((character) => <CustomizeCard key={character.id} accountId={accountId} character={character} onFull={onFull} />)}
     </div>
   )
 }
 
 /** Bestiario, Logros, Personalizar y Desbloqueados (armas, evoluciones y colores), en cuatro pestañas. Lo que todavía no se descubrió se ve tapado (como en Vampire Survivors). */
-export default function CollectionModal({ accountId, tab: initialTab, onClose }: Props) {
+export default function CollectionModal({ accountId, tab: initialTab, onFull, onClose }: Props) {
   const dialog = useDialog()
   const [tab, setTab] = useState<CollectionTab>(initialTab)
   // Se vuelve a leer si el progreso cambia mientras está abierto
@@ -413,8 +432,8 @@ export default function CollectionModal({ accountId, tab: initialTab, onClose }:
           ))}
         </div>
         {tab === 'bestiario' && <Bestiary known={progress.bestiary} />}
-        {tab === 'logros' && <Achievements accountId={accountId} progress={progress} />}
-        {tab === 'personalizar' && <Customize accountId={accountId} />}
+        {tab === 'logros' && <Achievements accountId={accountId} progress={progress} onFull={onFull} />}
+        {tab === 'personalizar' && <Customize accountId={accountId} onFull={onFull} />}
         {tab === 'desbloqueados' && (
           <div className="unlocked">
             <Arsenal known={progress.weapons} />

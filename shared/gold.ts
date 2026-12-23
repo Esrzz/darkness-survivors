@@ -108,7 +108,26 @@ export interface LogEntry {
 /** Largo máximo del motivo de un envío de monedas */
 export const GOLD_NOTE_MAX = 120
 
+/** Un amigo, o una solicitud: `sent`, la mandó esta cuenta; `asked`, se la mandaron. Los ids no se muestran: va la referencia de su perfil */
+export interface Friend {
+  ref: string
+  name: string
+  state: 'friend' | 'sent' | 'asked'
+  online: boolean
+  playing: boolean
+  /** Última vez que entró o salió (null si no se sabe) */
+  seen: number | null
+}
+export const FRIENDS_MAX = 100
+/** Lo que pasó al pedir una amistad */
+export type FriendNote = 'sent' | 'added' | 'already' | 'unknown' | 'many' | 'self' | 'full'
+
 export type GoldClientMessage =
+  /** Amigos: pedir (por nombre o por la referencia de su perfil), aceptar, y rechazar o sacar */
+  | { t: 'friend'; op: 'add'; name?: string; ref?: string }
+  | { t: 'friend'; op: 'accept' | 'remove'; ref: string }
+  /** Invita a un amigo conectado a la sala */
+  | { t: 'invite'; ref: string; code: string }
   /** Primer mensaje: la sesión o, sin ella, el invitado */
   /** `device`: el navegador; `back`: se reconecta solo (no le saca el lugar a otro navegador con la misma cuenta) */
   | { t: 'hello'; token: string; device?: string; back?: boolean }
@@ -142,6 +161,11 @@ export type GoldClientMessage =
   | { t: 'watch'; id: string | null }
 
 export type GoldServerMessage =
+  /** Los amigos y solicitudes, al entrar y cada vez que cambia algo */
+  | { t: 'friends'; list: Friend[] }
+  | { t: 'friendNote'; note: FriendNote; name: string }
+  /** Un amigo lo invita a su sala */
+  | { t: 'invited'; ref: string; name: string; code: string }
   /** Con su rango (null si no tiene), si tiene el juego completo y su pase para las salas */
   | { t: 'ready'; role: Role | null; full: boolean; pass: string }
   /** Le dieron o le sacaron el juego completo */

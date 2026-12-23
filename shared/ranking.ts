@@ -1,5 +1,6 @@
 // Ranking de tiempos (lo comparten el Worker y el juego). Sin dependencias.
 import { ROOM_MAPS, type RoomMapId } from './room'
+import { dailyBoard } from './daily'
 
 /** Puestos que se guardan (y se mandan) por mapa y modo, y de a cuántos se muestran */
 export const RANKING_SIZE = 100
@@ -33,7 +34,8 @@ export type RankingStanding = Record<RankingMode, { position: number; time: numb
 
 /** Lo que manda el juego al terminar una partida que cuenta */
 export interface RankingSubmit {
-  map: RoomMapId
+  /** El mapa o, en un desafío del día, su ranking (`Daily.board`) */
+  map: string
   mode: RankingMode
   time: number
   players: (RankingPlayer & { id: string })[]
@@ -45,4 +47,6 @@ export interface RankingResult {
   top: RankingEntry[]
 }
 
+/** Un mapa o el desafío de algún día */
+export const isBoard = (board: unknown): board is string => isRankingMap(board) || dailyBoard(board) !== null
 export const isRankingMap = (map: unknown): map is RoomMapId => ROOM_MAPS.some((m) => m.id === map)

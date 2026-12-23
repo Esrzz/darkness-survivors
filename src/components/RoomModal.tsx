@@ -6,8 +6,10 @@ import { createRoom, RoomLink, type LastRoom, type RoomHandlers } from '../net/r
 import { Mesh } from '../net/peers'
 import { Portrait } from './CharacterSelectModal'
 import UnlockCharacter, { CharacterPrice, useOwned } from './UnlockCharacter'
-import { useGold } from '../lib/gold'
-import { difficultyText, MAPS } from '../game/maps'
+import { inviteFriend, useGold } from '../lib/gold'
+import { byPresence, presence } from './FriendsModal'
+import { profileRef } from '../../shared/profile'
+import { difficultyText, sceneOf } from '../game/maps'
 import { PlayerLink } from './ProfileModal'
 import { inviteLink } from '../lib/invite'
 import { useDialog } from '../lib/dialog'
@@ -37,6 +39,50 @@ interface Props {
 
 /** Aspecto («ropa/pelo») con que entra un personaje: el que tiene guardado esta cuenta */
 const colorFor = (accountId: string, character: string): string => lookText(readLook(accountId, character))
+
+/** Los amigos conectados que no están en la sala: se los invita con un clic */
+function InviteFriends({ state }: { state: RoomState }) {
+  const { friends } = useGold()
+  const [invited, setInvited] = useState<string[]>([])
+  const [here, setHere] = useState<string[]>([])
+  const ids = state.players.map((p) => p.id).join()
+  useEffect(() => {
+    let off = false
+    void Promise.all(ids.split(',').map(profileRef)).then((refs) => !off && setHere(refs))
+    return () => {
+      off = true
+    }
+  }, [ids])
+  const list = (friends ?? []).filter((f) => f.state === 'friend' && f.online && !here.includes(f.ref)).sort(byPresence)
+  if (!list.length || state.players.length >= ROOM_MAX_PLAYERS) return null
+  return (
+    <div className="room-friends">
+      <h3>Amigos conectados</h3>
+      <ul className="friends-list">
+        {list.map((f) => (
+          <li key={f.ref} className="online">
+            <i className="friend-dot" aria-hidden="true" />
+            <span>{f.name}</span>
+            {f.playing && <small>{presence(f)}</small>}
+            <button
+              type="button"
+              className="btn small"
+              disabled={invited.includes(f.ref)}
+              onClick={() => {
+                if (!inviteFriend(f.ref, state.code)) return
+                setInvited((l) => [...l, f.ref])
+                // Se puede volver a insistir en un rato
+                window.setTimeout(() => setInvited((l) => l.filter((r) => r !== f.ref)), 10_000)
+              }}
+            >
+              {invited.includes(f.ref) ? 'Invitado' : 'Invitar'}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
 
 /**
  * Sala para jugar con amigos: al abrirla se crea una (y se ve su código para pasarlo); también se puede entrar a otra con
@@ -266,6 +312,8 @@ export default function RoomModal({ accountId, name, resume, invite, rejoin, onC
               ))}
             </ul>
 
+            <InviteFriends state={state} />
+
             <div className="room-pause">
               <span>Pausa compartida</span>
               <button
@@ -331,7 +379,7 @@ export default function RoomModal({ accountId, name, resume, invite, rejoin, onC
                     type="button"
                     className={`room-map${me.vote === m.id ? ' selected' : ''}`}
                     aria-pressed={me.vote === m.id}
-                    style={{ backgroundImage: `linear-gradient(180deg, rgba(11,9,10,0.35), rgba(11,9,10,0.92) 85%), url('${MAPS[m.id].ground}')` }}
+                    style={{ backgroundImage: `linear-gradient(180deg, rgba(11,9,10,0.1) 20%, rgba(11,9,10,0.92) 85%), url('${sceneOf(m.id)}')` }}
                     onClick={() => vote(m.id)}
                   >
                     <strong>{m.name}</strong>

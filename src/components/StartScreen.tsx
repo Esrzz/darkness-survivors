@@ -5,7 +5,12 @@ import { useLook } from './LookEditor'
 import { CHARACTERS } from '../game/sprite'
 import type { MapId } from '../game/maps'
 import { ROOM_MAPS } from '../../shared/room'
-import { ACHIEVEMENT_REWARD, achievementIcon, isTimeMetric, metricValue, nearest, unclaimed } from '../lib/achievements'
+import type { Daily } from '../../shared/daily'
+import { sceneOf } from '../game/maps'
+import { askInstall, useInstall } from '../lib/install'
+import Missions from './Missions'
+import InstallModal from './InstallModal'
+import { achievementIcon, isTimeMetric, metricValue, nearest, rewardSum, unclaimed } from '../lib/achievements'
 import { onProgress, readProgress, shopNews } from '../lib/progress'
 import { formatTime, readBest } from '../lib/ranking'
 import { clearNotices, onNotices, readNotices } from '../lib/notices'
@@ -31,6 +36,12 @@ interface Props {
   onPlay: () => void
   onCollection: (tab: CollectionTab) => void
   onInvite: () => void
+  daily: Daily
+  onDaily: () => void
+  onFriends: () => void
+  /** Amigos conectados y solicitudes sin contestar */
+  friendsOnline: number
+  friendsAsking: number
   onRanking: () => void
   onShop: () => void
   onPatchNotes: () => void
@@ -48,7 +59,7 @@ interface Props {
 }
 
 /** Primera pantalla después del login: Jugar y Multijugador (la sala para jugar en red) bien a la vista; después Colección (bestiario, logros, desbloqueados y personalizar), Tienda y Ranking; abajo, las notas del parche, Soporte y, para los desarrolladores, los tickets. */
-export default function StartScreen({ lastRoom, onRejoin, onForgetRoom, recovered, onRecovered, accountId, character, map, onRepeat, onFull, news, onPlay, onCollection, onInvite, onRanking, onShop, onPatchNotes, newPatch, onSupport, replies, onTickets, openTickets = 0, onDevMenu }: Props) {
+export default function StartScreen({ lastRoom, onRejoin, onForgetRoom, recovered, onRecovered, accountId, character, map, onRepeat, onFull, news, onPlay, onCollection, onInvite, daily, onDaily, onFriends, friendsOnline, friendsAsking, onRanking, onShop, onPatchNotes, newPatch, onSupport, replies, onTickets, openTickets = 0, onDevMenu }: Props) {
   const [progress, setProgress] = useState(() => readProgress(accountId))
   useEffect(() => {
     setProgress(readProgress(accountId))
@@ -61,9 +72,14 @@ export default function StartScreen({ lastRoom, onRejoin, onForgetRoom, recovere
   }, [accountId])
   const best = readBest(accountId, map, 'solo')
   const look = useLook(accountId, character)
+  const dailyLook = useLook(accountId, daily.character)
   const affordable = shopNews(accountId, progress).length > 0
-  const goal = nearest(progress)[0]
-  const toClaim = unclaimed(progress).length
+  const goal = nearest(progress, !!onFull)[0]
+  const prizes = unclaimed(progress)
+  const toClaim = prizes.length
+  const install = useInstall()
+  const [installing, setInstalling] = useState(false)
+  const dailyBest = readBest(accountId, daily.board, 'solo')
   const badge = Math.max(news, toClaim)
   // Repetir: recién cuando ya jugó alguna vez
   const played = Object.values(progress.characterStats).some((s) => s.time > 0)
@@ -108,10 +124,22 @@ export default function StartScreen({ lastRoom, onRejoin, onForgetRoom, recovere
             <small>{CHARACTERS.find((c) => c.id === character)?.name} · {ROOM_MAPS.find((m) => m.id === map)?.name}{best !== null && <> · Mejor tiempo {formatTime(best)}</>}</small>
           </button>
         )}
+        <button type="button" className="mode-daily" onClick={onDaily} style={{ backgroundImage: `linear-gradient(90deg, rgba(12,9,10,0.35), rgba(12,9,10,0.9) 60%), url('${sceneOf(daily.map)}')` }}>
+          <Portrait character={daily.character} color={dailyLook} size="mini" />
+          <span>
+            <b>Desafío del día</b>
+            <small>{CHARACTERS.find((c) => c.id === daily.character)?.name} · {ROOM_MAPS.find((m) => m.id === daily.map)?.name}{dailyBest !== null && <> · Mejor tiempo {formatTime(dailyBest)}</>}</small>
+          </span>
+          {onFull && !daily.free && <small className="full-tag">Versión completa</small>}
+        </button>
         <div className="mode-extras">
           <button type="button" className="btn big framed primary mode-wide" onClick={onInvite}>
             Multijugador
             {onFull && <small className="full-tag">Versión completa</small>}
+          </button>
+          <button type="button" className="btn framed mode-friends" onClick={onFriends} aria-label={friendsAsking ? `Amigos: ${friendsAsking === 1 ? '1 solicitud' : `${friendsAsking} solicitudes`}` : `Amigos: ${friendsOnline} conectados`}>
+            Amigos
+            {friendsAsking > 0 ? <span className="ticket-count">{friendsAsking}</span> : friendsOnline > 0 && <small className="friends-on"><i className="friend-dot" />{friendsOnline}</small>}
           </button>
           <button type="button" className="btn framed" onClick={() => onCollection(badge ? 'logros' : 'bestiario')} aria-label={badge ? `Colección: ${badge} logros para mirar o cobrar` : 'Colección'}>
             Colección
@@ -123,12 +151,13 @@ export default function StartScreen({ lastRoom, onRejoin, onForgetRoom, recovere
           </button>
           <button type="button" className="btn framed" onClick={onRanking}>Ranking</button>
         </div>
+        <div className="mode-side">
         {(toClaim > 0 || goal) && (
           <button type="button" className="mode-goal" onClick={() => onCollection('logros')}>
             {toClaim > 0 ? (
               <>
                 <img src="/game/icons/moneda.png" alt="" draggable={false} />
-                <span><small>Premios sin cobrar</small><b>{toClaim === 1 ? '1 logro' : `${toClaim} logros`}: +{(toClaim * ACHIEVEMENT_REWARD).toLocaleString('es-AR')} monedas</b></span>
+                <span><small>Premios sin cobrar</small><b>{toClaim === 1 ? '1 logro' : `${toClaim} logros`}: +{rewardSum(prizes).toLocaleString('es-AR')} monedas</b></span>
               </>
             ) : goal && (
               <>
@@ -143,6 +172,8 @@ export default function StartScreen({ lastRoom, onRejoin, onForgetRoom, recovere
             )}
           </button>
         )}
+        <Missions progress={progress} />
+        </div>
       </div>
       <footer className="start-footer">
         {onFull && <button type="button" className="link start-full" onClick={onFull}>Demo · Ver la versión completa</button>}
@@ -160,8 +191,10 @@ export default function StartScreen({ lastRoom, onRejoin, onForgetRoom, recovere
             {openTickets > 0 && <span className="ticket-count">{openTickets > 99 ? '99+' : openTickets}</span>}
           </button>
         )}
+        {install && <button type="button" className="link" onClick={() => (install === 'prompt' ? askInstall() : setInstalling(true))}>Instalar el juego</button>}
         {onDevMenu && <button type="button" className="link" onClick={onDevMenu}>Menú dev</button>}
       </footer>
+      {installing && <InstallModal onClose={() => setInstalling(false)} />}
     </main>
   )
 }

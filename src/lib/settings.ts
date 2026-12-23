@@ -150,6 +150,8 @@ export interface Settings {
   other: {
     outline: boolean
     rumble: boolean
+    /** El celular vibra con los golpes y al subir de nivel (ver buzz.ts) */
+    vibrate: boolean
     mapZoom: number
     padStyle: PadStyle
     touchMove: TouchMove
@@ -290,7 +292,7 @@ export const DEFAULT_SETTINGS: Settings = {
   audio: { master: 100, music: 60, effects: 80, mute: false },
   hud: {},
   hudLook: {},
-  other: { outline: true, rumble: true, mapZoom: 100, padStyle: 'ps', touchMove: 'palanca', textSize: 100, partyCharacters: false, damageNumbers: true, numberSize: 100, lowHealth: true, heartbeat: true, autoPause: true, attackAlpha: 100, calm: false, colorblind: false, shake: true, cursor: 'ds', menuMusic: 'main-menu' },
+  other: { outline: true, rumble: true, vibrate: true, mapZoom: 100, padStyle: 'ps', touchMove: 'palanca', textSize: 100, partyCharacters: false, damageNumbers: true, numberSize: 100, lowHealth: true, heartbeat: true, autoPause: true, attackAlpha: 100, calm: false, colorblind: false, shake: true, cursor: 'ds', menuMusic: 'main-menu' },
 }
 
 export const cloneSettings = (s: Settings): Settings => ({ keys: { ...s.keys }, pad: { ...s.pad }, video: { ...s.video }, audio: { ...s.audio }, hud: cloneHud(s.hud), hudLook: cloneHud(s.hudLook as HudLayout) as HudLooks, other: { ...s.other } })
@@ -342,7 +344,7 @@ export function sanitizeSettings(data: unknown): Settings {
     const v = Number(d.audio?.[k])
     if (Number.isInteger(v) && v >= 0 && v <= 100 && v % VOLUME_STEP === 0) s.audio[k] = v
   }
-  for (const k of ['partyCharacters', 'damageNumbers', 'lowHealth', 'heartbeat', 'autoPause', 'calm', 'colorblind', 'shake', 'outline', 'rumble'] as const) if (typeof d.other?.[k] === 'boolean') s.other[k] = d.other[k] as boolean
+  for (const k of ['partyCharacters', 'damageNumbers', 'lowHealth', 'heartbeat', 'autoPause', 'calm', 'colorblind', 'shake', 'outline', 'rumble', 'vibrate'] as const) if (typeof d.other?.[k] === 'boolean') s.other[k] = d.other[k] as boolean
   if (TEXT_SIZES.some((t) => t.id === d.other?.textSize)) s.other.textSize = d.other!.textSize as number
   if (MAP_ZOOMS.some((z) => z.id === d.other?.mapZoom)) s.other.mapZoom = d.other!.mapZoom as number
   if (ATTACK_ALPHAS.includes(d.other?.attackAlpha as number)) s.other.attackAlpha = d.other!.attackAlpha as number

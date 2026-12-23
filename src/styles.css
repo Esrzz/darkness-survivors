@@ -1702,6 +1702,108 @@ a[href], summary, select, input[type='checkbox'], input[type='radio'], input[typ
 .unlocked-card.locked img.disc { filter: grayscale(1) contrast(1.4) brightness(0.7); }
 .gold-name .users-demo { color: var(--muted); }
 
+/* ---------- Subir de nivel: el fondo oscuro va por debajo de los casilleros y las mejoras, por encima ---------- */
+.choice-dim { position: absolute; inset: 0; z-index: 12; background: rgba(5, 3, 4, 0.74); animation: backdrop-in 0.18s ease-out; }
+.modal-backdrop.choice-backdrop { z-index: 14; background: none; backdrop-filter: none; pointer-events: none; animation: none; }
+.choice-backdrop > .modal { pointer-events: auto; }
+.game-slots.inspect:hover, .party.inspect:hover { z-index: 15; }
+
+/* ---------- Evolución que ya se conocía: un cartel corto, sin frenar la partida ---------- */
+.evo-brief { position: absolute; left: 50%; top: 20%; z-index: 9; display: flex; align-items: center; gap: 14px; padding: 8px 26px 8px 14px; background: linear-gradient(90deg, #3d1f5cf0, #14100fe6); border: 1px solid #c06bff; box-shadow: 0 0 22px #c06bff66; pointer-events: none; transform: translateX(-50%); animation: evo-brief 1.5s ease-out both; }
+.evo-brief img { width: 56px; height: 56px; object-fit: contain; filter: drop-shadow(0 0 8px #c06bff); }
+.evo-brief span { display: flex; flex-direction: column; }
+.evo-brief small { color: #c9a0ff; font: 600 calc(14px * var(--fs, 1)) var(--serif); letter-spacing: 0.2em; text-transform: uppercase; }
+.evo-brief strong { color: #f6e9ff; font: 700 calc(22px * var(--fs, 1)) var(--serif); }
+@keyframes evo-brief { 0% { opacity: 0; transform: translate(-50%, 14px); } 12%, 78% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, -8px); } }
+
+/* ---------- Bestiario: los descubiertos caminan; los demás, una silueta gris que se distingue ---------- */
+.bestiary-portrait.moving { animation: bestiary-walk 1.2s steps(12) infinite; }
+@keyframes bestiary-walk { to { background-position-x: var(--sheet); } }
+.bestiary-portrait.unknown { filter: brightness(0) invert(0.42) sepia(0.35) drop-shadow(0 0 5px #d8a94a55); }
+
+/* ---------- Demo: lo que pide la versión completa ---------- */
+.achievement.full-only { opacity: 0.62; }
+.achievement.full-only .full-tag { align-self: flex-start; margin-top: 4px; }
+.customize-full { align-self: flex-start; }
+.over-full { display: flex; align-items: center; gap: 18px; padding: 10px 20px 10px 10px; background-size: cover; background-position: center; border: 1px solid #d8a94a; box-shadow: inset 0 0 30px #000a; }
+.over-full > div { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
+.over-full strong { color: #ffe39a; font: 700 calc(20px * var(--fs, 1))/1.2 var(--serif); }
+.over-full small { color: #e6dcc6; font-size: calc(16px * var(--fs, 1)); line-height: 1.3; }
+.over-full .character-portrait { flex: none; }
+
+/* ---------- Misiones del día ---------- */
+.missions { padding: 10px 14px 12px; background: #120e0de0; border: 1px solid var(--line-soft); text-align: left; }
+.missions header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+.missions h3 { margin: 0; white-space: nowrap; color: #e3d6b8; font: 600 calc(16px * var(--fs, 1)) var(--serif); letter-spacing: 0.08em; }
+.missions header small { color: var(--muted); font-size: calc(14px * var(--fs, 1)); }
+.missions ul { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.missions li { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 12px; }
+.missions li > img { width: 30px; height: 30px; object-fit: contain; }
+.mission-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.mission-body b { font-weight: 600; font-size: calc(16px * var(--fs, 1)); color: var(--text); }
+.mission-prize { display: inline-flex; align-items: center; gap: 4px; color: #ffe39a; font: 600 calc(16px * var(--fs, 1)) var(--serif); }
+.mission-prize img { width: 18px; height: 18px; object-fit: contain; }
+.missions .done b { color: var(--muted); }
+.missions .done .mission-prize { color: #9fcf8a; }
+.missions .just { background: linear-gradient(90deg, #3a2a1288, transparent); box-shadow: -14px 0 0 #3a2a1288; }
+
+/* ---------- Desafío del día y Amigos en el inicio ---------- */
+.mode-daily { display: flex; align-items: center; gap: 12px; padding: 4px 14px 4px 8px; min-height: 58px; text-align: left; color: var(--text); background-size: cover; background-position: center; border: 1px solid #a8844a; cursor: pointer; }
+.mode-daily:hover { border-color: #e8c76a; filter: brightness(1.12); }
+.mode-daily > span { display: flex; flex-direction: column; flex: 1; min-width: 0; line-height: 1.25; }
+.mode-daily b { color: #ffe39a; font: 600 calc(18px * var(--fs, 1)) var(--serif); letter-spacing: 0.04em; }
+.mode-daily small { font-size: calc(15px * var(--fs, 1)); color: #d8cdb6; }
+.mode-extras .mode-wide { grid-column: span 2; }
+.mode-extras .mode-friends { min-height: 60px; }
+.friends-on { display: inline-flex; align-items: center; gap: 5px; margin-left: 8px; color: #a9dd92; font: 600 calc(15px * var(--fs, 1)) var(--serif); }
+.friend-dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: #5b5148; }
+.online > .friend-dot, .friends-on .friend-dot { background: #7ccf5e; box-shadow: 0 0 6px #7ccf5e88; }
+
+.daily-modal { width: min(560px, 100%); }
+.daily-scene { display: flex; align-items: flex-end; gap: 16px; min-height: 190px; padding: 12px 18px; background-size: cover; background-position: center; border: 1px solid var(--line-soft); }
+.daily-scene > span { display: flex; flex-direction: column; padding-bottom: 8px; text-shadow: 0 1px 4px #000; }
+.daily-scene strong { color: #ffe39a; font: 700 calc(26px * var(--fs, 1)) var(--serif); }
+.daily-scene b { font: 600 calc(18px * var(--fs, 1)) var(--serif); }
+.daily-scene small { color: #d8cdb6; font-size: calc(15px * var(--fs, 1)); }
+.daily-rules { margin: 12px 0; padding-left: 20px; line-height: 1.45; }
+.daily-top { display: flex; flex-direction: column; gap: 4px; margin: 0 0 10px; padding: 0; list-style: none; }
+.daily-top li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 10px; padding: 4px 10px; background: #100c0b; border: 1px solid var(--line-soft); }
+.daily-top li > span:first-child { color: var(--ember); }
+.daily-mine { margin: 0 0 10px; }
+
+.friends-modal { width: min(520px, 100%); }
+.friends-modal h3 { margin: 16px 0 6px; font: 600 calc(16px * var(--fs, 1)) var(--serif); letter-spacing: 0.08em; color: #e3d6b8; }
+.friends-add { display: flex; gap: 10px; }
+.friends-add .input { flex: 1; min-width: 0; }
+.friends-list { display: flex; flex-direction: column; gap: 6px; margin: 0 0 12px; padding: 0; list-style: none; }
+.friends-list li { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 12px; background: #100c0b; border: 1px solid var(--line-soft); }
+.friends-list li > :is(button:first-of-type, span) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.friends-list li > small { color: var(--muted); font-size: calc(15px * var(--fs, 1)); }
+.friends-list li.online > small { color: #a9dd92; }
+.friends-list li > :last-child { margin-left: auto; flex: none; overflow: visible; }
+.friends-list li > .btn.small { flex: none; }
+.friends-list li > .btn.primary { margin-left: auto; }
+.friends-list li > .btn.primary + .link { margin-left: 0; }
+.room-friends h3 { margin-bottom: 6px; }
+.friend-tag { margin-left: auto; color: #a9dd92; }
+.st-header > .btn.small { margin-left: auto; flex: none; }
+.st-header > :is(.btn.small, .friend-tag) + .st-close { margin-left: 10px; }
+.invite-notice { position: fixed; left: 50%; top: max(14px, env(safe-area-inset-top)); z-index: 60; display: flex; flex-direction: column; gap: 8px; width: max-content; max-width: calc(100vw - 20px); transform: translateX(-50%); }
+.invite-notice p { display: flex; align-items: center; gap: 14px; margin: 0; padding: 10px 16px; background: #1a1210; border: 1px solid #d8a94a; box-shadow: 0 8px 30px #000c; animation: modal-in 0.22s cubic-bezier(0.2, 0.8, 0.3, 1); }
+
+.install-modal { width: min(420px, 100%); text-align: center; }
+.install-modal img { width: 96px; height: 96px; margin: 0 auto; border-radius: 20px; }
+.install-modal ol { display: inline-block; margin: 12px auto; padding-left: 22px; text-align: left; line-height: 1.6; }
+/* La escena arriba, entera, y el texto debajo */
+.map-choice .map-card { padding-top: 148px; background-size: 100% 100%, 100% auto; background-position: center top; background-repeat: no-repeat; }
+.map-choice .map-card:is(:hover, .selected) { filter: brightness(1.06); }
+
+/* Próximo objetivo y misiones: al costado si hay lugar, para que el menú entre entero */
+.mode-cards { position: relative; }
+.mode-side { display: flex; flex-direction: column; gap: 12px; }
+@media (min-width: 1200px) { .mode-side { position: absolute; left: calc(100% + 26px); top: 0; width: 320px; } }
+@media (max-width: 1199px) { .start-footer { position: static; flex-wrap: wrap; padding: 6px 0 14px; } }
+
 /* ---------- Celular ----------
    Pantalla chica, parada o acostada: la misma medida que `isSmall` en lib/touch.ts. `.touch` en <html>: se juega con el dedo. */
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
@@ -1783,6 +1885,8 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   .game-choice-body { min-width: 0; }
   .game-choice-meta { flex-wrap: wrap; gap: 2px 8px; }
   .over-actions .btn { flex: 1 1 auto; min-width: 0; padding-inline: 10px; }
+  .invite-notice p { flex-wrap: wrap; justify-content: center; gap: 8px 14px; }
+  .evo-brief { top: 30%; width: max-content; max-width: calc(100vw - 24px); box-sizing: border-box; }
   .guide-modal li { grid-template-columns: 74px 1fr; gap: 12px; }
   /* Mover la interfaz: esquinas fáciles de agarrar, y el panel deja ver la partida */
   .hud-editor-handle { right: -14px; bottom: -14px; width: 28px; height: 28px; }
@@ -1791,8 +1895,20 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 
 /* Celular parado */
 @media (max-width: 640px) {
+  /* Resumen: «Volver a intentar» grande y lo demás en una sola fila */
+  .over-actions, .over-actions:has(> :nth-child(4)) { gap: 6px; padding: 8px 0; }
+  .over-actions .btn, .over-actions:has(> :nth-child(4)) .btn, .over-actions:has(> :nth-child(5)) .btn { flex: 1 1 0; min-height: 42px; padding: 4px 0; font-size: 12px; letter-spacing: 0; line-height: 1.15; white-space: normal; }
+  .over-actions .btn.over-again, .over-actions:has(> :nth-child(4)) .btn.over-again, .over-actions:has(> :nth-child(5)) .btn.over-again { flex: 1 0 100%; order: -1; min-height: 50px; font-size: 19px; letter-spacing: 0.06em; }
+  .over-full { gap: 10px; padding-right: 12px; }
+  .over-full .character-portrait { width: 84px; height: auto; }
+  .daily-scene { min-height: 150px; }
   .mode-extras .btn:not(.big) { padding-inline: 2px; letter-spacing: 0.02em; }
-  .mode-extras .mode-wide .full-tag { white-space: nowrap; font-size: 11px; }
+  .mode-extras .mode-wide { flex-direction: column; gap: 2px; }
+  .mode-extras .mode-wide .full-tag { margin: 0; white-space: nowrap; font-size: 11px; }
+  .mode-daily { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 12px; padding-block: 8px; }
+  .mode-daily > .full-tag { grid-column: 2; justify-self: start; font-size: 11px; }
+  .over-full { flex-direction: column; text-align: center; padding: 12px; }
+  .over-full > div { align-items: center; }
   .mode-select { padding-inline: 14px; }
   .topbar-user { gap: 6px; }
   .start-footer { gap: 12px 16px; }
@@ -1806,7 +1922,6 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   .character-stats-panel dl { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; }
   .character-stats-panel dl > div:has(.stat-weapon) { grid-column: 1 / -1; }
   .map-cards { grid-template-columns: 1fr; }
-  .map-choice .map-card { min-height: 170px; }
   .st-tabs { overflow-x: auto; scrollbar-width: none; }
   .st-tabs::-webkit-scrollbar { display: none; }
   .st-tab { flex: 1 0 auto; padding-inline: 10px; letter-spacing: 0.08em; }

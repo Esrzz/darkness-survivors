@@ -24,10 +24,13 @@ export default function FullModal({ accountId, guest, checking, problem, full, o
   const [leaving, setLeaving] = useState(false)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.code === 'Escape') onClose()
+      if (e.code !== 'Escape') return
+      // Puede estar encima de otra ventana: esa queda
+      e.stopImmediatePropagation()
+      onClose()
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
   }, [onClose])
   const demoMap = ROOM_MAPS.find((m) => m.id === DEMO_MAP)?.name
   return (
