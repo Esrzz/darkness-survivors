@@ -1,5 +1,6 @@
+import { decorAt, hash } from './decor'
 import type { MapId, MapLook } from './maps'
-import { LAYOUTS, groupsIn } from './obstacles'
+import { LAYOUTS, artIn, groupsIn } from './obstacles'
 import { POND_SHAPES, pondBox, pondsIn } from './ponds'
 
 // Dibujo del suelo de un mapa: el mosaico repetido y los adornos. Solo se dibuja lo que cae en la pantalla.
@@ -16,8 +17,6 @@ export interface Ground {
   scaledTile: HTMLCanvasElement | null
   /** Cada adorno ya escalado: derecho y espejado (si el mapa espeja) */
   scaledDecorations: { normal: HTMLCanvasElement; mirrored: HTMLCanvasElement | null }[] | null
-  /** Con `noRepeat`: el orden mezclado de los adornos en la grilla (ver `drawGround`) */
-  order: number[] | null
   /** Pedazo del suelo ya armado, y dónde empieza (ver `drawGround`) */
   cache?: { canvas: HTMLCanvasElement; x: number; y: number; size?: number }
   /** Alfombra del mapa (si tiene): la hoja y sus tres piezas ya escaladas (tramo vertical, acostado y cruce) */
@@ -36,7 +35,7 @@ export interface Ground {
 
 export function createGround(map: MapId, look: MapLook, dpr: number): Ground {
   const image = (src: string) => Object.assign(new Image(), { src })
-  return { look, tile: image(look.ground), atlas: image(look.atlas), dpr, scaledTile: null, scaledDecorations: null, order: null, lights: [], carpet: look.carpet ? image(look.carpet.src) : null, scaledCarpet: null, ponds: look.ponds ? POND_SHAPES.map((s) => image(s.src)) : null, scaledPonds: null, walls: LAYOUTS[map] ? image(LAYOUTS[map]!.src) : null, scaledWalls: null, world: null }
+  return { look, tile: image(look.ground), atlas: image(look.atlas), dpr, scaledTile: null, scaledDecorations: null, lights: [], carpet: look.carpet ? image(look.carpet.src) : null, scaledCarpet: null, ponds: look.ponds ? POND_SHAPES.map((s) => image(s.src)) : null, scaledPonds: null, walls: LAYOUTS[map] ? image(LAYOUTS[map]!.src) : null, scaledWalls: null, world: null }
 }
 
 function scaled(source: CanvasImageSource, sx: number, sy: number, sw: number, sh: number, width: number, height: number): HTMLCanvasElement {
@@ -49,11 +48,6 @@ function scaled(source: CanvasImageSource, sx: number, sy: number, sw: number, s
   return canvas
 }
 
-/** Los índices de 0 a n−1 mezclados, siempre igual (para que los parecidos no queden juntos en la grilla) */
-function shuffledOrder(n: number): number[] {
-  return Array.from({ length: n }, (_, k) => k).sort((a, b) => hash(a, 7, 11) - hash(b, 7, 11))
-}
-
 /** Copia espejada de izquierda a derecha */
 function mirrorOf(source: HTMLCanvasElement): HTMLCanvasElement {
   const canvas = document.createElement('canvas')
@@ -64,13 +58,6 @@ function mirrorOf(source: HTMLCanvasElement): HTMLCanvasElement {
   ctx.scale(-1, 1)
   ctx.drawImage(source, 0, 0)
   return canvas
-}
-
-/** Número entre 0 y 1 que depende solo de la celda: así cada adorno queda siempre en el mismo lugar. */
-function hash(x: number, y: number, salt: number): number {
-  let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(salt, 1274126177)
-  h = Math.imul(h ^ (h >>> 13), 1103515245)
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296
 }
 
 /** Alfombras: caminos rectos que cruzan todo el mapa, uno cada `everyX` (verticales) y cada `everyY` (acostados), con un medallón donde se cruzan */
@@ -97,21 +84,10 @@ function drawCarpet(ctx: CanvasRenderingContext2D, ground: Ground, x: number, y:
   for (const left of columns) for (const top of rows) ctx.drawImage(cross, left, top, size, size)
 }
 
-/** ¿El adorno pisaría una alfombra? (ahí no se ponen) */
-function onCarpet(look: MapLook, left: number, top: number, w: number, h: number): boolean {
-  const c = look.carpet
-  if (!c) return false
-  const hits = (from: number, length: number, every: number) => {
-    const at = Math.round((from + length / 2 - (every + c.width) / 2) / every) * every + every / 2
-    return from + length > at && from < at + c.width
-  }
-  return hits(left, w, c.everyX) || hits(top, h, c.everyY)
-}
-
-/** Las lagunas que asoman en ese pedazo (el muelle y el bote ya vienen en su dibujo, sobre la orilla); las devuelve para no pisarlas con adornos */
-function drawPonds(ctx: CanvasRenderingContext2D, ground: Ground, x: number, y: number, width: number, height: number): Box[] {
+/** Las lagunas que asoman en ese pedazo (el muelle y el bote ya vienen en su dibujo, sobre la orilla) */
+function drawPonds(ctx: CanvasRenderingContext2D, ground: Ground, x: number, y: number, width: number, height: number): void {
   const { ponds, dpr, world } = ground
-  if (!ponds || !world) return []
+  if (!ponds || !world) return
   if (!ground.scaledPonds && ponds.every((image) => image.complete && image.naturalWidth)) {
     ground.scaledPonds = ponds.map((image, i) => {
       const normal = scaled(image, 0, 0, image.naturalWidth, image.naturalHeight, POND_SHAPES[i].w * dpr, POND_SHAPES[i].h * dpr)
@@ -128,14 +104,13 @@ function drawPonds(ctx: CanvasRenderingContext2D, ground: Ground, x: number, y: 
       ctx.drawImage(art, snap(left), snap(top), art.width / dpr, art.height / dpr)
     }
   }
-  return list.map(pondBox)
 }
 
-/** Los arbustos o las rejas que asoman en ese pedazo; devuelve dónde están, igual que las lagunas */
-function drawWalls(ctx: CanvasRenderingContext2D, ground: Ground, x: number, y: number, width: number, height: number): Box[] {
+/** Los arbustos, las rejas o las arboledas que asoman en ese pedazo */
+function drawWalls(ctx: CanvasRenderingContext2D, ground: Ground, x: number, y: number, width: number, height: number): void {
   const { walls, dpr, world } = ground
   const layout = world && LAYOUTS[world.map]
-  if (!walls || !layout) return []
+  if (!walls || !layout) return
   if (!ground.scaledWalls && walls.complete && walls.naturalWidth) {
     ground.scaledWalls = layout.pieces.map(({ source: [sx, sy, sw, sh] }) => {
       const normal = scaled(walls, sx, sy, sw, sh, sw * layout.scale * dpr, sh * layout.scale * dpr)
@@ -160,13 +135,6 @@ function drawWalls(ctx: CanvasRenderingContext2D, ground: Ground, x: number, y: 
       }
     }
   }
-  return list.flatMap((g) => g.art.map((a) => ({ left: a.x, top: a.y, w: a.w, h: a.h })))
-}
-
-type Box = ReturnType<typeof pondBox>
-/** ¿El adorno pisaría el dibujo de una laguna o de un obstáculo? */
-function overBox(box: Box, left: number, top: number, w: number, h: number): boolean {
-  return left + w > box.left && left < box.left + box.w && top + h > box.top && top < box.top + box.h
 }
 
 /** Cuánto más grande que la pantalla es el suelo guardado, de cada lado */
@@ -228,7 +196,8 @@ function paintGround(ctx: CanvasRenderingContext2D, ground: Ground, x: number, y
     ctx.fillRect(x, y, width, height)
   }
   drawCarpet(ctx, ground, x, y, width, height)
-  const taken = [...drawPonds(ctx, ground, x, y, width, height), ...drawWalls(ctx, ground, x, y, width, height)]
+  drawPonds(ctx, ground, x, y, width, height)
+  drawWalls(ctx, ground, x, y, width, height)
   if (!ground.scaledDecorations && atlas.complete && atlas.naturalWidth) {
     ground.scaledDecorations = look.decorations.map(({ source: [sx, sy, sw, sh], size = 1, light }) => {
       const normal = scaled(atlas, sx, sy, sw, sh, sw * look.scale * size * dpr, sh * look.scale * size * dpr)
@@ -249,40 +218,23 @@ function paintGround(ctx: CanvasRenderingContext2D, ground: Ground, x: number, y
     return
   }
 
-  const { cell, density, decorations } = look
+  const { cell, decorations } = look
   ground.lights = []
-  const total = decorations.reduce((sum, item) => sum + item.weight, 0)
-  /** Adorno de la celda según el azar `salt` (por peso); -1 si la celda queda vacía */
-  const pickWith = (i: number, j: number, salt: number) => {
-    let pick = hash(i, j, salt) * total
-    return Math.max(0, decorations.findIndex((candidate) => (pick -= candidate.weight) < 0))
-  }
-    /**
-   * Con `noRepeat` no se tira al azar cuál toca: se reparten en una grilla fija, (i + paso·j) en el orden mezclado de la
-   * lista, así cada dibujo vuelve a aparecer recién a unas cuatro celdas (casi una pantalla). Todos salen lo mismo (los
-   * pesos no cuentan); qué celdas tienen adorno y dónde va dentro de la celda sigue siendo al azar.
-   */
-  const choose = (i: number, j: number): number => {
-    if (hash(i, j, 1) >= density) return -1
-    if (!look.noRepeat) return pickWith(i, j, 2)
-    const order = (ground.order ??= shuffledOrder(decorations.length))
-    const n = order.length
-    const step = Math.max(1, Math.round(Math.sqrt(n)))
-    return order[(((i + step * j) % n) + n) % n]
-  }
+  // Con margen: un adorno de afuera puede asomar sobre algo que todavía no se ve
+  const boxes = ground.world ? artIn(ground.world, x - 300, y - 300, width + 600, height + 600) : []
   // Una celda de más a cada lado: un adorno puede asomar desde la de al lado
   for (let i = Math.floor(x / cell) - 1; i <= Math.floor((x + width) / cell) + 1; i++) {
     for (let j = Math.floor(y / cell) - 1; j <= Math.floor((y + height) / cell) + 1; j++) {
-      const index = choose(i, j)
-      if (index < 0) continue
+      const at = decorAt(look, ground.world, i, j, () => boxes)
+      if (!at) continue
+      const { index } = at
       const { normal, mirrored } = sprites[index]
-      const sprite = mirrored && hash(i, j, 9) < 0.5 ? mirrored : normal
+      const sprite = mirrored && at.mirror ? mirrored : normal
       const w = sprite.width / dpr
       const h = sprite.height / dpr
       // En píxeles de pantalla enteros, para que se copie sin suavizado
-      const left = Math.round((i * cell + hash(i, j, 3) * (cell - w)) * dpr) / dpr
-      const top = Math.round((j * cell + hash(i, j, 4) * (cell - h)) * dpr) / dpr
-      if (onCarpet(look, left, top, w, h) || taken.some((box) => overBox(box, left, top, w, h))) continue
+      const left = Math.round(at.left * dpr) / dpr
+      const top = Math.round(at.top * dpr) / dpr
       ctx.drawImage(sprite, left, top, w, h)
       const light = decorations[index].light
       if (light) ground.lights.push({ x: left + w * (sprite === mirrored ? 1 - (light.x ?? 0.5) : light.x ?? 0.5), y: top + h * light.y, size: light.size, seed: hash(i, j, 12) * 100 })

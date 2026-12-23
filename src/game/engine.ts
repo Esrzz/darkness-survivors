@@ -102,7 +102,7 @@ const bossTimesOf: Record<BossKind, { hp: number; xp: number }> = { sepulturero:
  */
 export const DROWNED = { start: 60, hp: 1.6, speed: 0.92, wade: 0.6, emerge: 1.3, near: 170, far: 1100, max: 90 }
 /** Los que caminan rodean las lagunas, los arbustos y las rejas; estos no: vuelan, flotan o son del agua */
-const overWater = (kind: EnemyKind): boolean => kind === 'cuervo' || kind === 'ghost' || kind === 'llorona' || kind === 'ahogado' || kind === 'cerco'
+export const overWater = (kind: EnemyKind): boolean => kind === 'cuervo' || kind === 'ghost' || kind === 'llorona' || kind === 'ahogado' || kind === 'cerco'
 /** Los pies, a esta distancia del centro: con eso se mide si alguien pisa el agua; y a cuánto de la orilla queda */
 export const FEET = 24
 const SHORE = 6
@@ -1494,7 +1494,8 @@ function dropPickup(game: Game, list: Apple[], x: number, y: number, max: number
 /** Lo que se suelta no puede quedar en el agua ni adentro de un arbusto o una reja: ahí nadie lo alcanza */
 function dry(game: Game, x: number, y: number): { x: number; y: number } {
   const at = { x, y }
-  ashore(game, at, FEET, 20)
+  // (detrás de las arboledas y las piedras, más lejos: si no, las copas lo taparían)
+  ashore(game, at, FEET, game.map === 'bosque' ? 64 : 20)
   return at
 }
 

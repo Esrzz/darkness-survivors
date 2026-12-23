@@ -2,12 +2,13 @@ import { Batch, type Cell } from './batch'
 import { createGround, drawGround, type Ground } from './ground'
 import { MAP_RULES, MAPS, type MapId } from './maps'
 import { BEER, growthAt } from './characters'
-import { LAYOUTS, groupsIn } from './obstacles'
+import { LAYOUTS, groupsIn, rocksIn } from './obstacles'
+import type { Footing } from './outline'
 import { depthAt, pondsIn, shoreOf, type Pond } from './ponds'
 import { bonusOf, PASSIVES, WEAPONS, type PassiveId } from './upgrades'
 import { drawSigil } from './sigil'
 import { drawFires, drawTorches, drawFlames } from './torch'
-import { CHEST_PICKUP, isBoss, BURST_TIME, DEATH_TIME, HIT_TIME, MARK_TIME, SAY_TIME, SAYINGS, maxHealth, PLAYER_HURT_TIME, type EnemyKind, type Game, type Player, drinkingFor, drunkLeft, radiusOf, ENEMY_SPEED, ENEMY_SPEED_PER_MINUTE, HUNTER, ELITE, ROOTS, shotAt, DROWNED, faded, FEET, FIND_OPEN, FIND_TIME, masteryFind, WAIL, type Enemy } from './engine'
+import { CHEST_PICKUP, isBoss, overWater, BURST_TIME, DEATH_TIME, HIT_TIME, MARK_TIME, SAY_TIME, SAYINGS, maxHealth, PLAYER_HURT_TIME, type EnemyKind, type Game, type Player, drinkingFor, drunkLeft, radiusOf, ENEMY_SPEED, ENEMY_SPEED_PER_MINUTE, HUNTER, ELITE, ROOTS, shotAt, DROWNED, faded, FEET, FIND_OPEN, FIND_TIME, masteryFind, WAIL, type Enemy } from './engine'
 import { TALK_RADIUS } from './merchant'
 import { actionLabel } from '../lib/gamepad'
 import { touchInUse } from '../lib/touch'
@@ -1118,9 +1119,12 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   const redCell = safeColors
     ? batch.cell('gema-blanca', rw, rw, (c) => c.drawImage(makeGem(dpr, '#4a4a4a', '#ffffff'), 0, 0, rw, rw))
     : batch.cell('gema-roja', rw, rw, (c) => c.drawImage(sprites.redGem, 0, 0, rw, rw))
+  const covers = coversIn(game, sprites, camX, camY, view.width, view.height)
+  const hidden: typeof gems = []
   for (let i = 0; i < gems.length; i++) {
     const gem = gems[i]
     if (gem.x < gemLeft || gem.x > gemRight || gem.y < gemTop || gem.y > gemBottom) continue
+    if (covers.length && covers.some((o) => behind(o, gem.x, gem.y, 0))) hidden.push(gem)
     // Destello: cada una brilla un instante cada tanto, según dónde está
     if (decor && !calm) {
       const shine = fract(game.clock * 0.3 + gem.x * 0.137 + gem.y * 0.071) / 0.1
@@ -1184,12 +1188,10 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   const walkTime = (game.clock + (accel * game.clock * game.clock) / 2) * ENEMY_FPS.zombie
   const g = SHEET_GUTTER
   for (const e of enemies) if (e.elite && e.x > left && e.x < right && e.y > top && e.y < bottom) drawAura(batch, e, game.clock)
-  for (let i = 0; i < enemies.length; i++) {
-    const e = enemies[i]
-    if (e.x < left || e.x > right || e.y < top || e.y > bottom) continue
+  const drawBody = (e: Enemy): void => {
     const big = e.elite ? ELITE.size : 1
     const cells = enemyFrames(sprites, e.kind)
-    if (!cells) continue
+    if (!cells) return
     const look = ENEMY_LOOKS[e.kind]
     const cw = look.width + g * 2
     const ch = look.height + g * 2
@@ -1206,17 +1208,17 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
       const bob = 1.6 * Math.abs(Math.sin(step))
       const shift = (ZOMBIE_SHIFT[frame] * look.width) / look.frameWidth
       batch.sprite(cells[frame], e.x, e.y + look.feet + bob, Math.cos(lean), Math.sin(lean), mirror, (-look.width / 2 - g - shift) * big, (-look.height - g) * big, cw * big, ch * big, 1, hurt)
-      continue
+      return
     }
     // El cerco está parado: siempre el primer cuadro
     let frame = e.kind === 'cerco' ? 0 : Math.floor(game.clock * ENEMY_FPS[e.kind] + e.phase * framesOf(e.kind)) % walkFrames(e.kind)
     if (e.kind === 'ahogado') {
       drawDrowned(batch, game, sprites, e, cells, (walkTime / ENEMY_FPS.zombie) * ENEMY_FPS.ahogado + e.phase * DROWNED_WALK, mirror, hurt)
-      continue
+      return
     }
     if (e.kind === 'llorona') {
       drawWeeper(batch, game, e, cells, frame, mirror, hurt * 0.4)
-      continue
+      return
     }
     if (e.aimAt !== undefined) {
       const aim = (game.clock - e.aimAt) / HUNTER.aim
@@ -1224,6 +1226,29 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
     }
     // Al jefe le pegan sin parar: el destello va suave
     batch.sprite(cells[frame], e.x, e.y + look.feet, 1, 0, mirror, (-look.width / 2 - g) * big, (-look.height - g) * big, cw * big, ch * big, 1, isBoss(e.kind) ? hurt * 0.4 : hurt)
+  }
+  // Los que pasan por detrás de una arboleda o de una piedra grande van antes que ella, así los tapa; los que vuelan, nunca
+  const waiting: Enemy[][] = covers.map(() => [])
+  for (let i = 0; i < enemies.length; i++) {
+    const e = enemies[i]
+    if (e.x < left || e.x > right || e.y < top || e.y > bottom) continue
+    const at = covers.length && !overWater(e.kind) ? covers.findIndex((o) => behind(o, e.x, e.y + FEET, ENEMY_LOOKS[e.kind].width * 0.4)) : -1
+    if (at >= 0) waiting[at].push(e)
+    else if (!covers.length) drawBody(e)
+  }
+  if (covers.length) {
+    covers.forEach((o, i) => {
+      if (!waiting[i].length) return
+      for (const e of waiting[i]) drawBody(e)
+      batch.sprite(coverCell(batch, o), o.x, o.y, 1, 0, 1, 0, 0, o.w, o.h)
+    })
+    const gone = new Set(waiting.flat())
+    for (const e of enemies) if (!gone.has(e) && e.x > left && e.x < right && e.y > top && e.y < bottom) drawBody(e)
+    // Las gemas que quedaron atrás se ven igual
+    for (const gem of hidden) {
+      const size = gem.red ? rw : gw
+      batch.rect(gem.red ? redCell : gemCell, gem.x - size / 2, gem.y - size / 2, size, size)
+    }
   }
   // Kunais clavados: entran por donde venían y asoman del cuerpo
   for (const e of enemies) {
@@ -1367,6 +1392,7 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   drawMerchant(ctx, game, sprites, camX, camY)
   for (const q of players) if (q !== game.player) drawPlayer(ctx, game, sprites, q, sprites.others[q.id] ?? null, camX, camY, true)
   drawPlayer(ctx, game, sprites, game.player, sprites.player, camX, camY, false)
+  for (const q of players) veil(ctx, covers, q)
   for (const q of players) for (const f of q.finds) drawFind(ctx, f, q.x, q.y, game.clock - f.at, sprites)
   drawHits(ctx, batch, game, camX, camY, view.width, view.height, options.numbers, dpr)
   for (const s of game.says) {
@@ -1375,6 +1401,64 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   }
   // Marcas de los jugadores en el campo, un poco más arriba del lugar marcado
   for (const m of game.marks) drawMarkSign(ctx, m.x, m.y - 14, game.clock - m.at, 1.3)
+}
+
+/** Lo que tapa a quien le pasa por detrás: una pieza de arboleda o una piedra grande, con su dibujo ya escalado */
+interface Cover {
+  art: HTMLCanvasElement
+  key: string
+  x: number
+  y: number
+  w: number
+  h: number
+  /** Pisando más arriba que esto se está detrás */
+  base: number
+}
+const NO_COVERS: Cover[] = []
+/** Los que asoman en la pantalla, de atrás hacia adelante */
+function coversIn(game: Game, sprites: Sprites, x: number, y: number, width: number, height: number): Cover[] {
+  const { ground } = sprites
+  const { dpr } = ground
+  const list: Cover[] = []
+  const snap = (v: number) => Math.round(v * dpr) / dpr
+  const add = (key: string, art: HTMLCanvasElement, left: number, top: number, front: Footing['front'], scale: number) => {
+    const at = { x: snap(left), y: snap(top), w: art.width / dpr, h: art.height / dpr }
+    if (at.x < x + width && at.x + at.w > x && at.y < y + height && at.y + at.h > y) list.push({ art, key, ...at, base: top + Math.min(front[0][1], front[front.length - 1][1]) * scale })
+  }
+  const layout = LAYOUTS[game.map]
+  if (layout?.pieces.some((p) => p.foot) && ground.scaledWalls) {
+    for (const g of groupsIn(game, x, y, width, height)) {
+      for (const a of g.art) {
+        const { foot } = layout.pieces[a.piece]
+        if (foot) add(`copa-${a.piece}-${g.mirror}`, ground.scaledWalls[a.piece][g.mirror ? 'mirrored' : 'normal'], a.x, a.y, foot.front, layout.scale)
+      }
+    }
+  }
+  const { look } = ground
+  if (ground.scaledDecorations && look.decorations.some((d) => d.solid)) {
+    for (const r of rocksIn(game, x, y, width, height)) {
+      const { normal, mirrored } = ground.scaledDecorations[r.index]
+      const d = look.decorations[r.index]
+      add(`piedra-${r.index}-${r.mirror}`, (r.mirror && mirrored) || normal, r.left, r.top, d.solid!.front, look.scale * (d.size ?? 1))
+    }
+  }
+  return list.length ? list.sort((a, b) => a.base - b.base) : NO_COVERS
+}
+const behind = (o: Cover, x: number, footY: number, half: number): boolean => footY < o.base && footY > o.y && x + half > o.x && x - half < o.x + o.w
+const coverCell = (batch: Batch, o: Cover): Cell => batch.cell(o.key, o.w, o.h, (c) => c.drawImage(o.art, 0, 0, o.w, o.h))
+/** Un jugador detrás de una copa: se lo ve a través de las hojas, para no perderlo */
+const VEIL = 0.6
+function veil(ctx: CanvasRenderingContext2D, covers: Cover[], p: Player): void {
+  for (const o of covers) {
+    if (!behind(o, p.x, p.y + FEET, PLAYER_WIDTH * 0.4)) continue
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(p.x - PLAYER_WIDTH, p.y + PLAYER_FEET - PLAYER_HEIGHT, PLAYER_WIDTH * 2, PLAYER_HEIGHT + 6)
+    ctx.clip()
+    ctx.globalAlpha = VEIL
+    ctx.drawImage(o.art, o.x, o.y, o.w, o.h)
+    ctx.restore()
+  }
 }
 
 /** Letra de los nombres de los jugadores (la misma que `--name` en styles.css) */
@@ -2503,6 +2587,12 @@ function fillObstacles(ctx: CanvasRenderingContext2D, game: Game, scale: number,
         ctx.moveTo(w.x1 * scale, w.y1 * scale)
         ctx.lineTo(w.x2 * scale, w.y2 * scale)
         ctx.stroke()
+      }
+      ctx.fillStyle = layout.ink
+      for (const o of group.outlines) {
+        ctx.beginPath()
+        for (let i = 0; i < o.x.length; i++) ctx.lineTo(o.x[i] * scale, o.y[i] * scale)
+        ctx.fill()
       }
     }
   }

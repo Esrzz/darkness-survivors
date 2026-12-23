@@ -1,7 +1,8 @@
 // Mapas: cómo se ve el suelo de cada uno. Las imágenes viven en public/game/maps/<id>/. El suelo es un mosaico que se
-// repite y encima van adornos sueltos repartidos al azar (siempre en el mismo lugar); ninguno es un obstáculo (los obstáculos están en obstacles.ts y ponds.ts).
+// repite y encima van adornos sueltos repartidos al azar (siempre en el mismo lugar); solo las piedras grandes cierran el paso (los demás obstáculos están en obstacles.ts y ponds.ts).
 
 import type { SongId } from '../lib/songs'
+import type { Footing } from './outline'
 
 export interface Decoration {
   /** Recorte dentro de la hoja de adornos: x, y, ancho, alto */
@@ -12,6 +13,8 @@ export interface Decoration {
   size?: number
   /** Tiene fuego (`x`: dónde está a lo ancho, 0,5 si no se pone): a qué altura del dibujo (0 arriba, 1 abajo) y qué tan ancho es su resplandor en el mapa */
   light?: { y: number; size: number; x?: number }
+  /** No se puede atravesar: dónde se apoya (ver outline.ts). A quien pasa por atrás lo tapa el dibujo */
+  solid?: Footing
 }
 
 export interface MapLook {
@@ -160,7 +163,7 @@ export const MAPS = {
       { source: [0, 460, 231, 193], weight: 2.5, size: 0.75 }, // Helechos
       { source: [233, 460, 229, 159], weight: 1.2, size: 0.8 }, // Huesos
       { source: [464, 460, 214, 217], weight: 0.6, size: 0.85 }, // Jaula
-      { source: [680, 460, 214, 196], weight: 1 }, // Piedra con runas
+      { source: [680, 460, 214, 196], weight: 1, solid: { back: [[22, 140], [48, 104], [158, 104], [194, 138]], front: [[22, 158], [60, 170], [110, 176], [160, 178], [194, 164]] } }, // Piedra con runas
     ],
   },
   pantano: {
@@ -185,7 +188,7 @@ export const MAPS = {
       { source: [947, 0, 153, 224], weight: 1 }, // Cruz con un trapo
       { source: [0, 230, 214, 192], weight: 1, size: 0.75 }, // Cráneo de vaca
       { source: [216, 230, 157, 216], weight: 0.8, size: 0.9 }, // Cartel
-      { source: [375, 230, 228, 159], weight: 2, size: 0.85 }, // Piedras con musgo
+      { source: [375, 230, 228, 159], weight: 2, size: 0.85, solid: { back: [[18, 100], [52, 72], [162, 72], [202, 98]], front: [[18, 122], [70, 134], [95, 146], [140, 146], [160, 134], [202, 122]] } }, // Piedras con musgo
       { source: [605, 230, 216, 196], weight: 3, size: 0.75 }, // Pasto alto
       { source: [823, 230, 224, 202], weight: 0.6, size: 0.9, light: { y: 0.2, size: 170 } }, // Altar con velas
       { source: [1049, 230, 238, 190], weight: 1.5 }, // Raíces de mangle

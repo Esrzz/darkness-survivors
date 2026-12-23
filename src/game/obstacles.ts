@@ -1,23 +1,21 @@
-// Lo que cierra el paso en cada mapa: los arbustos de las Llanuras, las rejas del cementerio, las arboledas del Bosque y las lagunas
-// del Pantano (ver ponds.ts). Como las lagunas, salen siempre en el mismo lugar (de la celda del mapa y su tamaño, sin azar de la partida), así
+// Lo que cierra el paso en cada mapa: los arbustos de las Llanuras, las rejas del cementerio, las arboledas del Bosque, las piedras
+// grandes que hay entre los adornos y las lagunas del Pantano (ver ponds.ts). Como las lagunas, salen siempre en el mismo lugar (de la celda del mapa y su tamaño, sin azar de la partida), así
 // que no viajan en red: cada pantalla los calcula igual. Los fantasmas y los cuervos les pasan por encima, igual que los ataques.
-import { MAPS, type MapId } from './maps'
-import { ashore as ashorePond, inWater } from './ponds'
+import { decorAt } from './decor'
+import { MAPS, type MapId, type MapLook } from './maps'
+import { outlineOf, pushOut, within, type Footing, type Outline, type Points } from './outline'
+import { ashore as ashorePond, inWater, pondBox, pondsIn } from './ponds'
 
 /** Una pieza dibujada: su recorte en la hoja y, ya en píxeles de juego desde su esquina, la línea que no se cruza y su grosor */
 interface Piece {
   source: readonly [number, number, number, number]
   line: readonly [number, number, number, number]
   r: number
+  /** Si lo tiene, lo que cierra el paso no es la línea sino su contorno; y a quien pasa por atrás lo tapa el dibujo */
+  foot?: Footing
 }
-/** Un obstáculo: piezas pegadas en línea (pieza, x, y), de atrás hacia adelante. Entre uno y otro siempre queda lugar para pasar */
+/** Un obstáculo: piezas pegadas o amontonadas (pieza, x, y), de atrás hacia adelante. Entre uno y otro siempre queda lugar para pasar */
 type Row = readonly (readonly [piece: number, x: number, y: number])[]
-/** Un obstáculo de piezas amontonadas: con su propia línea y su grosor, que las cubren a todas */
-interface Clump {
-  row: Row
-  line: readonly [number, number, number, number]
-  r: number
-}
 interface Layout {
   src: string
   /** Tamaño de las piezas respecto de la hoja */
@@ -26,7 +24,7 @@ interface Layout {
   cell: { width: number; height: number }
   chance: number
   pieces: readonly Piece[]
-  groups: readonly { w: number; h: number; rows: readonly (Row | Clump)[] }[]
+  groups: readonly { w: number; h: number; rows: readonly Row[] }[]
   /** Su color en los minimapas */
   ink: string
   /** El dibujo ya trae la tierra al pie: va sin sombra */
@@ -87,22 +85,44 @@ export const LAYOUTS: Partial<Record<MapId, Layout>> = {
     ink: 'rgba(95, 150, 115, 0.75)',
     soil: true,
     pieces: [
-      { source: [0, 0, 975, 303], line: [85, 86, 461, 86], r: 84 },
-      { source: [0, 307, 949, 323], line: [90, 93, 441, 93], r: 88 },
-      { source: [0, 634, 474, 302], line: [85, 86, 180, 86], r: 84 },
-      { source: [478, 634, 468, 302], line: [85, 86, 177, 86], r: 84 },
+      {
+        source: [0, 0, 975, 303], line: [85, 86, 461, 86], r: 84,
+        foot: {
+          back: [[45, 160], [90, 120], [170, 105], [800, 105], [890, 120], [930, 160]],
+          front: [[45, 232], [75, 250], [135, 254], [175, 272], [205, 288], [265, 288], [300, 268], [370, 278], [400, 288], [440, 282], [480, 262], [545, 266], [590, 290], [640, 286], [680, 268], [735, 274], [775, 292], [815, 286], [850, 262], [905, 250], [930, 228]],
+        },
+      },
+      {
+        source: [0, 307, 949, 323], line: [90, 93, 441, 93], r: 88,
+        foot: {
+          back: [[35, 185], [80, 150], [130, 135], [830, 135], [890, 150], [930, 185]],
+          front: [[35, 245], [60, 262], [110, 274], [160, 290], [200, 298], [255, 292], [300, 284], [350, 292], [372, 312], [395, 320], [430, 312], [500, 290], [550, 278], [590, 296], [650, 294], [700, 294], [722, 306], [760, 300], [820, 288], [860, 276], [905, 262], [930, 240]],
+        },
+      },
+      {
+        source: [0, 634, 474, 302], line: [85, 86, 180, 86], r: 84,
+        foot: {
+          back: [[40, 160], [80, 120], [130, 105], [350, 105], [395, 120], [432, 160]],
+          front: [[40, 228], [70, 246], [115, 256], [140, 272], [175, 288], [215, 280], [250, 268], [290, 284], [325, 290], [360, 270], [400, 254], [432, 228]],
+        },
+      },
+      {
+        source: [478, 634, 468, 302], line: [85, 86, 177, 86], r: 84,
+        foot: {
+          back: [[38, 175], [75, 125], [130, 108], [360, 108], [405, 125], [428, 165]],
+          front: [[38, 250], [75, 262], [125, 264], [150, 276], [200, 276], [235, 262], [275, 268], [300, 284], [345, 284], [375, 272], [410, 264], [428, 240]],
+        },
+      },
     ],
     groups: [
-      { w: 1045, h: 701, rows: [{ row: [[2, 140, 0], [0, 0, 82], [3, 142, 165]], line: [165, 168, 381, 168], r: 165 }, [[2, 780, 40]], [[1, 500, 520]]] },
+      { w: 1045, h: 701, rows: [[[2, 140, 0], [0, 0, 82], [3, 142, 165]], [[2, 780, 40]], [[1, 500, 520]]] },
       { w: 1027, h: 190, rows: [[[1, 0, 0], [0, 481, 7]]] },
       { w: 1025, h: 601, rows: [[[0, 0, 0]], [[2, 760, 90]], [[1, 250, 420]]] },
-      { w: 1082, h: 670, rows: [{ row: [[2, 0, 0], [3, 170, 90], [2, 340, 180]], line: [105, 92, 500, 262], r: 100 }, [[3, 820, 330]], [[0, 0, 500]]] },
+      { w: 1082, h: 670, rows: [[[2, 0, 0], [3, 170, 90], [2, 340, 180]], [[3, 820, 330]], [[0, 0, 500]]] },
       { w: 1095, h: 741, rows: [[[0, 280, 0]], [[2, 0, 290]], [[3, 830, 290]], [[1, 270, 560]]] },
     ],
   },
 }
-
-const rowOf = (item: Row | Clump): Row => ('row' in item ? item.row : item)
 
 /** Lo que cierra el paso: una franja de `r` de cada lado de la línea */
 export interface Wall {
@@ -119,6 +139,8 @@ export interface Group {
   w: number
   h: number
   walls: Wall[]
+  /** Los que van con su contorno en vez de una franja */
+  outlines: Outline[]
   art: { piece: number; x: number; y: number; w: number; h: number }[]
   mirror: boolean
 }
@@ -136,26 +158,43 @@ function hash(x: number, y: number, salt: number): number {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296
 }
 
+/** Un apoyo ubicado en el mapa: la esquina de su dibujo, el ancho del recorte y su tamaño */
+function standing(foot: Footing, left: number, top: number, width: number, scale: number, mirror: boolean): Footing {
+  const put = (line: Points): Points => {
+    const list = line.map(([x, y]): [number, number] => [left + (mirror ? width - x : x) * scale, top + y * scale])
+    return mirror ? list.reverse() : list
+  }
+  return { back: put(foot.back), front: put(foot.front) }
+}
+
 function place(layout: Layout, index: number, left: number, top: number, mirror: boolean): Group {
   const { w, h, rows } = layout.groups[index]
   const size = (piece: number) => ({ w: layout.pieces[piece].source[2] * layout.scale, h: layout.pieces[piece].source[3] * layout.scale })
   const across = (x: number) => (mirror ? left + w - x : left + x)
-  const walls = rows.map((item): Wall => {
-    if ('row' in item) return { x1: across(item.line[0]), y1: top + item.line[1], x2: across(item.line[2]), y2: top + item.line[3], r: item.r }
-    const row = item
+  const walls: Wall[] = []
+  const outlines: Outline[] = []
+  for (const row of rows) {
+    const feet = row.flatMap(([piece, x, y]): Footing[] => {
+      const { foot, source } = layout.pieces[piece]
+      return foot ? [standing(foot, mirror ? left + w - x - source[2] * layout.scale : left + x, top + y, source[2], layout.scale, mirror)] : []
+    })
+    if (feet.length) {
+      outlines.push(outlineOf(feet))
+      continue
+    }
     // De la primera pieza a la última: están en línea, así que el obstáculo entero es una sola franja
     const ends = row.flatMap(([piece, x, y]) => {
       const [x1, y1, x2, y2] = layout.pieces[piece].line
       return [{ x: x + x1, y: y + y1 }, { x: x + x2, y: y + y2 }]
     }).sort((a, b) => a.x - b.x)
     const [a, b] = [ends[0], ends[ends.length - 1]]
-    return { x1: across(a.x), y1: top + a.y, x2: across(b.x), y2: top + b.y, r: Math.max(...row.map(([piece]) => layout.pieces[piece].r)) }
-  })
-  const art = rows.flatMap(rowOf).map(([piece, x, y]) => {
+    walls.push({ x1: across(a.x), y1: top + a.y, x2: across(b.x), y2: top + b.y, r: Math.max(...row.map(([piece]) => layout.pieces[piece].r)) })
+  }
+  const art = rows.flat().map(([piece, x, y]) => {
     const s = size(piece)
     return { piece, x: mirror ? left + w - x - s.w : left + x, y: top + y, ...s }
   })
-  return { left, top, w, h, walls, art, mirror }
+  return { left, top, w, h, walls, outlines, art, mirror }
 }
 
 /** Los obstáculos de un mapa de ese tamaño, por celda (se calculan una vez; `last`: el de la última consulta, que casi siempre es el mismo) */
@@ -200,11 +239,66 @@ export function groupsIn(world: World, x: number, y: number, width: number, heig
   return (groupsOf(world) ?? []).filter((g): g is Group => !!g && g.left < x + width && g.left + g.w > x && g.top < y + height && g.top + g.h > y)
 }
 
-function wallsAt(world: World, x: number, y: number): Wall[] | null {
+function groupAt(world: World, x: number, y: number): Group | null {
   const list = groupsOf(world)
   if (!list || x < 0 || y < 0 || x >= world.worldWidth) return null
   const { cell } = LAYOUTS[world.map]!
-  return list[Math.floor(y / cell.height) * Math.ceil(world.worldWidth / cell.width) + Math.floor(x / cell.width)]?.walls ?? null
+  return list[Math.floor(y / cell.height) * Math.ceil(world.worldWidth / cell.width) + Math.floor(x / cell.width)] ?? null
+}
+
+/** Una piedra grande de adorno: su contorno, y dónde va su dibujo */
+export interface Rock {
+  outline: Outline
+  index: number
+  mirror: boolean
+  left: number
+  top: number
+  w: number
+  h: number
+}
+/** Las piedras grandes de un mapa de ese tamaño, por celda de adornos */
+const rockMaps = new Map<string, Map<number, Rock>>()
+let lastRocks: { map: MapId; width: number; height: number; list: Map<number, Rock> } | null = null
+const rockKey = (i: number, j: number): number => j * 4096 + i
+function rocksOf(world: World): Map<number, Rock> {
+  const { map, worldWidth: W, worldHeight: H } = world
+  if (lastRocks && lastRocks.map === map && lastRocks.width === W && lastRocks.height === H) return lastRocks.list
+  const key = `${map}:${W}:${H}`
+  let list = rockMaps.get(key)
+  if (!list) {
+    list = new Map()
+    const look: MapLook = MAPS[map]
+    const taken = (at: { left: number; top: number; w: number; h: number }) => artIn(world, at.left - 60, at.top - 60, at.w + 120, at.h + 120)
+    if (look.decorations.some((d) => d.solid)) {
+      for (let j = 0; j * look.cell < H; j++) {
+        for (let i = 0; i * look.cell < W; i++) {
+          const at = decorAt(look, world, i, j, taken)
+          const d = at && look.decorations[at.index]
+          if (!d?.solid) continue
+          list.set(rockKey(i, j), { ...at!, outline: outlineOf([standing(d.solid, at!.left, at!.top, d.source[2], look.scale * (d.size ?? 1), at!.mirror)]) })
+        }
+      }
+    }
+    if (rockMaps.size > 8) rockMaps.clear()
+    rockMaps.set(key, list)
+  }
+  lastRocks = { map, width: W, height: H, list }
+  return list
+}
+function rockAt(world: World, x: number, y: number): Rock | undefined {
+  const { cell } = MAPS[world.map]
+  return rocksOf(world).get(rockKey(Math.floor(x / cell), Math.floor(y / cell)))
+}
+/** Las que asoman en ese rectángulo del mapa */
+export function rocksIn(world: World, x: number, y: number, width: number, height: number): Rock[] {
+  const out: Rock[] = []
+  for (const r of rocksOf(world).values()) if (r.left < x + width && r.left + r.w > x && r.top < y + height && r.top + r.h > y) out.push(r)
+  return out
+}
+
+/** Los dibujos de las lagunas y los obstáculos que asoman en ese rectángulo: los adornos no los pisan */
+export function artIn(world: World, x: number, y: number, width: number, height: number): { left: number; top: number; w: number; h: number }[] {
+  return [...pondsIn(world, x, y, width, height).map(pondBox), ...groupsIn(world, x, y, width, height).flatMap((g) => g.art.map((a) => ({ left: a.x, top: a.y, w: a.w, h: a.h })))]
 }
 
 /** El punto de la línea más cercano: a qué altura (0 a 1) y a qué distancia */
@@ -219,8 +313,12 @@ function nearest(w: Wall, x: number, y: number): { k: number; dx: number; dy: nu
 
 /** ¿Ahí no se puede estar? `pad`: contando también esta franja alrededor */
 export function blocked(world: World, x: number, y: number, pad = 0): boolean {
+  const rock = rockAt(world, x, y)
+  if (rock && within(rock.outline, x, y, pad)) return true
   if ('ponds' in MAPS[world.map]) return inWater(world, x, y, pad)
-  return wallsAt(world, x, y)?.some((w) => nearest(w, x, y).d < w.r + pad) ?? false
+  const group = groupAt(world, x, y)
+  if (!group) return false
+  return group.walls.some((w) => nearest(w, x, y).d < w.r + pad) || group.outlines.some((o) => within(o, x, y, pad))
 }
 
 /** Hacia dónde seguir el borde (1 o −1 sobre la perpendicular de `n`) para llegar a `to` */
@@ -249,10 +347,13 @@ function wayRound(w: Wall, x: number, y: number, k: number, nx: number, ny: numb
  * hacia ese punto, `move` píxeles como mucho (así los que persiguen a alguien rodean el obstáculo en vez de quedarse trabados).
  */
 export function ashore<T extends { x: number; y: number }>(world: World, at: T, feet: number, pad: number, toward?: { x: number; y: number }, move = 0, side = 1): boolean {
+  const rock = rockAt(world, at.x, at.y + feet)
+  if (rock && pushOut(rock.outline, at, feet, pad, toward, move, side)) return true
   if ('ponds' in MAPS[world.map]) return ashorePond(world, at, feet, pad, toward, move, side)
-  const walls = wallsAt(world, at.x, at.y + feet)
-  if (!walls) return false
-  for (const w of walls) {
+  const group = groupAt(world, at.x, at.y + feet)
+  if (!group) return false
+  for (const o of group.outlines) if (pushOut(o, at, feet, pad, toward, move, side)) return true
+  for (const w of group.walls) {
     let x = at.x
     let y = at.y + feet
     const reach = w.r + pad
