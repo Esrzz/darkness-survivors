@@ -13,6 +13,7 @@ export interface RoomMe {
 /** Crea una sala nueva: devuelve su código y la llave con la que se entra como anfitrión. */
 export async function createRoom(): Promise<{ code: string; key: string }> {
   const res = await fetch('/api/rooms', { method: 'POST' })
+  if (res.status === 429) throw new Error('Creaste muchas salas seguidas. Probá de nuevo en un minuto.')
   if (!res.ok) throw new Error('No se pudo crear la sala.')
   return (await res.json()) as { code: string; key: string }
 }
@@ -90,6 +91,11 @@ export class RoomLink {
     if (me.pass) this.params.set('pass', me.pass)
     if (key) this.params.set('key', key)
     this.open()
+  }
+
+  /** Con qué se prueba que está en la sala (para pedir los servidores de conexión) */
+  get proof(): { code: string; id: string; pass: string } {
+    return { code: this.code, id: this.params.get('id') ?? '', pass: this.params.get('pass') ?? '' }
   }
 
   /** ¿Está conectada con la sala ahora? */

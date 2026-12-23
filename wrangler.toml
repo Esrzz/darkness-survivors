@@ -31,6 +31,17 @@ class_name = "Gold"
 name = "ACCOUNTS"
 class_name = "Accounts"
 
+# topes de pedidos por minuto de una misma conexión (ver worker/limit.ts)
+[[ratelimits]]
+name = "LIMIT_ALL"
+namespace_id = "4101"
+simple = { limit = 300, period = 60 }
+
+[[ratelimits]]
+name = "LIMIT_COSTLY"
+namespace_id = "4102"
+simple = { limit = 20, period = 60 }
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Room"]

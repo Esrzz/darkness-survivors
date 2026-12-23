@@ -156,8 +156,16 @@ function paintGround(ctx: CanvasRenderingContext2D, ground: Ground, x: number, y
   }
   drawCarpet(ctx, ground, x, y, width, height)
   if (!ground.scaledDecorations && atlas.complete && atlas.naturalWidth) {
-    ground.scaledDecorations = look.decorations.map(({ source: [sx, sy, sw, sh], size = 1 }) => {
+    ground.scaledDecorations = look.decorations.map(({ source: [sx, sy, sw, sh], size = 1, light }) => {
       const normal = scaled(atlas, sx, sy, sw, sh, sw * look.scale * size * dpr, sh * look.scale * size * dpr)
+      // Apagados con el color del suelo; los que dan luz, no
+      const ink = look.dim && !light ? normal.getContext('2d') : null
+      if (ink) {
+        ink.globalCompositeOperation = 'source-atop'
+        ink.globalAlpha = look.dim!
+        ink.fillStyle = look.color
+        ink.fillRect(0, 0, normal.width, normal.height)
+      }
       return { normal, mirrored: look.mirror ? mirrorOf(normal) : null }
     })
   }

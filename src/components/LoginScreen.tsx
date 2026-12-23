@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import RecoverForm from './RecoverForm'
 import Avatar from './Avatar'
 import { loginUrl } from '../lib/auth'
 import { pwLogin } from '../lib/password'
-import { ACCOUNT_ERRORS, loginAccount, type StoredAccount } from '../lib/account'
+import { ACCOUNT_ERRORS, accountOptions, loginAccount, type StoredAccount } from '../lib/account'
 import RegisterForm from './RegisterForm'
 import SupportModal from './SupportModal'
 import { findAvatar, NAME_MAX, suggest, validName } from '../lib/profile'
@@ -24,6 +25,9 @@ interface Props {
 /** Entrada: Discord (la sesión de Gaming Zone), una cuenta del juego o un perfil de Gaming Zone con su contraseña, o invitado. */
 export default function LoginScreen({ members, error, onToken, onAccount, onGuest }: Props) {
   const [registering, setRegistering] = useState(false)
+  const [recovering, setRecovering] = useState(false)
+  const [canRecover, setCanRecover] = useState(false)
+  useEffect(() => void accountOptions().then((r) => r.ok && setCanRecover(r.value.recover)), [])
   const [name, setName] = useState('')
   const [pw, setPw] = useState('')
   const [showPw, setShowPw] = useState(false)
@@ -69,6 +73,17 @@ export default function LoginScreen({ members, error, onToken, onAccount, onGues
       <h1>Darkness Survivors</h1>
     </div>
   )
+  if (recovering) {
+    return (
+      <main className="stage login-stage">
+        {brand}
+        <div className="card">
+          <h2>Recuperar la cuenta</h2>
+          <RecoverForm initial={name.trim()} onDone={onAccount} onCancel={() => setRecovering(false)} />
+        </div>
+      </main>
+    )
+  }
   if (registering) {
     return (
       <main className="stage login-stage">
@@ -139,6 +154,7 @@ export default function LoginScreen({ members, error, onToken, onAccount, onGues
         </button>
         <button className="btn" type="button" onClick={() => setRegistering(true)}>Crear cuenta</button>
         </div>
+        {canRecover && <button className="link" type="button" onClick={() => setRecovering(true)}>Olvidé mi contraseña</button>}
         <div className="or"><span>o sin cuenta</span></div>
         <button className="btn" type="button" onClick={onGuest}>Entrar como invitado</button>
         <p className="muted login-guest-hint">Después podés crear tu cuenta sin perder lo que jugaste.</p>

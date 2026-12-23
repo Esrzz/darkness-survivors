@@ -8,7 +8,7 @@ import type { Plugin } from 'vite'
 function publicFiles(dir: string, at = ''): string[] {
   return readdirSync(join(dir, at)).flatMap((name) => {
     const path = `${at}/${name}`
-    if (path === '/game/ia' || path === '/app' || name.startsWith('.')) return []
+    if (path === '/game/ia' || path === '/app' || path === '/_headers' || name.startsWith('.')) return []
     return statSync(join(dir, path)).isDirectory() ? publicFiles(dir, path) : [path]
   })
 }

@@ -6,21 +6,20 @@ import type { RoomLink } from './room'
 
 const STUN: RTCIceServer[] = [{ urls: 'stun:stun.cloudflare.com:3478' }]
 
+/** Cada cuánto se piden de nuevo: las credenciales de TURN vencen a las tres horas */
+const SERVERS_FOR = 2 * 60 * 60 * 1000
+
 /**
  * Servidores para conectarse: el STUN y, si el Worker tiene la llave de TURN de Cloudflare, también TURN. El TURN es el
- * respaldo para quien no puede conectarse directo (CGNAT, redes que bloquean): el tráfico pasa por Cloudflare. Se piden
- * una vez por partida; si el Worker no responde, se sigue solo con STUN.
+ * respaldo para quien no puede conectarse directo (CGNAT, redes que bloquean): el tráfico pasa por Cloudflare. El Worker
+ * solo lo da a quien está en la sala; si no responde, se sigue solo con STUN.
  */
-let iceServers: Promise<RTCIceServer[]> | null = null
-function getIceServers(): Promise<RTCIceServer[]> {
+const askServers = (link: RoomLink): Promise<RTCIceServer[]> =>
   // Con tope de espera: si el Worker no contesta, no se queda "Conectando…" para siempre
-  iceServers ??= fetch('/api/ice', { signal: AbortSignal.timeout(4000) })
+  fetch('/api/ice', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(link.proof), signal: AbortSignal.timeout(4000) })
     .then((res) => (res.ok ? (res.json() as Promise<{ iceServers?: RTCIceServer[] }>) : { iceServers: [] }))
     .then((data) => (data.iceServers?.length ? data.iceServers : STUN))
     .catch(() => STUN)
-  return iceServers
-}
-
 
 type Signal = { sdp: RTCSessionDescriptionInit } | { candidate: RTCIceCandidateInit }
 
@@ -63,7 +62,13 @@ export class Mesh {
     this.hostId = hostId
     this.handlers = handlers
     // Los servidores ICE se piden ya (al entrar a la sala), así no demoran la primera conexión
-    void getIceServers()
+    void this.servers()
+  }
+
+  private asked: { at: number; list: Promise<RTCIceServer[]> } | null = null
+  private servers(): Promise<RTCIceServer[]> {
+    if (!this.asked || Date.now() - this.asked.at > SERVERS_FOR) this.asked = { at: Date.now(), list: askServers(this.link) }
+    return this.asked.list
   }
 
   get isHost(): boolean {
@@ -164,7 +169,7 @@ export class Mesh {
     let done = () => {}
     const peer: Peer = { pc: null as unknown as RTCPeerConnection, ctrl: null, fast: null, open: false, pending: [], ready: new Promise<void>((r) => (done = r)) }
     this.peers.set(id, peer)
-    const pc = new RTCPeerConnection({ iceServers: await getIceServers() })
+    const pc = new RTCPeerConnection({ iceServers: await this.servers() })
     peer.pc = pc
     done()
     pc.onicecandidate = (event) => {

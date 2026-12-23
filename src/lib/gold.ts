@@ -106,6 +106,8 @@ export const sendAdminOp = (to: string, op: AdminOp) => adminSend({ t: 'op', to,
 /** Cambia algo de la partida que está jugando */
 export const sendRunOp = (to: string, op: RunOp) => adminSend({ t: 'run', to, op })
 export const banUser = (to: string, on: boolean) => adminSend({ t: 'ban', to, on })
+/** Ya se miró el aviso de que sumó muchas monedas */
+export const markGainSeen = (to: string) => adminSend({ t: 'gainSeen', to })
 /** Solo el Owner: guarda una misión (con id `nueva`, la crea) o la borra; la lista nueva les llega a todos */
 export const saveMission = (def: MissionDef) => adminSend({ t: 'mission', def })
 export const askMissionStats = () => adminSend({ t: 'missionStats' })

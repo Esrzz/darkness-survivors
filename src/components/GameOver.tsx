@@ -43,6 +43,8 @@ export interface PlayerSummary {
 /** Récord: el propio y el del mapa, y si el tiempo entró al ranking */
 export interface RecordInfo {
   /** dev: teclas de desarrollo; guest: hay invitados; ok: cuenta; offline: no se pudo mandar; none: no aplica (partida cortada); quit: salió antes de que termine */
+  /** Quedó esperando a que lo mire un desarrollador */
+  review?: boolean
   status: 'dev' | 'guest' | 'ok' | 'offline' | 'none' | 'quit'
   previousBest: number | null
   newBest: boolean
@@ -87,7 +89,8 @@ interface Props {
   /** Muestra la imagen para compartir */
   onShare: () => void
   /** En red: otra partida con los mismos personajes y mapa, y volver a la sala (sin volver a poner el código) */
-  net?: { onAgain: () => void; onLobby: () => void; againProblem: string | null; closed: string | null }
+  /** Solo el anfitrión decide si se repite o se vuelve a la sala */
+  net?: { host: boolean; onAgain: () => void; onLobby: () => void; againProblem: string | null; closed: string | null }
 }
 
 const KINDS: Exclude<EnemyKind, 'cerco'>[] = ['cuervo', 'zombie', 'ghost', 'esqueleto', 'cazador', 'sepulturero', 'rey', 'arbol']
@@ -209,6 +212,7 @@ export default function GameOver({ accountId, note, time, mapName, me, players, 
             {record.status === 'guest' && <span className="over-badge muted">Los invitados no entran al ranking</span>}
             {record.status === 'ok' && record.loading && <span className="muted">Mandando el tiempo al ranking…</span>}
             {record.status === 'offline' && <span className="muted">No se pudo mandar el tiempo al ranking.</span>}
+            {record.review && <span className="over-badge muted">Tu tiempo quedó en revisión: entra al ranking cuando lo apruebe un desarrollador</span>}
             {record.position !== null && <span className="over-badge">Puesto {record.position} del ranking</span>}
             {record.mapBest && (
               <span>{daily ? 'Mejor de hoy' : 'Récord del mapa'}: <b>{formatTime(record.mapBest.time)}</b> <small>({record.mapBest.names.join(', ')})</small></span>
@@ -349,17 +353,18 @@ export default function GameOver({ accountId, note, time, mapName, me, players, 
         )}
 
         {net && (net.closed ?? net.againProblem) && <p className="room-note over-net-note">{net.closed ?? net.againProblem}</p>}
+        {net && !net.host && !net.closed && <p className="muted over-net-note" role="status">Esperando a que el anfitrión elija si repiten o vuelven a la sala…</p>}
         <div className="over-actions">
           <button type="button" className="btn" onClick={onRanking}>Ranking</button>
           <button type="button" className="btn" onClick={onShare}>Compartir</button>
           {onMap && !net && <button type="button" className="btn" onClick={onMap}>Otro mapa</button>}
-          {net && (
+          {net?.host && (
             <>
               <button type="button" className="btn" disabled={!!net.closed} onClick={net.onLobby}>Volver a sala</button>
               <button type="button" className="btn primary over-again" autoFocus disabled={!!(net.closed ?? net.againProblem)} onClick={net.onAgain}>Volver a intentar</button>
             </>
           )}
-          <button type="button" className={`btn over-exit${net || onRetry ? ' danger' : ' primary'}`} autoFocus={!net && !onRetry} onClick={onExit}>Salir</button>
+          <button type="button" className={`btn over-exit${net || onRetry ? ' danger' : ' primary'}`} autoFocus={!net?.host && !onRetry} onClick={onExit}>Salir</button>
           {onRetry && !net && <button type="button" className="btn primary over-again" autoFocus onClick={onRetry}>Volver a intentar</button>}
         </div>
       </section>

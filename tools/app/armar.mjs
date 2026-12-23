@@ -31,6 +31,16 @@ try {
 } finally {
   rmSync(made, { force: true })
 }
+// Firma del instalador: con un certificado de firma de código en Windows, FIRMA=<huella del certificado> npm run app
+const mark = process.env.FIRMA?.replace(/\s/g, '')
+if (mark) {
+  if (!/^[0-9a-f]{40}$/i.test(mark)) throw new Error('FIRMA tiene que ser la huella del certificado (40 letras y números)')
+  execFileSync('powershell', ['-NoProfile', '-Command', `
+    $c = Get-ChildItem Cert:\\CurrentUser\\My, Cert:\\LocalMachine\\My -CodeSigningCert | Where-Object Thumbprint -eq '${mark}' | Select-Object -First 1
+    if (!$c) { throw 'No está ese certificado de firma' }
+    $r = Set-AuthenticodeSignature -FilePath $env:ARCHIVO -Certificate $c -HashAlgorithm SHA256 -TimestampServer 'http://timestamp.digicert.com'
+    if ($r.Status -ne 'Valid') { throw $r.StatusMessage }`], { stdio: 'inherit', env: { ...process.env, ARCHIVO: join(out, file) } })
+} else console.log('Sin firmar: Windows va a avisar que no conoce al autor (ver README)')
 const bytes = readFileSync(join(out, file))
 writeFileSync(join(out, 'app.json'), JSON.stringify({ version, sha256: createHash('sha256').update(bytes).digest('hex'), size: bytes.length }) + '\n')
 console.log(`${file} ${version}, ${Math.round(bytes.length / 1024)} KB`)

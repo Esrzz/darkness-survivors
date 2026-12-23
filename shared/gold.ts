@@ -37,6 +37,8 @@ export interface GoldUser {
   role: Role | null
   /** Tiene el juego completo (si no, la demo) */
   full: boolean
+  /** Sumó demasiadas monedas en un día y nadie lo miró todavía (null: nada raro) */
+  gain: number | null
 }
 
 /** Un arma o pasiva de la partida, con su nivel */
@@ -172,6 +174,8 @@ export type GoldClientMessage =
   | { t: 'role'; to: string; dev: boolean }
   /** Le da el juego completo o lo deja en la demo */
   | { t: 'full'; to: string; on: boolean }
+  /** Ya miró el aviso de monedas de ese usuario */
+  | { t: 'gainSeen'; to: string }
   /** Ver el estado de un usuario (y seguir recibiéndolo mientras cambia); null deja de mirar */
   | { t: 'watch'; id: string | null }
 

@@ -2015,17 +2015,28 @@ function drawPlayer(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites,
     ctx.drawImage(outlinedPlayer(sheet, fw), frame * outlineStep(fw), 0, outlineCell(fw), h, -axis + (shift - OUTLINE_MARGIN) * k, -PLAYER_HEIGHT - OUTLINE_MARGIN * v, outlineCell(fw) * k, h * v)
   } else ctx.drawImage(sheet, frame * fw, 0, fw, FRAME_HEIGHT, -axis, -PLAYER_HEIGHT, wide, PLAYER_HEIGHT)
   // Golpe recibido: el personaje entero se pone rojo y se va aclarando
-  const hurt = (game.clock - p.hurtAt) / PLAYER_HURT_TIME
+  const hurt = (game.clock - redSince(p, game.clock)) / PLAYER_HURT_TIME
   if (!p.down && hurt >= 0 && hurt < 1) {
     let red = sprites.playerHurt.get(sheet)
     if (!red) {
       red = tintRed(sheet, sheet.width, sheet.height)
       sprites.playerHurt.set(sheet, red)
     }
-    ctx.globalAlpha = 1 - hurt * hurt
+    ctx.globalAlpha = 0.75 * (1 - hurt * hurt)
     ctx.drawImage(red, frame * fw, 0, fw, FRAME_HEIGHT, -axis, -PLAYER_HEIGHT, wide, PLAYER_HEIGHT)
   }
   ctx.restore()
+}
+
+/** Rodeado, los golpes no paran: entre un destello rojo y otro pasa este rato (s), así el personaje se sigue viendo */
+const RED_REST = 0.7
+const reds = new WeakMap<Player, number>()
+/** Desde cuándo está rojo por un golpe */
+function redSince(p: Player, clock: number): number {
+  const at = reds.get(p) ?? -Infinity
+  if (p.hurtAt <= at + RED_REST && at <= clock) return at
+  reds.set(p, p.hurtAt)
+  return p.hurtAt
 }
 
 /** Color de los compañeros en el minimapa y el mapa grande */

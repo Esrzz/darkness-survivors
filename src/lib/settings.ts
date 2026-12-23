@@ -294,7 +294,8 @@ export const NUMBER_SIZES: { id: number; label: string }[] = [
 export const DEFAULT_SETTINGS: Settings = {
   keys: { ...DEFAULT_KEYS },
   pad: { ...DEFAULT_PAD },
-  video: { fpsCap: 0, showFps: false, quality: 'alta', autoQuality: false },
+  // En un celular, la calidad baja sola si va lento
+  video: { fpsCap: 0, showFps: false, quality: 'alta', autoQuality: window.matchMedia('(hover: none) and (pointer: coarse)').matches },
   audio: { master: 100, music: 60, effects: 80, mute: false },
   hud: {},
   hudLook: {},

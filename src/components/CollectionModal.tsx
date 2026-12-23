@@ -148,7 +148,7 @@ function Achievements({ accountId, progress, onFull }: { accountId: string; prog
   const won = ACHIEVEMENTS.filter((a) => progress.achievements[a.id]).length
   return (
     <div className="achievements">
-      <p className="st-hint">{won} de {ACHIEVEMENTS.length} logros. Las partidas de prueba (teclas de desarrollo) no cuentan.</p>
+      <p className="st-hint">{won} de {ACHIEVEMENTS.length} logros.</p>
       {onFull && <p className="st-hint">En la demo se pueden ganar {ACHIEVEMENTS.filter(inDemo).length}. Los demás piden la versión completa: <button type="button" className="link" onClick={onFull}>Ver la versión completa</button></p>}
       {prizes.length > 0 && (
         <div className="achievement-claim">

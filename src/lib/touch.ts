@@ -27,6 +27,26 @@ export const usePhoneView = (): 'parado' | 'acostado' | null => {
 /** ¿El aparato tiene pantalla táctil? (para mostrar sus opciones) */
 export const hasTouch = (): boolean => navigator.maxTouchPoints > 0
 
+/** Se apretó una tecla de un teclado de verdad (el de la pantalla no manda qué tecla es) */
+let keyboard = false
+const keyboardListeners = new Set<() => void>()
+window.addEventListener('keydown', function seen(e) {
+  if (!e.isTrusted || !e.code || e.code === 'Unidentified') return
+  keyboard = true
+  window.removeEventListener('keydown', seen, true)
+  keyboardListeners.forEach((l) => l())
+}, true)
+const mouse = window.matchMedia('(any-hover: hover) and (any-pointer: fine)')
+/** ¿Hay mouse o teclado? En un celular solo, no: ahí no hace falta mostrar sus teclas ni sus punteros */
+export const useDesk = (): { keyboard: boolean; mouse: boolean } => {
+  const keys = useSyncExternalStore((l) => (keyboardListeners.add(l), () => void keyboardListeners.delete(l)), () => keyboard)
+  const pointer = useSyncExternalStore(
+    (l) => (mouse.addEventListener('change', l), () => mouse.removeEventListener('change', l)),
+    () => mouse.matches,
+  )
+  return { keyboard: keys || pointer, mouse: pointer }
+}
+
 let active = window.matchMedia('(hover: none) and (pointer: coarse)').matches
 const listeners = new Set<() => void>()
 const apply = () => document.documentElement.classList.toggle('touch', active)

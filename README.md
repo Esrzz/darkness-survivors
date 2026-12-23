@@ -73,6 +73,23 @@ después de cada cambio y se baja al entrar desde otra computadora (`src/lib/clo
 pueden crear su cuenta desde Configuración → Cuenta sin perder lo jugado. Regalos de oro, una vez por cuenta: 500 por
 entrar con Discord y 500 por cargar un correo.
 
+## Reglas del servidor
+- **Ranking**: los tiempos se mandan con la sesión; el nombre sale de la cuenta. Los de un jugador se comparan con cuánto
+  estuvo jugando según el servidor, y los de grupo con la sala (cada partida se anota una vez). Los de más de 2 horas o que
+  no cierran quedan en «Tiempos» (pie del menú, solo devs) hasta que uno los apruebe o los rechace.
+- **Límites** (`worker/limit.ts` y `[[ratelimits]]` de `wrangler.toml`): pedidos por conexión, tamaño de cada pedido y
+  mensajes por conexión en red. Quien no se identifica se corta a los 20 segundos.
+- **Salas**: el pase se pide también al volver, los datos de TURN solo se dan a quien está en la sala y duran 3 horas, y
+  solo el anfitrión repite la partida o vuelve a la sala.
+- **Cuentas**: contraseña de 8 o más que no sea de las comunes. Cambiarla cierra las demás sesiones; bloquear una cuenta
+  también. Las IP de los tickets se borran a las 24 horas y los correos de los resueltos, a los 90 días.
+- **Guardado** (`shared/save.ts`): se rechazan los imposibles. Quien suma más de 30.000 monedas en un día aparece en
+  Usuarios → «Monedas sospechosas».
+- **Correo** (opcional, para confirmar el correo y recuperar la cuenta): cuenta de Brevo con el remitente verificado y
+  `npx wrangler secret put MAIL_KEY` y `npx wrangler secret put MAIL_FROM`. Sin eso, el juego no ofrece recuperarla.
+- **Cabeceras**: `public/_headers`. Si se suma un servicio de afuera, agregarlo a `Content-Security-Policy`. Por eso el
+  script del principio está en `public/arranque.js` y no dentro de `index.html`.
+
 ## Aplicación de Windows
 `tools/app/` es `Darkness Survivors.exe`: una ventana (WebView2, el motor de Edge que trae Windows) con este mismo sitio
 adentro. El mismo archivo instala (en la carpeta que elija
@@ -82,6 +99,7 @@ si cambia algo de `tools/app/`, subiendo antes `version.txt`. Al llegar al menú
 escribe `tools/offline.ts` al compilar) y, si hay una versión nueva del juego o de la ventana, obliga a actualizar. La
 presencia en Discord sale por el Discord abierto en la computadora; el Application ID va en `shared/discord.ts`. Para probar:
 `"Darkness Survivors.exe" /prueba http://localhost:<puerto>`.
+Para firmarlo hace falta un certificado de firma de código instalado en Windows: `FIRMA=<huella del certificado> npm run app`.
 
 ## Cómo funciona el login
 La sesión la firma el Worker de Gaming Zone (`https://gaming-zone-api.gamingzone.workers.dev`). Al volver de Discord

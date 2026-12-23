@@ -30,6 +30,8 @@ export interface MapLook {
   density: number
   /** Evitar que un adorno se repita en las celdas de al lado */
   noRepeat?: boolean
+  /** Cuánto se apagan los adornos (0 a 1), para que no se confundan con los enemigos */
+  dim?: number
   /** La mitad de los adornos se dibuja espejada (de izquierda a derecha) */
   mirror?: boolean
   /** Color (r, g, b) del resplandor de los adornos con luz; de fuego si no se pone */
@@ -138,6 +140,7 @@ export const MAPS = {
     density: 0.4,
     noRepeat: true,
     mirror: true,
+    dim: 0.42,
     glow: '70, 235, 170',
     decorations: [
       { source: [0, 0, 217, 226], weight: 3, size: 1.35 }, // Árbol muerto

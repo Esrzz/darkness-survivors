@@ -4,6 +4,7 @@
  */
 import type { AccountError, AccountInfo } from '../../shared/account'
 import type { Session } from './auth'
+import type { RankingReview } from '../../shared/ranking'
 import type { MyTicket, Ticket, TicketKind, TicketReply } from '../../shared/support'
 
 const KEY = 'ds-account'
@@ -54,6 +55,19 @@ export const logoutAccount = (token: string) => call<null>('POST', '/api/account
 export const accountMe = (token: string) => call<AccountInfo>('GET', '/api/account/me', undefined, token)
 export const setAccountEmail = (token: string, email: string) => call<AccountInfo>('POST', '/api/account/email', { email }, token)
 
+/** Lo que el servidor puede hacer (si no puede mandar correos, no se ofrece recuperar la cuenta) */
+export const accountOptions = () => call<{ recover: boolean }>('GET', '/api/account/options')
+export const changePassword = (token: string, current: string, password: string) => call<null>('POST', '/api/account/password', { current, password }, token)
+/** Cierra la sesión en todos los demás dispositivos */
+export const logoutOthers = (token: string) => call<null>('POST', '/api/account/logout-others', {}, token)
+/** Sin código, lo manda al correo; con él, lo confirma */
+export const verifyEmail = (token: string, code?: string) => call<AccountInfo>('POST', '/api/account/verify', { code }, token)
+export const startRecover = (name: string) => call<null>('POST', '/api/account/recover', { name })
+export const finishRecover = (name: string, code: string, password: string) => call<{ token: string; account: AccountInfo }>('POST', '/api/account/recover/finish', { name, code, password })
+/** Desarrolladores: los tiempos del ranking que esperan revisión */
+export const listReviews = (token: string) => call<RankingReview[]>('GET', '/api/review', undefined, token)
+export const decideReview = (token: string, id: number, ok: boolean) => call<{ done: boolean }>('POST', '/api/review', { id, ok }, token)
+
 export const sendTicket = (token: string | null, ticket: { name: string; email: string; subject: string; message: string; kind: TicketKind; info: string }) =>
   call<{ id: number }>('POST', '/api/support', ticket, token ?? undefined)
 export const listTickets = (token: string) => call<Ticket[]>('GET', '/api/support/tickets', undefined, token)
@@ -68,7 +82,10 @@ export const seeTickets = (token: string) => call<null>('POST', '/api/support/se
 export const ACCOUNT_ERRORS: Record<AccountError, string> = {
   'name-taken': 'Ese nombre ya está en uso. Probá con otro.',
   'name-member': 'Ese nombre es de un perfil de Gaming Zone: entrá con Discord o con la contraseña de ese perfil.',
-  invalid: 'Revisá los datos: el nombre va de 2 a 20 caracteres y la contraseña de 6 a 72.',
+  invalid: 'Revisá los datos: el nombre va de 2 a 20 caracteres y la contraseña de 8 a 72.',
+  short: 'La contraseña va de 8 a 72 caracteres.',
+  common: 'Esa contraseña es muy fácil de adivinar. Elegí otra.',
+  code: 'El código no es correcto o ya venció.',
   wrong: 'Nombre o contraseña incorrectos.',
   locked: 'Demasiados intentos. Probá de nuevo en 15 minutos.',
   'no-account': 'No hay ninguna cuenta con ese nombre.',

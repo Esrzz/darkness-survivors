@@ -353,9 +353,18 @@ export function playMusic(id: SongId | null): void {
   startFades()
 }
 
+/** La primera pista pesa más que todo el menú: se baja recién cuando el menú ya se ve */
+const shown = new Promise<void>((resolve) => {
+  const later = () => window.setTimeout(resolve, 600)
+  if (document.readyState === 'complete') later()
+  else window.addEventListener('load', later, { once: true })
+})
+
 /** Descarga la pista y la pone en bucle. Antes del primer clic o tecla queda lista, y suena con ese gesto (ver `installAudio`). */
 async function startTrack(ctx: AudioContext, id: SongId, track: Track): Promise<void> {
   const { file, loop } = SONGS[id]
+  await shown
+  if (music !== track) return
   try {
     const res = await fetch(file)
     if (!res.ok) throw new Error(String(res.status))

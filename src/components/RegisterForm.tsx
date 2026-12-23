@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ACCOUNT_NAME_MAX, ACCOUNT_PW_MAX, ACCOUNT_PW_MIN, REWARD_EMAIL, validAccountName, validAccountPassword, validEmail } from '../../shared/account'
+import { ACCOUNT_NAME_MAX, ACCOUNT_PW_MAX, ACCOUNT_PW_MIN, REWARD_EMAIL, validAccountName, passwordProblem, validEmail } from '../../shared/account'
 import { ACCOUNT_ERRORS, registerAccount, type StoredAccount } from '../lib/account'
 
 interface Props {
@@ -24,7 +24,7 @@ export default function RegisterForm({ onDone, onCancel }: Props) {
   // Lo que falta para poder crearla: se dice a medida que se completa
   const missing = [
     !name.trim() ? 'un nombre' : !validAccountName(name) ? `un nombre válido (hasta ${ACCOUNT_NAME_MAX} letras)` : '',
-    !pw ? 'una contraseña' : pw.length < ACCOUNT_PW_MIN ? `${ACCOUNT_PW_MIN - pw.length} ${ACCOUNT_PW_MIN - pw.length === 1 ? 'letra más' : 'letras más'} en la contraseña` : !validAccountPassword(pw) ? 'una contraseña válida' : '',
+    !pw ? 'una contraseña' : pw.length < ACCOUNT_PW_MIN ? `${ACCOUNT_PW_MIN - pw.length} ${ACCOUNT_PW_MIN - pw.length === 1 ? 'letra más' : 'letras más'} en la contraseña` : passwordProblem(pw, name) === 'common' ? 'una contraseña menos fácil de adivinar' : '',
     pw && pw !== pw2 ? (pw2 ? 'que las dos contraseñas sean iguales' : 'repetir la contraseña') : '',
     mail && !validEmail(mail) ? 'un correo válido (o dejarlo vacío)' : '',
   ].filter(Boolean)

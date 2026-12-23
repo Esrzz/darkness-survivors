@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import type { CollectionTab } from './CollectionModal'
 import { Portrait } from './CharacterSelectModal'
 import { useLook } from './LookEditor'
@@ -61,6 +61,9 @@ interface Props {
   replies: number
   /** Solo los desarrolladores: los tickets de soporte */
   onTickets?: () => void
+  /** Solo desarrolladores: tiempos del ranking para revisar */
+  onReviews?: () => void
+  openReviews?: number
   /** Tickets sin resolver (el número al lado de Tickets) */
   openTickets?: number
   /** Solo los desarrolladores: el panel de usuarios */
@@ -68,7 +71,7 @@ interface Props {
 }
 
 /** Primera pantalla después del login: Jugar y Multijugador (la sala para jugar en red) bien a la vista; después Colección (bestiario, logros, desbloqueados y personalizar), Tienda y Ranking; abajo, las notas del parche, Soporte y, para los desarrolladores, los tickets. */
-export default function StartScreen({ lastRoom, onRejoin, onForgetRoom, live, onResume, onSettle, recovered, onRecovered, accountId, character, map, onRepeat, onFull, news, onPlay, onCollection, onInvite, daily, onDaily, onMissions, onFriends, friendsOnline, friendsAsking, onRanking, onShop, onPatchNotes, newPatch, onSupport, replies, onTickets, openTickets = 0, onDevMenu }: Props) {
+export default function StartScreen({ onReviews, openReviews = 0, lastRoom, onRejoin, onForgetRoom, live, onResume, onSettle, recovered, onRecovered, accountId, character, map, onRepeat, onFull, news, onPlay, onCollection, onInvite, daily, onDaily, onMissions, onFriends, friendsOnline, friendsAsking, onRanking, onShop, onPatchNotes, newPatch, onSupport, replies, onTickets, openTickets = 0, onDevMenu }: Props) {
   const [progress, setProgress] = useState(() => readProgress(accountId))
   useEffect(() => {
     setProgress(readProgress(accountId))
@@ -79,6 +82,12 @@ export default function StartScreen({ lastRoom, onRejoin, onForgetRoom, live, on
     setNotices(readNotices(accountId))
     return onNotices(() => setNotices(readNotices(accountId)))
   }, [accountId])
+  // «Jugar» queda elegido, sin que la página se corra hasta él (en el celular tapaba el encabezado)
+  const playRef = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    window.scrollTo(0, 0)
+    playRef.current?.focus({ preventScroll: true })
+  }, [])
   const best = readBest(accountId, map, 'solo')
   const look = useLook(accountId, character)
   const dailyLook = useLook(accountId, daily.character)
@@ -129,7 +138,7 @@ export default function StartScreen({ lastRoom, onRejoin, onForgetRoom, live, on
         </div>
       )}
       <div className="mode-cards">
-        <button type="button" className="mode-card survivors" onClick={onPlay} autoFocus>
+        <button type="button" className="mode-card survivors" onClick={onPlay} ref={playRef}>
           {/* Antorchas que titilan a los costados y tu personaje caminando */}
           <i className="mode-torch left" aria-hidden="true" />
           <i className="mode-torch right" aria-hidden="true" />
@@ -207,6 +216,12 @@ export default function StartScreen({ lastRoom, onRejoin, onForgetRoom, live, on
           <button type="button" className="link start-tickets" onClick={onTickets} aria-label={openTickets ? `Tickets: ${openTickets} sin resolver` : 'Tickets'}>
             Tickets
             {openTickets > 0 && <span className="ticket-count">{openTickets > 99 ? '99+' : openTickets}</span>}
+          </button>
+        )}
+        {onReviews && (
+          <button type="button" className="link start-tickets" onClick={onReviews} aria-label={openReviews ? `Tiempos: ${openReviews} para revisar` : 'Tiempos'}>
+            Tiempos
+            {openReviews > 0 && <span className="ticket-count">{openReviews > 99 ? '99+' : openReviews}</span>}
           </button>
         )}
         {install && <button type="button" className="link" onClick={() => (install === 'prompt' ? askInstall() : setInstalling(true))}>{install === 'windows' ? 'Descargar para Windows' : 'Instalar el juego'}</button>}

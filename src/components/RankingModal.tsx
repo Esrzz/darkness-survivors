@@ -140,7 +140,7 @@ export default function RankingModal({ accountId, map: initialMap, mode: initial
           <strong>{own ? formatTime(own) : '—'}</strong>
           <span>{mine ? `Puesto ${mine.position}` : accountId.startsWith('guest-') ? 'Los invitados no entran al ranking' : 'Sin puesto'}</span>
         </p>
-        <p className="st-hint ranking-note">Se guardan los {RANKING_SIZE} tiempos más largos. No cuentan las partidas con teclas de desarrollo ni las de invitados.</p>
+        <p className="st-hint ranking-note">Se guardan los {RANKING_SIZE} tiempos más largos. No cuentan las partidas de invitados.</p>
       </section>
     </div>
   )

@@ -7,6 +7,7 @@ import type { EnemyKind } from '../game/engine'
 import type { WeaponId } from '../game/weapons'
 import { PASSIVES, WEAPONS, type Passive, type PassiveId } from '../game/upgrades'
 import { COLORS } from './color'
+import { oldPrice, SHOP_FIRST, SHOP_MAX, SHOP_STEP } from '../../shared/shop'
 import { cleanRun, HISTORY_MAX, type RunRecord } from '../../shared/profile'
 
 /** Lo que lleva hecho cada personaje, sumando sus partidas (para las tareas de los colores) */
@@ -340,34 +341,6 @@ export function discoverWeapons(accountId: string, ids: Iterable<WeaponId>): boo
 export const REROLL_PRICE = 100
 /** Precio de un descarte */
 export const BANISH_PRICE = 100
-/**
- * Precio del primer nivel de cada pasiva en la tienda, según cuánto suma al daño (medido con todas las armas, al máximo:
- * Guantelete +100 %, Lente cerca de +65 % y mucho más en algunas, Reloj +50 %, Ojo +27 %, Garra +40 % junto con el Ojo) o cuánto ayuda
- * a sobrevivir o a juntar. Cada nivel vale `SHOP_STEP` veces el anterior.
- */
-const SHOP_FIRST: Record<PassiveId, number> = {
-  tumba: 10000,
-  lente: 8000,
-  guantelete: 1500,
-  reloj: 1000,
-  obsidiana: 800,
-  ojo: 700,
-  garra: 600,
-  biblia: 600,
-  colmillo: 600,
-  armadura: 600,
-  ejecutor: 500,
-  corazon: 500,
-  trebol: 500,
-  codicia: 500,
-  rabia: 400,
-  botas: 400,
-  sabiduria: 400,
-  pluma: 300,
-  iman: 300,
-  mancuernas: 300,
-}
-const SHOP_STEP = 4
 /** Precio de cada personaje */
 const CHARACTER_PRICE = 100
 /** Los que cuestan otra cosa */
@@ -375,12 +348,7 @@ const CHARACTER_PRICES: Record<string, number> = { cuervo: 1000, manatitood: 100
 export const characterPrice = (id: string): number => CHARACTER_PRICES[id] ?? CHARACTER_PRICE
 /** Personajes que no se venden: solo se consiguen con un logro (o los da un administrador) */
 export const CHARACTER_ACHIEVEMENT: Record<string, string> = { criatura: 'criatura-1000' }
-/** Tope de nivel de las pasivas en la tienda que no llegan al de la partida */
-const SHOP_MAX: Partial<Record<PassiveId, number>> = { lente: 2, tumba: 1 }
-
 export const shopMax = (id: PassiveId): number => SHOP_MAX[id] ?? PASSIVES[id].maxLevel
-/** Lo que costaba un nivel cuando todavía no se anotaba lo pagado: solo para devolver esas compras */
-const oldPrice = (level: number): number => 200 * 2 ** (level - 1)
 /** Precio del próximo nivel de la pasiva (`level` es el que se compraría) */
 export const shopPrice = (id: PassiveId, level: number): number => SHOP_FIRST[id] * SHOP_STEP ** (level - 1)
 /** Parte de lo pagado que vuelve al devolver */

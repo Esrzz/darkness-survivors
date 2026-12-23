@@ -11,20 +11,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Darkness" />
-    <script>
-      // Justo después de publicar, el archivo del juego puede tardar unos segundos en estar: se vuelve a intentar solo
-      addEventListener('error', function (e) {
-        var t = e.target
-        if (!t || (t.tagName !== 'SCRIPT' && t.tagName !== 'LINK')) return
-        var n = Number(sessionStorage.getItem('ds-reintentos') || 0)
-        if (n >= 5) return
-        sessionStorage.setItem('ds-reintentos', n + 1)
-        setTimeout(function () { location.reload() }, 2500)
-      }, true)
-      addEventListener('load', function () {
-        if (document.getElementById('root').childElementCount) sessionStorage.removeItem('ds-reintentos')
-      })
-    </script>
+    <script src="/arranque.js"></script>
     <title>Darkness Survivors</title>
   </head>
   <body>

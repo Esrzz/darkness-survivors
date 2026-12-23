@@ -253,6 +253,13 @@ export default function RoomModal({ accountId, name, resume, invite, rejoin, onC
 
   const pick = (character: string) => linkRef.current?.send({ t: 'pick', character, color: colorFor(accountId, character) })
   const vote = (map: RoomMapId) => linkRef.current?.send({ t: 'vote', map })
+  // Al armarse la sala, el botón que se apretó ya no está: queda elegido el de invitar
+  const inviteRef = useRef<HTMLButtonElement>(null)
+  const inRoom = !!state
+  useEffect(() => {
+    if (inRoom && !dialog.current?.querySelector('.modal')?.contains(document.activeElement)) inviteRef.current?.focus({ preventScroll: true })
+  }, [inRoom])
+
   const copy = (what: 'code' | 'link') => {
     if (!state) return
     navigator.clipboard?.writeText(what === 'code' ? state.code : inviteLink(state.code)).then(() => {
@@ -277,7 +284,7 @@ export default function RoomModal({ accountId, name, resume, invite, rejoin, onC
             <div className="room-code">
               <span aria-label="Código de la sala">{state.code}</span>
               <button type="button" className="btn small" onClick={() => copy('code')}>{copied === 'code' ? 'Copiado' : 'Copiar código'}</button>
-              <button type="button" className="btn small" onClick={() => copy('link')}>{copied === 'link' ? 'Copiado' : 'Copiar link'}</button>
+              <button type="button" className="btn small" ref={inviteRef} onClick={() => copy('link')}>{copied === 'link' ? 'Copiado' : 'Copiar link'}</button>
             </div>
           )}
         </header>

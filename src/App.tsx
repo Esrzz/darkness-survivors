@@ -25,6 +25,7 @@ import { dailyOf, dayOf, type Daily } from '../shared/daily'
 import FullModal from './components/FullModal'
 import ProfileHost from './components/ProfileModal'
 import SupportModal from './components/SupportModal'
+import ReviewsModal from './components/ReviewsModal'
 import TicketsModal from './components/TicketsModal'
 import { findUpdate, showPresence, type Update } from './lib/desktop'
 import { PATCH, readSeenPatch, storeSeenPatch } from './lib/patchSeen'
@@ -46,7 +47,7 @@ import { useMembers } from './lib/members'
 import { pwHasPassword } from './lib/password'
 import { playMusic } from './lib/audio'
 import { useSettings } from './lib/settingsStore'
-import { ACCOUNT_ERRORS, accountMe, listTickets, logoutAccount, moveLocalData, readAccount, storeAccount, type StoredAccount, myTickets } from './lib/account'
+import { ACCOUNT_ERRORS, accountMe, listReviews, listTickets, logoutAccount, moveLocalData, readAccount, storeAccount, type StoredAccount, myTickets } from './lib/account'
 import { cloudSettled, startCloud } from './lib/cloud'
 import { isCut, recoverRuns, runsAlive } from './lib/runSave'
 import { clearLive, readLive, type LiveRun } from './lib/runLive'
@@ -105,19 +106,23 @@ export default function App() {
   const [openTickets, setOpenTickets] = useState(0)
   const [supportOpen, setSupportOpen] = useState(false)
   const [ticketsOpen, setTicketsOpen] = useState(false)
+  const [reviewsOpen, setReviewsOpen] = useState(false)
+  const [openReviews, setOpenReviews] = useState(0)
   /** Ticket desde el que se abrió el panel de usuarios: al cerrarlo se vuelve ahí */
   const [backToTicket, setBackToTicket] = useState<number | null>(null)
   // Tickets sin resolver, para el número al lado de Tickets: al entrar, cada 2 minutos y al cerrar la ventana de tickets
   useEffect(() => {
-    if (!ticketDev || !token || ticketsOpen) return
-    const count = () =>
+    if (!ticketDev || !token || ticketsOpen || reviewsOpen) return
+    const count = () => {
+      void listReviews(token).then((r) => r.ok && setOpenReviews(r.value.length))
       void listTickets(token).then((r) => {
         if (r.ok) setOpenTickets(r.value.filter((t) => !t.done).length)
       })
+    }
     count()
     const timer = window.setInterval(count, 120_000)
     return () => window.clearInterval(timer)
-  }, [ticketDev, token, ticketsOpen])
+  }, [ticketDev, token, ticketsOpen, reviewsOpen])
   // Respuestas de soporte sin leer: al entrar, al volver de una partida y al cerrar Soporte
   useEffect(() => {
     setReplies(0)
@@ -422,7 +427,7 @@ export default function App() {
         <>
           {!playing && <Header accountId={session.id} name={name} avatar={member?.avatar ?? null} onLogout={guest ? () => setLeavingGuest(true) : logout} onSettings={() => (setSettingsTab(undefined), setSettingsOpen(true))} onSave={guest ? () => (setSettingsTab('cuenta'), setSettingsOpen(true)) : undefined} onGold={isDev ? () => setGoldOpen(true) : undefined} role={role} />}
           {!playing ? (
-            <StartScreen lastRoom={roomOpen ? null : lastRoom} onRejoin={() => (setRejoining(true), setRoomOpen(true))} onForgetRoom={() => setLastRoom(null)} live={live && (hasFull || (live.map === DEMO_MAP && live.character === DEFAULT_CHARACTER)) ? live : null} onResume={() => { setResume(live); setLive(null); setDaily(live?.day ? dailyOf(live.day) : null); setPlaying(true) }} onSettle={() => void settleRuns(session.id, undefined, true).then((found) => found.runs && setRecovered(found))} recovered={recovered} onRecovered={() => setRecovered(null)} accountId={session.id} character={character} map={map} onFull={fullKnown && !hasFull ? () => setFullOpen(true) : undefined} onRepeat={ownsCharacter(session.id, character) ? () => setPlaying(true) : undefined} news={collection ? 0 : newAchievements(session.id).length} onPlay={() => setMapSelectOpen(true)} onCollection={setCollection} daily={today} onDaily={() => setDailyOpen(true)} onMissions={role === 'owner' ? () => setMissionsOpen(true) : undefined} onFriends={() => setFriendsOpen(true)} friendsOnline={friends?.filter((f) => f.online).length ?? 0} friendsAsking={friends?.filter((f) => f.state === 'asked').length ?? 0} onInvite={() => (hasFull ? setRoomOpen(true) : setFullOpen(true))} onRanking={() => setRankingOpen(true)} onShop={() => setShopOpen(true)} onPatchNotes={() => setPatchNotesOpen(true)} newPatch={seenPatch !== PATCH} onSupport={() => setSupportOpen(true)} replies={replies} onTickets={ticketDev ? () => setTicketsOpen(true) : undefined} openTickets={openTickets} onDevMenu={isDev ? () => setGoldOpen(true) : undefined} />
+            <StartScreen lastRoom={roomOpen ? null : lastRoom} onRejoin={() => (setRejoining(true), setRoomOpen(true))} onForgetRoom={() => setLastRoom(null)} live={live && (hasFull || (live.map === DEMO_MAP && live.character === DEFAULT_CHARACTER)) ? live : null} onResume={() => { setResume(live); setLive(null); setDaily(live?.day ? dailyOf(live.day) : null); setPlaying(true) }} onSettle={() => void settleRuns(session.id, undefined, true).then((found) => found.runs && setRecovered(found))} recovered={recovered} onRecovered={() => setRecovered(null)} accountId={session.id} character={character} map={map} onFull={fullKnown && !hasFull ? () => setFullOpen(true) : undefined} onRepeat={ownsCharacter(session.id, character) ? () => setPlaying(true) : undefined} news={collection ? 0 : newAchievements(session.id).length} onPlay={() => setMapSelectOpen(true)} onCollection={setCollection} daily={today} onDaily={() => setDailyOpen(true)} onMissions={role === 'owner' ? () => setMissionsOpen(true) : undefined} onFriends={() => setFriendsOpen(true)} friendsOnline={friends?.filter((f) => f.online).length ?? 0} friendsAsking={friends?.filter((f) => f.state === 'asked').length ?? 0} onInvite={() => (hasFull ? setRoomOpen(true) : setFullOpen(true))} onRanking={() => setRankingOpen(true)} onShop={() => setShopOpen(true)} onPatchNotes={() => setPatchNotesOpen(true)} newPatch={seenPatch !== PATCH} onSupport={() => setSupportOpen(true)} replies={replies} onTickets={ticketDev ? () => setTicketsOpen(true) : undefined} openTickets={openTickets} onReviews={ticketDev ? () => setReviewsOpen(true) : undefined} openReviews={openReviews} onDevMenu={isDev ? () => setGoldOpen(true) : undefined} />
           ) : (
             <GameScreen
               key={netRound}
@@ -578,6 +583,7 @@ export default function App() {
                 if (backToTicket !== null) setTicketsOpen(true)
               }} />}
           {supportOpen && !playing && <SupportModal token={authToken} name={session.name} onClose={() => setSupportOpen(false)} />}
+          {reviewsOpen && !playing && token && <ReviewsModal token={token} onUser={isDev ? (u) => (setReviewsOpen(false), setGoldOpen(u)) : undefined} onClose={() => setReviewsOpen(false)} />}
           {ticketsOpen && !playing && token && <TicketsModal
               token={token}
               focus={backToTicket}

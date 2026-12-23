@@ -39,12 +39,29 @@ export interface RankingSubmit {
   mode: RankingMode
   time: number
   players: (RankingPlayer & { id: string })[]
+  /** La sala, si es en red: confirma que esa partida se jugó */
+  room?: string
 }
 
 /** Respuesta al mandar un tiempo: el puesto que sacó (null si quedó fuera de los guardados) y el top de su mapa y modo */
 export interface RankingResult {
   position: number | null
   top: RankingEntry[]
+  /** Quedó esperando a que un desarrollador lo mire: todavía no figura */
+  review?: boolean
+}
+
+/** Por qué un tiempo espera: es más largo que lo que se jugó, o demasiado largo */
+export type ReviewReason = 'rapido' | 'largo'
+/** Un tiempo que espera a que un desarrollador lo apruebe */
+export interface RankingReview {
+  id: number
+  map: string
+  mode: RankingMode
+  time: number
+  at: number
+  why: ReviewReason
+  players: (RankingPlayer & { id: string })[]
 }
 
 /** Un mapa o el desafío de algún día */

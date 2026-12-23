@@ -17,5 +17,7 @@ const version = (() => {
 export default defineConfig({
   define: { __VERSION__: JSON.stringify(version) },
   plugins: [react(), patchNotes(), offline()],
+  // Los mismos navegadores de siempre (los celulares viejos también)
+  build: { target: ['es2020', 'chrome87', 'edge88', 'firefox78', 'safari14'] },
   server: { proxy: { '/api': { target: 'http://localhost:8787', ws: true } } },
 })

@@ -5,7 +5,7 @@ import EmailPanel from './EmailPanel'
 import SettingProfiles from './SettingProfiles'
 import RegisterForm from './RegisterForm'
 import { buzz, canBuzz } from '../lib/buzz'
-import { hasTouch, usePhoneView } from '../lib/touch'
+import { hasTouch, useDesk, usePhoneView } from '../lib/touch'
 import { hudOf, setHud, ACTIONS, ATTACK_ALPHAS, NUMBER_SIZES, QUALITIES, bindKey, CURSORS, DEFAULT_KEYS, DEFAULT_SETTINGS, FIXED_KEYS, bindPad, DEFAULT_PAD, PAD_ACTIONS, PAD_STYLES, padLabel, TEXT_SIZES, TOUCH_MOVES, VOLUME_STEP, FPS_CAPS, keyLabel, MOUSE_BUTTONS, mouseCode, RESERVED_KEYS } from '../lib/settings'
 import type { ActionId, ActionInfo, PadActionId } from '../lib/settings'
 import { askDualSense, canReadDualSense, useDualSense } from '../lib/dualsense'
@@ -72,6 +72,7 @@ export default function SettingsModal({ initialTab = 'video', onClose, onPasswor
   const [tab, setTab] = useState<SettingsTab>(initialTab)
   const settings = useSettings()
   const phoneView = usePhoneView()
+  const desk = useDesk()
   const hud = hudOf(settings, phoneView)
   const fs = useFullscreen()
   const [capturing, setCapturing] = useState<ActionId | null>(null)
@@ -235,7 +236,7 @@ export default function SettingsModal({ initialTab = 'video', onClose, onPasswor
                     </button>
                   ))}
                 </div>
-                <p className="st-hint">Sin límite, el juego va a la tasa de tu monitor. Un límite más bajo calienta menos la placa de video.</p>
+                <p className="st-hint">{desk.mouse ? 'Sin límite, el juego va a la tasa de tu monitor. Un límite más bajo calienta menos la placa de video.' : 'Sin límite, el juego va tan rápido como tu pantalla. Un límite más bajo calienta menos el celular y gasta menos batería.'}</p>
               </div>
 
               <div className="st-row">
@@ -436,6 +437,8 @@ export default function SettingsModal({ initialTab = 'video', onClose, onPasswor
 
           {tab === 'atajos' && (
             <>
+              {!desk.keyboard && <p className="st-hint">Para ver y cambiar las teclas, conectá un teclado y apretá cualquiera.</p>}
+              {desk.keyboard && <>
               <p className="st-hint">Hacé clic en una tecla y apretá la nueva (también la rueda o los botones laterales del mouse). Si ya la usaba otra acción, intercambian. Esc cancela.</p>
               {Object.entries(groups).map(([group, list]) => (
                 <div key={group} className="st-keygroup">
@@ -471,6 +474,7 @@ export default function SettingsModal({ initialTab = 'video', onClose, onPasswor
                   ))}
                 </ul>
               </div>
+              </>}
               <div className="st-keygroup">
                 <h3>Joystick</h3>
                 <div className="st-choices" role="radiogroup" aria-label="Botones que se muestran">
@@ -563,6 +567,7 @@ export default function SettingsModal({ initialTab = 'video', onClose, onPasswor
                 <Toggle on={settings.other.partyCharacters} label="Personajes en el grupo" onChange={() => updateSettings((s) => void (s.other.partyCharacters = !s.other.partyCharacters))} />
               </div>
               <p className="st-hint">Jugando en red, los marcos del grupo muestran el retrato del personaje de cada uno en vez de su foto de Discord.</p>
+              {desk.mouse && <>
               <div className="st-label">
                 <span>Mouse</span>
               </div>
@@ -591,6 +596,7 @@ export default function SettingsModal({ initialTab = 'video', onClose, onPasswor
                 ))}
               </div>
               <p className="st-hint">Al pasar por cada uno se prueba. El brillo sale sobre lo que se puede apretar y al hacer clic; la cruz, con Alt apretado en una partida en red, para marcar en el mapa (Alt + clic marca).</p>
+              </>}
             </div>
           )}
 

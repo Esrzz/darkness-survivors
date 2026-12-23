@@ -71,7 +71,7 @@ export type ClientMessage =
   | { t: 'start' }
   /** El anfitrión: la partida terminó (el que vuelva a entrar ahora espera en la sala) */
   | { t: 'over' }
-  /** Terminada la partida, cualquiera: otra con los mismos personajes y mapa (`again`) o volver a la sala (`lobby`) */
+  /** Terminada la partida, el anfitrión: otra con los mismos personajes y mapa (`again`) o volver a la sala (`lobby`) */
   | { t: 'again' }
   | { t: 'lobby' }
   /** Se va a propósito (Salir): si es el anfitrión, la sala se cierra en el acto; si no, ya no puede volver a la partida */

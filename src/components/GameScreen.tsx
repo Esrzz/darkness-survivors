@@ -1982,8 +1982,8 @@ export default function GameScreen({ accountId, character, color, name: givenNam
     }
     setRecord({ ...base, status: 'ok', loading: true })
     if (!net || net.mesh.isHost) {
-      submitRun({ map: rankKey, mode, time, players: players.map((p) => ({ id: p.id, name: p.name, character: p.character, color: p.color })) }).then((result) =>
-        setRecord((r) => (result ? { ...r, loading: false, position: result.position, mapBest: bestOf(result.top[0]) } : { ...r, loading: false, status: 'offline' })),
+      submitRun({ map: rankKey, mode, time, room: net?.link.code, players: players.map((p) => ({ id: p.id, name: p.name, character: p.character, color: p.color })) }).then((result) =>
+        setRecord((r) => (result ? { ...r, loading: false, review: result.review, position: result.position, mapBest: bestOf(result.top[0]) } : { ...r, loading: false, status: 'offline' })),
       )
       return
     }
@@ -2178,9 +2178,12 @@ export default function GameScreen({ accountId, character, color, name: givenNam
         />
       )}
       <div ref={identityRef} className="game-identity">
-        <div className="game-player-identity">
-          <span>{name}</span>
-        </div>
+        {/* Jugando solo no hace falta el nombre: taparía a los enemigos */}
+        {net && (
+          <div className="game-player-identity">
+            <span>{name}</span>
+          </div>
+        )}
       </div>
       {roster && !board && (
         <div className="game-roster" aria-label="Jugadores">
@@ -2434,6 +2437,7 @@ export default function GameScreen({ accountId, character, color, name: givenNam
           net={
             net && !quit
               ? {
+                  host: net.mesh.isHost,
                   onAgain: () => net.link.send({ t: 'again' }),
                   onLobby: () => net.link.send({ t: 'lobby' }),
                   againProblem,

@@ -7,7 +7,7 @@ import type { WeaponId } from '../game/weapons'
 import { ACHIEVEMENTS } from '../lib/achievements'
 import { COLORS } from '../lib/color'
 import { ago } from '../lib/ago'
-import { askLog, banUser, giveGold, sendAdminOp, sendRunOp, setDevRole, setFull, showUsers, undoGold, useGold, watchUser } from '../lib/gold'
+import { askLog, banUser, giveGold, markGainSeen, sendAdminOp, sendRunOp, setDevRole, setFull, showUsers, undoGold, useGold, watchUser } from '../lib/gold'
 import { normalizeName, type DiscordAvatar } from '../lib/profile'
 import { shopMax } from '../lib/progress'
 import Avatar from './Avatar'
@@ -34,7 +34,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'historial', label: 'Historial' },
 ]
 
-type Show = 'todos' | 'conectados' | 'jugando' | 'completo' | 'demo' | 'bloqueados' | 'devs'
+type Show = 'todos' | 'conectados' | 'jugando' | 'completo' | 'demo' | 'bloqueados' | 'devs' | 'raros'
 const SHOWS: { id: Show; label: string; has: (u: GoldUser) => boolean }[] = [
   { id: 'todos', label: 'Todos', has: () => true },
   { id: 'conectados', label: 'Conectados', has: (u) => u.online },
@@ -43,6 +43,7 @@ const SHOWS: { id: Show; label: string; has: (u: GoldUser) => boolean }[] = [
   { id: 'demo', label: 'Demo', has: (u) => !u.full },
   { id: 'bloqueados', label: 'Bloqueados', has: (u) => u.banned },
   { id: 'devs', label: 'Developers', has: (u) => u.role !== null },
+  { id: 'raros', label: 'Monedas sospechosas', has: (u) => u.gain !== null },
 ]
 type Order = 'nombre' | 'visita' | 'mas' | 'menos'
 const ORDERS: { id: Order; label: string }[] = [
@@ -133,14 +134,14 @@ export default function UsersModal({ members, viewer, initial, onClose }: Props)
 
   const list = useMemo(() => {
     const rows = new Map<string, GoldUser & { avatar: DiscordAvatar['avatar'] | null }>(
-      members.map((m) => [m.id, { id: m.id, name: m.name, avatar: m.avatar, coins: null, online: false, playing: false, seen: null, pending: 0, banned: false, role: null, full: false }]),
+      members.map((m) => [m.id, { id: m.id, name: m.name, avatar: m.avatar, coins: null, online: false, playing: false, seen: null, pending: 0, banned: false, role: null, full: false, gain: null }]),
     )
     for (const u of users) {
       const member = rows.get(u.id)
       rows.set(u.id, { ...u, name: member?.name ?? (u.name || u.id), avatar: member?.avatar ?? null })
     }
     // El que se abrió desde afuera, aunque nunca se haya conectado
-    if (initial && !rows.has(initial.id)) rows.set(initial.id, { id: initial.id, name: initial.name, avatar: null, coins: null, online: false, playing: false, seen: null, pending: 0, banned: false, role: null, full: false })
+    if (initial && !rows.has(initial.id)) rows.set(initial.id, { id: initial.id, name: initial.name, avatar: null, coins: null, online: false, playing: false, seen: null, pending: 0, banned: false, role: null, full: false, gain: null })
     return [...rows.values()].sort(sorter[order])
   }, [members, users, initial, order])
   const wanted = normalizeName(search)
@@ -191,6 +192,7 @@ export default function UsersModal({ members, viewer, initial, onClose }: Props)
                     <span className="users-name">{u.name}</span>
                     {u.role && <span className={`role-badge ${u.role}`}>{ROLE_LABEL[u.role]}</span>}
                     {!u.full && <small className="users-demo">Demo</small>}
+                    {u.gain !== null && <small className="users-banned" title="Sumó muchas monedas en un día">+{number(u.gain)} hoy</small>}
                     {u.banned && <small className="users-banned">Bloqueado</small>}
                   </span>
                   <span className={`shop-price${u.coins !== null && u.coins < 0 ? ' coins-debt' : ''}`}>
@@ -226,6 +228,12 @@ export default function UsersModal({ members, viewer, initial, onClose }: Props)
                   </div>
                 </div>
                 {!user.id.startsWith('guest-') && <button type="button" className="link users-profile" onClick={() => openProfile({ id: user.id, name: user.name })}>Ver perfil</button>}
+                {user.gain !== null && (
+                  <p className="st-hint users-gain">
+                    Sumó {number(user.gain)} monedas en un día: revisá su historial antes de decidir algo.
+                    <button type="button" className="btn ghost small" onClick={() => markGainSeen(user.id)}>Ya lo revisé</button>
+                  </p>
+                )}
                 {viewer === 'dev' && user.role ? (
                   <p className="st-hint">Es {user.role === 'owner' ? 'el Owner' : 'Developer'}: solo el Owner puede cambiarle algo.</p>
                 ) : (

@@ -27,9 +27,9 @@ export default function ColorStepper({ color, onChange, options, palette = COLOR
       </button>
       <button type="button" className="color-arrow" aria-label="Color siguiente" disabled={single} onClick={() => move(1)}>›</button>
       {!single && (
-        <div className="color-dots" aria-hidden="true">
+        <div className="color-dots">
           {list.map((item, i) => (
-            <button key={item.id} type="button" tabIndex={-1} className={`color-dot${i === index ? ' on' : ''}`} style={{ backgroundColor: item.swatch }} onClick={() => onChange(item.id)} />
+            <button key={item.id} type="button" tabIndex={-1} className={`color-dot${i === index ? ' on' : ''}`} aria-label={item.label} aria-pressed={i === index} title={item.label} style={{ '--dot': item.swatch } as React.CSSProperties} onClick={() => onChange(item.id)} />
           ))}
         </div>
       )}

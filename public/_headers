@@ -1,0 +1,9 @@
+# Protecciones del navegador para todo lo que sirve el juego (las respuestas de /api las pone el Worker).
+# Si el juego empieza a pedir algo a otro sitio, hay que sumarlo a connect-src.
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'self' data: blob: wss://darkness-survivors.gamingzone.workers.dev https://gaming-zone-api.gamingzone.workers.dev; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
+  Strict-Transport-Security: max-age=31536000

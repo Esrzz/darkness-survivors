@@ -27,6 +27,7 @@ import {
   type UserState,
 } from '../shared/gold'
 import type { Accounts } from './accounts'
+import { Flood } from './limit'
 import type { Ranking } from './index'
 
 export interface GoldEnv {
@@ -50,12 +51,16 @@ interface Seat {
   list?: boolean
   /** Está en una partida */
   playing?: boolean
+  /** Desde cuándo */
+  since?: number
   /** Navegador desde el que entró: la cuenta se usa en uno solo a la vez */
   device?: string
 }
 
 /** Los cambios seguidos de los jugadores se juntan en un solo envío de la lista de usuarios */
 const LIST_EVERY = 2000
+/** Después de mirar un aviso de monedas, cuánto más tiene que sumar para volver a avisar */
+const GAIN_AGAIN = 30_000
 /** Cada cuánto se puede invitar a la misma persona */
 const INVITE_EVERY = 5000
 /** Cuánto historial se guarda, y cuánto se junta lo que se le toca seguido a una partida */
@@ -63,7 +68,13 @@ const LOG_MAX = 1000
 const LOG_SHOWN = 300
 const LOG_RUN_MS = 10 * 60 * 1000
 
-const nobody = (id: string): GoldUser => ({ id, name: '', coins: null, online: false, playing: false, seen: null, pending: 0, banned: false, role: null, full: false })
+/** Lo que se espera a que una conexión nueva diga quién es, y cuántas pueden estar esperando a la vez */
+const HELLO_MS = 20_000
+const WAITING_MAX = 300
+/** Lo más que se guarda de tiempo jugado sin usar (para el ranking, ver `spendPlay`), en segundos */
+const PLAY_MAX = 12 * 60 * 60
+
+const nobody = (id: string): GoldUser => ({ id, name: '', coins: null, online: false, playing: false, seen: null, pending: 0, banned: false, role: null, full: false, gain: null })
 
 const clean = (value: unknown, max: number) => String(value ?? '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, max)
 const validCoins = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= GOLD_MIN && value <= Number.MAX_SAFE_INTEGER
@@ -119,6 +130,9 @@ export class Gold extends DurableObject<GoldEnv> {
   private refs = new Map<string, string>()
   /** Última invitación de uno a otro */
   private invites = new Map<string, number>()
+  /** Los mensajes seguidos de cada conexión, y las solicitudes de amistad (buscan en todas las cuentas) */
+  private flood = new Flood(80, 10)
+  private asking = new Flood(10, 0.2)
 
   constructor(ctx: DurableObjectState, env: GoldEnv) {
     super(ctx, env)
@@ -145,6 +159,13 @@ export class Gold extends DurableObject<GoldEnv> {
     // Quién cumplió cada misión y cuándo (`date`: el día o el mes); la de id vacío es haber jugado ese día o ese mes
     sql.exec('CREATE TABLE IF NOT EXISTS mission_done (date TEXT NOT NULL, id TEXT NOT NULL, user TEXT NOT NULL, PRIMARY KEY (date, id, user)) WITHOUT ROWID')
     sql.exec('CREATE TABLE IF NOT EXISTS missions (id TEXT PRIMARY KEY, def TEXT NOT NULL, at INTEGER NOT NULL)')
+    // Segundos jugados que todavía no se usaron para un tiempo del ranking
+    sql.exec('CREATE TABLE IF NOT EXISTS plays (user TEXT PRIMARY KEY, seconds REAL NOT NULL)')
+    // Cuentas que sumaron demasiado en un día (`seen`: hasta cuánto ya lo miró un desarrollador) y el oro que recibieron del panel
+    sql.exec('CREATE TABLE IF NOT EXISTS gains (user TEXT PRIMARY KEY, day TEXT NOT NULL, amount INTEGER NOT NULL, seen INTEGER NOT NULL DEFAULT 0)')
+    sql.exec('CREATE TABLE IF NOT EXISTS taken (user TEXT NOT NULL, day TEXT NOT NULL, amount INTEGER NOT NULL, PRIMARY KEY (user, day))')
+    // Cambia al cerrar las sesiones de una cuenta: los pases de antes dejan de valer
+    sql.exec('CREATE TABLE IF NOT EXISTS epochs (user TEXT PRIMARY KEY, n INTEGER NOT NULL)')
     sql.exec('CREATE TABLE IF NOT EXISTS secrets (name TEXT PRIMARY KEY, value TEXT NOT NULL)')
     sql.exec("INSERT OR IGNORE INTO secrets (name, value) VALUES ('pass', ?)", crypto.randomUUID() + crypto.randomUUID())
     if (!sql.exec<{ name: string }>('PRAGMA table_info(grants)').toArray().some((c) => c.name === 'note')) sql.exec("ALTER TABLE grants ADD COLUMN note TEXT NOT NULL DEFAULT ''")
@@ -152,12 +173,34 @@ export class Gold extends DurableObject<GoldEnv> {
   }
 
   async fetch(): Promise<Response> {
+    if (this.waiting().length >= WAITING_MAX) return new Response('Probá de nuevo en un rato', { status: 503 })
     const pair = new WebSocketPair()
-    this.ctx.acceptWebSocket(pair[1])
+    this.ctx.acceptWebSocket(pair[1], [`desde:${Date.now()}`])
+    if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + HELLO_MS)
     return new Response(null, { status: 101, webSocket: pair[0] })
   }
 
+  /** Las que todavía no dijeron quiénes son, con cuándo se abrieron */
+  private waiting(): { ws: WebSocket; at: number }[] {
+    return this.ctx
+      .getWebSockets()
+      .filter((ws) => ws.readyState === WebSocket.OPEN && !ws.deserializeAttachment())
+      .map((ws) => ({ ws, at: Number(this.ctx.getTags(ws)[0]?.slice('desde:'.length) ?? 0) }))
+  }
+  async alarm(): Promise<void> {
+    const now = Date.now()
+    let next = 0
+    for (const { ws, at } of this.waiting()) {
+      if (now - at >= HELLO_MS - 500) ws.close(1008, 'sin identificarse')
+      else next = Math.min(next || Infinity, at + HELLO_MS)
+    }
+    if (next) await this.ctx.storage.setAlarm(next)
+  }
+
   async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
+    const flow = this.flood.check(ws)
+    if (flow === 'cut') return ws.close(1008, 'demasiados mensajes')
+    if (flow === 'drop') return
     if (typeof raw !== 'string' || raw.length > 16000) return
     let msg: GoldClientMessage
     try {
@@ -174,7 +217,8 @@ export class Gold extends DurableObject<GoldEnv> {
     if (!seat) return
     if (msg.t === 'coins' && validCoins(msg.coins)) this.setCoins(ws, seat, msg.coins)
     else if (msg.t === 'ack' && validCoins(msg.coins)) {
-      this.ctx.storage.sql.exec('DELETE FROM grants WHERE id = ? AND user = ?', Number(msg.id), seat.id)
+      const got = this.ctx.storage.sql.exec<{ amount: number }>('DELETE FROM grants WHERE id = ? AND user = ? RETURNING amount', Number(msg.id), seat.id).toArray()[0]
+      if (got) this.ctx.storage.sql.exec('INSERT INTO taken (user, day, amount) VALUES (?, ?, ?) ON CONFLICT (user, day) DO UPDATE SET amount = amount + excluded.amount', seat.id, dayOf(), got.amount)
       this.setCoins(ws, seat, msg.coins)
     } else if (msg.t === 'done') this.ctx.storage.sql.exec('DELETE FROM ops WHERE id = ? AND user = ?', Number(msg.id), seat.id)
     else if (msg.t === 'state' && validState(msg.state)) {
@@ -183,12 +227,15 @@ export class Gold extends DurableObject<GoldEnv> {
       this.tellWatchers(seat.id)
     } else if (msg.t === 'playing') {
       if (!!seat.playing === !!msg.on) return
+      this.countPlay(seat)
       seat.playing = !!msg.on
+      seat.since = seat.playing ? Date.now() : undefined
       ws.serializeAttachment(seat)
       this.tellAdmin()
       await this.tellFriends(seat.id)
-    } else if (msg.t === 'friend') await this.friend(ws, seat, msg)
-    else if (msg.t === 'invite') await this.invite(seat, msg)
+    } else if (msg.t === 'friend') {
+      if (this.asking.check(ws) === 'ok') await this.friend(ws, seat, msg)
+    } else if (msg.t === 'invite') await this.invite(seat, msg)
     else if (msg.t === 'missionsDone') this.missionsDone(seat, msg)
     else if (msg.t === 'missionStats') this.missionStats(ws, seat)
     else if (msg.t === 'mission' || msg.t === 'missionDrop') this.mission(seat, msg)
@@ -214,6 +261,54 @@ export class Gold extends DurableObject<GoldEnv> {
     this.deliver(user, id)
     this.tellAdmin()
     return true
+  }
+
+  /** Suma lo jugado hasta ahora en esta partida */
+  private countPlay(seat: Seat): void {
+    if (!seat.playing || !seat.since || seat.guest) return
+    const seconds = Math.max(0, (Date.now() - seat.since) / 1000)
+    this.ctx.storage.sql.exec('INSERT INTO plays (user, seconds) VALUES (?, ?) ON CONFLICT (user) DO UPDATE SET seconds = MIN(?, seconds + excluded.seconds)', seat.id, seconds, PLAY_MAX)
+  }
+  /** Usa `seconds` de lo que jugó para un tiempo del ranking; false si no jugó tanto (con `slack` de margen) */
+  async spendPlay(user: string, seconds: number, slack: number): Promise<boolean> {
+    for (const { ws, seat } of this.seats()) {
+      if (seat.id !== user || !seat.playing) continue
+      this.countPlay(seat)
+      seat.since = Date.now()
+      ws.serializeAttachment(seat)
+    }
+    const sql = this.ctx.storage.sql
+    const has = sql.exec<{ seconds: number }>('SELECT seconds FROM plays WHERE user = ?', user).toArray()[0]?.seconds ?? 0
+    sql.exec('UPDATE plays SET seconds = ? WHERE user = ?', Math.max(0, has - seconds), user)
+    return seconds <= has + slack / 3
+  }
+
+  /** El nombre de cada cuenta */
+  async namesOf(users: string[]): Promise<Record<string, string>> {
+    return Object.fromEntries(users.map((u) => [u, this.nameOf(u)]))
+  }
+
+  /** Se cerraron las sesiones de la cuenta: sus pases dejan de valer y lo que tenga abierto vuelve a identificarse */
+  async revoke(user: string): Promise<void> {
+    this.ctx.storage.sql.exec('INSERT INTO epochs (user, n) VALUES (?, 1) ON CONFLICT (user) DO UPDATE SET n = n + 1', user)
+    for (const s of this.seats()) if (s.seat.id === user) s.ws.close(1012, 'sesiones cerradas')
+  }
+
+  /** La cuenta sumó `gain` hoy: si es más de `limit` sin contar lo que le dieron, se avisa en el panel */
+  async suspect(user: string, name: string, gain: number, limit: number): Promise<void> {
+    const sql = this.ctx.storage.sql
+    const today = dayOf()
+    sql.exec('DELETE FROM taken WHERE day < ?', dayOf(Date.now() - 2 * 24 * 60 * 60 * 1000))
+    const given = sql.exec<{ amount: number }>('SELECT amount FROM taken WHERE user = ? AND day = ?', user, today).toArray()[0]?.amount ?? 0
+    const amount = gain - Math.max(0, given)
+    if (amount <= limit || this.role(user)) return
+    const old = sql.exec<{ day: string; amount: number; seen: number }>('SELECT day, amount, seen FROM gains WHERE user = ?', user).toArray()[0]
+    // Si ya se miró, se vuelve a avisar recién con otro tanto
+    const seen = old?.day === today ? old.seen : 0
+    if (old?.day === today && old.amount >= amount) return
+    sql.exec('INSERT OR REPLACE INTO gains (user, day, amount, seen) VALUES (?, ?, ?, ?)', user, today, amount, seen)
+    sql.exec('INSERT INTO users (id, name, coins, at) VALUES (?, ?, NULL, ?) ON CONFLICT (id) DO NOTHING', user, clean(name, 32), Date.now())
+    this.tellAdmin()
   }
 
   /** Si la cuenta está bloqueada (también lo pregunta el inicio de sesión) */
@@ -245,14 +340,15 @@ export class Gold extends DurableObject<GoldEnv> {
   /** Pase de la cuenta para las salas (prueba que es ella sin mandar la sesión en la dirección) */
   private async passOf(user: string): Promise<string> {
     const { value } = this.ctx.storage.sql.exec<{ value: string }>("SELECT value FROM secrets WHERE name = 'pass'").one()
-    const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${value}:${user}`))
+    const epoch = this.ctx.storage.sql.exec<{ n: number }>('SELECT n FROM epochs WHERE user = ?', user).toArray()[0]?.n ?? 0
+    const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(epoch ? `${value}:${user}:${epoch}` : `${value}:${user}`))
     return Array.from(new Uint8Array(hash).slice(0, 16), (b) => b.toString(16).padStart(2, '0')).join('')
   }
 
   /** ¿Puede jugar en red? Es quien dice ser y tiene el juego completo */
   async canJoin(user: string, pass: string): Promise<'ok' | 'demo' | 'pass'> {
     if (!ACCOUNT_ID.test(user)) return 'demo'
-    if (pass !== (await this.passOf(user))) return 'pass'
+    if (pass !== (await this.passOf(user)) || (await this.isBanned(user))) return 'pass'
     return (await this.isFull(user)) ? 'ok' : 'demo'
   }
 
@@ -364,8 +460,15 @@ export class Gold extends DurableObject<GoldEnv> {
       if (msg.on) {
         this.ctx.storage.sql.exec('INSERT OR REPLACE INTO bans (user, at) VALUES (?, ?)', msg.to, Date.now())
         for (const s of this.seats().filter((s) => s.seat.id === msg.to)) this.kick(s.ws)
-      } else this.ctx.storage.sql.exec('DELETE FROM bans WHERE user = ?', msg.to)
+      } else {
+        this.ctx.storage.sql.exec('DELETE FROM bans WHERE user = ?', msg.to)
+        // Las sesiones de antes del bloqueo no vuelven: tiene que entrar de nuevo
+        await this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName('global')).dropSessions(msg.to)
+      }
       this.note(seat, msg.to, { k: 'ban', on: !!msg.on })
+      this.sendList()
+    } else if (msg.t === 'gainSeen') {
+      this.ctx.storage.sql.exec('UPDATE gains SET seen = amount + ? WHERE user = ?', GAIN_AGAIN, String(msg.to))
       this.sendList()
     } else if (msg.t === 'list') {
       seat.list = !!msg.on
@@ -641,6 +744,7 @@ export class Gold extends DurableObject<GoldEnv> {
     const seat = ws.deserializeAttachment() as Seat | null
     if (!seat) return
     this.see(seat)
+    this.countPlay(seat)
     const still = this.seats(ws).some((s) => s.seat.id === seat.id)
     // Lo de un invitado que se fue no lo recibe nadie: cada entrada es un invitado nuevo
     if (still) this.deliver(seat.id, undefined, ws)
@@ -732,6 +836,7 @@ export class Gold extends DurableObject<GoldEnv> {
     }
     const full = new Set(this.ctx.storage.sql.exec<{ user: string }>('SELECT user FROM licenses WHERE on_ = 1').toArray().map((r) => r.user))
     for (const u of users.values()) if (u.role || full.has(u.id)) users.set(u.id, { ...u, full: true })
+    for (const { user, amount } of this.ctx.storage.sql.exec<{ user: string; amount: number }>('SELECT user, amount FROM gains WHERE amount > seen').toArray()) users.set(user, { ...(users.get(user) ?? nobody(user)), gain: amount })
     for (const { ws } of admins) this.send(ws, { t: 'users', users: [...users.values()] })
   }
 

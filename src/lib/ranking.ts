@@ -1,4 +1,6 @@
 // Récord propio (en este navegador) y ranking de tiempos de todo el juego (el Worker, ver shared/ranking.ts).
+import { readAccount } from './account'
+import { readToken } from './auth'
 import type { RankingBoard, RankingMode, RankingResult, RankingStanding, RankingSubmit } from '../../shared/ranking'
 
 /** 754 segundos → «12:34» (y con horas, «1:02:03») */
@@ -41,11 +43,15 @@ export async function fetchRanking(map: string): Promise<RankingBoard | null> {
   }
 }
 
+/** El ranking pide la sesión: cada uno solo manda y ve lo suyo */
+const post = (map: string, body: unknown) =>
+  fetch(`/api/ranking/${map}`, { method: 'POST', headers: { 'content-type': 'application/json', Authorization: `Bearer ${readToken() ?? readAccount()?.token ?? ''}` }, body: JSON.stringify(body) })
+
 /** El mejor tiempo y el puesto de una cuenta en el ranking */
 export async function fetchStanding(map: string, accountId: string): Promise<RankingStanding | null> {
   if (accountId.startsWith('guest-')) return null
   try {
-    const res = await fetch(`/api/ranking/${map}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mine: accountId }) })
+    const res = await post(map, { mine: true })
     return res.ok ? ((await res.json()) as RankingStanding) : null
   } catch {
     return null
@@ -54,7 +60,7 @@ export async function fetchStanding(map: string, accountId: string): Promise<Ran
 
 export async function submitRun(run: RankingSubmit): Promise<RankingResult | null> {
   try {
-    const res = await fetch(`/api/ranking/${run.map}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(run) })
+    const res = await post(run.map, run)
     return res.ok ? ((await res.json()) as RankingResult) : null
   } catch {
     return null
