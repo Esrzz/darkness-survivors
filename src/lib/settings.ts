@@ -5,7 +5,7 @@
 
 import { isSongId, type SongId } from './songs'
 
-export type ActionId = 'up' | 'down' | 'left' | 'right' | 'board' | 'players' | 'minimap' | 'talk' | 'pick' | 'reroll' | 'banish' | 'mark' | 'msgHelp' | 'msgCome' | 'msgCare' | 'mapZoom' | 'hideHud'
+export type ActionId = 'up' | 'down' | 'left' | 'right' | 'board' | 'players' | 'minimap' | 'talk' | 'pick' | 'reroll' | 'banish' | 'mark' | 'msgHelp' | 'msgCome' | 'msgCare' | 'mapZoom' | 'hideHud' | 'speed'
 /** Las que mueven al personaje */
 export type MoveId = 'up' | 'down' | 'left' | 'right'
 
@@ -25,6 +25,7 @@ export const ACTIONS: ActionInfo[] = [
   { id: 'players', label: 'Ver jugadores (mantener)', group: 'Partida' },
   { id: 'minimap', label: 'Mostrar u ocultar el minimapa', group: 'Partida' },
   { id: 'mapZoom', label: 'Acercar o alejar el minimapa', group: 'Partida' },
+  { id: 'speed', label: 'Cambiar la velocidad (×1, ×2, ×3)', group: 'Partida' },
   { id: 'hideHud', label: 'Ocultar toda la interfaz (para capturas)', group: 'Partida' },
   { id: 'talk', label: 'Hablar con la Criatura', group: 'Partida' },
   { id: 'pick', label: 'Elegir la mejora seleccionada', group: 'Partida' },
@@ -38,7 +39,7 @@ export const ACTIONS: ActionInfo[] = [
 
 export type KeyBinds = Record<ActionId, string>
 
-export const DEFAULT_KEYS: KeyBinds = { up: 'KeyW', left: 'KeyA', down: 'KeyS', right: 'KeyD', board: 'KeyM', players: 'Tab', minimap: 'KeyV', talk: 'KeyE', pick: 'Space', reroll: 'KeyR', banish: 'KeyQ', mark: 'Mouse1', msgHelp: 'KeyZ', msgCome: 'KeyX', msgCare: 'KeyC', mapZoom: 'KeyB', hideHud: 'KeyH' }
+export const DEFAULT_KEYS: KeyBinds = { up: 'KeyW', left: 'KeyA', down: 'KeyS', right: 'KeyD', board: 'KeyM', players: 'Tab', minimap: 'KeyV', talk: 'KeyE', pick: 'Space', reroll: 'KeyR', banish: 'KeyQ', mark: 'Mouse1', msgHelp: 'KeyZ', msgCome: 'KeyX', msgCare: 'KeyC', mapZoom: 'KeyB', hideHud: 'KeyH', speed: 'KeyF' }
 
 /** Teclas que no se cambian, para mostrarlas con las demás */
 export const FIXED_KEYS: { label: string; keys: string }[] = [
@@ -50,7 +51,7 @@ export const FIXED_KEYS: { label: string; keys: string }[] = [
 ]
 
 // Joystick (ver lib/gamepad.ts). Los botones son los números del mapeo estándar de los navegadores.
-export type PadActionId = 'pick' | 'back' | 'pause' | 'talk' | 'board' | 'minimap' | 'reroll' | 'banish' | 'tabPrev' | 'tabNext' | 'mapZoom' | 'msgHelp' | 'msgCome' | 'msgCare' | 'mark'
+export type PadActionId = 'pick' | 'back' | 'pause' | 'talk' | 'board' | 'minimap' | 'reroll' | 'banish' | 'tabPrev' | 'tabNext' | 'mapZoom' | 'msgHelp' | 'msgCome' | 'msgCare' | 'mark' | 'speed'
 /** `where`: dónde se usa. Dos acciones pueden compartir botón si nunca se usan a la vez (una en la partida y otra en los menús) */
 export const PAD_ACTIONS: { id: PadActionId; label: string; where: 'siempre' | 'partida' | 'menus' }[] = [
   { id: 'pick', label: 'Elegir', where: 'siempre' },
@@ -60,6 +61,7 @@ export const PAD_ACTIONS: { id: PadActionId; label: string; where: 'siempre' | '
   { id: 'board', label: 'Mapa y estadísticas', where: 'partida' },
   { id: 'minimap', label: 'Mostrar u ocultar el minimapa', where: 'partida' },
   { id: 'mapZoom', label: 'Acercar o alejar el minimapa', where: 'partida' },
+  { id: 'speed', label: 'Cambiar la velocidad (×1, ×2, ×3)', where: 'partida' },
   { id: 'msgHelp', label: 'Decir «¡Ayuda!» (multijugador)', where: 'partida' },
   { id: 'msgCome', label: 'Decir «¡Vení!» (multijugador)', where: 'partida' },
   { id: 'msgCare', label: 'Decir «¡Cuidado!» (multijugador)', where: 'partida' },
@@ -70,7 +72,7 @@ export const PAD_ACTIONS: { id: PadActionId; label: string; where: 'siempre' | '
   { id: 'tabNext', label: 'Pestaña siguiente', where: 'menus' },
 ]
 export type PadBinds = Record<PadActionId, number>
-export const DEFAULT_PAD: PadBinds = { pick: 0, back: 1, pause: 9, talk: 2, board: 3, minimap: 8, reroll: 2, banish: 3, tabPrev: 4, tabNext: 5, mapZoom: 11, msgHelp: 4, msgCome: 5, msgCare: 6, mark: 7 }
+export const DEFAULT_PAD: PadBinds = { pick: 0, back: 1, pause: 9, talk: 2, board: 3, minimap: 8, reroll: 2, banish: 3, tabPrev: 4, tabNext: 5, mapZoom: 11, msgHelp: 4, msgCome: 5, msgCare: 6, mark: 7, speed: 10 }
 
 /** Celular: cómo se mueve el personaje con el dedo */
 export type TouchMove = 'palanca' | 'dedo'

@@ -973,6 +973,14 @@ export default function GameScreen({ accountId, character, color, name: givenNam
         if (!event.repeat) zoomMap(1, true)
         return
       }
+      // Velocidad: ×1, ×2, ×3 y vuelta a empezar (en red, solo el anfitrión)
+      if (event.code === getSettings().keys.speed) {
+        event.preventDefault()
+        if (event.repeat || game.over) return
+        if (isGuest) setNotice('La velocidad la cambia el anfitrión')
+        else speedRef.current(game.speed >= 3 ? game.speed : game.speed + 1)
+        return
+      }
       if (event.code === getSettings().keys.hideHud) {
         event.preventDefault()
         if (event.repeat) return
@@ -2103,7 +2111,7 @@ export default function GameScreen({ accountId, character, color, name: givenNam
               className={speed === n ? 'on' : ''}
               aria-pressed={speed === n}
               disabled={!!net && !net.mesh.isHost}
-              title={net && !net.mesh.isHost ? 'La velocidad la cambia el anfitrión' : `Velocidad ×${n}`}
+              title={net && !net.mesh.isHost ? 'La velocidad la cambia el anfitrión' : `Velocidad ×${n}${touch ? '' : ` (${actionLabel('speed')})`}`}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => speedRef.current(n)}
             >

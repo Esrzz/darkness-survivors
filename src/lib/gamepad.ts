@@ -202,7 +202,7 @@ export function installGamepad(): void {
       if (hit(btn.talk)) press(binds.talk)
       if (hit(btn.minimap)) press(binds.minimap)
       if (hit(btn.mapZoom)) press(binds.mapZoom)
-      for (const a of ['msgHelp', 'msgCome', 'msgCare', 'mark'] as const) if (hit(btn[a])) press(binds[a])
+      for (const a of ['msgHelp', 'msgCome', 'msgCare', 'mark', 'speed'] as const) if (hit(btn[a])) press(binds[a])
     } else {
       const root = dialog ?? document
       const now4 = !dx && !dy ? '' : Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'r' : 'l') : dy > 0 ? 'd' : 'u'
