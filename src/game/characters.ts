@@ -42,6 +42,8 @@ export interface CharacterStats {
  * - `moons`: orbes que suma a la Luna y al Eclipse, uno cada `MOON_LEVELS` niveles, hasta `moons` en total.
  */
 export interface CharacterGrowth {
+  /** Segundos menos de espera entre cervezas (ver `beerPeriod`) */
+  thirst?: number
   health?: number
   crit?: number
   shot?: number
@@ -70,10 +72,18 @@ export const MOON_LEVELS = 20
 export const RITUAL_CAP = 5 / 12
 
 /**
- * Cerveza de Manatitood: cada `every` segundos de partida toma una. Mientras la toma (`drink` segundos) no camina ni recibe
+ * Cerveza de Manatitood: toma una cada `every` segundos (menos lo que se acorta por nivel, ver `beerPeriod`). Mientras la toma (`drink` segundos) no camina ni recibe
  * daño; después, por `time` segundos, pega `damage` veces más y camina al revés y torcido.
  */
 export const BEER = { every: 90, drink: 1.8, time: 15, damage: 10 }
+/**
+ * Segundos entre el comienzo de una cerveza y el de la siguiente. Solo se acorta la parte sobria: desde el nivel 148 empieza
+ * una apenas se le pasa la anterior.
+ */
+export const beerPeriod = (characterId: string, level: number): number => {
+  const busy = BEER.drink + BEER.time
+  return busy + Math.max(0, BEER.every - busy - growthAt(characterId, level).thirst)
+}
 
 export const CHARACTER_STATS: Record<string, CharacterStats> = {
   kirian: { weapon: 'tajo', health: 20, speed: 1, attackSpeed: 1, growth: { health: 2 }, voice: 'hombre' },
@@ -90,7 +100,7 @@ export const CHARACTER_STATS: Record<string, CharacterStats> = {
   cuervo: { weapon: 'guinda', health: 10, speed: 1, attackSpeed: 1, growth: { critDamage: 0.15 }, passive: 'ojo', voice: 'hombre' },
   // Su arma va a ser una moneda de oro que arroja; todavía no existe
   criatura: { weapon: null, health: 0, speed: 1, attackSpeed: 1, growth: {}, passive: 'codicia', stall: true, voice: 'hombre' },
-  manatitood: { weapon: 'platano', health: 10, speed: 1, attackSpeed: 1, growth: {}, beer: true, voice: 'hombre' },
+  manatitood: { weapon: 'platano', health: 10, speed: 1, attackSpeed: 1, growth: { thirst: 0.5 }, beer: true, voice: 'hombre' },
   charlotte: { weapon: 'calavera', health: 0, speed: 1, attackSpeed: 1, growth: { damage: 0.01 }, voice: 'mujer' },
 }
 
@@ -101,7 +111,7 @@ export const statsOf = (characterId: string): CharacterStats => CHARACTER_STATS[
 export function growthAt(characterId: string, level: number): Required<CharacterGrowth> {
   const g = statsOf(characterId).growth
   const n = Math.max(0, level - 1)
-  return { health: (g.health ?? 0) * n, crit: (g.crit ?? 0) * n, shot: (g.shot ?? 0) * n, area: (g.area ?? 0) * n, knock: (g.knock ?? 0) * n, haste: (g.haste ?? 0) * n, speed: (g.speed ?? 0) * n, damage: (g.damage ?? 0) * n, critDamage: Math.min(CRIT_DAMAGE_CAP, (g.critDamage ?? 0) * n), ritual: Math.min(RITUAL_CAP, (g.ritual ?? 0) * n), burn: Math.min(BURN_CAP, (g.burn ?? 0) * n), moons: Math.min(g.moons ?? 0, Math.floor(level / MOON_LEVELS)) }
+  return { health: (g.health ?? 0) * n, crit: (g.crit ?? 0) * n, shot: (g.shot ?? 0) * n, area: (g.area ?? 0) * n, knock: (g.knock ?? 0) * n, haste: (g.haste ?? 0) * n, speed: (g.speed ?? 0) * n, damage: (g.damage ?? 0) * n, critDamage: Math.min(CRIT_DAMAGE_CAP, (g.critDamage ?? 0) * n), ritual: Math.min(RITUAL_CAP, (g.ritual ?? 0) * n), burn: Math.min(BURN_CAP, (g.burn ?? 0) * n), moons: Math.min(g.moons ?? 0, Math.floor(level / MOON_LEVELS)), thirst: (g.thirst ?? 0) * n }
 }
 
 /**
@@ -127,5 +137,6 @@ export function growthText(characterId: string): string {
   if (g.ritual) parts.push(`-${pct(g.ritual)} de espera del Pentagrama (hasta -${Math.round(RITUAL_CAP * 100)} %)`)
   if (g.burn) parts.push(`+${g.burn.toLocaleString('es-AR')} s de quemadura del Sol (hasta 10 s)`)
   if (g.moons) parts.push(`+1 orbe de Luna cada ${MOON_LEVELS} niveles (hasta +${g.moons})`)
+  if (g.thirst) parts.push(`-${g.thirst.toLocaleString('es-AR')} s de espera entre cervezas`)
   return parts.join(', ')
 }

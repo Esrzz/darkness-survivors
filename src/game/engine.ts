@@ -1,7 +1,7 @@
 // Simulación del juego: sin React ni DOM, solo datos y reglas. El tiempo del juego (`clock`) solo avanza dentro de
 // `step`, así que pausar (no llamar a `step`) congela también los cooldowns.
 import { wisdomOf, evolutionOf, evolvedAway, EVOLUTIONS, LUCKY_CHEST, luckyExtras, MAX_PASSIVES, MAX_WEAPONS, offerChoices, PASSIVES, passiveBonus, withShop, WEAPONS, type Choice, type Passive, type PassiveBonus, type PassiveId } from './upgrades'
-import { attackSpeedAt, BEER, growthAt, statsOf } from './characters'
+import { attackSpeedAt, BEER, beerPeriod, growthAt, statsOf } from './characters'
 import { MAP_RULES, type BossKind, type MapId, type WaveKind } from './maps'
 import type { SoundId } from '../lib/audio'
 import { sound } from './sound'
@@ -465,6 +465,9 @@ export interface PlayerSeed {
   shop?: Passive[]
 }
 
+/** Valor de `beerAt` de quien todavía no tomó ninguna: muy atrás, para que no cuente como borrachera */
+const NO_BEER = -1000
+
 export interface Player {
   id: string
   name: string
@@ -532,6 +535,8 @@ export interface Player {
   gravesUsed: number
   /** Reloj hasta el que no recibe daño (al resucitar) */
   shieldUntil: number
+  /** Reloj en el que Manatitood empezó su última cerveza (`NO_BEER` si todavía no tomó) */
+  beerAt: number
   /** Menú de desarrollo: no recibe daño */
   god?: boolean
   /** Enemigos que mató y daño que hizo (sin contar lo que sobra al matar: sirve para el DPS) */
@@ -741,6 +746,7 @@ function createPlayer(seed: PlayerSeed, x: number, y: number, width: number, hei
     mods: passiveBonus([]),
     gravesUsed: 0,
     shieldUntil: 0,
+    beerAt: NO_BEER,
     kills: 0,
     damageDone: 0,
     weaponDamage: {},
@@ -2641,17 +2647,33 @@ export function walk(game: Game, p: Player, dt: number): void {
   movePlayer(game, p, speedOf(p), dt, true)
 }
 
-/** Segundos de borrachera que le quedan (0 si está sobrio). Sale del reloj de la partida, así que en red todos lo saben sin avisarse */
+/** Segundos de borrachera que le quedan (0 si está sobrio) */
 export function drunkLeft(p: Player, clock: number): number {
   const since = beerSince(p, clock)
   return since >= BEER.drink ? Math.max(0, BEER.drink + BEER.time - since) : 0
 }
-/** Segundos desde que empezó la última cerveza (-1 si no toma, está caído o todavía no le tocó ninguna) */
-const beerSince = (p: Player, clock: number): number => (statsOf(p.character).beer && !p.down && clock >= BEER.every ? clock % BEER.every : -1)
+/** Segundos que pasaron de la hora de la próxima cerveza (negativo si todavía falta) */
+const beerLate = (p: Player, clock: number): number => clock - Math.max(0, p.beerAt) - beerPeriod(p.character, p.level)
+/**
+ * Segundos desde que empezó la última cerveza (-1 si no toma o está caído). Si ya le toca otra la da por empezada: así un
+ * invitado se queda quieto a tiempo, sin esperar el aviso del anfitrión.
+ */
+function beerSince(p: Player, clock: number): number {
+  if (!statsOf(p.character).beer || p.down || clock < p.beerAt) return -1
+  const late = beerLate(p, clock)
+  return late >= 0 ? late : clock - p.beerAt
+}
+/** Anota la cerveza que empieza en este paso */
+function pourBeer(p: Player, clock: number): void {
+  if (!statsOf(p.character).beer) return
+  if (clock < p.beerAt) p.beerAt = NO_BEER
+  const late = beerLate(p, clock)
+  if (late >= 0) p.beerAt = clock - Math.min(late, 0.1)
+}
 /** Segundos que lleva tomando la cerveza, o -1 si no está tomando: mientras tanto no camina ni recibe daño */
 export function drinkingFor(p: Player, clock: number): number {
   const since = beerSince(p, clock)
-  return since < BEER.drink ? since : -1
+  return since >= 0 && since < BEER.drink ? since : -1
 }
 /** ¿Hay algo que lo protege de todo daño? (recién resucitado, tomando cerveza o invencible de prueba) */
 const untouchable = (p: Player, clock: number): boolean => !!p.god || clock < p.shieldUntil || drinkingFor(p, clock) >= 0
@@ -2760,6 +2782,7 @@ export function step(game: Game, dt: number): void {
       bonus.damage *= BEER.damage
       if (drinkingFor(p, game.clock - dt) >= 0) sound(p, 'eructo')
     } else if (drinkingFor(p, game.clock) >= 0 && drinkingFor(p, game.clock - dt) < 0) sound(p, 'cerveza')
+    pourBeer(p, game.clock)
     p.crit = growth.crit + bonus.crit
     p.mods = bonus
     if (bonus.steal > 0) {
