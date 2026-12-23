@@ -363,7 +363,7 @@ img { -webkit-user-drag: none; }
 /* Panel de estadísticas: a la izquierda del selector (en pantallas angostas queda arriba) */
 .character-stats-panel { width: 230px; overflow-x: hidden; align-self: center; padding: 22px 20px; display: flex; flex-direction: column; gap: 6px; }
 .character-stats-panel h3 { margin: 0; color: var(--ember); font: calc(14px * var(--fs, 1)) var(--serif); letter-spacing: 0.12em; text-transform: uppercase; }
-.character-stats-name { margin: 0 0 8px; color: var(--text); font: calc(19px * var(--fs, 1)) var(--serif); letter-spacing: 0.12em; text-transform: uppercase; }
+.character-stats-name { margin: 0 0 8px; color: var(--text); font: calc(19px * var(--fs, 1)) var(--serif); letter-spacing: 0.04em; text-transform: uppercase; }
 .character-stats-panel dl { margin: 0; display: flex; flex-direction: column; gap: 10px; }
 .character-stats-panel dl div { display: flex; flex-direction: column; gap: 1px; padding-top: 8px; border-top: 1px solid var(--line-soft); }
 .character-stats-panel dt { color: var(--muted); font: calc(14px * var(--fs, 1)) var(--serif); letter-spacing: 0.14em; text-transform: uppercase; }
@@ -383,7 +383,7 @@ img { -webkit-user-drag: none; }
 /* Ojo: no llamar `.card` a estas clases, choca con el panel de piedra `.card, .modal` y aplasta el dibujo */
 .character-portrait-card { width: 62px; height: 84px; }
 .character-portrait-focus { width: 95px; height: 130px; }
-.character-card-name { font: calc(15px * var(--fs, 1)) var(--serif); letter-spacing: 0.1em; }
+.character-card-name { font: calc(15px * var(--fs, 1)) var(--serif); letter-spacing: 0.02em; }
 .character-card-check { position: absolute; top: 5px; right: 8px; color: var(--ember); }
 .character-focus { display: flex; flex-direction: column; align-items: center; gap: 4px; padding-top: 2px; }
 .character-focus h3 { margin: 0; color: var(--text); font: calc(19px * var(--fs, 1)) var(--serif); letter-spacing: 0.12em; text-transform: uppercase; }
@@ -2071,7 +2071,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   .character-select-body .character-roster { grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); grid-auto-rows: max-content; gap: 6px; padding: 2px; }
   .character-card { min-height: 104px; padding: 4px 2px; gap: 1px; }
   .character-portrait-card { width: 50px; height: 68px; }
-  .character-card-name { font-size: 13px; letter-spacing: 0; }
+  .character-card-name { font-size: 12px; letter-spacing: 0; }
   .character-price { font-size: 13px; }
   .character-select-body .character-stats-panel { width: auto; max-height: none; align-self: stretch; padding: 4px 8px; border: 0; border-image: none; box-shadow: none; background: none; }
   .character-stats-panel dl { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; }

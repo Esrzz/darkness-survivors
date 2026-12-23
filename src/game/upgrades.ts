@@ -2,7 +2,7 @@
 // Para agregar otra arma o pasiva: su entrada en WEAPONS / PASSIVES y el efecto donde se usa.
 import { heal, maxHealth, type Game, type Player } from './engine'
 import { sound } from './sound'
-import { createWeapon, ESPINAS, espinasStats, orbitalStats, alabardaStats, hachaStats, calaveraStats, guindaStats, caminoStats, antorchaStats, pentagramaStats, arcoStats, kunaiStats, rayoStats, sigiloStats, slashStats, type WeaponId } from './weapons'
+import { createWeapon, ESPINAS, espinasStats, orbitalStats, alabardaStats, hachaStats, calaveraStats, guindaStats, platanoStats, caminoStats, antorchaStats, pentagramaStats, arcoStats, kunaiStats, rayoStats, sigiloStats, slashStats, type WeaponId } from './weapons'
 
 export type PassiveId =
   | 'reloj' | 'guantelete' | 'botas' | 'iman' | 'corazon' | 'lente' | 'pluma' | 'biblia' | 'sabiduria'
@@ -39,6 +39,7 @@ export const WEAPONS: Record<WeaponId, { name: string; maxLevel: number; icon: s
   vampirica: { name: 'Espada vampírica', maxLevel: 1, icon: '/game/icons/vampirica.png' },
   tormenta: { name: 'Tormenta magnética', maxLevel: 1, icon: '/game/icons/tormenta.png' },
   hacha: { name: 'Hacha', maxLevel: 8, icon: '/game/icons/hacha.png' },
+  platano: { name: 'Plátano', maxLevel: 8, icon: '/game/icons/platano.png' },
   guinda: { name: 'Guinda', maxLevel: 8, icon: '/game/icons/guinda.png' },
   calavera: { name: 'Calavera', maxLevel: 8, icon: '/game/icons/calavera.png' },
   camino: { name: 'Camino infernal', maxLevel: 8, icon: '/game/icons/camino.png' },
@@ -103,8 +104,8 @@ export const PASSIVES: Record<PassiveId, { name: string; maxLevel: number; icon:
 const ORBITING: WeaponId[] = ['sol', 'lunar', 'eclipse']
 /** Evoluciones que golpean (las afectan las mismas pasivas que a su arma) */
 const EVOLVED: WeaponId[] = ['compuesto', 'gemelos', 'vampirica', 'tormenta', 'verdugo', 'rey']
-const HITTING: WeaponId[] = ['guinda', 'tajo', 'arco', 'rayo', 'kunai', 'sigilo', 'antorcha', 'alabarda', 'hacha', 'calavera', 'espinas', 'camino', ...ORBITING, ...EVOLVED, 'coro', 'juramento', 'averno']
-const FIRING: WeaponId[] = ['guinda', 'tajo', 'arco', 'rayo', 'kunai', 'sigilo', 'antorcha', 'alabarda', 'hacha', 'calavera', 'camino', 'pentagrama', 'luna', ...ORBITING, ...EVOLVED, 'coro', 'juramento', 'averno']
+const HITTING: WeaponId[] = ['platano', 'guinda', 'tajo', 'arco', 'rayo', 'kunai', 'sigilo', 'antorcha', 'alabarda', 'hacha', 'calavera', 'espinas', 'camino', ...ORBITING, ...EVOLVED, 'coro', 'juramento', 'averno']
+const FIRING: WeaponId[] = ['platano', 'guinda', 'tajo', 'arco', 'rayo', 'kunai', 'sigilo', 'antorcha', 'alabarda', 'hacha', 'calavera', 'camino', 'pentagrama', 'luna', ...ORBITING, ...EVOLVED, 'coro', 'juramento', 'averno']
 export const PASSIVE_WEAPONS: Partial<Record<PassiveId, WeaponId[]>> = {
   reloj: FIRING,
   guantelete: HITTING,
@@ -115,9 +116,9 @@ export const PASSIVE_WEAPONS: Partial<Record<PassiveId, WeaponId[]>> = {
   colmillo: HITTING,
   mancuernas: HITTING.filter((id) => id !== 'camino' && id !== 'averno'),
   botas: ['camino', 'averno'],
-  lente: ['guinda', 'tajo', 'arco', 'rayo', 'kunai', 'antorcha', 'alabarda', 'hacha', 'calavera', ...ORBITING, ...EVOLVED, 'coro'],
-  pluma: ['guinda', 'arco', 'kunai', 'antorcha', 'alabarda', 'hacha', 'calavera', ...ORBITING, 'compuesto', 'gemelos', 'verdugo', 'rey', 'coro'],
-  biblia: ['guinda', 'tajo', 'rayo', 'sigilo', 'antorcha', 'alabarda', 'hacha', 'calavera', 'camino', ...ORBITING, 'vampirica', 'tormenta', 'verdugo', 'rey', 'coro', 'juramento', 'averno'],
+  lente: ['platano', 'guinda', 'tajo', 'arco', 'rayo', 'kunai', 'antorcha', 'alabarda', 'hacha', 'calavera', ...ORBITING, ...EVOLVED, 'coro'],
+  pluma: ['platano', 'guinda', 'arco', 'kunai', 'antorcha', 'alabarda', 'hacha', 'calavera', ...ORBITING, 'compuesto', 'gemelos', 'verdugo', 'rey', 'coro'],
+  biblia: ['platano', 'guinda', 'tajo', 'rayo', 'kunai', 'gemelos', 'sigilo', 'antorcha', 'alabarda', 'hacha', 'calavera', 'camino', ...ORBITING, 'vampirica', 'tormenta', 'verdugo', 'rey', 'coro', 'juramento', 'averno'],
   iman: ['eclipse', 'tormenta'],
   obsidiana: ['guinda', 'arco', 'kunai', 'alabarda', 'hacha', 'compuesto', 'gemelos'],
 }
@@ -213,7 +214,7 @@ const INTRO: Record<WeaponId | PassiveId, string> = {
   tajo: 'Un tajo de espada barre el frente y golpea a todo lo que alcanza.',
   arco: 'Dispara una flecha que apunta sola al enemigo más cercano y atraviesa enemigos hasta gastar todo su daño.',
   rayo: 'Un rayo cae del cielo sobre enemigos al azar de la pantalla y daña a todo lo que hay alrededor.',
-  kunai: 'Lanza un kunai al enemigo más cercano que se ve: a la ida atraviesa todo, da la vuelta y, al volver, atraviesa enemigos hasta gastar su daño.',
+  kunai: 'Lanza un kunai que se clava en el enemigo más cercano. Al tercero clavado estallan todos juntos y golpean fuerte también a los de alrededor.',
   sigilo: 'Santifica el suelo a tu alrededor durante unos segundos y daña a los enemigos que lo pisan.',
   antorcha: 'Arroja una antorcha al enemigo más cercano que, al caer, estalla y prende fuego el suelo.',
   alabarda: 'Barre hacia donde mirás y suelta un eco que sigue de largo y atraviesa enemigos hasta gastar su daño.',
@@ -223,10 +224,11 @@ const INTRO: Record<WeaponId | PassiveId, string> = {
   lunar: 'Una luna gira a tu alrededor, más cerca que el Sol, y golpea a los enemigos que toca.',
   eclipse: 'Evolución del Sol y la Luna: tres eclipses giran sin pausa a tu alrededor, empujan y queman a los enemigos, y te acercan la experiencia y los objetos que tocan.',
   compuesto: 'Evolución del Arco de novato: sus flechas pegan el triple, sus críticos pegan más y la Punta de obsidiana le rinde el cuádruple.',
-  gemelos: 'Evolución del Kunai: pegan el doble, salen más y, al volver, cada uno se parte en dos que buscan enemigos nuevos.',
+  gemelos: 'Evolución del Kunai: pegan el doble, salen de a pares y cada estallido suelta otro par hacia los enemigos más cercanos.',
   vampirica: 'Evolución de la Espada de combate: su tajo da una vuelta entera a tu alrededor, hace sangrar a los que corta, deja un halo de sangre y duplica la curación del Colmillo.',
   tormenta: 'Evolución del Rayo: cada rayo atrae hacia el centro a los enemigos de donde cae y, un segundo después, vuelve a caer en el mismo lugar. El Imán aumenta la fuerza con que los atrae.',
   hacha: 'Arroja un hacha hacia arriba que cae girando y pega fuerte a cada enemigo que cruza.',
+  platano: 'Arroja un plátano que abre una curva, atraviesa a todos y vuelve a tu mano: golpea a la ida y a la vuelta.',
   guinda: 'Patea una pelota de rugby al enemigo más cercano que, cada vez que le pega a uno, rebota para cualquier lado.',
   calavera: 'Lanza una calavera en llamas que atraviesa a todos los enemigos y rebota en los bordes de la pantalla.',
   camino: 'Dejás un camino de fuego por donde corrés, y arde bajo tus pies si te quedás quieto. Los enemigos que lo pisan se queman, y siguen quemándose 2 segundos al salir. Cuanto más rápido corrés, más largo es.',
@@ -247,8 +249,8 @@ const INTRO: Record<WeaponId | PassiveId, string> = {
   ejecutor: `Un ${pc(EXECUTE_PER_LEVEL)} % más de daño a enemigos con la mitad de vida o menos.`,
   mancuernas: `Tus armas empujan un ${pc(KNOCK_PER_LEVEL)} % más.`,
   tumba: 'Si caés, te levantás una vez con la mitad de la vida.',
-  obsidiana: 'Tus flechas, kunais y ecos atraviesan 1 enemigo más antes de empezar a gastar su daño (4 con el Arco compuesto). La Guinda rebota 1 vez más.',
-  biblia: 'Agranda tus hechizos y los orbes que giran a tu alrededor.',
+  obsidiana: 'Tus flechas y ecos atraviesan 1 enemigo más antes de empezar a gastar su daño (4 con el Arco compuesto). El Kunai se clava también en 1 enemigo más de los que tiene detrás. La Guinda rebota 1 vez más.',
+  biblia: 'Agranda tus hechizos, el Plátano, el estallido de los kunais y los orbes que giran a tu alrededor.',
   reloj: `Tus armas atacan un ${HASTE_PERCENT} % más seguido.`,
   guantelete: 'Tus armas y hechizos pegan más fuerte.',
   botas: `Tu velocidad de movimiento sube un ${SPEED_PERCENT} %.`,
@@ -309,7 +311,7 @@ function upgradeText(id: WeaponId | PassiveId, level: number): string {
     const before = kunaiStats(level - 1)
     const after = kunaiStats(level)
     const parts: string[] = []
-    if (after.damage > before.damage) parts.push('Hace más daño a la ida y a la vuelta.')
+    if (after.damage > before.damage) parts.push(`Pega ${plural(after.damage - before.damage, 'punto', 'puntos')} más fuerte, y su estallido también.`)
     if (after.count > before.count) parts.push(`Sale ${plural(after.count - before.count, 'kunai', 'kunais')} más.`)
     if (after.speed > before.speed) parts.push(`Vuela un ${Math.round((after.speed / before.speed - 1) * 100)} % más rápido.`)
     return parts.join(' ')
@@ -345,6 +347,13 @@ function upgradeText(id: WeaponId | PassiveId, level: number): string {
     if (after.damage > before.damage) parts.push(`Pega ${plural(after.damage - before.damage, 'punto', 'puntos')} más fuerte.`)
     if (after.count > before.count) parts.push(`Sale ${plural(after.count - before.count, 'hacha', 'hachas')} más.`)
     if (after.pierce > before.pierce) parts.push(`Atraviesa ${plural(after.pierce - before.pierce, 'enemigo', 'enemigos')} más.`)
+    return parts.join(' ')
+  }
+  if (id === 'platano') {
+    const before = platanoStats(level - 1)
+    const after = platanoStats(level)
+    const parts = [`Pega ${plural(after.damage - before.damage, 'punto', 'puntos')} más fuerte y crece un poco.`]
+    if (after.count > before.count) parts.push(`Sale ${plural(after.count - before.count, 'plátano', 'plátanos')} más.`)
     return parts.join(' ')
   }
   if (id === 'guinda') {
@@ -632,7 +641,7 @@ const STAT_LABELS: [string, string, (v: number) => string][] = [
 ]
 const WEAPON_STATS: Partial<Record<WeaponId, (level: number) => object>> = {
   tajo: slashStats, arco: arcoStats, rayo: rayoStats, kunai: kunaiStats, antorcha: antorchaStats, alabarda: alabardaStats, hacha: hachaStats,
-  guinda: guindaStats, calavera: calaveraStats, camino: caminoStats, sigilo: sigiloStats, pentagrama: pentagramaStats,
+  platano: platanoStats, guinda: guindaStats, calavera: calaveraStats, camino: caminoStats, sigilo: sigiloStats, pentagrama: pentagramaStats,
   sol: (level) => orbitalStats('sol', level), lunar: (level) => orbitalStats('lunar', level),
 }
 

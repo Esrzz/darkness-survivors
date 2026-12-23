@@ -1797,7 +1797,7 @@ export default function GameScreen({ accountId, character, color, name: givenNam
             if (big.height !== Math.round(h * dpr)) big.height = Math.round(h * dpr)
             drawBigMap(bctx, game, w, h, dpr)
           }
-          setMyStats(playerStats(game.player, game.players))
+          setMyStats(playerStats(game.player, game.players, game.clock))
           setMyLook((look) => (look?.character === game.player.character && look.color === game.player.color ? look : { character: game.player.character, color: game.player.color }))
           const span = Math.min(game.clock, DPS_WINDOW)
           setBoardRows(

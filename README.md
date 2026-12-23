@@ -15,7 +15,7 @@ que va creciendo de a poco (primero con armas). Viene de _Into the darkness_, de
   (`localStorage['ds-settings']`, `settingsStore.ts`). La partida ya usa algunas opciones (límite de FPS, mostrar FPS,
   tamaño del HUD y del minimapa, volumen, atajos de movimiento); las demás todavía no se aplican.
 - Antes de jugar se elige personaje (`CharacterSelectModal`): Kirian (Espada de combate), Luna (Arco de novato), Miles
-  (Kunai), Aaron (Sigilo sagrado), Olgrim (Hacha), Eldric (Rayo; ataca más seguido con cada nivel) y Lilith (Camino infernal; corre más rápido con cada nivel). Ropa y pelo (o capucha, o casco) se eligen por separado y quedan guardados por personaje (`LookEditor`, `src/lib/look.ts`); los colores se ganan con tareas. El pelo se pinta con su máscara `public/game/<personaje>-pelo.png`.
+  (Kunai), Aaron (Sigilo sagrado), Olgrim (Hacha), Eldric (Rayo; ataca más seguido con cada nivel) y Lilith (Camino infernal; corre más rápido con cada nivel). Después se sumaron más (`CHARACTERS` en `sprite.ts`); el último, Manatitood (Plátano; cada minuto y medio toma una cerveza y por 15 s pega ×10 y camina al revés, `BEER` en `characters.ts`), cuesta 1.000 y en vez de ropa cambia el color de la piel. Ropa y pelo (o capucha, o casco) se eligen por separado y quedan guardados por personaje (`LookEditor`, `src/lib/look.ts`); los colores se ganan con tareas. El pelo se pinta con su máscara `public/game/<personaje>-pelo.png`.
 - Monedas: las sueltan los enemigos (`COIN_CHANCE`) y los jefes (50, o 100 los de cada 30 minutos); Codicia suma un 5 % por nivel. En la
   tienda cada nivel de una pasiva cuesta el doble que el anterior (desde 200). Kirian viene con la cuenta; los demás personajes cuestan 100 y hasta
   comprarlos se ve solo su silueta (`UnlockCharacter`).
@@ -124,7 +124,8 @@ en `src/lib/audio.ts`. Los efectos se recortan para que arranquen al instante, s
 | --- | --- |
 | `sfx/espada-1..2.ogg` | Tajo de la espada |
 | `sfx/arco-1..4.ogg` | Disparo del arco |
-| `sfx/kunai.ogg` | Sale un kunai (y, más grave, cuando da la vuelta) |
+| `sfx/kunai.ogg` | Sale un kunai |
+| `sfx/cerveza.ogg`, `sfx/eructo.ogg` | Manatitood toma una cerveza y la termina |
 | `sfx/rayo.ogg` | El rayo toca el suelo |
 | `sfx/sigilo.ogg` | Se lanza el sigilo |
 | `sfx/antorcha.ogg` | Se arroja la antorcha |

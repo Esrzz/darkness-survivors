@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { CHARACTERS, FRAME_HEIGHT, FRAME_WIDTH, PREVIEW_WIDTH, WALK_FRAMES, loadPlayerSheet } from '../game/sprite'
 import { MAX_HEALTH, PLAYER_SPEED } from '../game/engine'
-import { growthText, statsOf } from '../game/characters'
+import { BEER, growthText, statsOf } from '../game/characters'
 import { introOf, PASSIVES, WEAPONS } from '../game/upgrades'
 import LookEditor, { useLook } from './LookEditor'
 import UnlockCharacter, { CharacterPrice, useOwned } from './UnlockCharacter'
@@ -75,6 +75,7 @@ function StatsPanel({ characterId, name }: { characterId: string; name: string }
     ['Velocidad de ataque', `${Math.round(stats.attackSpeed * 100)} %`],
     ...(stats.passive ? [['Pasiva inicial', PASSIVES[stats.passive].name] as [string, string]] : []),
     ...(stats.stall ? [['Habilidad', 'Abre su propia tienda de pasivas cuando quiera'] as [string, string]] : []),
+    ...(stats.beer ? [['Pasiva', `Cada minuto y medio toma una cerveza: mientras la toma no camina ni recibe daño, y después, por ${BEER.time} segundos, pega ×${BEER.damage} pero camina al revés y torcido`] as [string, string]] : []),
     ...(growthText(characterId) ? [['Por nivel', growthText(characterId)] as [string, string]] : []),
   ]
   return (

@@ -14,11 +14,12 @@ export default function LookEditor({ accountId, characterId }: { accountId: stri
   useLook(accountId, characterId)
   const look = readLook(accountId, characterId)
   const character = CHARACTERS.find((c) => c.id === characterId) ?? CHARACTERS[0]
+  const clothLabel = 'clothLabel' in character ? character.clothLabel : 'Ropa'
   return (
     <div className="look-editor">
       <div className="look-part">
-        <span>Ropa</span>
-        <ColorStepper label="Color de la ropa" color={look.cloth} options={clothOptions(accountId, characterId)} onChange={(cloth) => storeLook(accountId, characterId, { ...look, cloth })} />
+        <span>{clothLabel}</span>
+        <ColorStepper label={`Color: ${clothLabel}`} color={look.cloth} options={clothOptions(accountId, characterId)} onChange={(cloth) => storeLook(accountId, characterId, { ...look, cloth })} />
       </div>
       <div className="look-part">
         <span>{character.hairLabel}</span>

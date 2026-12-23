@@ -2,7 +2,7 @@ import { hypot } from './grid'
 // Armas del jugador. Cada una ataca sola cuando se cumple su tiempo de recarga; para agregar otra: su id acá, sus
 // datos, su golpe en `fire` y su dibujo en render.ts.
 
-export type WeaponId = 'guinda' | 'tajo' | 'arco' | 'rayo' | 'kunai' | 'sigilo' | 'antorcha' | 'alabarda' | 'pentagrama' | 'luna' | 'espinas' | 'sol' | 'lunar' | 'eclipse' | 'compuesto' | 'gemelos' | 'vampirica' | 'tormenta' | 'hacha' | 'verdugo' | 'rey' | 'calavera' | 'camino' | 'coro' | 'juramento' | 'averno'
+export type WeaponId = 'platano' | 'guinda' | 'tajo' | 'arco' | 'rayo' | 'kunai' | 'sigilo' | 'antorcha' | 'alabarda' | 'pentagrama' | 'luna' | 'espinas' | 'sol' | 'lunar' | 'eclipse' | 'compuesto' | 'gemelos' | 'vampirica' | 'tormenta' | 'hacha' | 'verdugo' | 'rey' | 'calavera' | 'camino' | 'coro' | 'juramento' | 'averno'
 
 export interface Weapon {
   id: WeaponId
@@ -111,44 +111,46 @@ export interface Swing {
 }
 
 /**
- * Kunai: vuela hacia el enemigo más cercano de los que se ven, pasa un largo de kunai del primero que toca, da la vuelta hacia el jugador y
- * sigue de largo hasta salir de la pantalla. Pega a todo lo que cruza, al ir y al volver. Si salen varios, salen en cola y cada uno
- * elige blanco al salir.
+ * Kunai («marca y remate»): vuela derecho y se queda clavado en el primer enemigo que toca. Al juntar `marks` clavados en el
+ * mismo enemigo, estallan todos juntos: pega `finish` veces su daño a él y a los que tiene alrededor. Si salen varios, salen
+ * en cola y cada uno elige blanco al salir.
  */
 export const KUNAI = {
-  interval: 2,
-  damage: 2,
-  speed: 520,
+  interval: 1.5,
+  damage: 3,
+  speed: 760,
   /** Segundos entre un kunai y el siguiente de la cola */
-  delay: 0.1,
-  /** Cuánto pasa del primer enemigo que toca antes de volver, en píxeles (un largo de kunai) */
-  overshoot: 42,
+  delay: 0.09,
   /** Radio de golpe del kunai (más el del enemigo) */
   radius: 10,
+  /** Kunais clavados en un enemigo que hacen falta para que estallen */
+  marks: 3,
+  /** Cuántas veces el daño del kunai pega el estallido, y hasta dónde llega (lo agranda el área) */
+  finish: 4,
+  blast: 115,
 }
 
-/** Lo que mejora el kunai por nivel: pega 1 más por nivel; cada 3 niveles sale un kunai más y vuela más rápido (+15 %). */
+/** Lo que mejora el kunai por nivel: pega 2 más por nivel; cada 3 niveles sale un kunai más y vuela más rápido (+15 %). */
 export function kunaiStats(level: number): { interval: number; damage: number; count: number; speed: number } {
   const n = Math.max(0, level - 1)
   const step = Math.floor(n / 3)
   return {
     interval: KUNAI.interval,
-    damage: KUNAI.damage + n,
+    damage: KUNAI.damage + n * 2,
     count: 1 + step,
     speed: KUNAI.speed * 1.15 ** step,
   }
 }
 
 /**
- * Kunais gemelos (evolución del Kunai, con el Lente partido): cada kunai pega el doble que el Kunai al máximo y salen un 50 %
- * más. Al ir a volver, cada uno se parte en dos mitades que van a dos enemigos nuevos (los más cercanos que no golpeó ni
- * apunta otra mitad) y siguen de largo.
+ * Kunais gemelos (evolución del Kunai, con el Lente partido): cada kunai pega el doble que el Kunai al máximo y salen de a
+ * pares. Cada estallido suelta otro par hacia los dos enemigos más cercanos, que también se clavan y marcan.
  */
-export const GEMELOS = { damage: 2, count: 1.5, length: 46 }
+export const GEMELOS = { damage: 2, count: 2, length: 46 }
 
 export function gemelosStats(extra: number): { interval: number; damage: number; count: number; speed: number } {
   const base = kunaiStats(8)
-  return { interval: base.interval, damage: base.damage * GEMELOS.damage, count: Math.ceil((base.count + extra) * GEMELOS.count), speed: base.speed }
+  return { interval: base.interval, damage: base.damage * GEMELOS.damage, count: (base.count + extra) * GEMELOS.count, speed: base.speed }
 }
 
 /** Un kunai que todavía no salió: cuándo sale, con qué daño y velocidad, y un blanco de reserva por si al salir no hay ninguno a la vista */
@@ -159,23 +161,99 @@ export interface QueuedKunai {
   speed: number
 }
 
-/** Un kunai en vuelo: `out` hacia el blanco, `back` ya de regreso (pega otra vez a lo que cruza) */
+/** Un kunai en vuelo, siempre derecho hasta clavarse o salir de la pantalla */
 export interface Kunai {
-  /** Kunai o Kunais gemelos (el daño se anota a cada uno y los gemelos se parten al volver) */
   weapon: 'kunai' | 'gemelos'
   x: number
   y: number
   angle: number
   speed: number
   damage: number
-  /** `free`: mitad de un kunai gemelo, que va derecho a su enemigo y sigue de largo hasta salir de la pantalla */
-  phase: 'out' | 'back' | 'free'
-  /** Píxeles que le quedan por recorrer en este tramo (de vuelta: hasta el jugador; después sigue hasta salir de la pantalla) */
-  left: number
-  /** Enemigos ya golpeados en este tramo */
+  /** Enemigos que ya tocó (no viaja en red) */
   hit: object[]
-  /** Enemigos que todavía atraviesa sin gastar daño al volver (Punta de obsidiana); a la ida atraviesa todo sin gastar */
+  /** Enemigos en los que todavía puede clavarse sin frenarse (Punta de obsidiana) */
   pierce: number
+}
+
+/** Un kunai clavado en un enemigo: de quién es (no viaja en red), de qué arma y con qué ángulo entró */
+export interface Stuck {
+  by: object | null
+  weapon: Kunai['weapon']
+  angle: number
+}
+
+/** Estallido de los kunais clavados (solo el dibujo: el daño ya se hizo) */
+export interface Blast {
+  x: number
+  y: number
+  at: number
+  radius: number
+}
+/** Segundos que se ve el estallido */
+export const BLAST_TIME = 0.35
+
+/**
+ * Plátano: un bumerán. Sale hacia el enemigo más cercano, abre una curva amplia y vuelve a la mano, esté donde esté el
+ * jugador; atraviesa a todos y le pega a cada uno una vez a la ida y otra a la vuelta. Dónde está sale del reloj (ver
+ * `bananaAt`), así que en red cada pantalla lo calcula igual.
+ */
+export const PLATANO = {
+  interval: 3,
+  damage: 3,
+  /** Hasta dónde llega y cuánto se abre la curva, en píxeles */
+  range: 300,
+  width: 115,
+  /** Radio de golpe (lo agrandan el nivel y el área) */
+  radius: 18,
+  /** Segundos que tarda en ir y volver (los acorta la velocidad de proyectil) */
+  duration: 1.4,
+  /** Vueltas por segundo que da en el aire */
+  spin: 2.4,
+  /** Separación entre plátanos cuando salen varios (radianes) */
+  spread: 0.8,
+}
+
+/** Lo que mejora el Plátano por nivel: pega 1 más, crece un 5 %, y en el nivel 5 sale uno más. */
+export function platanoStats(level: number): { interval: number; damage: number; count: number; radius: number } {
+  const n = Math.max(0, level - 1)
+  return { interval: PLATANO.interval, damage: PLATANO.damage + n, count: 1 + Math.floor(n / 4), radius: Math.round(PLATANO.radius * (1 + 0.05 * n)) }
+}
+
+export interface Banana {
+  /** Reloj y lugar de donde salió */
+  at: number
+  x: number
+  y: number
+  angle: number
+  /** Para qué lado abre la curva */
+  side: 1 | -1
+  duration: number
+  damage: number
+  radius: number
+  /** A quiénes ya les pegó en este tramo, y si ya está volviendo (no viajan en red) */
+  hit: object[]
+  back: boolean
+}
+
+/** Cuánto hay que girar la salida para que la curva de ida pase por un blanco que está a `distance` (la curva se abre a un costado) */
+export function bananaLead(distance: number): number {
+  for (let t = 0.02; t < 0.5; t += 0.02) {
+    const ahead = Math.sin(Math.PI * t) * PLATANO.range
+    const aside = Math.sin(Math.PI * 2 * t) * PLATANO.width
+    if (Math.hypot(ahead, aside) >= distance) return Math.atan2(aside, ahead)
+  }
+  return 0
+}
+
+/** Dónde está el plátano: la curva se apoya en el lugar de donde salió y, a medida que vuelve, en la mano del jugador (`x`, `y`) */
+export function bananaAt(b: Banana, x: number, y: number, clock: number): { x: number; y: number; t: number } {
+  const t = Math.max(0, Math.min(1, (clock - b.at) / b.duration))
+  const k = t * t * (3 - 2 * t)
+  const ahead = Math.sin(Math.PI * t) * PLATANO.range
+  const aside = Math.sin(Math.PI * 2 * t) * PLATANO.width * b.side
+  const cos = Math.cos(b.angle)
+  const sin = Math.sin(b.angle)
+  return { x: b.x + (x - b.x) * k + cos * ahead - sin * aside, y: b.y + (y - b.y) * k + sin * ahead + cos * aside, t }
 }
 
 /**
@@ -612,7 +690,7 @@ export interface Echo {
  * más rápida (el mismo arco, recorrido antes), la Biblia la agranda y la Punta de obsidiana suma enemigos que atraviesa.
  */
 export const HACHA = {
-  interval: 2.4,
+  interval: 3,
   minInterval: 1.4,
   damage: 5,
   /** Hasta dónde sube: qué parte de lo que hay entre el jugador y el borde de arriba, y lo menos que sube (px) */
@@ -950,6 +1028,7 @@ export const KNOCKBACK: Record<WeaponId, number> = {
   /** Pasa por encima de todos: apenas los mueve */
   calavera: 6,
   guinda: 16,
+  platano: 14,
   /** Solo quema */
   camino: 0,
   verdugo: 30,

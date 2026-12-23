@@ -11,7 +11,9 @@ export const dayOf = (now = Date.now()): string => new Date(now - OFFSET).toISOS
 export const dayLeft = (now = Date.now()): number => DAY - ((now - OFFSET) % DAY)
 
 /** Personajes que pueden tocar (al agregar uno, va al final) */
-const CHARACTERS = ['kirian', 'luna', 'miles', 'aaron', 'olgrim', 'eldric', 'lilith', 'charlotte', 'vorgath', 'solanne', 'selene', 'gareth', 'cuervo', 'criatura']
+const CHARACTERS = ['kirian', 'luna', 'miles', 'aaron', 'olgrim', 'eldric', 'lilith', 'charlotte', 'vorgath', 'solanne', 'selene', 'gareth', 'cuervo', 'criatura', 'manatitood']
+/** Desde qué día puede tocar cada personaje agregado después (los días anteriores no cambian de personaje) */
+const CHARACTER_SINCE: Record<string, string> = { manatitood: '2026-12-25' }
 /** Desde qué día puede tocar cada mapa agregado después (los días anteriores no cambian de mapa) */
 const MAP_SINCE: Partial<Record<RoomMapId, string>> = { bosque: '2026-12-24' }
 /** Con qué se juega en la demo */
@@ -54,7 +56,8 @@ export function dailyOf(day = dayOf()): Daily {
   const free = new Date(`${day}T12:00:00Z`).getUTCDay() === 0
   const maps = ROOM_MAPS.filter((m) => day >= (MAP_SINCE[m.id] ?? ''))
   const map = free ? DEMO_MAP : maps[hash(`mapa ${day}`) % maps.length].id
-  const character = free ? DEMO_CHARACTER : CHARACTERS[hash(`personaje ${day}`) % CHARACTERS.length]
+  const characters = CHARACTERS.filter((id) => day >= (CHARACTER_SINCE[id] ?? ''))
+  const character = free ? DEMO_CHARACTER : characters[hash(`personaje ${day}`) % characters.length]
   return { day, map, character, seed: hash(`suerte ${day}`), board: `dia-${day}`, free: map === DEMO_MAP && character === DEMO_CHARACTER }
 }
 

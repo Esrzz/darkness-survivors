@@ -1,13 +1,13 @@
 // Simulación del juego: sin React ni DOM, solo datos y reglas. El tiempo del juego (`clock`) solo avanza dentro de
 // `step`, así que pausar (no llamar a `step`) congela también los cooldowns.
 import { wisdomOf, evolutionOf, evolvedAway, EVOLUTIONS, LUCKY_CHEST, luckyExtras, MAX_PASSIVES, MAX_WEAPONS, offerChoices, PASSIVES, passiveBonus, withShop, WEAPONS, type Choice, type Passive, type PassiveBonus, type PassiveId } from './upgrades'
-import { attackSpeedAt, growthAt, statsOf } from './characters'
+import { attackSpeedAt, BEER, growthAt, statsOf } from './characters'
 import { MAP_RULES, type BossKind, type MapId, type WaveKind } from './maps'
 import type { SoundId } from '../lib/audio'
 import { sound } from './sound'
 import { callMerchant, createMerchant, leaveMerchant, shopperOf, updateMerchant, type Merchant } from './merchant'
 import { Grid, hypot } from './grid'
-import { ANTORCHA, antorchaStats, CAMINO, caminoStats, type Flame, espinasStats, fireHits, type Fire, type Torch, createWeapon, KNOCKBACK, ARCO, arcoStats, KUNAI, kunaiStats, LEVEL_FLASH_TIME, RAYO_DELAY, RAYO_TIME, rayoStats, sigilHits, SIGILO, sigiloStats, SLASH, slashStats, swingHits, ALABARDA, alabardaStats, HACHA, hachaStats, VERDUGO, verdugoStats, REY, reyStats, REY_ECHO, MAX_ECHOES, reyEchoPoints, echoRadius, type Axe, CALAVERA, calaveraStats, CORO, JURAMENTO, juramentoStats, AVERNO, moveSkull, GUINDA, guindaStats, type Ball, type Skull, echoHits, type Echo, eraseDelay, ERASER_RELOJ_PER_LEVEL, LUNA, pentagramaStats, SWING_DELAY, ECLIPSE_BURN, isOrbital, COMPUESTO, compuestoStats, gemelosStats, VAMPIRICA, TORMENTA, STORM_FIRST, STORM_SECOND, STORM_TIME, ORBIT_HIT_EVERY, ORBIT_OFFSET_Y, ENEMY_HEAD, ORBITALS, orbHits, orbitalStats, orbPosition, orbScale, type OrbitalId, type Kunai, type LevelFlash, type Sigil, type Strike, type Weapon, type WeaponId } from './weapons'
+import { type Banana, bananaAt, bananaLead, type Blast, BLAST_TIME, PLATANO, platanoStats, type Stuck, ANTORCHA, antorchaStats, CAMINO, caminoStats, type Flame, espinasStats, fireHits, type Fire, type Torch, createWeapon, KNOCKBACK, ARCO, arcoStats, KUNAI, kunaiStats, LEVEL_FLASH_TIME, RAYO_DELAY, RAYO_TIME, rayoStats, sigilHits, SIGILO, sigiloStats, SLASH, slashStats, swingHits, ALABARDA, alabardaStats, HACHA, hachaStats, VERDUGO, verdugoStats, REY, reyStats, REY_ECHO, MAX_ECHOES, reyEchoPoints, echoRadius, type Axe, CALAVERA, calaveraStats, CORO, JURAMENTO, juramentoStats, AVERNO, moveSkull, GUINDA, guindaStats, type Ball, type Skull, echoHits, type Echo, eraseDelay, ERASER_RELOJ_PER_LEVEL, LUNA, pentagramaStats, SWING_DELAY, ECLIPSE_BURN, isOrbital, COMPUESTO, compuestoStats, gemelosStats, VAMPIRICA, TORMENTA, STORM_FIRST, STORM_SECOND, STORM_TIME, ORBIT_HIT_EVERY, ORBIT_OFFSET_Y, ENEMY_HEAD, ORBITALS, orbHits, orbitalStats, orbPosition, orbScale, type OrbitalId, type Kunai, type LevelFlash, type Sigil, type Strike, type Weapon, type WeaponId } from './weapons'
 
 /** Velocidad base del jugador (la pasiva Botas la multiplica) */
 export const PLAYER_SPEED = 230
@@ -415,6 +415,8 @@ export interface Enemy {
   nextShot?: number
   /** Árbol maldito: cuándo vuelve a llamar a las raíces */
   castAt?: number
+  /** Kunais clavados (viajan en red sin el dueño) */
+  stuck?: Stuck[]
 }
 
 /** Flecha de un cazador: sale de (x, y) en `at` y va siempre derecho, así que dónde está sale del reloj */
@@ -505,6 +507,10 @@ export interface Player {
   skulls: Skull[]
   /** Pelotas de la Guinda en el aire */
   balls: Ball[]
+  /** Plátanos en el aire */
+  bananas: Banana[]
+  /** Estallidos de kunais que se están viendo */
+  blasts: Blast[]
   strikes: Strike[]
   torches: Torch[]
   fires: Fire[]
@@ -720,6 +726,8 @@ function createPlayer(seed: PlayerSeed, x: number, y: number, width: number, hei
     axes: [],
     skulls: [],
     balls: [],
+    bananas: [],
+    blasts: [],
     strikes: [],
     torches: [],
     fires: [],
@@ -1097,7 +1105,7 @@ function updateShots(game: Game, alive: Player[], damage: number): void {
     const { x, y } = shotAt(s, game.clock)
     const p = alive.find((q) => hypot(q.x - x, q.y - y) < reach)
     if (!p) return true
-    if (game.clock >= p.shieldUntil && !p.god) wound(game, p, 'cazador', damage * HUNTER.damage)
+    if (!untouchable(p, game.clock)) wound(game, p, 'cazador', damage * HUNTER.damage)
     return false
   })
 }
@@ -1138,7 +1146,7 @@ function updateRoots(game: Game, alive: Player[], damage: number): void {
     r.done = burst = true
     for (const p of alive) {
       // Dos óvalos encimados pegan una sola vez
-      if (struck.has(p) || p.god || game.clock < p.shieldUntil) continue
+      if (struck.has(p) || untouchable(p, game.clock)) continue
       if (((p.x - r.x) / ROOTS.rx) ** 2 + ((p.y + ROOT_FEET - r.y) / ROOTS.ry) ** 2 > 1) continue
       struck.add(p)
       wound(game, p, 'arbol', damage * ROOTS.damage)
@@ -1345,6 +1353,7 @@ function fire(game: Game, p: Player, weapon: Weapon, bonus: Bonus): boolean {
   if (weapon.id === 'antorcha') return throwTorch(game, p, weapon, bonus)
   if (weapon.id === 'alabarda' || weapon.id === 'rey') return swingHalberd(game, p, weapon, bonus)
   if (weapon.id === 'hacha' || weapon.id === 'verdugo') return throwAxes(game, p, weapon, bonus)
+  if (weapon.id === 'platano') return throwBananas(game, p, weapon, bonus)
   if (weapon.id === 'guinda') return kickBalls(game, p, weapon, bonus)
   if (weapon.id === 'calavera' || weapon.id === 'coro') return throwSkulls(game, p, weapon, bonus)
   if (isOrbital(weapon.id)) return launchOrbit(game, p, weapon, weapon.id, bonus)
@@ -1944,8 +1953,8 @@ const PREDICT_SLACK = 4
 
 /**
  * Cuánto daño ya viene en camino hacia cada enemigo de `pool` (los que se ven: son los únicos a los que se apunta): tajos
- * y rayos por caer, y flechas y kunais en vuelo. La flecha gasta su daño en los enemigos que cruza, en orden; el kunai le
- * pega entero a cada uno, a la ida y a la vuelta. Los de fuera de la pantalla no cambian la cuenta de los de adentro: una
+ * y rayos por caer, y flechas y kunais en vuelo. La flecha gasta su daño en los enemigos que cruza, en orden; el kunai se
+ * clava en el primero. Los de fuera de la pantalla no cambian la cuenta de los de adentro: una
  * flecha que sale del jugador los cruza después.
  */
 function incomingDamage(game: Game, p: Player, pool: Enemy[]): Map<Enemy, number> {
@@ -1999,24 +2008,9 @@ function incomingDamage(game: Game, p: Player, pool: Enemy[]): Map<Enemy, number
       budget -= dealt
     }
   }
+  // El kunai se clava en el primero que toca (y con la Punta de obsidiana, también en los de atrás)
   for (const k of p.kunais) {
-    // De ida, si todavía no tocó a nadie, va a girar poco después del primero que cruce
-    let range = k.left
-    if (k.phase === 'out' && !k.hit.length) {
-      for (const enemy of game.enemies) {
-        const ahead = (enemy.x - k.x) * Math.cos(k.angle) + (enemy.y - k.y) * Math.sin(k.angle)
-        const aside = Math.abs((enemy.y - k.y) * Math.cos(k.angle) - (enemy.x - k.x) * Math.sin(k.angle))
-        if (enemy.hp > 0 && ahead >= 0 && aside <= radiusOf(enemy.kind) + KUNAI.radius - PREDICT_SLACK) range = Math.min(range, ahead + KUNAI.overshoot)
-      }
-    }
-    for (const enemy of along(k.x, k.y, k.angle, k.phase === 'out' ? range : Math.max(k.left, hypot(p.view.width, p.view.height)), KUNAI.radius, k.hit)) add(enemy, k.damage)
-    if (k.phase !== 'out') continue
-    // La vuelta: desde donde va a girar, hacia donde está el jugador
-    const x = k.x + Math.cos(k.angle) * range
-    const y = k.y + Math.sin(k.angle) * range
-    const dx = p.x - x
-    const dy = p.y + SLASH.originY - y
-    for (const enemy of along(x, y, Math.atan2(dy, dx), hypot(dx, dy) + hypot(p.view.width, p.view.height), KUNAI.radius, [])) add(enemy, k.damage)
+    for (const enemy of along(k.x, k.y, k.angle, hypot(p.view.width, p.view.height), KUNAI.radius, k.hit).slice(0, 1 + k.pierce)) add(enemy, k.damage)
   }
   return pending
 }
@@ -2097,86 +2091,107 @@ function launchKunais(game: Game, p: Player): void {
       const dx = target.x - x
       const dy = target.y - y
       sound(p, 'kunai')
-      p.kunais.push({ weapon: id, x, y, angle: Math.atan2(dy, dx), speed: q.speed, damage: q.damage, phase: 'out', left: hypot(dx, dy) + KUNAI.overshoot, hit: [], pierce: p.mods.pierce })
+      p.kunais.push({ weapon: id, x, y, angle: Math.atan2(dy, dx), speed: q.speed, damage: q.damage, hit: [], pierce: p.mods.pierce })
     }
     weapon.queue = waiting
   }
 }
 
-/** Mueve los kunais: al terminar la ida giran hacia el jugador y siguen de largo; golpean a lo que cruzan en cada tramo. */
+/** Mueve los kunais: cada uno se clava en el primer enemigo que toca (con la Punta de obsidiana, también en los siguientes). */
 function updateKunais(game: Game, p: Player, dt: number): void {
-  let kept = 0
-  // Mitades de kunais gemelos que nacen en este paso (se suman al final) y enemigos que ya tiene apuntados alguna mitad
+  if (p.blasts.length) p.blasts = p.blasts.filter((b) => game.clock - b.at < BLAST_TIME)
+  if (!p.kunais.length) return
+  // Kunais gemelos que nacen de un estallido en este paso (se suman al final)
   const born: Kunai[] = []
-  const claimed = new Set<Enemy>()
+  let kept = 0
   for (const k of p.kunais) {
     const move = k.speed * dt
     k.x += Math.cos(k.angle) * move
     k.y += Math.sin(k.angle) * move
-    k.left -= move
-    const firstHit = k.phase === 'out' && !k.hit.length
+    let flying = true
     for (const enemy of enemiesNear(game, k.x, k.y, ENEMY_RADIUS + KUNAI.radius)) {
-      if (k.damage <= 1e-9) break
-      if (enemy.hp <= 0 || k.hit.includes(enemy)) continue
-      if (hypot(enemy.x - k.x, enemy.y - k.y) <= radiusOf(enemy.kind) + KUNAI.radius) {
-        // A la ida atraviesa todo sin gastar daño; al volver (y las mitades de los gemelos), con la Punta de obsidiana
-        // atraviesa los primeros gratis y después gasta lo que le saca a cada uno
-        const spends = k.phase !== 'out' && k.pierce <= 0
-        if (k.phase !== 'out' && !spends) k.pierce--
-        const dealt = spends ? Math.min(k.damage, enemy.hp) : k.damage
-        hurt(game, p, enemy, dealt, Math.cos(k.angle), Math.sin(k.angle), KNOCKBACK[k.weapon], k.weapon)
-        if (spends) k.damage -= dealt
-        k.hit.push(enemy)
-        // El primer enemigo que toca marca dónde da la vuelta
-        if (firstHit) {
-          const ahead = (enemy.x - k.x) * Math.cos(k.angle) + (enemy.y - k.y) * Math.sin(k.angle)
-          k.left = Math.min(k.left, ahead + KUNAI.overshoot)
-        }
+      if (enemy.hp <= 0 || k.hit.includes(enemy) || hypot(enemy.x - k.x, enemy.y - k.y) > radiusOf(enemy.kind) + KUNAI.radius) continue
+      k.hit.push(enemy)
+      hurt(game, p, enemy, k.damage, Math.cos(k.angle), Math.sin(k.angle), KNOCKBACK[k.weapon], k.weapon)
+      markEnemy(game, p, enemy, k, born)
+      if (k.pierce-- <= 0) {
+        flying = false
+        break
       }
     }
-    if (k.left <= 0 && k.phase === 'out' && k.weapon === 'gemelos') {
-      // Kunais gemelos: en vez de volver, se parte en dos mitades que van a los enemigos nuevos más cercanos
-      splitKunai(game, p, k, claimed, born)
-      continue
-    }
-    if (k.left <= 0 && k.phase === 'out') {
-      const dx = p.x - k.x
-      const dy = p.y + SLASH.originY - k.y
-      k.phase = 'back'
-      sound(p, 'kunai-vuelta')
-      k.angle = Math.atan2(dy, dx)
-      k.left = hypot(dx, dy)
-      k.hit = []
-    }
-    // Al gastar todo su daño, desaparece
-    if (k.damage <= 1e-9) continue
-    if (k.left > 0 || (k.phase !== 'out' && !outOfView(p, k.x, k.y))) p.kunais[kept++] = k
+    if (flying && !outOfView(p, k.x, k.y)) p.kunais[kept++] = k
   }
   p.kunais.length = kept
   p.kunais.push(...born)
   reap(game, p)
 }
 
-/** Separación de las dos mitades de un kunai gemelo cuando no tienen enemigo al que ir (radianes, a cada lado) */
-const SPLIT_SPREAD = 0.4
-
-/**
- * Parte un kunai gemelo en dos mitades con su mismo daño. Cada una va al enemigo vivo más cercano que se vea, que el kunai
- * no haya golpeado y que no tenga apuntado otra mitad; si no queda ninguno, sale hacia el jugador, abierta a un costado.
- */
-function splitKunai(game: Game, p: Player, k: Kunai, claimed: Set<Enemy>, born: Kunai[]): void {
-  const back = Math.atan2(p.y + SLASH.originY - k.y, p.x - k.x)
-  const candidates = game.enemies
-    .filter((e) => e.hp > 0 && e.kind !== 'cerco' && !k.hit.includes(e) && !claimed.has(e) && inView(p, e.x, e.y))
-    .map((e) => ({ e, d: (e.x - k.x) ** 2 + (e.y - k.y) ** 2 }))
-    .sort((a, b) => a.d - b.d)
-  sound(p, 'kunai-vuelta')
-  for (let i = 0; i < 2; i++) {
-    const target = candidates[i]?.e
-    if (target) claimed.add(target)
-    const angle = target ? Math.atan2(target.y - k.y, target.x - k.x) : back + (i === 0 ? -SPLIT_SPREAD : SPLIT_SPREAD)
-    born.push({ weapon: k.weapon, x: k.x, y: k.y, angle, speed: k.speed, damage: k.damage, phase: 'free', left: 0, hit: [...k.hit], pierce: k.pierce })
+/** Deja el kunai clavado; si con él ya hay `KUNAI.marks` del mismo jugador, estallan todos */
+function markEnemy(game: Game, p: Player, enemy: Enemy, k: Kunai, born: Kunai[]): void {
+  const stuck = enemy.stuck ?? []
+  const mine = stuck.filter((s) => s.by === p && s.weapon === k.weapon)
+  if (mine.length + 1 < KUNAI.marks) {
+    if (enemy.hp > 0) enemy.stuck = [...stuck, { by: p, weapon: k.weapon, angle: k.angle }]
+    return
   }
+  enemy.stuck = stuck.filter((s) => !mine.includes(s))
+  const { x, y } = enemy
+  const radius = KUNAI.blast * p.mods.size
+  p.blasts.push({ x, y, at: game.clock, radius })
+  sound(p, 'kunai-remate')
+  for (const other of [...enemiesNear(game, x, y, radius + ENEMY_RADIUS)]) {
+    if (other.hp <= 0 || hypot(other.x - x, other.y - y) > radius + radiusOf(other.kind)) continue
+    hurt(game, p, other, k.damage * KUNAI.finish, other.x - x, other.y - y, KNOCKBACK[k.weapon], k.weapon)
+  }
+  if (k.weapon !== 'gemelos') return
+  // Kunais gemelos: del estallido sale otro par, hacia los dos enemigos más cercanos que queden (o para cualquier lado)
+  const next = enemiesInRect(game, p.view.x, p.view.y, p.view.x + p.view.width, p.view.y + p.view.height)
+    .filter((e) => e !== enemy && e.hp > 0 && e.kind !== 'cerco' && inView(p, e.x, e.y))
+    .map((e) => ({ e, d: (e.x - x) ** 2 + (e.y - y) ** 2 }))
+    .sort((a, b) => a.d - b.d)
+  for (let i = 0; i < 2; i++) {
+    const to = next[i]?.e
+    born.push({ weapon: k.weapon, x, y, angle: to ? Math.atan2(to.y - y, to.x - x) : game.rng() * Math.PI * 2, speed: k.speed, damage: k.damage, hit: [enemy], pierce: p.mods.pierce })
+  }
+}
+
+/** Plátano: sale hacia el enemigo más cercano que se ve; los de más, abiertos a los costados y con la curva para el otro lado. */
+function throwBananas(game: Game, p: Player, weapon: Weapon, bonus: Bonus): boolean {
+  const target = pickVisibleTarget(game, p)
+  if (!target) return false
+  const stats = platanoStats(weapon.level)
+  weapon.cooldown += stats.interval * bonus.cooldown
+  weapon.firedAt = game.clock
+  const y = p.y + SLASH.originY
+  const aim = Math.atan2(target.y - y, target.x - p.x)
+  const lead = bananaLead(hypot(target.x - p.x, target.y - y))
+  for (let i = 0; i < stats.count + bonus.extra; i++) {
+    const side = i % 2 ? -1 : 1
+    p.bananas.push({ at: game.clock, x: p.x, y, angle: aim + (Math.ceil(i / 2) * PLATANO.spread - lead) * side, side, duration: PLATANO.duration / bonus.shot, damage: stats.damage * bonus.damage, radius: stats.radius * bonus.size, hit: [], back: false })
+  }
+  sound(p, 'platano')
+  return true
+}
+
+/** Mueve los plátanos: pegan a todo lo que cruzan, una vez a la ida y otra a la vuelta, hasta llegar a la mano. */
+function updateBananas(game: Game, p: Player, dt: number): void {
+  if (!p.bananas.length) return
+  p.bananas = p.bananas.filter((b) => {
+    const at = bananaAt(b, p.x, p.y + SLASH.originY, game.clock)
+    if (at.t >= 1) return false
+    if (!b.back && at.t >= 0.5) {
+      b.back = true
+      b.hit = []
+    }
+    const before = bananaAt(b, p.x, p.y + SLASH.originY, game.clock - dt)
+    for (const enemy of enemiesNear(game, at.x, at.y, b.radius + ENEMY_RADIUS)) {
+      if (enemy.hp <= 0 || b.hit.includes(enemy) || !orbHits(at.x, at.y, b.radius, enemy.x, enemy.y, radiusOf(enemy.kind))) continue
+      b.hit.push(enemy)
+      hurt(game, p, enemy, b.damage, at.x - before.x, at.y - before.y, KNOCKBACK.platano, 'platano')
+    }
+    return true
+  })
+  reap(game, p)
 }
 
 /** El rayo elige al azar entre los enemigos que se ven en pantalla (distintos entre sí) y cae sobre ellos. */
@@ -2626,6 +2641,21 @@ export function walk(game: Game, p: Player, dt: number): void {
   movePlayer(game, p, speedOf(p), dt, true)
 }
 
+/** Segundos de borrachera que le quedan (0 si está sobrio). Sale del reloj de la partida, así que en red todos lo saben sin avisarse */
+export function drunkLeft(p: Player, clock: number): number {
+  const since = beerSince(p, clock)
+  return since >= BEER.drink ? Math.max(0, BEER.drink + BEER.time - since) : 0
+}
+/** Segundos desde que empezó la última cerveza (-1 si no toma, está caído o todavía no le tocó ninguna) */
+const beerSince = (p: Player, clock: number): number => (statsOf(p.character).beer && !p.down && clock >= BEER.every ? clock % BEER.every : -1)
+/** Segundos que lleva tomando la cerveza, o -1 si no está tomando: mientras tanto no camina ni recibe daño */
+export function drinkingFor(p: Player, clock: number): number {
+  const since = beerSince(p, clock)
+  return since < BEER.drink ? since : -1
+}
+/** ¿Hay algo que lo protege de todo daño? (recién resucitado, tomando cerveza o invencible de prueba) */
+const untouchable = (p: Player, clock: number): boolean => !!p.god || clock < p.shieldUntil || drinkingFor(p, clock) >= 0
+
 /** Mueve a un jugador según su teclado o, si no toca teclas, hacia el último clic. */
 function movePlayer(game: Game, p: Player, speed: number, dt: number, local = false): void {
   // Un invitado se mueve en su navegador: acá solo se lo mantiene dentro del mapa
@@ -2644,7 +2674,14 @@ function movePlayer(game: Game, p: Player, speed: number, dt: number, local = fa
       dy = 0
     }
   }
-  p.moving = !p.down && (dx !== 0 || dy !== 0)
+  p.moving = !p.down && (dx !== 0 || dy !== 0) && drinkingFor(p, game.clock) < 0
+  // Borracho: va para el lado contrario, haciendo eses y a los tirones
+  if (p.moving && drunkLeft(p, game.clock) > 0) {
+    const angle = Math.atan2(-dy, -dx) + 0.85 * Math.sin(game.clock * 2.9) + 0.45 * Math.sin(game.clock * 6.7 + 1)
+    dx = Math.cos(angle)
+    dy = Math.sin(angle)
+    speed *= 1 + 0.3 * Math.sin(game.clock * 4.3)
+  }
   if (p.moving) {
     const length = hypot(dx, dy)
     p.x += (dx / length) * PLAYER_SPEED * speed * dt
@@ -2717,6 +2754,12 @@ export function step(game: Game, dt: number): void {
     bonus.knock *= 1 + growth.knock
     bonus.damage += growth.damage
     bonus.critDamage += growth.critDamage
+    // La cerveza de Manatitood: mientras dura, pega mucho más
+    const drunk = drunkLeft(p, game.clock)
+    if (drunk > 0) {
+      bonus.damage *= BEER.damage
+      if (drinkingFor(p, game.clock - dt) >= 0) sound(p, 'eructo')
+    } else if (drinkingFor(p, game.clock) >= 0 && drinkingFor(p, game.clock - dt) < 0) sound(p, 'cerveza')
     p.crit = growth.crit + bonus.crit
     p.mods = bonus
     if (bonus.steal > 0) {
@@ -2811,7 +2854,7 @@ export function step(game: Game, dt: number): void {
       const speed = speeds[e.kind] * (slowed ? 1 - (1 - e.slow!) * (1 - (e.resist ?? 0)) : 1)
       e.x += (ex / distance) * speed * dt
       e.y += (ey / distance) * speed * dt
-    } else if (e.hitCooldown <= 0 && game.clock >= p.shieldUntil && !p.god) {
+    } else if (e.hitCooldown <= 0 && !untouchable(p, game.clock)) {
       wound(game, p, e.kind, damage * (isBoss(e.kind) ? BOSS.damage : e.kind === 'cerco' ? BOSS.wallDamage : 1))
       e.hitCooldown = ENEMY_HIT_INTERVAL
       // Espinas: el que golpea recibe daño y sale despedido (lo afectan daño, críticos, Rabia, Ejecutor, robo de vida y empuje)
@@ -2856,6 +2899,7 @@ export function step(game: Game, dt: number): void {
     updateAxes(game, p, dt)
     updateSkulls(game, p, dt)
     updateBalls(game, p, dt)
+    updateBananas(game, p, dt)
     updateErasers(game, p)
     moveProjectiles(game, p, dt)
     updateStrikes(game, p, dt)

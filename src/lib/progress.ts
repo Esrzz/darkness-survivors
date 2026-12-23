@@ -371,7 +371,7 @@ const SHOP_STEP = 4
 /** Precio de cada personaje */
 const CHARACTER_PRICE = 100
 /** Los que cuestan otra cosa */
-const CHARACTER_PRICES: Record<string, number> = { cuervo: 1000 }
+const CHARACTER_PRICES: Record<string, number> = { cuervo: 1000, manatitood: 1000 }
 export const characterPrice = (id: string): number => CHARACTER_PRICES[id] ?? CHARACTER_PRICE
 /** Personajes que no se venden: solo se consiguen con un logro (o los da un administrador) */
 export const CHARACTER_ACHIEVEMENT: Record<string, string> = { criatura: 'criatura-1000' }

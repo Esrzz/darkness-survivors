@@ -20,6 +20,8 @@ export interface CharacterStats {
   passive?: PassiveId
   /** Lleva su propia tienda de pasivas: la abre cuando quiera y sin el límite de la Criatura del castillo (ver merchant.ts) */
   stall?: boolean
+  /** Cada tanto toma una cerveza (ver `BEER`) */
+  beer?: boolean
   /** Voz al recibir daño */
   voice: 'hombre' | 'mujer'
 }
@@ -67,6 +69,12 @@ export const MOON_LEVELS = 20
  */
 export const RITUAL_CAP = 5 / 12
 
+/**
+ * Cerveza de Manatitood: cada `every` segundos de partida toma una. Mientras la toma (`drink` segundos) no camina ni recibe
+ * daño; después, por `time` segundos, pega `damage` veces más y camina al revés y torcido.
+ */
+export const BEER = { every: 90, drink: 1.8, time: 15, damage: 10 }
+
 export const CHARACTER_STATS: Record<string, CharacterStats> = {
   kirian: { weapon: 'tajo', health: 20, speed: 1, attackSpeed: 1, growth: { health: 2 }, voice: 'hombre' },
   luna: { weapon: 'arco', health: 0, speed: 1, attackSpeed: 1.15, growth: { crit: 0.01 }, voice: 'mujer' },
@@ -82,6 +90,7 @@ export const CHARACTER_STATS: Record<string, CharacterStats> = {
   cuervo: { weapon: 'guinda', health: 10, speed: 1, attackSpeed: 1, growth: { critDamage: 0.15 }, passive: 'ojo', voice: 'hombre' },
   // Su arma va a ser una moneda de oro que arroja; todavía no existe
   criatura: { weapon: null, health: 0, speed: 1, attackSpeed: 1, growth: {}, passive: 'codicia', stall: true, voice: 'hombre' },
+  manatitood: { weapon: 'platano', health: 10, speed: 1, attackSpeed: 1, growth: {}, beer: true, voice: 'hombre' },
   charlotte: { weapon: 'calavera', health: 0, speed: 1, attackSpeed: 1, growth: { damage: 0.01 }, voice: 'mujer' },
 }
 

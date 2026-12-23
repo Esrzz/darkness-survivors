@@ -30,13 +30,14 @@ function rounded<T>(value: T): T {
   return value
 }
 
-type PlayerSnap = Omit<Player, 'input' | 'remote' | 'target' | 'sounds' | 'crit' | 'mods' | 'weapons' | 'projectiles' | 'kunais' | 'echoes' | 'axes' | 'skulls' | 'balls'> & {
+type PlayerSnap = Omit<Player, 'input' | 'remote' | 'target' | 'sounds' | 'crit' | 'mods' | 'weapons' | 'projectiles' | 'kunais' | 'echoes' | 'axes' | 'skulls' | 'balls' | 'bananas'> & {
+  bananas: Omit<Player['bananas'][number], 'hit' | 'back'>[]
   balls: Omit<Player['balls'][number], 'last'>[]
   skulls: Omit<Player['skulls'][number], 'hitAt'>[]
   axes: Omit<Player['axes'][number], 'hit'>[]
   weapons: { id: Player['weapons'][number]['id']; level: number; firedAt: number; swings: Player['weapons'][number]['swings']; sigil: Player['weapons'][number]['sigil'] }[]
   projectiles: { x: number; y: number; vx: number; vy: number; angle: number; damage: number; compuesto?: boolean }[]
-  kunais: { weapon: Kunai['weapon']; x: number; y: number; angle: number; speed: number; damage: number; phase: Kunai['phase']; left: number }[]
+  kunais: { weapon: Kunai['weapon']; x: number; y: number; angle: number; speed: number; damage: number }[]
   echoes: { rey?: Echo['rey']; x: number; y: number; angle: number; speed: number; damage: number; size: number; left: number; range: number }[]
 }
 
@@ -66,6 +67,8 @@ export interface Snapshot {
   enemies: number[]
   /** Cazadores apuntando, de a 2: id del enemigo y cuándo empezó */
   aims?: number[]
+  /** Kunais clavados: de a tres números (id del enemigo, 1 si es gemelo, ángulo) */
+  stuck?: number[]
   /** Flechas de cazadores cerca de su pantalla, de a 5: de dónde salió, velocidad y cuándo */
   shots?: number[]
   /** Raíces del Árbol maldito, de a 3: x, y, cuándo brotan */
@@ -155,7 +158,9 @@ function snapPlayer(p: Player, near: (x: number, y: number) => boolean): PlayerS
     passives: p.passives,
     weapons: p.weapons.map((w) => ({ id: w.id, level: w.level, firedAt: time(w.firedAt), swings: rounded(w.swings), sigil: rounded(w.sigil), orbit: rounded(w.orbit) })),
     projectiles: p.projectiles.filter((d) => near(d.x, d.y)).map((d) => ({ x: r1(d.x), y: r1(d.y), vx: r1(d.vx), vy: r1(d.vy), angle: r2(d.angle), damage: r1(d.damage), ...(d.compuesto ? { compuesto: true } : {}) })),
-    kunais: p.kunais.filter((k) => near(k.x, k.y)).map((k) => ({ weapon: k.weapon, x: r1(k.x), y: r1(k.y), angle: r2(k.angle), speed: r1(k.speed), damage: r1(k.damage), phase: k.phase, left: r1(k.left) })),
+    kunais: p.kunais.filter((k) => near(k.x, k.y)).map((k) => ({ weapon: k.weapon, x: r1(k.x), y: r1(k.y), angle: r2(k.angle), speed: r1(k.speed), damage: r1(k.damage) })),
+    blasts: rounded(p.blasts.filter((b) => near(b.x, b.y))),
+    bananas: p.bananas.map(({ hit: _hit, back: _back, ...b }) => rounded(b)),
     skulls: p.skulls.map(({ hitAt: _hitAt, ...k }) => rounded(k)),
     balls: p.balls.filter((b) => near(b.x, b.y)).map(({ last: _last, ...b }) => rounded(b)),
     axes: p.axes.filter((a) => near(a.x, a.y)).map(({ hit: _hit, ...a }) => rounded(a)),
@@ -178,10 +183,12 @@ export function makeSnapshot(game: Game, to: Player, n: number, sounds: SoundId[
   const near = (x: number, y: number) => x > v.x - NEAR_MARGIN && x < v.x + v.width + NEAR_MARGIN && y > v.y - NEAR_MARGIN && y < v.y + v.height + NEAR_MARGIN
   const enemies: number[] = []
   const aims: number[] = []
+  const stuck: number[] = []
   for (const e of game.enemies) {
     if (Math.abs(e.x - cx) > reachX || Math.abs(e.y - cy) > reachY) continue
     enemies.push(e.id, KINDS.indexOf(e.kind), r1(e.x), r1(e.y), r1(e.hp), e.maxHp, r2(e.phase), time(e.hurtAt))
     if (e.aimAt !== undefined) aims.push(e.id & 0xffff, r2(e.aimAt))
+    if (e.stuck) for (const s of e.stuck) stuck.push(e.id & 0xffff, s.weapon === 'gemelos' ? 1 : 0, r2(s.angle))
   }
   const gems: number[] = []
   const redGems: number[] = []
@@ -226,6 +233,7 @@ export function makeSnapshot(game: Game, to: Player, n: number, sounds: SoundId[
     hits,
     ...(game.marks.length ? { marks: game.marks.map((m) => ({ ...m, x: r1(m.x), y: r1(m.y), at: r2(m.at) })) } : {}),
     ...(aims.length ? { aims } : {}),
+    ...(stuck.length ? { stuck } : {}),
     ...(game.shots.length ? { shots: game.shots.filter((s) => { const at = shotAt(s, game.clock); return near(at.x, at.y) }).flatMap((s) => [r1(s.x), r1(s.y), r1(s.vx), r1(s.vy), r2(s.at)]) } : {}),
     ...(game.roots.length ? { roots: game.roots.flatMap((r) => [r1(r.x), r1(r.y), r2(r.at)]) } : {}),
     ...(game.says.length ? { says: game.says.map((s) => ({ ...s, at: r2(s.at) })) } : {}),
@@ -264,6 +272,8 @@ export function applySnapshot(game: Game, snap: Snapshot, myId: string): { x: nu
       echoes: s.echoes.map((e) => ({ ...e, hit: [], pierce: 0 })),
       axes: s.axes.map((a) => ({ ...a, hit: [] })),
       balls: (s.balls ?? []).map((b) => ({ ...b, last: null })),
+      blasts: s.blasts ?? [],
+      bananas: (s.bananas ?? []).map((b) => ({ ...b, hit: [], back: false })),
       skulls: s.skulls.map((k) => ({ ...k, hitAt: new Map() })),
     }
     if (s.id === myId && mine) {
@@ -290,6 +300,14 @@ export function applySnapshot(game: Game, snap: Snapshot, myId: string): { x: nu
   for (let i = 0; i < aims.length; i += 2) {
     const e = game.enemies.find((x) => x.id === aims[i])
     if (e) e.aimAt = aims[i + 1]
+  }
+  const stuck = snap.stuck ?? []
+  if (stuck.length) {
+    const byId = new Map(game.enemies.map((e) => [e.id, e]))
+    for (let i = 0; i < stuck.length; i += 3) {
+      const e = byId.get(stuck[i])
+      if (e) (e.stuck ??= []).push({ by: null, weapon: stuck[i + 1] ? 'gemelos' : 'kunai', angle: stuck[i + 2] })
+    }
   }
   game.shots = []
   const shots = snap.shots ?? []
@@ -411,6 +429,10 @@ export class Smoother {
       for (const a of p.axes) this.base.set(a, own ? { x: a.x + shiftX, y: a.y + shiftY } : { x: a.x, y: a.y })
       for (const k of p.skulls) this.base.set(k, { x: k.x + (own ? shiftX : 0), y: k.y + (own ? shiftY : 0), vx: k.vx, vy: k.vy, age: k.age })
       if (own) {
+        for (const b of p.bananas) {
+          b.x += shiftX
+          b.y += shiftY
+        }
         for (const t of p.torches) {
           t.fromX += shiftX
           t.fromY += shiftY

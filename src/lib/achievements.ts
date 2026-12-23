@@ -101,6 +101,10 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'cuervo-10', group: 'personajes', name: 'Primer tackle', description: 'Sobreviví 10 minutos con Cuervo.', metric: 'timeByCharacter', goal: 10 * 60, character: 'cuervo' },
   { id: 'cuervo-nivel-50', group: 'personajes', name: 'Capitán del seleccionado', description: 'Llegá a nivel 50 con Cuervo.', metric: 'levelByCharacter', goal: 50, character: 'cuervo' },
   { id: 'cuervo-critico', group: 'personajes', name: 'Try de penal', description: 'Hacé 1.000.000 de daño crítico en total con Cuervo.', metric: 'critByCharacter', goal: 1000000, character: 'cuervo' },
+  { id: 'manatitood-10', group: 'personajes', name: 'Primera ronda', description: 'Sobreviví 10 minutos con Manatitood.', metric: 'timeByCharacter', goal: 10 * 60, character: 'manatitood' },
+  { id: 'manatitood-nivel-50', group: 'personajes', name: 'Eslabón perdido', description: 'Llegá a nivel 50 con Manatitood.', metric: 'levelByCharacter', goal: 50, character: 'manatitood' },
+  { id: 'manatitood-30', group: 'personajes', name: 'La última y nos vamos', description: 'Sobreviví 30 minutos con Manatitood.', metric: 'timeByCharacter', goal: 30 * 60, character: 'manatitood' },
+  { id: 'platano-danio', group: 'armas', name: 'República bananera', description: 'Hacé 100.000 de daño con el Plátano en una partida.', metric: 'damageByWeapon', goal: 100000, of: 'platano' },
   { id: 'guinda-danio', group: 'armas', name: 'Tercer tiempo', description: 'Hacé 100.000 de daño con la Guinda en una partida.', metric: 'damageByWeapon', goal: 100000, of: 'guinda' },
   { id: 'criatura-ver', group: 'criatura', name: 'Otro padre ausente', description: 'Encontrá a la Criatura.', metric: 'merchantMet', goal: 1 },
   { id: 'criatura-1', group: 'criatura', name: 'Cliente nuevo', description: 'Comprale algo a la Criatura.', metric: 'merchantBought', goal: 1 },
@@ -275,8 +279,8 @@ function remember(accountId: string, progress: Progress, run: RunStats, at: numb
 const BASE_REWARD = 50
 const REWARDS: Record<number, string[]> = {
   100: ['sobrevivir-20', 'castillo-10', 'matar-10000', 'sepulturero-10', 'esqueletos-5000', 'masacre', 'nivel-50', 'arsenal', 'evo-dos', 'robo-partida', 'curar-partida', 'monedas-partida', 'color-10', 'grupo-15', 'criatura-50', 'novena', 'cazadores-500'],
-  150: ['sobrevivir-30', 'bosque-10', 'rey-esqueleto', 'danio-millon', 'personajes', 'guinda-danio', 'camino-danio', 'criatura-gasto', 'monedas-total', 'robo-total'],
-  250: ['sobrevivir-45', 'bosque-30', 'arbol-maldito', 'castillo-30', 'criatura-250', 'cuervo-critico', 'color-personaje', 'intocable', 'cazadores-2500'],
+  150: ['sobrevivir-30', 'bosque-10', 'rey-esqueleto', 'danio-millon', 'personajes', 'guinda-danio', 'platano-danio', 'camino-danio', 'criatura-gasto', 'monedas-total', 'robo-total'],
+  250: ['sobrevivir-45', 'bosque-30', 'arbol-maldito', 'castillo-30', 'criatura-250', 'cuervo-critico', 'manatitood-30', 'color-personaje', 'intocable', 'cazadores-2500'],
   500: ['sobrevivir-60', 'bosque-45', 'arbol-10', 'matar-100000', 'evo-todas', 'criatura-1000', 'color-todos'],
 }
 const REWARD_OF = new Map(Object.entries(REWARDS).flatMap(([coins, ids]) => ids.map((id) => [id, Number(coins)] as const)))

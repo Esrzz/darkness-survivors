@@ -14,7 +14,10 @@ export type SoundId =
   | 'espada'
   | 'arco'
   | 'kunai'
-  | 'kunai-vuelta'
+  | 'kunai-remate'
+  | 'platano'
+  | 'cerveza'
+  | 'eructo'
   | 'rayo'
   | 'sigilo'
   | 'antorcha'
@@ -107,8 +110,12 @@ export const SOUNDS: Record<SoundId, SoundDef> = {
   espada: { files: sfx('espada', 2), volume: 0.26, gap: 1, voices: 1, pitch: 0.05 },
   arco: { files: sfx('arco', 4), volume: 0.23, gap: 0.06, voices: 2, pitch: 0.04 },
   kunai: { files: sfx('kunai'), volume: 0.2, gap: 0.07, voices: 2, pitch: 0.08 },
-  // La vuelta usa el mismo sonido del lanzamiento, más grave y más bajo
-  'kunai-vuelta': { files: sfx('kunai'), volume: 0.07, gap: 0.12, voices: 2, pitch: 0.05, rate: 0.8 },
+  // El estallido: el de la antorcha, más seco
+  'kunai-remate': { files: sfx('antorcha-impacto'), volume: 0.26, gap: 0.1, voices: 2, pitch: 0.08, rate: 1.35 },
+  // El Plátano usa el del hacha, más agudo
+  platano: { files: sfx('hacha', 2), volume: 0.2, gap: 0.25, voices: 2, pitch: 0.06, rate: 1.3 },
+  cerveza: { files: sfx('cerveza'), volume: 0.4, voices: 1 },
+  eructo: { files: sfx('eructo'), volume: 0.5, voices: 1, pitch: 0.08 },
   rayo: { files: sfx('rayo'), volume: 0.26, gap: 1, voices: 1, pitch: 0.06 },
   sigilo: { files: sfx('sigilo'), volume: 0.26, voices: 1 },
   antorcha: { files: sfx('antorcha', 2), volume: 0.23, gap: 0.08, voices: 2, pitch: 0.06 },

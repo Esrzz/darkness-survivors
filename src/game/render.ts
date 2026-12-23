@@ -1,16 +1,16 @@
 import { Batch, type Cell } from './batch'
 import { createGround, drawGround, type Ground } from './ground'
 import { MAP_RULES, MAPS, type MapId } from './maps'
-import { growthAt } from './characters'
+import { BEER, growthAt } from './characters'
 import { passiveBonus, withShop } from './upgrades'
 import { drawSigil } from './sigil'
 import { drawFires, drawTorches, drawFlames } from './torch'
-import { CHEST_PICKUP, isBoss, BURST_TIME, DEATH_TIME, HIT_TIME, MARK_TIME, SAY_TIME, SAYINGS, maxHealth, PLAYER_HURT_TIME, type EnemyKind, type Game, type Player, ENEMY_SPEED, ENEMY_SPEED_PER_MINUTE, HUNTER, ROOTS, shotAt } from './engine'
+import { CHEST_PICKUP, isBoss, BURST_TIME, DEATH_TIME, HIT_TIME, MARK_TIME, SAY_TIME, SAYINGS, maxHealth, PLAYER_HURT_TIME, type EnemyKind, type Game, type Player, drinkingFor, drunkLeft, radiusOf, ENEMY_SPEED, ENEMY_SPEED_PER_MINUTE, HUNTER, ROOTS, shotAt } from './engine'
 import { TALK_RADIUS } from './merchant'
 import { actionLabel } from '../lib/gamepad'
 import { touchInUse } from '../lib/touch'
-import { FRAME_HEIGHT, FRAME_WIDTH, WALK_FRAMES } from './sprite'
-import { ENEMY_HEAD, ALABARDA, HACHA, VERDUGO, reyEchoPoints, echoRadius, type Axe, CALAVERA, GUINDA, type Ball, type Skull, isOrbital, LEVEL_FLASH_TIME, LUNA, ORBIT_OFFSET_Y, ORBITALS, orbPosition, orbScale, PENTAGRAMA, RAYO, SLASH, GEMELOS, stormFrame, type Echo, type OrbitalId, type Strike, type Swing, type WeaponId } from './weapons'
+import { DRINK_PAD, DRINK_WIDTH, drinkFrame, drinkSheetOf, FRAME_HEIGHT, FRAME_WIDTH, WALK_FRAMES } from './sprite'
+import { bananaAt, type Blast, BLAST_TIME, PLATANO, ENEMY_HEAD, ALABARDA, HACHA, VERDUGO, reyEchoPoints, echoRadius, type Axe, CALAVERA, GUINDA, type Ball, type Skull, isOrbital, LEVEL_FLASH_TIME, LUNA, ORBIT_OFFSET_Y, ORBITALS, orbPosition, orbScale, PENTAGRAMA, RAYO, SLASH, GEMELOS, stormFrame, type Echo, type OrbitalId, type Strike, type Swing, type WeaponId } from './weapons'
 
 // Dibujo del juego en un <canvas>. Los sprites se preparan una sola vez (las gemas se pre-dibujan en un canvas
 // fuera de pantalla, los enemigos vienen de una hoja) y cada cuadro solo se copia con drawImage: es lo que permite
@@ -104,6 +104,8 @@ export interface Sprites {
   skullIcon: HTMLImageElement
   /** Guinda en vuelo, y su ícono */
   ball: HTMLImageElement
+  banana: HTMLImageElement
+  bananaIcon: HTMLImageElement
   ballIcon: HTMLImageElement
   /** Coro de calaveras: la misma hoja con fuego verde, y su ícono */
   skullCoro: HTMLImageElement
@@ -281,6 +283,8 @@ export function createSprites(dpr: number, map: MapId = 'pradera'): Sprites {
     axeVerdugo: image('/game/verdugo.png'),
     skull: image('/game/calavera.png'),
     ball: image('/game/guinda.png'),
+    banana: image('/game/platano.png'),
+    bananaIcon: image('/game/icons/platano.png'),
     ballIcon: image('/game/icons/guinda.png'),
     skullIcon: image('/game/icons/calavera.png'),
     merchant: later('/game/criatura.png'),
@@ -615,6 +619,66 @@ function drawBalls(batch: Batch, balls: Ball[], image: HTMLImageElement) {
   }
 }
 
+/** Largo del plátano en pantalla (el nivel y el área lo agrandan) */
+const BANANA_SIZE = 50
+
+/** Plátanos: giran en el aire; al salir y al llegar a la mano son más chicos. Dónde están sale del reloj (ver `bananaAt`) */
+function drawBananas(batch: Batch, q: Player, clock: number, image: HTMLImageElement) {
+  if (!q.bananas.length || !image.complete || !image.naturalWidth) return
+  for (const b of q.bananas) {
+    const at = bananaAt(b, q.x, q.y + SLASH.originY, clock)
+    if (at.t <= 0 || at.t >= 1) continue
+    const full = Math.round(BANANA_SIZE * (b.radius / PLATANO.radius))
+    const tall = (full * image.naturalHeight) / image.naturalWidth
+    const art = batch.cell(`platano${full}`, full + 2, tall + 2, (c) => c.drawImage(image, 1, 1, full, tall))
+    const angle = (clock - b.at) * PLATANO.spin * Math.PI * 2 * b.side
+    const size = Math.min(1, 0.5 + 4 * Math.min(at.t, 1 - at.t))
+    const w = (full + 2) * size
+    const h = (tall + 2) * size
+    batch.sprite(art, at.x, at.y, Math.cos(angle), Math.sin(angle), 1, -w / 2, -h / 2, w, h, fx)
+  }
+}
+
+/** Largo de un kunai clavado (asoma del enemigo) */
+const STUCK_LENGTH = 36
+
+/** El dibujo de un kunai, de `length` de largo */
+function kunaiCell(batch: Batch, image: HTMLImageElement, length: number): { art: Cell; width: number; height: number } | null {
+  if (!image.complete || !image.naturalWidth) return null
+  const kh = (length * image.naturalHeight) / image.naturalWidth
+  // Un píxel de aire alrededor: girado, el borde queda suave
+  return { art: batch.cell(`${image.src}${length}`, length + 2, kh + 2, (c) => c.drawImage(image, 1, 1, length, kh)), width: length + 2, height: kh + 2 }
+}
+
+/** Kunais que estallan: un fogonazo que se abre y las hojas saliendo para todos lados */
+function drawBlasts(batch: Batch, blasts: Blast[], clock: number, image: HTMLImageElement) {
+  const glow = glowCell(batch, 'remate', '255, 190, 90')
+  const ring = batch.cell('remate-borde', 160, 160, (c) => {
+    c.strokeStyle = 'rgba(255, 232, 170, 0.9)'
+    c.lineWidth = 4
+    c.beginPath()
+    c.arc(80, 80, 77, 0, Math.PI * 2)
+    c.stroke()
+  })
+  const blade = kunaiCell(batch, image, STUCK_LENGTH)
+  for (const b of blasts) {
+    const t = (clock - b.at) / BLAST_TIME
+    if (t < 0 || t >= 1) continue
+    const open = ease(t)
+    const size = b.radius * 2.3 * (0.45 + 0.55 * open)
+    batch.rect(glow, b.x - size / 2, b.y - size / 2, size, size, fx * (1 - t), 1)
+    batch.rect(glow, b.x - size / 4, b.y - size / 4, size / 2, size / 2, fx * (1 - t), 1)
+    // El borde del golpe, que se abre hasta donde llega
+    const edge = b.radius * 2 * open
+    batch.rect(ring, b.x - edge / 2, b.y - edge / 2, edge, edge, fx * (1 - t))
+    if (blade) for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3 + b.x
+      const d = b.radius * open
+      batch.sprite(blade.art, b.x + Math.cos(a) * d, b.y + Math.sin(a) * d, Math.cos(a), Math.sin(a), 1, -blade.width / 2, -blade.height / 2, blade.width, blade.height, fx * (1 - t * t))
+    }
+  }
+}
+
 /** Calaveras: mastican mientras vuelan y miran hacia donde van (el fuego queda atrás); aparecen y se apagan de a poco */
 function drawSkulls(batch: Batch, skulls: Skull[], plain: HTMLImageElement, coro: HTMLImageElement) {
   for (const s of skulls) {
@@ -816,7 +880,7 @@ function drawLevelFlash(ctx: CanvasRenderingContext2D, x: number, y: number, wea
 
   // Arma que sube: aparece rápido, se queda y se apaga al final
   // El rayo y el sigilo no tienen un arma que dibujar: sube su ícono
-  const icon = weapon === 'coro' ? sprites.coroIcon : weapon === 'juramento' ? sprites.juramentoIcon : weapon === 'averno' ? sprites.avernoIcon : weapon === 'camino' ? sprites.trailIcon : weapon === 'guinda' ? sprites.ballIcon : weapon === 'calavera' ? sprites.skullIcon : weapon === 'hacha' ? sprites.axe : weapon === 'verdugo' ? sprites.axeVerdugo : weapon === 'rayo' ? sprites.rayoIcon : weapon === 'sigilo' ? sprites.sigilIcon : weapon === 'antorcha' ? sprites.torchIcon : weapon === 'pentagrama' ? sprites.pentagramIcon : weapon === 'luna' ? sprites.moonIcon : weapon === 'espinas' ? sprites.thornsIcon : isOrbital(weapon) ? sprites.orbs[weapon] : null
+  const icon = weapon === 'coro' ? sprites.coroIcon : weapon === 'juramento' ? sprites.juramentoIcon : weapon === 'averno' ? sprites.avernoIcon : weapon === 'camino' ? sprites.trailIcon : weapon === 'guinda' ? sprites.ballIcon : weapon === 'platano' ? sprites.bananaIcon : weapon === 'calavera' ? sprites.skullIcon : weapon === 'hacha' ? sprites.axe : weapon === 'verdugo' ? sprites.axeVerdugo : weapon === 'rayo' ? sprites.rayoIcon : weapon === 'sigilo' ? sprites.sigilIcon : weapon === 'antorcha' ? sprites.torchIcon : weapon === 'pentagrama' ? sprites.pentagramIcon : weapon === 'luna' ? sprites.moonIcon : weapon === 'espinas' ? sprites.thornsIcon : isOrbital(weapon) ? sprites.orbs[weapon] : null
   const drawn: Partial<Record<WeaponId, HTMLImageElement>> = { arco: sprites.arrow, kunai: sprites.kunai, alabarda: sprites.halberd, rey: sprites.halberdRey, compuesto: sprites.arrowCompuesto, gemelos: sprites.kunaiGemelos, vampirica: sprites.swordVampirica, tormenta: sprites.tormentaIcon }
   const image = icon ?? drawn[weapon] ?? sprites.sword
   if (image.complete && image.naturalWidth) {
@@ -1105,6 +1169,23 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
     // Al jefe le pegan sin parar: el destello va suave
     batch.sprite(cells[frame], e.x, e.y + look.feet, 1, 0, mirror, -look.width / 2 - g, -look.height - g, cw, ch, 1, isBoss(e.kind) ? hurt * 0.4 : hurt)
   }
+  // Kunais clavados: entran por donde venían y asoman del cuerpo
+  for (const e of enemies) {
+    if (!e.stuck?.length || e.x < left || e.x > right || e.y < top || e.y > bottom) continue
+    const depth = radiusOf(e.kind) * 0.8 + 12
+    // Brilla más cuantos más tiene: con uno más, estallan
+    const halo = glowCell(batch, 'marca', '255, 205, 110')
+    const light = e.stuck.length > 1 ? 0.95 : 0.5
+    e.stuck.forEach((s, i) => {
+      const k = kunaiCell(batch, s.weapon === 'gemelos' ? sprites.kunaiGemelos : wake(sprites.kunai), STUCK_LENGTH)
+      if (!k) return
+      const c = Math.cos(s.angle)
+      const n = Math.sin(s.angle)
+      const aside = ((i % 3) - 0.5) * 9
+      batch.rect(halo, e.x - c * depth - n * aside - 20, e.y - 26 - n * depth + c * aside, 40, 40, light, 1)
+      batch.sprite(k.art, e.x - c * depth - n * aside, e.y - 6 - n * depth + c * aside, c, n, 1, -k.width / 2, -k.height / 2, k.width, k.height)
+    })
+  }
   // Recién muertos: un destello blanco y se apagan
   for (const d of game.dying) {
     if (d.x < left || d.x > right || d.y < top || d.y > bottom) continue
@@ -1168,16 +1249,12 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
     batch.sprite(art, d.x, d.y, Math.cos(d.angle), Math.sin(d.angle), 1, -w / 2, -h / 2, w, h, q === game.player ? ownAttacks : 1)
   }
 
-  // Kunais en vuelo, girados hacia donde van (al volver, el mismo dibujo apunta hacia el jugador)
+  // Kunais en vuelo, girados hacia donde van
   for (const q of players) for (const k of q.kunais) {
     const twin = k.weapon === 'gemelos'
-    const image = twin ? sprites.kunaiGemelos : wake(sprites.kunai)
-    if (!image.complete || !image.naturalWidth) continue
-    const length = twin ? GEMELOS.length : KUNAI_LENGTH
-    const kh = (length * image.naturalHeight) / image.naturalWidth
-    // Un píxel de aire alrededor: girado, el borde queda suave
-    const art = batch.cell(image.src, length + 2, kh + 2, (c) => c.drawImage(image, 1, 1, length, kh))
-    batch.sprite(art, k.x, k.y, Math.cos(k.angle), Math.sin(k.angle), 1, -length / 2 - 1, -kh / 2 - 1, length + 2, kh + 2, q === game.player ? ownAttacks : 1)
+    const blade = kunaiCell(batch, twin ? sprites.kunaiGemelos : wake(sprites.kunai), twin ? GEMELOS.length : KUNAI_LENGTH)
+    if (!blade) continue
+    batch.sprite(blade.art, k.x, k.y, Math.cos(k.angle), Math.sin(k.angle), 1, -blade.width / 2, -blade.height / 2, blade.width, blade.height, q === game.player ? ownAttacks : 1)
   }
   if (decor && !calm) {
     if (game.map === 'pradera') drawLeaves(batch, game.clock, camX, camY, view.width, view.height)
@@ -1199,6 +1276,8 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
     for (const echo of q.echoes) drawEcho(batch, echo)
     drawAxes(batch, q.axes, sprites)
     drawBalls(batch, q.balls, sprites.ball)
+    drawBananas(batch, q, game.clock, sprites.banana)
+    if (q.blasts.length) drawBlasts(batch, q.blasts, game.clock, wake(sprites.kunai))
     drawSkulls(batch, q.skulls, sprites.skull, sprites.skullCoro)
     for (const strike of q.strikes) {
       const sheet = strike.storm ? sprites.tormenta : sprites.rayo
@@ -1820,23 +1899,23 @@ function chasedX(players: Player[], x: number, y: number): number {
 /** Hojas de personajes con el borde claro ya hecho (se arma una vez por hoja) */
 /** Margen de cada cuadro en la hoja con borde, y ancho de la celda (en píxeles de la hoja) */
 const OUTLINE_MARGIN = 5
-const OUTLINE_CELL = Math.ceil(FRAME_WIDTH) + OUTLINE_MARGIN * 2
+const outlineCell = (frameWidth: number) => Math.ceil(frameWidth) + OUTLINE_MARGIN * 2
 /** De una celda a la siguiente: con aire, porque al achicar la hoja el navegador mezcla con lo de al lado */
-const OUTLINE_STEP = OUTLINE_CELL + 16
+const outlineStep = (frameWidth: number) => outlineCell(frameWidth) + 16
 const outlined = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>()
-function outlinedPlayer(sheet: HTMLCanvasElement): HTMLCanvasElement {
+function outlinedPlayer(sheet: HTMLCanvasElement, frameWidth: number): HTMLCanvasElement {
   const ready = outlined.get(sheet)
   if (ready) return ready
   const shape = document.createElement('canvas')
   const out = document.createElement('canvas')
   // Cada cuadro va en su propia celda con margen: los personajes que ocupan todo el ancho (el Cuervo) no pierden el borde
-  const cell = OUTLINE_STEP
-  const frames = Math.round(sheet.width / FRAME_WIDTH)
+  const cell = outlineStep(frameWidth)
+  const frames = Math.round(sheet.width / frameWidth)
   // Solo las columnas enteras (la del medio la comparten dos cuadros) y en un lugar entero: con decimales, el navegador
   // promedia con la columna de al lado, que es del vecino. Lo que se corre se compensa al dibujar.
   const copy = (to: CanvasRenderingContext2D, f: number) => {
-    const left = Math.ceil(f * FRAME_WIDTH)
-    const width = Math.floor((f + 1) * FRAME_WIDTH) - left
+    const left = Math.ceil(f * frameWidth)
+    const width = Math.floor((f + 1) * frameWidth) - left
     to.drawImage(sheet, left, 0, width, FRAME_HEIGHT, f * cell + OUTLINE_MARGIN, OUTLINE_MARGIN, width, FRAME_HEIGHT)
   }
   shape.width = out.width = frames * cell
@@ -1879,6 +1958,14 @@ function drawPlayer(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites,
     ctx.fillStyle = g
     ctx.fillRect(px - 25, barY + 1, fill, 5)
   }
+  // Cerveza de Manatitood: una barra ámbar que se vacía mientras dura
+  const drunk = drunkLeft(p, game.clock)
+  if (drunk > 0) {
+    ctx.fillStyle = '#3a2508'
+    ctx.fillRect(px - 26, barY + 7, 52, 5)
+    ctx.fillStyle = '#ffb52e'
+    ctx.fillRect(px - 25, barY + 8, (50 * drunk) / BEER.time, 3)
+  }
   if (named) {
     // Igual que el nombre propio (`.game-player-identity` en styles.css): oscuro con un halo blanco
     ctx.save()
@@ -1904,7 +1991,14 @@ function drawPlayer(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites,
   }
 
   if (!sheet) return
-  const frame = p.moving ? 1 + (Math.floor(game.clock * WALK_FPS) % WALK_FRAMES) : 0
+  // Tomando cerveza: sus propios cuadros, más anchos
+  const sip = drinkingFor(p, game.clock)
+  const drink = sip >= 0 ? drinkSheetOf(sheet) : undefined
+  if (drink) sheet = drink
+  const fw = drink ? DRINK_WIDTH : FRAME_WIDTH
+  const wide = (PLAYER_WIDTH * fw) / FRAME_WIDTH
+  const axis = PLAYER_AXIS + (drink ? (PLAYER_WIDTH * DRINK_PAD) / FRAME_WIDTH : 0)
+  const frame = drink ? drinkFrame(sip) : p.moving ? 1 + (Math.floor(game.clock * WALK_FPS) % WALK_FRAMES) : 0
   ctx.save()
   ctx.translate(px, py + PLAYER_FEET)
   ctx.scale(p.facing, 1)
@@ -1917,9 +2011,9 @@ function drawPlayer(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites,
     const k = PLAYER_WIDTH / FRAME_WIDTH
     const v = PLAYER_HEIGHT / FRAME_HEIGHT
     const h = FRAME_HEIGHT + OUTLINE_MARGIN * 2
-    const shift = Math.ceil(frame * FRAME_WIDTH) - frame * FRAME_WIDTH
-    ctx.drawImage(outlinedPlayer(sheet), frame * OUTLINE_STEP, 0, OUTLINE_CELL, h, -PLAYER_AXIS + (shift - OUTLINE_MARGIN) * k, -PLAYER_HEIGHT - OUTLINE_MARGIN * v, OUTLINE_CELL * k, h * v)
-  } else ctx.drawImage(sheet, frame * FRAME_WIDTH, 0, FRAME_WIDTH, FRAME_HEIGHT, -PLAYER_AXIS, -PLAYER_HEIGHT, PLAYER_WIDTH, PLAYER_HEIGHT)
+    const shift = Math.ceil(frame * fw) - frame * fw
+    ctx.drawImage(outlinedPlayer(sheet, fw), frame * outlineStep(fw), 0, outlineCell(fw), h, -axis + (shift - OUTLINE_MARGIN) * k, -PLAYER_HEIGHT - OUTLINE_MARGIN * v, outlineCell(fw) * k, h * v)
+  } else ctx.drawImage(sheet, frame * fw, 0, fw, FRAME_HEIGHT, -axis, -PLAYER_HEIGHT, wide, PLAYER_HEIGHT)
   // Golpe recibido: el personaje entero se pone rojo y se va aclarando
   const hurt = (game.clock - p.hurtAt) / PLAYER_HURT_TIME
   if (!p.down && hurt >= 0 && hurt < 1) {
@@ -1929,7 +2023,7 @@ function drawPlayer(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites,
       sprites.playerHurt.set(sheet, red)
     }
     ctx.globalAlpha = 1 - hurt * hurt
-    ctx.drawImage(red, frame * FRAME_WIDTH, 0, FRAME_WIDTH, FRAME_HEIGHT, -PLAYER_AXIS, -PLAYER_HEIGHT, PLAYER_WIDTH, PLAYER_HEIGHT)
+    ctx.drawImage(red, frame * fw, 0, fw, FRAME_HEIGHT, -axis, -PLAYER_HEIGHT, wide, PLAYER_HEIGHT)
   }
   ctx.restore()
 }

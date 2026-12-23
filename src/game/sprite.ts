@@ -11,7 +11,7 @@ export const PREVIEW_WIDTH = Math.ceil(FRAME_WIDTH)
 // `defaultColor` es el color con el que se muestra cada personaje en las tarjetas del selector y el que usa una cuenta
 // que todavía no eligió. Los atlas no tienen una fila azul: el violeta es lo más cercano para Luna.
 // `hair` es el color de fábrica del pelo; Miles, Aaron y Olgrim no muestran el pelo: ahí cambia la capucha o el casco
-// (`hairLabel`). El pelo se pinta encima con su máscara (`<atlas>-pelo.png`: misma grilla, tono y cobertura).
+// (`hairLabel`). Manatitood va sin ropa: ahí cambia la piel (`clothLabel`). El pelo se pinta encima con su máscara (`<atlas>-pelo.png`: misma grilla, tono y cobertura).
 export const CHARACTERS = [
   { id: 'kirian', name: 'Kirian', atlas: '/game/player-cartoon.png', defaultColor: 'rojo', hair: 'marron', hairLabel: 'Pelo' },
   { id: 'luna', name: 'Luna', atlas: '/game/luna-cartoon.png', defaultColor: 'violeta', hair: 'marron', hairLabel: 'Pelo' },
@@ -26,6 +26,7 @@ export const CHARACTERS = [
   { id: 'selene', name: 'Selene', atlas: '/game/selene-cartoon.png', defaultColor: 'negro', hair: 'plateado', hairLabel: 'Máscara' },
   { id: 'gareth', name: 'Gareth', atlas: '/game/gareth-cartoon.png', defaultColor: 'rojo', hair: 'marron', hairLabel: 'Pelo' },
   { id: 'cuervo', name: 'Cuervo', atlas: '/game/cuervo-cartoon.png', defaultColor: 'negro', hair: 'plateado', hairLabel: 'Vincha' },
+  { id: 'manatitood', name: 'Manatitood', atlas: '/game/manatitood-cartoon.png', defaultColor: 'plateado', clothLabel: 'Piel', drink: '/game/manatitood-cerveza-cartoon.png', hair: 'marron', hairLabel: 'Pelaje' },
   { id: 'criatura', name: 'Criatura', atlas: '/game/criatura-cartoon.png', defaultColor: 'verde', hair: 'rojo', hairLabel: 'Detalles' },
 ] as const
 
@@ -95,6 +96,22 @@ async function loadRow(atlas: string, row: number): Promise<{ image: HTMLImageEl
   }
 }
 
+/** Cuadros de tomar cerveza: van en un atlas aparte, más anchos (por la botella) y corridos `DRINK_PAD` respecto de los demás */
+export const DRINK_WIDTH = 200
+export const DRINK_PAD = 10
+/** Orden en que se ven (cuadro y segundos): va hasta el trago largo y vuelve. Suman `BEER.drink` */
+const DRINK_STEPS = [[0, 0.16], [1, 0.16], [2, 0.16], [3, 0.16], [4, 0.6], [3, 0.14], [2, 0.14], [1, 0.14], [0, 0.14]] as const
+export function drinkFrame(time: number): number {
+  for (const [frame, lasts] of DRINK_STEPS) {
+    if (time < lasts) return frame
+    time -= lasts
+  }
+  return 0
+}
+const drinks = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>()
+/** Los cuadros de tomar cerveza que acompañan a la hoja de un personaje (solo Manatitood) */
+export const drinkSheetOf = (sheet: HTMLCanvasElement): HTMLCanvasElement | undefined => drinks.get(sheet)
+
 /** Arma la fila del personaje con el aspecto pedido («ropa/pelo», ver `look.ts`) en un canvas. */
 export async function loadPlayerSheet(characterId: string, look: string): Promise<HTMLCanvasElement> {
   const character = CHARACTERS.find((item) => item.id === characterId) ?? CHARACTERS[0]
@@ -102,7 +119,15 @@ export async function loadPlayerSheet(characterId: string, look: string): Promis
   const hair = hairOf(look) in HAIR_TONES ? hairOf(look) : character.hair
   // El pelo, la capucha o el casco se pintan siempre: el dibujo los trae de un solo color, sin importar el de la ropa
   const line = COLORS.find((color) => color.id === cloth)?.row ?? 0
-  const [{ image: atlas, row }, mask] = await Promise.all([loadRow(character.atlas, line), loadRow(character.atlas.replace('-cartoon', '-pelo'), line)])
+  // Sin los cuadros de la cerveza se puede jugar igual
+  const [sheet, drink] = await Promise.all([paintSheet(character.atlas, line, hair), 'drink' in character ? paintSheet(character.drink, line, hair).catch(() => null) : null])
+  if (drink) drinks.set(sheet, drink)
+  return sheet
+}
+
+/** La fila `line` de un atlas, con el pelo pintado */
+async function paintSheet(path: string, line: number, hair: string): Promise<HTMLCanvasElement> {
+  const [{ image: atlas, row }, mask] = await Promise.all([loadRow(path, line), loadRow(path.replace('-cartoon', '-pelo'), line)])
   const sheet = document.createElement('canvas')
   sheet.width = atlas.naturalWidth
   sheet.height = FRAME_HEIGHT
