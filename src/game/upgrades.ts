@@ -272,7 +272,7 @@ const INTRO: Record<WeaponId | PassiveId, string> = {
   ejecutor: `Un ${pc(EXECUTE_PER_LEVEL)} % más de daño a enemigos con la mitad de vida o menos.`,
   mancuernas: `Tus armas empujan un ${pc(KNOCK_PER_LEVEL)} % más.`,
   tumba: 'Si caés, te levantás una vez con la mitad de la vida.',
-  obsidiana: 'Tus flechas y ecos atraviesan 1 enemigo más antes de empezar a gastar su daño (4 con el Arco compuesto). El Kunai se clava también en 1 enemigo más de los que tiene detrás. La Guinda rebota 1 vez más.',
+  obsidiana: 'Sumás 1 enemigo atravesado o 1 rebote, según el arma.',
   biblia: 'Agranda tus hechizos, el Plátano, el estallido de los kunais y los orbes que giran a tu alrededor.',
   reloj: `Tus armas atacan un ${HASTE_PERCENT} % más seguido.`,
   guantelete: 'Tus armas y hechizos pegan más fuerte.',
@@ -415,7 +415,7 @@ function upgradeText(id: WeaponId | PassiveId, level: number): string {
   if (id === 'armadura') return `Un ${pc(ARMOR_PER_LEVEL)} % menos de daño recibido (en total, ${pc(ARMOR_PER_LEVEL * level)} %).`
   if (id === 'colmillo') return `Te curás un ${pc(STEAL_PER_LEVEL)} % más del daño que hacés (en total, ${pc(STEAL_PER_LEVEL * level)} %).`
   if (id === 'ojo') return `Un ${pc(CRIT_PER_LEVEL)} % más de probabilidad de crítico (en total, ${pc(CRIT_PER_LEVEL * level)} %).`
-  if (id === 'obsidiana') return `Atraviesan 1 enemigo más antes de gastar su daño (en total, ${level}). La Guinda rebota 1 vez más.`
+  if (id === 'obsidiana') return `Sumás 1 enemigo atravesado o 1 rebote más, según el arma (en total, ${level}).`
   if (id === 'garra') return `Suma ${CRIT_DAMAGE_PER_LEVEL.toLocaleString('es-AR')} más al multiplicador de tus críticos (en total, +${(CRIT_DAMAGE_PER_LEVEL * level).toLocaleString('es-AR')}).`
   if (id === 'trebol') return `Más suerte (en total, ${pc(LUCK_PER_LEVEL * level)} %).`
   if (id === 'rabia') return `Hasta un ${pc(RAGE_PER_LEVEL * level)} % más de daño con poca vida.`
