@@ -6,11 +6,11 @@ import SettingProfiles from './SettingProfiles'
 import RegisterForm from './RegisterForm'
 import { buzz, canBuzz } from '../lib/buzz'
 import { hasTouch, useDesk, usePhoneView } from '../lib/touch'
-import { hudOf, setHud, ACTIONS, ATTACK_ALPHAS, NUMBER_SIZES, QUALITIES, bindKey, CURSORS, DEFAULT_SETTINGS, FIXED_KEYS, bindPad, PAD_ACTIONS, PAD_STYLES, padLabel, TEXT_SIZES, TOUCH_MOVES, VOLUME_STEP, FPS_CAPS, keyLabel, MOUSE_BUTTONS, mouseCode, RESERVED_KEYS } from '../lib/settings'
+import { hudOf, setHud, ACTIONS, ATTACK_ALPHAS, NUMBER_SIZES, QUALITIES, bindKey, CURSORS, DEFAULT_SETTINGS, FIXED_KEYS, bindPad, PAD_ACTIONS, PAD_STYLES, padLabel, TEXT_SIZES, TOUCH_MOVES, WINDOWS, VOLUME_STEP, FPS_CAPS, keyLabel, MOUSE_BUTTONS, mouseCode, RESERVED_KEYS } from '../lib/settings'
 import type { ActionId, ActionInfo, PadActionId, Settings } from '../lib/settings'
 import { askDualSense, canReadDualSense, useDualSense } from '../lib/dualsense'
 import { capturePad, rumble } from '../lib/gamepad'
-import { resetSettings, updateSettings, useSettings } from '../lib/settingsStore'
+import { isCalm, resetSettings, updateSettings, useSettings } from '../lib/settingsStore'
 import { useFullscreen } from '../lib/useFullscreen'
 import { useDialog } from '../lib/dialog'
 import { playSound } from '../lib/audio'
@@ -289,6 +289,14 @@ export default function SettingsModal({ initialTab = 'video', onClose, onPasswor
                   <Toggle on={settings.video.showFps} label="Métricas en partida" onChange={() => updateSettings((s) => void (s.video.showFps = !s.video.showFps))} />
                 </div>
                 <p className="st-hint">Cuadros por segundo y, en red, la demora (ping).</p>
+              </div>
+              <div className="st-row">
+                <div className="st-label">
+                  <span>Cambio de ventanas</span>
+                  <span className="st-value">{WINDOWS.find((w) => w.id === settings.other.windows)?.label}</span>
+                </div>
+                <Choices label="Cambio de ventanas" list={WINDOWS} value={settings.other.windows} onPick={(v) => updateSettings((s) => void (s.other.windows = v))} />
+                <p className="st-hint">{isCalm() ? 'Con «Menos destellos y movimiento» no hay animaciones.' : 'Cómo se abren y se cierran los menús. Al elegir una, la ves en esta ventana.'}</p>
               </div>
               {desk.mouse && (
               <div className="st-row">

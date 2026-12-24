@@ -173,6 +173,8 @@ export interface Settings {
     colorblind: boolean
     shake: boolean
     cursor: CursorId
+    /** Cómo se abren y se cierran las ventanas (ver WINDOWS) */
+    windows: WindowFx
     menuMusic: SongId
   }
 }
@@ -191,6 +193,18 @@ export const CURSORS: { id: CursorId; label: string }[] = [
   { id: 'ds', label: 'Darkness survivors click' },
   { id: 'legacy', label: 'Legacy DS click' },
   { id: 'system', label: 'Del sistema' },
+]
+
+/** Animaciones de las ventanas para elegir en Configuración → Video (los movimientos están en styles.css, por `data-windows`) */
+export type WindowFx = 'fundido' | 'deslizar' | 'acercar' | 'girar' | 'pergamino' | 'sombras' | 'ninguna'
+export const WINDOWS: { id: WindowFx; label: string }[] = [
+  { id: 'fundido', label: 'Fundido' },
+  { id: 'deslizar', label: 'Deslizar' },
+  { id: 'acercar', label: 'Acercar' },
+  { id: 'girar', label: 'Girar' },
+  { id: 'pergamino', label: 'Pergamino' },
+  { id: 'sombras', label: 'Sombras' },
+  { id: 'ninguna', label: 'Ninguna' },
 ]
 
 /** Partes del HUD que se pueden mover y agrandar con Move anything. */
@@ -300,7 +314,7 @@ export const DEFAULT_SETTINGS: Settings = {
   hud: {},
   hudLook: {},
   hudPhone: { parado: { hud: {}, look: {} }, acostado: { hud: {}, look: {} } },
-  other: { outline: true, rumble: true, vibrate: true, mapZoom: 100, padStyle: 'ps', touchMove: 'palanca', textSize: 100, partyCharacters: false, damageNumbers: true, numberSize: 100, lowHealth: true, heartbeat: true, autoPause: true, attackAlpha: 100, calm: false, colorblind: false, shake: true, cursor: 'ds', menuMusic: 'main-menu' },
+  other: { outline: true, rumble: true, vibrate: true, mapZoom: 100, padStyle: 'ps', touchMove: 'palanca', textSize: 100, partyCharacters: false, damageNumbers: true, numberSize: 100, lowHealth: true, heartbeat: true, autoPause: true, attackAlpha: 100, calm: false, colorblind: false, shake: true, cursor: 'ds', windows: 'fundido', menuMusic: 'main-menu' },
 }
 
 export const cloneSettings = (s: Settings): Settings => ({ keys: { ...s.keys }, pad: { ...s.pad }, video: { ...s.video }, audio: { ...s.audio }, hud: cloneHud(s.hud), hudLook: cloneHud(s.hudLook as HudLayout) as HudLooks, hudPhone: { parado: clonePhone(s.hudPhone.parado), acostado: clonePhone(s.hudPhone.acostado) }, other: { ...s.other } })
@@ -371,6 +385,8 @@ export function sanitizeSettings(data: unknown): Settings {
   if (NUMBER_SIZES.some((n) => n.id === d.other?.numberSize)) s.other.numberSize = d.other!.numberSize as number
   const cursor = CURSORS.find((c) => c.id === d.other?.cursor)
   if (cursor) s.other.cursor = cursor.id
+  const windows = WINDOWS.find((w) => w.id === d.other?.windows)
+  if (windows) s.other.windows = windows.id
   const song = d.other?.menuMusic
   if (isSongId(song)) s.other.menuMusic = song
   Object.assign(s, { hud: cleanSpots(d.hud), hudLook: cleanLooks(d.hudLook) })

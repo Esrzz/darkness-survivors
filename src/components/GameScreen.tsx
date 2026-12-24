@@ -18,6 +18,7 @@ import GameSlots, { slotsOf, type Slots } from './GameSlots'
 import DevMenu from './DevMenu'
 import MerchantModal from './MerchantModal'
 import PauseModal from './PauseModal'
+import { drain, newDrain } from '../lib/drain'
 import AchievementToasts, { type Toast } from './AchievementToasts'
 import EvolutionCeremony from './EvolutionCeremony'
 import BossBar, { type BossState } from './BossBar'
@@ -1250,6 +1251,8 @@ export default function GameScreen({ accountId, character, color, name: givenNam
     // Golpe fuerte al jefe: el juego se frena un instante (solo, y no en calidad baja)
     let bosses: Game['enemies'] = []
     let bossHp = 0
+    let bossDrain = newDrain(1, 0)
+    let bossDrainOf = ''
     let freezeUntil = 0
     let nextFreeze = 0
     /** Al morir jugando solo, lo que queda en pantalla se mueve en cámara lenta hasta esta hora */
@@ -1607,7 +1610,16 @@ export default function GameScreen({ accountId, character, color, name: givenNam
           shownBoss = key
           setBoss(key ? { name: ENEMY_INFO[kind!].name, count } : null)
         }
-        if (key && bossFillRef.current) bossFillRef.current.style.transform = `scaleX(${(hp / full).toFixed(4)})`
+        if (key && bossFillRef.current) {
+          const share = hp / full
+          bossFillRef.current.style.transform = `scaleX(${share.toFixed(4)})`
+          // Rastro de lo que se le acaba de sacar; con otro jefe en pantalla (o uno menos) empieza de nuevo
+          if (bossDrainOf !== key) bossDrain = newDrain(share, game.clock)
+          bossDrainOf = key
+          const lost = drain(bossDrain, share, game.clock)
+          const trail = bossFillRef.current.previousElementSibling as HTMLElement
+          trail.style.transform = `scaleX(${(isCalm() || getSettings().video.quality === 'baja' ? share : lost).toFixed(4)})`
+        } else if (!key) bossDrainOf = ''
         if (alive.length !== bosses.length) bossHp = hp
         bosses = alive
         // Casilleros: la sombra es lo que falta para el próximo ataque (las armas muy rápidas no la muestran: titilaría)

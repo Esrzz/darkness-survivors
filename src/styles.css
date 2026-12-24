@@ -230,7 +230,10 @@ img { -webkit-user-drag: none; }
   font-family: var(--serif); font-size: calc(14px * var(--fs, 1)); letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); cursor: var(--cursor-hover);
 }
 .st-tab:hover { color: var(--text); }
-.st-tab.on { color: var(--text); border-bottom-color: var(--blood-hi); text-shadow: 0 0 10px #b3262d66; }
+.st-tab { position: relative; }
+/* La línea de la elegida, sobre el borde: se desliza desde la anterior (fx.ts) */
+.st-tab.on::after { content: ''; position: absolute; inset: auto 0 -2px; height: 2px; background: var(--blood-hi); transform-origin: left; pointer-events: none; }
+.st-tab.on { color: var(--text); text-shadow: 0 0 10px #b3262d66; }
 .st-body { display: flex; flex-direction: column; gap: 18px; min-height: 260px; }
 .st-row { display: flex; flex-direction: column; gap: 8px; padding-bottom: 14px; border-bottom: 1px solid var(--line-soft); }
 .st-row:last-child { border-bottom: 0; }
@@ -689,9 +692,34 @@ img { -webkit-user-drag: none; }
 }
 .st-close:focus-visible { outline-offset: 0; }
 
-/* Ventanas: aparecen con un fundido corto */
+/* Ventanas: entran y salen con la animación elegida en Configuración → Video (`data-windows` en <html>); al cambiar el
+   nombre de la animación, la ventana abierta la vuelve a hacer: así se ve cuál es. Las que se van llevan `leaving` (dialog.ts) */
+:root { --win-in: modal-in; --win-out: modal-out; --win-time: 0.22s; }
+:root[data-windows='deslizar'] { --win-in: slide-in; --win-out: slide-out; --win-time: 0.3s; }
+:root[data-windows='acercar'] { --win-in: zoom-in; --win-out: zoom-out; --win-time: 0.26s; }
+:root[data-windows='girar'] { --win-in: turn-in; --win-out: turn-out; --win-time: 0.36s; }
+:root[data-windows='pergamino'] { --win-in: scroll-in; --win-out: scroll-out; --win-time: 0.38s; }
+:root[data-windows='sombras'] { --win-in: shade-in; --win-out: shade-out; --win-time: 0.4s; }
+:root[data-windows='ninguna'] { --win-in: none; --win-out: none; }
+:root[data-windows='ninguna'] .modal-backdrop { animation: none; }
 .modal-backdrop { animation: backdrop-in 0.18s ease-out; }
-.modal-backdrop > .modal, .modal-backdrop > section { animation: modal-in 0.22s cubic-bezier(0.2, 0.8, 0.3, 1); }
+.modal-backdrop > .modal, .modal-backdrop > section { animation: var(--win-in) var(--win-time) cubic-bezier(0.2, 0.8, 0.3, 1); }
+.modal-backdrop.choice-backdrop > .modal { animation: modal-in 0.22s cubic-bezier(0.2, 0.8, 0.3, 1); }
+.modal-backdrop.leaving { animation: backdrop-out 0.2s ease-in both; pointer-events: none; }
+.modal-backdrop.leaving > .modal, .modal-backdrop.leaving > section { animation: var(--win-out) 0.2s ease-in both; }
+.modal-backdrop.leaving > * *, .modal-backdrop.leaving > * *::before, .modal-backdrop.leaving > * *::after { animation: none !important; transition: none !important; }
+@keyframes backdrop-out { to { opacity: 0; } }
+@keyframes modal-out { to { opacity: 0; transform: translateY(8px) scale(0.98); } }
+@keyframes slide-in { from { opacity: 0; transform: translateY(45vh); } }
+@keyframes slide-out { to { opacity: 0; transform: translateY(45vh); } }
+@keyframes zoom-in { from { opacity: 0; transform: scale(0.6); } }
+@keyframes zoom-out { to { opacity: 0; transform: scale(1.18); } }
+@keyframes turn-in { from { opacity: 0; transform: perspective(1400px) rotateY(-70deg); } }
+@keyframes turn-out { to { opacity: 0; transform: perspective(1400px) rotateY(60deg); } }
+@keyframes scroll-in { from { clip-path: inset(50% -40px); } to { clip-path: inset(-40px); } }
+@keyframes scroll-out { from { clip-path: inset(-40px); } to { clip-path: inset(50% -40px); } }
+@keyframes shade-in { from { opacity: 0; filter: blur(18px) brightness(0.1); } }
+@keyframes shade-out { to { opacity: 0; filter: blur(18px) brightness(0.1); } }
 @keyframes backdrop-in { from { opacity: 0; } }
 @keyframes modal-in { from { opacity: 0; transform: translateY(12px) scale(0.97); } }
 @media (prefers-reduced-motion: reduce) {
@@ -754,6 +782,7 @@ img { -webkit-user-drag: none; }
 .party-name { display: flex; white-space: pre; font: 600 13px var(--serif); letter-spacing: 0.04em; color: #f6ead0; text-shadow: 0 1px 2px #000; }
 .party-bar { position: relative; height: 18px; background: #1a0d0d; border: 1px solid #000; box-shadow: inset 0 0 4px #000; overflow: hidden; }
 .party-bar i { position: absolute; inset: 0; transform-origin: left; will-change: transform; background: linear-gradient(180deg, #5fd45f, #2f9a2f 55%, #1f6e1f); transition: transform 0.2s ease-out; }
+.party-lost { position: absolute; inset: 0; transform-origin: left; background: #f0c9a0; }
 .party-bar span { position: relative; display: block; text-align: center; font: 700 13px/18px var(--serif); color: #fff; text-shadow: 0 1px 1px #000, 0 0 3px #000; font-variant-numeric: tabular-nums; }
 .party-frame.low .party-bar i { background: linear-gradient(180deg, #e0a040, #b8661f 55%, #8a3d12); }
 .party-frame.low .party-portrait { animation: party-low 0.9s ease-in-out infinite; }
@@ -1253,7 +1282,10 @@ a[href], summary, select, input[type='checkbox'], input[type='radio'], input[typ
 .boss-bar strong { display: block; font: 700 calc(19px * var(--fs, 1)) var(--serif); letter-spacing: 0.14em; text-transform: uppercase; color: #ffd9b0; text-shadow: 0 1px 2px #000, 0 0 8px #000; }
 .boss-bar small { font-size: 0.8em; color: #f0b86a; }
 .boss-bar-track { display: block; box-sizing: border-box; height: var(--bar-height, 20px); margin-top: 3px; padding: 2px; background: var(--hud-bg, #120a0a); border: var(--hud-border, 1px solid #8a6a2a); border-radius: var(--hud-radius, 0); box-shadow: 0 2px 10px #000a; }
-.boss-bar-track > span { display: block; height: 100%; background: linear-gradient(180deg, #d8474c, #8f1d22 60%, #5a1014); transform-origin: left; transition: transform 0.12s linear; }
+.boss-bar-track { position: relative; }
+/* El rastro ocupa lo mismo que el relleno, por debajo */
+.boss-bar-track > i { position: absolute; inset: var(--hud-pad, 2px); background: #f0c9a0; transform-origin: left; }
+.boss-bar-track > span { position: relative; display: block; height: 100%; background: linear-gradient(180deg, #d8474c, #8f1d22 60%, #5a1014); transform-origin: left; transition: transform 0.12s linear; }
 .boss-bar.through { opacity: 0.28; }
 .boss-bar { transition: opacity 0.2s; }
 .boss-bar ~ .game-net-note { top: 84px; }
@@ -2501,3 +2533,17 @@ summary.ticket-head > strong { flex: 1; min-width: 0; }
 .cursor-choices { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .cursor-choice { min-width: 0; overflow: hidden; }
 @media (max-width: 640px) { .color-character-head { grid-template-columns: auto 1fr auto auto; gap: 4px 10px; } .color-character-head .color-swatches { grid-row: 2; grid-column: 1 / -1; flex-wrap: wrap; } }
+
+/* ---------- Barras que se llenan, sello de misión cumplida y sala ---------- */
+.achievement-progress i { transform-origin: left; animation: bar-fill 0.8s 0.12s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; transition: width 0.4s ease-out; }
+@keyframes bar-fill { from { transform: scaleX(0); } }
+.mission-body { position: relative; }
+.mission-stamp { position: absolute; right: 8px; bottom: -1px; padding: 0 7px; border: 2px solid #9fcf8a; border-radius: 3px; background: #14200fe6; color: #bfe6ac; font: 700 calc(14px * var(--fs, 1))/1.35 var(--serif); letter-spacing: 0.1em; text-transform: uppercase; transform: rotate(-5deg); pointer-events: none; }
+.missions .just .mission-stamp { animation: seal 0.42s 1s cubic-bezier(0.3, 1.5, 0.5, 1) backwards; }
+.room-tag.ready { transform: rotate(-4deg); animation: seal 0.4s cubic-bezier(0.3, 1.5, 0.5, 1) backwards; }
+@keyframes seal { from { opacity: 0; transform: scale(2.6) rotate(-16deg); } }
+.room-players li:not(.free) { animation: seat-in 0.38s cubic-bezier(0.2, 0.8, 0.3, 1) backwards; }
+@keyframes seat-in { from { opacity: 0; transform: translateX(-36px); } }
+.daltonismo .mission-stamp { border-color: #7ec0ff; color: #b9dcff; background: #0f1a26e6; }
+.calm :is(.achievement-progress i, .mission-stamp, .room-tag.ready, .room-players li) { animation: none; }
+@media (prefers-reduced-motion: reduce) { .achievement-progress i, .missions .just .mission-stamp, .room-tag.ready, .room-players li:not(.free) { animation: none; } }

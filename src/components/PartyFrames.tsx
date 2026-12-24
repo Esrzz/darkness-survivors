@@ -1,7 +1,9 @@
+import { useEffect, useRef } from 'react'
+import { drain, newDrain } from '../lib/drain'
+import { getSettings, isCalm, useSettings } from '../lib/settingsStore'
 import { AUTO_REVIVE, maxHealth, type Player } from '../game/engine'
 import { clothOf, COLORS } from '../lib/color'
 import { useMembers } from '../lib/members'
-import { useSettings } from '../lib/settingsStore'
 import Avatar from './Avatar'
 import type { HudLook } from '../lib/settings'
 import { slotClass, SlotRows, slotsOf, slotVars, type Slots } from './GameSlots'
@@ -82,7 +84,7 @@ export default function PartyFrames({ party, meId, style, look = {}, showSlots =
             <div className="party-body">
               <span className="party-name"><span className="party-who">{m.name}</span><span className="party-level"> · Nv {m.level}</span></span>
               <div className="party-bar">
-                <i style={{ transform: `scaleX(${m.down ? m.revive : ratio})` }} />
+                {!m.down && <Lost share={ratio} />}<i style={{ transform: `scaleX(${m.down ? m.revive : ratio})` }} />
                 <span>{m.down ? `Caído · ${Math.round(m.revive * 100)} % · ${Math.floor(m.autoIn / 60)}:${String(m.autoIn % 60).padStart(2, '0')}` : `${m.health} / ${m.max}`}</span>
               </div>
               {showSlots && (
@@ -96,4 +98,35 @@ export default function PartyFrames({ party, meId, style, look = {}, showSlots =
       })}
     </div>
   )
+}
+
+/** Lo que se acaba de perder: un tramo claro debajo del relleno, que baja después del golpe (se mueve sin volver a armar el marco) */
+function Lost({ share }: { share: number }) {
+  const ref = useRef<HTMLElement>(null)
+  const state = useRef(newDrain(share, 0))
+  const last = useRef(share)
+  useEffect(() => {
+    const d = state.current
+    const now = performance.now() / 1000
+    // Estaba quieto: el instante de espera se cuenta desde este golpe
+    if (d.at === last.current) d.since = now
+    d.clock = now
+    last.current = share
+    const put = (at: number) => {
+      if (ref.current) ref.current.style.transform = `scaleX(${at.toFixed(4)})`
+    }
+    if (isCalm() || getSettings().video.quality === 'baja') {
+      d.at = share
+      return put(share)
+    }
+    let frame = 0
+    const tick = () => {
+      const at = drain(d, share, performance.now() / 1000)
+      put(at)
+      if (at > share) frame = requestAnimationFrame(tick)
+    }
+    tick()
+    return () => cancelAnimationFrame(frame)
+  }, [share])
+  return <b ref={ref} className="party-lost" />
 }

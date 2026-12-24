@@ -1,3 +1,4 @@
+import { drain, newDrain, type Drain } from '../lib/drain'
 import { Batch, type Cell } from './batch'
 import { createGround, drawGround, type Ground } from './ground'
 import { MAP_RULES, MAPS, type MapId } from './maps'
@@ -1086,6 +1087,9 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
     ctx.drawImage(sprites.chest, chest.x - cs / 2, chest.y - cs / 2 - 8 + bob, cs, cs)
   }
 
+  watchPlayers(game)
+  if (!low && !calm) drawWaves(ctx, game)
+
   // De acá hasta los kunais va todo en una tanda: es lo que aparece de a cientos
   const { batch } = sprites
   batch.begin(camX, camY, dpr)
@@ -1280,6 +1284,7 @@ export function draw(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites
   }
   drawBursts(batch, game, left, right, top, bottom)
   drawOpenings(batch, game)
+  if (!low) drawRises(batch, game)
   // Barras de vida (los cuervos, de un solo golpe, no llevan)
   const barEdge = batch.solid('#1c1412')
   const barBack = batch.solid('#c9c1b4')
@@ -2092,6 +2097,113 @@ function drawDust(batch: Batch, game: Game): void {
   }
 }
 
+/**
+ * Imán recién tomado y jugadores que se levantan: se nota por lo que cambió de un cuadro al otro, así en red el invitado
+ * lo ve igual sin que la foto diga nada más.
+ */
+interface Pulse {
+  kind: 'iman' | 'revivir'
+  /** De quién sale: la onda y el haz lo siguen */
+  id: string
+  at: number
+}
+const WAVE_TIME = 0.75
+const RISE_TIME = 1.2
+let pulses: Pulse[] = []
+let shownMagnets: { x: number; y: number }[] = []
+let watchedAt = 0
+const shownPlayers = new Map<string, { down: boolean; shield: number }>()
+function watchPlayers(game: Game): void {
+  const { clock, magnets, players } = game
+  // Otra partida: lo de la anterior no cuenta
+  if (clock < watchedAt || clock > watchedAt + 5) {
+    pulses = []
+    shownMagnets = []
+    shownPlayers.clear()
+  }
+  watchedAt = clock
+  if (magnets.length < shownMagnets.length) {
+    for (const old of shownMagnets) {
+      if (magnets.some((m) => Math.abs(m.x - old.x) < 40 && Math.abs(m.y - old.y) < 40)) continue
+      const near = players.find((p) => !p.down && Math.abs(p.x - old.x) < 90 && Math.abs(p.y - old.y) < 90)
+      if (near) pulses.push({ kind: 'iman', id: near.id, at: clock })
+    }
+  }
+  shownMagnets = magnets.map((m) => ({ x: m.x, y: m.y }))
+  for (const p of players) {
+    const before = shownPlayers.get(p.id)
+    // De pie otra vez, o la Tumba bendita que lo levanta en el momento
+    if (before && !p.down && (before.down || p.shieldUntil > before.shield)) pulses.push({ kind: 'revivir', id: p.id, at: clock })
+    shownPlayers.set(p.id, { down: p.down, shield: p.shieldUntil })
+  }
+  if (pulses.length) pulses = pulses.filter((o) => clock - o.at < (o.kind === 'iman' ? WAVE_TIME : RISE_TIME))
+}
+
+/** Ondas en el suelo, debajo de todo lo que camina: la del imán llega hasta el borde de la pantalla y la de levantarse es corta */
+function drawWaves(ctx: CanvasRenderingContext2D, game: Game): void {
+  for (const o of pulses) {
+    const p = game.players.find((q) => q.id === o.id)
+    if (!p) continue
+    const magnet = o.kind === 'iman'
+    const k = (game.clock - o.at) / WAVE_TIME
+    ctx.save()
+    ctx.translate(p.x, p.y + PLAYER_FEET - 4)
+    ctx.scale(1, 0.62)
+    // Dos aros, el segundo un poco atrás
+    for (const late of [0, 0.18]) {
+      const t = (k - late) / (1 - late)
+      if (t <= 0 || t >= 1) continue
+      const r = 20 + (magnet ? 640 : 150) * ease(t)
+      const fade = (1 - t) * (late ? 0.5 : 1)
+      const color = magnet ? '150, 205, 255' : '255, 222, 140'
+      ctx.beginPath()
+      ctx.arc(0, 0, r, 0, Math.PI * 2)
+      ctx.strokeStyle = `rgba(${color}, ${(0.22 * fade).toFixed(3)})`
+      ctx.lineWidth = 22 * (1 - t * 0.5)
+      ctx.stroke()
+      ctx.strokeStyle = `rgba(${color}, ${(0.9 * fade).toFixed(3)})`
+      ctx.lineWidth = 4
+      ctx.stroke()
+    }
+    ctx.restore()
+  }
+}
+
+/** Haz de luz sobre el que se levanta, con chispas que suben */
+function drawRises(batch: Batch, game: Game): void {
+  for (const o of pulses) {
+    const p = o.kind === 'revivir' && game.players.find((q) => q.id === o.id)
+    if (!p) continue
+    const k = (game.clock - o.at) / RISE_TIME
+    const alpha = Math.min(1, k / 0.1) * (1 - k) * (calm ? 0.4 : 1)
+    const feet = p.y + PLAYER_FEET
+    const tall = 260 * ease(Math.min(1, k / 0.25))
+    const wide = 92 * (1 - k * 0.6)
+    batch.rect(beamCell(batch), p.x - wide / 2, feet - tall, wide, tall, alpha, 1)
+    batch.rect(glowCell(batch, 'brillo-cofre', '255, 214, 120'), p.x - 80, feet - 40, 160, 80, alpha, 1)
+    if (!decor || calm) continue
+    const spark = batch.cell('destello', 24, 24, paintSpark)
+    for (let i = 0; i < 12; i++) {
+      const r = fract(Math.sin(o.at + i * 12.9898) * 43758.5453)
+      const s = (7 + r * 9) * (1 - k)
+      batch.rect(spark, p.x + (r - 0.5) * 64 - s / 2, feet - ease(k) * (60 + ((i * 37) % 130)) - s / 2, s, s, alpha, 1)
+    }
+  }
+}
+
+/** Haz dorado que sube del suelo: angosto y fuerte en el medio, se pierde hacia arriba */
+const beamCell = (batch: Batch): Cell =>
+  batch.cell('rayo-cofre', 48, 160, (c) => {
+    for (let x = 0; x < 48; x++) {
+      const side = 1 - Math.abs(x - 23.5) / 24
+      const g = c.createLinearGradient(0, 0, 0, 160)
+      g.addColorStop(0, 'rgba(255, 222, 140, 0)')
+      g.addColorStop(1, `rgba(255, 222, 140, ${(0.75 * side * side).toFixed(3)})`)
+      c.fillStyle = g
+      c.fillRect(x, 0, 1, 160)
+    }
+  })
+
 /** Signos de pregunta recién abiertos: se nota porque desapareció uno que estaba al lado de un jugador */
 const OPENING_TIME = 0.8
 let openings: { x: number; y: number; at: number }[] = []
@@ -2108,17 +2220,7 @@ function drawOpenings(batch: Batch, game: Game): void {
   if (chests.length !== shownChests.length || chests[0]?.x !== shownChests[0]?.x) shownChests = chests.map((c) => ({ x: c.x, y: c.y }))
   if (!openings.length) return
   openings = openings.filter((o) => clock - o.at < OPENING_TIME)
-  const beam = batch.cell('rayo-cofre', 48, 160, (c) => {
-    // Angosto y fuerte en el medio; se pierde hacia arriba
-    for (let x = 0; x < 48; x++) {
-      const side = 1 - Math.abs(x - 23.5) / 24
-      const g = c.createLinearGradient(0, 0, 0, 160)
-      g.addColorStop(0, 'rgba(255, 222, 140, 0)')
-      g.addColorStop(1, `rgba(255, 222, 140, ${(0.75 * side * side).toFixed(3)})`)
-      c.fillStyle = g
-      c.fillRect(x, 0, 1, 160)
-    }
-  })
+  const beam = beamCell(batch)
   const glow = glowCell(batch, 'brillo-cofre', '255, 214, 120')
   const spark = batch.cell('destello', 24, 24, paintSpark)
   for (const o of openings) {
@@ -2438,6 +2540,7 @@ function outlinedPlayer(sheet: HTMLCanvasElement, frameWidth: number): HTMLCanva
   return out
 }
 
+const drains = new Map<string, Drain>()
 function drawPlayer(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites, p: Player, sheet: HTMLCanvasElement | null, camX: number, camY: number, named: boolean): void {
   const { dpr } = sprites
   const view = game.player.view
@@ -2451,6 +2554,16 @@ function drawPlayer(ctx: CanvasRenderingContext2D, game: Game, sprites: Sprites,
   ctx.fillStyle = '#c9c1b4'
   ctx.fillRect(px - 25, barY + 1, 50, 5)
   const fill = Math.max(0, Math.min(50, p.down ? 50 * p.revive : (50 * p.health) / maxHealth(p)))
+  // Lo que se acaba de perder: un tramo de otro color que baja después del golpe
+  if (!low && !calm && !p.down) {
+    let trail = drains.get(p.id)
+    if (!trail) drains.set(p.id, (trail = newDrain(fill / 50, game.clock)))
+    const lost = drain(trail, fill / 50, game.clock) * 50 - fill
+    if (lost > 0.3) {
+      ctx.fillStyle = safeColors ? '#ff9a3a' : '#e2452f'
+      ctx.fillRect(px - 25 + fill, barY + 1, lost, 5)
+    }
+  } else drains.delete(p.id)
   if (fill > 0) {
     const g = ctx.createLinearGradient(px - 25, 0, px - 25 + fill, 0)
     g.addColorStop(0, p.down ? '#b8862b' : safeColors ? '#1c5fb8' : '#218447')

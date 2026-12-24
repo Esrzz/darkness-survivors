@@ -1,6 +1,7 @@
 import { ROLE_LABEL, type Role } from '../../shared/gold'
 import { useEffect, useState } from 'react'
 import Avatar from './Avatar'
+import { Tween } from './Count'
 import { onProgress, readProgress } from '../lib/progress'
 import { openProfile } from '../lib/profileView'
 
@@ -18,6 +19,10 @@ interface Props {
   role?: Role | null
 }
 
+/** Lo último que mostró el contador de cada cuenta: al volver de una partida, cuenta desde ahí */
+const lastCoins = new Map<string, number>()
+const number = (n: number) => n.toLocaleString('es-AR')
+
 /** Tuerca de Configuración (contorno, hereda el color del texto). */
 const Gear = () => (
   <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -32,6 +37,8 @@ export default function Header({ accountId, name, avatar, onLogout, onSettings, 
     setCoins(readProgress(accountId).coins)
     return onProgress(() => setCoins(readProgress(accountId).coins))
   }, [accountId])
+  const [from] = useState(() => lastCoins.get(accountId))
+  useEffect(() => void lastCoins.set(accountId, coins), [accountId, coins])
   return (
     <header className="topbar">
       <div className="topbar-brand">
@@ -42,7 +49,7 @@ export default function Header({ accountId, name, avatar, onLogout, onSettings, 
         {/* Monedas de la cuenta; con un + solo para el desarrollador, que abre el control de usuarios */}
         <div className="topbar-coins" title="Monedas">
           <img src="/game/icons/moneda.png" alt="" draggable={false} />
-          <span className={coins < 0 ? 'coins-debt' : undefined}>{coins.toLocaleString('es-AR')}</span>
+          <span className={coins < 0 ? 'coins-debt' : undefined}><Tween key={accountId} value={coins} from={from} format={number} /></span>
           {onGold && <button type="button" className="topbar-coins-add" aria-label="Usuarios" title="Usuarios" onClick={onGold}>+</button>}
         </div>
         <button type="button" className="player-link topbar-profile" title="Ver tu perfil" onClick={() => openProfile({ id: accountId, name })}>

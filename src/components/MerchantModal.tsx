@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { groupCoins, MERCHANT_LIMIT, merchantBlock, merchantPrice } from '../game/merchant'
 import type { Game } from '../game/engine'
 import { purchaseFx } from '../lib/fx'
+import { Tween } from './Count'
 import { describeUpgrade, MAX_PASSIVES, passiveTotal, PASSIVES, type PassiveId } from '../game/upgrades'
 import { useDialog } from '../lib/dialog'
 import ConfirmModal from './ConfirmModal'
@@ -14,10 +15,10 @@ interface Props {
 
 const number = (n: number) => n.toLocaleString('es-AR')
 
-const Price = ({ amount }: { amount: number }) => (
+const Price = ({ amount, live }: { amount: number; /** Cuenta hasta el valor nuevo cuando cambia */ live?: boolean }) => (
   <span className="shop-price">
     <img src="/game/icons/moneda.png" alt="" draggable={false} />
-    {number(amount)}
+    {live ? <Tween value={amount} format={number} /> : number(amount)}
   </span>
 )
 
@@ -66,7 +67,7 @@ export default function MerchantModal({ game, onBuy, onClose }: Props) {
           {!own && <p>«Toma lo que quieras, a un precio. Asegurate de matar a estos palmereros, por favor.»</p>}
         </div>
         <p className="shop-wallet">
-          Tenés <Price amount={groupCoins(game)} />
+          Tenés <Price amount={groupCoins(game)} live />
         </p>
         <p className="st-hint shop-hint">
           {own

@@ -4,6 +4,7 @@ import { difficultyText, MAP_RULES, MAPS, sceneOf, type MapId } from '../game/ma
 import { formatTime, readBest } from '../lib/ranking'
 import { openMaps, readProgress } from '../lib/progress'
 import { useDialog } from '../lib/dialog'
+import { lockedFx } from '../lib/fx'
 import { DEMO_MAP } from '../../shared/full'
 import { BreakingLock, MapBoss } from './MapParts'
 import RankingModal from './RankingModal'
@@ -103,7 +104,7 @@ export default function MapSelectModal({ accountId, current, full, onFull, onCho
                 aria-disabled={!!lock || undefined}
                 autoFocus={m.id === current}
                 style={{ backgroundImage: `linear-gradient(180deg, rgba(10,7,8,0) 95px, #0a0708 160px), url('${sceneOf(m.id)}')` }}
-                onClick={() => (inFull ? onFull?.() : !lock && onChoose(m.id))}
+                onClick={(e) => (inFull ? onFull?.() : lock ? lockedFx(e.currentTarget) : onChoose(m.id))}
               >
                 {(opening || lock) && <BreakingLock closed={!opening} />}
                 {inFull && <small className="full-tag">Versión completa</small>}

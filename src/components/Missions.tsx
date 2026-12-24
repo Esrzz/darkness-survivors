@@ -51,6 +51,7 @@ export default function Missions({ progress, run, just = [], demo = false, onEdi
                 <b>{textOf(mission)}</b>
                 {demo && needsFull(mission) && <small className="full-tag">Versión completa</small>}
                 <span className="achievement-progress"><i style={{ width: `${(value / mission.goal) * 100}%` }} /><em>{show(value)} / {show(mission.goal)}</em></span>
+                {done && <span className="mission-stamp" aria-hidden="true">Cumplida</span>}
               </span>
               <span className="mission-prize">
                 {done ? '✓ ' : ''}+{mission.reward.toLocaleString('es-AR')}<img src="/game/icons/moneda.png" alt="monedas" draggable={false} />
