@@ -13,22 +13,13 @@ En vivo: https://darkness-survivors.gamingzone.workers.dev
 - No lanzar agentes salvo que el usuario los pida.
 
 ## Commits
-- Para no pisarse: `git pull` antes de empezar y push al final. Puede haber otra sesión en la misma carpeta: los cambios
-  sin commitear que no son propios no se tocan ni se suben.
-- Directo a `main`, sin ramas. Autor `Misundev <misundev@users.noreply.github.com>`.
-- El mensaje del commit sale tal cual en las notas del parche (`tools/patch-notes.ts`): escribirlo para los jugadores.
-- Firma: antes del primer push de cada conversación, preguntar al usuario cómo firmar. Va al final, después de una línea en
-  blanco, y nada después (tampoco `Co-Authored-By`); se usa la misma el resto de la conversación. Si hubo arte, música o
-  sonidos de otra IA, se suma a la firma.
+- Directo a `main`, sin ramas.
+- Firma: antes del primer push de cada conversación, preguntar al usuario cómo firmar. Si hubo arte, música o sonidos de
+  otra IA, se le da crédito en la firma.
 
 ## Publicar
-- Al terminar una tarea del juego, publicarla, sin esperar a que lo pidan.
-- No usar `npm run worker:deploy` mientras existan `larkes.webp` y `darkness-survivors-itch.zip` en `public/game/ia/`:
-  están sin commitear a propósito y no se publican. En su lugar: `npm run build`, borrar esos dos de `dist/game/ia/` y
-  `npx wrangler deploy`.
+- Al terminar una tarea del juego, publicarla con `npm run worker:deploy`, sin esperar a que lo pidan.
 - Después, comprobar que el sitio sirve la versión nueva.
 
 ## Cuidados
-- Nunca pedir ni manejar contraseñas, claves ni tokens: los secretos del Worker los carga el usuario.
-- No ejecutar el instalador ni el `.exe` del juego: el usuario tiene instalada la versión real.
 - Cambios de daño, vida, experiencia o precios: medirlos con el motor (`src/game/engine.ts`) antes de publicar.
