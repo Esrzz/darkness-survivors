@@ -1,5 +1,5 @@
 // Mapas: cómo se ve el suelo de cada uno. Las imágenes viven en public/game/maps/<id>/. El suelo es un mosaico que se
-// repite y encima van adornos sueltos repartidos al azar (siempre en el mismo lugar); solo las piedras grandes cierran el paso (los demás obstáculos están en obstacles.ts y ponds.ts).
+// repite y encima van adornos sueltos repartidos al azar (siempre en el mismo lugar); solo los que tienen `solid` (piedras grandes, lápidas, estatuas, altares y troncos) cierran el paso (los demás obstáculos están en obstacles.ts y ponds.ts).
 
 import type { SongId } from '../lib/songs'
 import type { Footing } from './outline'
@@ -89,10 +89,10 @@ export const MAPS = {
     noRepeat: true,
     mirror: true,
     decorations: [
-      { source: [0, 0, 168, 172], weight: 3 }, // Lápida
-      { source: [170, 0, 147, 191], weight: 3 }, // Cruz
+      { source: [0, 0, 168, 172], weight: 3, solid: { back: [[28, 132], [45, 118], [120, 112], [148, 124]], front: [[28, 146], [50, 162], [100, 156], [148, 148]] } }, // Lápida
+      { source: [170, 0, 147, 191], weight: 3, solid: { back: [[28, 160], [48, 142], [104, 142], [118, 158]], front: [[28, 170], [55, 182], [100, 176], [118, 168]] } }, // Cruz
       { source: [319, 0, 207, 156], weight: 1 }, // Sarcófago
-      { source: [528, 0, 199, 162], weight: 2 }, // Lápida caída
+      { source: [528, 0, 199, 162], weight: 2, solid: { back: [[20, 104], [70, 80], [130, 66], [165, 72], [186, 100]], front: [[20, 128], [102, 155], [130, 138], [186, 116]] } }, // Lápida caída
       { source: [729, 0, 185, 128], weight: 2, size: 0.6 }, // Cráneo
       { source: [916, 0, 221, 143], weight: 1.2 }, // Esqueleto
       { source: [1139, 0, 212, 133], weight: 1.5 }, // Pila de huesos
@@ -127,7 +127,7 @@ export const MAPS = {
       { source: [808, 0, 166, 157], weight: 1.2, size: 0.6 }, // Escudo
       { source: [976, 0, 171, 125], weight: 1, size: 0.45 }, // Copa volcada
       { source: [0, 232, 191, 183], weight: 0.8, size: 0.75 }, // Cofre roto
-      { source: [193, 232, 182, 202], weight: 0.6 }, // Gárgola
+      { source: [193, 232, 182, 202], weight: 0.6, solid: { back: [[30, 160], [50, 145], [125, 145], [140, 160]], front: [[30, 180], [60, 194], [85, 200], [125, 194], [140, 182]] } }, // Gárgola
       { source: [377, 232, 163, 176], weight: 1.2, size: 0.8, light: { y: 0.3, size: 210 } }, // Brasero
       { source: [542, 232, 178, 171], weight: 1, size: 0.6 }, // Libros
       { source: [722, 232, 198, 144], weight: 1.2, size: 0.7 }, // Cadenas
@@ -151,12 +151,12 @@ export const MAPS = {
       { source: [0, 0, 217, 226], weight: 3, size: 1.35 }, // Árbol muerto
       { source: [219, 0, 197, 218], weight: 2, size: 1.35 }, // Árbol que grita
       { source: [418, 0, 206, 202], weight: 1.2, size: 0.85 }, // Tocón con hacha
-      { source: [626, 0, 228, 170], weight: 1.5 }, // Tronco caído
+      { source: [626, 0, 228, 170], weight: 1.5, solid: { back: [[16, 126], [60, 108], [140, 82], [205, 62], [218, 72]], front: [[16, 150], [55, 162], [100, 148], [160, 122], [218, 96]] } }, // Tronco caído
       { source: [856, 0, 205, 200], weight: 1.5, size: 0.75 }, // Hongos que brillan
       { source: [1063, 0, 236, 204], weight: 2, size: 0.9 }, // Zarzas
       { source: [0, 228, 123, 227], weight: 1, light: { x: 0.28, y: 0.5, size: 200 } }, // Farol
       { source: [125, 228, 146, 230], weight: 1 }, // Tótem de ciervo
-      { source: [273, 228, 212, 211], weight: 0.7 }, // Altar
+      { source: [273, 228, 212, 211], weight: 0.7, solid: { back: [[12, 150], [60, 128], [150, 100], [190, 108], [200, 124]], front: [[12, 172], [80, 205], [140, 178], [200, 142]] } }, // Altar
       { source: [487, 228, 225, 219], weight: 1.2, size: 1.1 }, // Telaraña
       { source: [714, 228, 235, 194], weight: 1.5, size: 0.9 }, // Raíces
       { source: [951, 228, 207, 223], weight: 0.6 }, // Espantapájaros
@@ -183,14 +183,14 @@ export const MAPS = {
       { source: [0, 0, 212, 219], weight: 2, size: 1.5 }, // Sauce muerto
       { source: [214, 0, 195, 216], weight: 3, size: 0.8 }, // Juncos
       { source: [411, 0, 177, 220], weight: 3, size: 0.8 }, // Totoras
-      { source: [590, 0, 226, 168], weight: 2 }, // Tronco caído
+      { source: [590, 0, 226, 168], weight: 2, solid: { back: [[16, 126], [60, 108], [140, 82], [205, 62], [218, 72]], front: [[16, 150], [55, 162], [100, 148], [160, 122], [218, 96]] } }, // Tronco caído
       { source: [818, 0, 127, 228], weight: 1, light: { x: 0.27, y: 0.42, size: 210 } }, // Farol verde
       { source: [947, 0, 153, 224], weight: 1 }, // Cruz con un trapo
       { source: [0, 230, 214, 192], weight: 1, size: 0.75 }, // Cráneo de vaca
       { source: [216, 230, 157, 216], weight: 0.8, size: 0.9 }, // Cartel
       { source: [375, 230, 228, 159], weight: 2, size: 0.85, solid: { back: [[18, 100], [52, 72], [162, 72], [202, 98]], front: [[18, 122], [70, 134], [95, 146], [140, 146], [160, 134], [202, 122]] } }, // Piedras con musgo
       { source: [605, 230, 216, 196], weight: 3, size: 0.75 }, // Pasto alto
-      { source: [823, 230, 224, 202], weight: 0.6, size: 0.9, light: { y: 0.2, size: 170 } }, // Altar con velas
+      { source: [823, 230, 224, 202], weight: 0.6, size: 0.9, light: { y: 0.2, size: 170 }, solid: { back: [[22, 150], [55, 125], [165, 125], [204, 148]], front: [[22, 165], [60, 178], [120, 182], [170, 180], [204, 162]] } }, // Altar con velas
       { source: [1049, 230, 238, 190], weight: 1.5 }, // Raíces de mangle
     ],
   },

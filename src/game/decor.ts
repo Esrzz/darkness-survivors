@@ -54,6 +54,8 @@ function choose(look: MapLook, i: number, j: number): number {
 
 /** Los que cierran el paso van más lejos de lo demás (siempre tiene que quedar por dónde pasar), del borde del mapa y del centro, donde se empieza */
 const ROOM = 45
+/** Y, para que entre dos vecinos siempre se pase, del borde de su celda */
+const INSET = 22
 const EDGE = 260
 const START = 220
 
@@ -64,8 +66,9 @@ export function decorAt(look: MapLook, world: { worldWidth: number; worldHeight:
   const { source, size = 1, solid } = look.decorations[index]
   const w = source[2] * look.scale * size
   const h = source[3] * look.scale * size
-  const left = i * look.cell + hash(i, j, 3) * (look.cell - w)
-  const top = j * look.cell + hash(i, j, 4) * (look.cell - h)
+  const inset = solid ? INSET : 0
+  const left = i * look.cell + inset + hash(i, j, 3) * (look.cell - w - inset * 2)
+  const top = j * look.cell + inset + hash(i, j, 4) * (look.cell - h - inset * 2)
   if (onCarpet(look, left, top, w, h)) return null
   if (solid && world) {
     const { worldWidth: W, worldHeight: H } = world
