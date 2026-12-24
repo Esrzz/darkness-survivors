@@ -1,5 +1,5 @@
 // Lo que cierra el paso en cada mapa: los arbustos de las Llanuras, las rejas del cementerio, las arboledas del Bosque, los adornos
-// que no se atraviesan (piedras grandes, lápidas, estatuas, altares y troncos) y las lagunas del Pantano (ver ponds.ts). Como las lagunas, salen siempre en el mismo lugar (de la celda del mapa y su tamaño, sin azar de la partida), así
+// que no se atraviesan (los que tienen `solid` en maps.ts: piedras, tumbas, estatuas, altares, troncos…) y las lagunas del Pantano (ver ponds.ts). Como las lagunas, salen siempre en el mismo lugar (de la celda del mapa y su tamaño, sin azar de la partida), así
 // que no viajan en red: cada pantalla los calcula igual. Los fantasmas y los cuervos les pasan por encima, igual que los ataques.
 import { decorAt } from './decor'
 import { MAPS, type MapId, type MapLook } from './maps'

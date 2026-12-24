@@ -1,5 +1,5 @@
 // Mapas: cómo se ve el suelo de cada uno. Las imágenes viven en public/game/maps/<id>/. El suelo es un mosaico que se
-// repite y encima van adornos sueltos repartidos al azar (siempre en el mismo lugar); solo los que tienen `solid` (piedras grandes, lápidas, estatuas, altares y troncos) cierran el paso (los demás obstáculos están en obstacles.ts y ponds.ts).
+// repite y encima van adornos sueltos repartidos al azar (siempre en el mismo lugar); solo los que tienen `solid` (piedras grandes, tumbas, estatuas, altares, troncos…) cierran el paso (los demás obstáculos están en obstacles.ts y ponds.ts).
 
 import type { SongId } from '../lib/songs'
 import type { Footing } from './outline'
@@ -91,7 +91,7 @@ export const MAPS = {
     decorations: [
       { source: [0, 0, 168, 172], weight: 3, solid: { back: [[28, 132], [45, 118], [120, 112], [148, 124]], front: [[28, 146], [50, 162], [100, 156], [148, 148]] } }, // Lápida
       { source: [170, 0, 147, 191], weight: 3, solid: { back: [[28, 160], [48, 142], [104, 142], [118, 158]], front: [[28, 170], [55, 182], [100, 176], [118, 168]] } }, // Cruz
-      { source: [319, 0, 207, 156], weight: 1 }, // Sarcófago
+      { source: [319, 0, 207, 156], weight: 1, solid: { back: [[24, 116], [60, 98], [130, 80], [170, 80], [188, 94]], front: [[24, 132], [98, 148], [150, 130], [188, 108]] } }, // Sarcófago
       { source: [528, 0, 199, 162], weight: 2, solid: { back: [[20, 104], [70, 80], [130, 66], [165, 72], [186, 100]], front: [[20, 128], [102, 155], [130, 138], [186, 116]] } }, // Lápida caída
       { source: [729, 0, 185, 128], weight: 2, size: 0.6 }, // Cráneo
       { source: [916, 0, 221, 143], weight: 1.2 }, // Esqueleto
@@ -121,7 +121,7 @@ export const MAPS = {
     decorations: [
       { source: [0, 0, 107, 215], weight: 1.5, light: { y: 0.17, size: 170 } }, // Candelabro
       { source: [109, 0, 208, 167], weight: 1 }, // Armadura caída
-      { source: [319, 0, 151, 220], weight: 0.6 }, // Trono roto
+      { source: [319, 0, 151, 220], weight: 0.6, solid: { back: [[12, 176], [50, 162], [120, 158], [144, 172]], front: [[12, 192], [36, 196], [78, 216], [100, 216], [144, 188]] } }, // Trono roto
       { source: [472, 0, 124, 230], weight: 1.2 }, // Estandarte rasgado
       { source: [598, 0, 208, 159], weight: 1.5, size: 0.85 }, // Pila de cráneos
       { source: [808, 0, 166, 157], weight: 1.2, size: 0.6 }, // Escudo
@@ -132,7 +132,7 @@ export const MAPS = {
       { source: [542, 232, 178, 171], weight: 1, size: 0.6 }, // Libros
       { source: [722, 232, 198, 144], weight: 1.2, size: 0.7 }, // Cadenas
       { source: [922, 232, 212, 168], weight: 2, size: 0.9 }, // Escombros
-      { source: [1136, 232, 206, 166], weight: 0.8 }, // Ataúd
+      { source: [1136, 232, 206, 166], weight: 0.8, solid: { back: [[4, 116], [60, 80], [150, 48], [202, 54]], front: [[4, 134], [52, 162], [170, 112], [202, 76]] } }, // Ataúd
     ],
   },
   bosque: {
@@ -155,7 +155,7 @@ export const MAPS = {
       { source: [856, 0, 205, 200], weight: 1.5, size: 0.75 }, // Hongos que brillan
       { source: [1063, 0, 236, 204], weight: 2, size: 0.9 }, // Zarzas
       { source: [0, 228, 123, 227], weight: 1, light: { x: 0.28, y: 0.5, size: 200 } }, // Farol
-      { source: [125, 228, 146, 230], weight: 1 }, // Tótem de ciervo
+      { source: [125, 228, 146, 230], weight: 1, solid: { back: [[36, 210], [58, 198], [82, 198], [106, 210]], front: [[36, 216], [68, 224], [106, 216]] } }, // Tótem de ciervo
       { source: [273, 228, 212, 211], weight: 0.7, solid: { back: [[12, 150], [60, 128], [150, 100], [190, 108], [200, 124]], front: [[12, 172], [80, 205], [140, 178], [200, 142]] } }, // Altar
       { source: [487, 228, 225, 219], weight: 1.2, size: 1.1 }, // Telaraña
       { source: [714, 228, 235, 194], weight: 1.5, size: 0.9 }, // Raíces
